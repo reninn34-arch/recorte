@@ -13,10 +13,13 @@ export function sonido(M) {
   const d = { ...(CONF.direccion || {}), ...(DATOS.direccion || {}) }
   M.fondo('cuarto', 0, DURACION, { vol: 0.8 })
   if (d.musica !== false && CONF.musica) M.musica('colchon', 0, DURACION, { vol: 0.45, ...CONF.musica })
-  const S = sonidosDe(DATOS, L, CONF.sonidos || {})
-  const muchos = S.length > 18
-  for (const [nombre, t, op] of S) {
-    if (muchos) M.menor(() => M.toca(nombre, t, op))
-    else M.toca(nombre, t, op)
+  // los efectos: solo los que pide un momento ("sonido": "puerta" o { "sonido", "volumen", "desfase" }), grabaciones
+  // reales de la biblioteca; los de cada acción del director.json ya no suenan (eran sintetizados y por costumbre)
+  void sonidosDe
+  for (const m of L.momentos) {
+    const s = m.datos?.sonido
+    if (s == null) continue
+    const c = typeof s === 'string' ? { sonido: s } : s
+    if (c.sonido) M.efecto(c.sonido, m.t0 + (Number(c.desfase) || 0), { vol: c.volumen })
   }
 }

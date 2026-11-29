@@ -42,6 +42,30 @@ try {
     assert.equal(String.fromCharCode(...wav.slice(0, 4)), 'RIFF')
     assert.equal(wav.length, 44 + Math.ceil(G.DURACION * 48000) * 4)
     console.log('el sonido de una escena sale de su guion ✓')
+    // nada se sintetiza: lo de antes (toca, tono, fondo) no suena; un efecto pedido es una grabación de la biblioteca,
+    // en su segundo, y la música es una pista real
+    {
+      const { sonidoReal } = await import('../python/motor3d/sonido-real.mjs')
+      const { mkdtempSync, rmSync } = await import('node:fs')
+      const { tmpdir } = await import('node:os')
+      const { join } = await import('node:path')
+      const { spawnSync } = await import('node:child_process')
+      const d = mkdtempSync(join(tmpdir(), 'recorte-sonido-'))
+      const vol = (f, desde, dura) => Number(/max_volume: (-?[\d.]+) dB/.exec(spawnSync('ffmpeg', ['-v', 'info', '-ss', String(desde), '-t', String(dura), '-i', f, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)?.[1] ?? -99)
+      try {
+        const viejo = { DURACION: 3, sonido: (M) => { M.toca('pop', 1); M.tono(1, { f: 440 }); M.fondo('cuarto', 0, 3) } }
+        await sonidoReal(viejo, { salida: join(d, 'a.wav') })
+        assert.ok(vol(join(d, 'a.wav'), 0, 3) < -80, 'lo sintetizado de antes ya no suena')
+        const conEfecto = { DURACION: 3, sonido: (M) => M.efecto('puerta', 1.5, { vol: 0.8 }) }
+        const r = await sonidoReal(conEfecto, { salida: join(d, 'b.wav') })
+        assert.deepEqual(r.faltan, [])
+        assert.ok(vol(join(d, 'b.wav'), 1.5, 0.6) > vol(join(d, 'b.wav'), 0, 1.2) + 30, 'la puerta (real) suena en su segundo')
+        const conMusica = { DURACION: 3, sonido: (M) => M.musica('colchon', 0, 3) }
+        const rm = await sonidoReal(conMusica, { salida: join(d, 'c.wav') })
+        assert.ok(rm.musica === 1 && vol(join(d, 'c.wav'), 1, 1) > -40, 'la música real suena')
+      } finally { rmSync(d, { recursive: true, force: true }) }
+      console.log('sonido real: nada sintetizado, el efecto pedido y la música salen de la biblioteca ✓')
+    }
     // todos los que traen escena: guion con duración y sonido, vista hecha y la guía que manda a la referencia
     const { readdirSync } = await import('node:fs')
     const conEscena = readdirSync('python/estilos').filter((id) => existsSync(join('python/estilos', id, 'escena.js')))

@@ -46,7 +46,9 @@ está el método paso a paso, el `index.html` de la composición y cómo sacar e
 - Letras de cartel de teatro (Abril Fatface, Playfair Display) en un rótulo colgado o pintado sobre el telón.
 
 ## Sonido
-- Murmullo de público al inicio, el roce del telón, música de caja de música o piano de época.
+- Música real de la biblioteca de Recorte (`python kit/kit.py musica`): una de piano o cuerdas, de época. Con narración, la voz manda.
+- **Sin efectos de sonido por defecto** (nada sintetizado ni por costumbre en cada pieza que entra). Solo si el usuario los
+  pide o si lo que se ve hace ese ruido de verdad: `M.efecto('<id>', t)` con una grabación de `kit.py sonidos`.
 
 ## Evita
 - Luz pareja por todo el escenario: lo que lo hace mágico es la oscuridad alrededor de los focos.

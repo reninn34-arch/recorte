@@ -107,6 +107,10 @@ Además, cada objeto puede llevar:
 Cada momento empieza en una palabra de la voz (`"palabra": "megalodón"`, de una a tres palabras seguidas, y `"vez": 2`
 si se repite) o en un segundo (`"t": 4.2`). Dura hasta que empieza el siguiente. Lleva lo que pase en él:
 
+- **`sonido`**: un efecto real de la biblioteca de Recorte (`kit.py sonidos`) en ese momento: `"puerta"` o
+  `{ "sonido": "monedas", "volumen": 0.4, "desfase": 0.2 }`. **Por defecto no hay ninguno** (las acciones ya no suenan
+  solas): ponlo solo si el usuario quiere efectos o si lo que se ve hace ese ruido de verdad. La música es real y la
+  pone el estilo.
 - **`hace`**: una acción o una lista de acciones. Cada acción es `{ "quien": "<id>", "accion": "…", … }` y puede llevar
   `dura` (segundos) y `despues` (segundos después de que empieza el momento, para escalonar).
 

@@ -71,10 +71,9 @@ function hyperframes(dir, salida, calidad = 'high') {
 }
 
 async function sonidoA(dir, G, wav, conVoz) {
-  const { crearMezcla } = await import(pathToFileURL(join(dir, 'sonido.js')).href)
-  const M = crearMezcla(G.DURACION, { conVoz })
-  G.sonido(M)
-  writeFileSync(wav, M.aWav())
+  // grabaciones reales de la biblioteca de Recorte: nada se sintetiza
+  const { sonidoReal } = await import(pathToFileURL(join(MOTOR, 'sonido-real.mjs')).href)
+  await sonidoReal(G, { conVoz, salida: wav })
 }
 
 if (orden === 'cuadros') {

@@ -229,11 +229,10 @@ export async function hacer(ruta, op = {}) {
   if (!hyperframes(['render', carpeta, '--quality', op.rapido ? 'standard' : 'high', '-o', mudo, '--quiet']) || !existsSync(mudo)) { console.log('✗ el render falló (mira el error de arriba)'); return { ok: false } }
   paso('el sonido…')
   const G = await import(pathToFileURL(join(carpeta, 'guion.js')).href + `?${Date.now()}`)
-  const { crearMezcla } = await import(pathToFileURL(join(carpeta, 'sonido.js')).href)
-  const M = crearMezcla(G.DURACION, { conVoz: Boolean(G.VOZ) })
-  G.sonido(M)
+  // grabaciones reales de la biblioteca de Recorte (nada sintetizado): solo los efectos que piden los momentos y la música
+  const { sonidoReal } = await import(pathToFileURL(join(MOTOR, 'sonido-real.mjs')).href)
   const efectos = join(carpeta, 'efectos.wav')
-  writeFileSync(efectos, M.aWav())
+  await sonidoReal(G, { conVoz: Boolean(G.VOZ), salida: efectos, desde: p.base })
   let ok
   if (G.VOZ) {
     const ms = Math.round((G.VOZ.desde ?? 0) * 1000)

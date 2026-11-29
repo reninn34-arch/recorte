@@ -6,7 +6,8 @@ mete en los rincones, estela de movimiento y acabado de cine.
 
 - `escenario.js` — el motor. Cada cuadro es el promedio de muchas pasadas de la escena. Entre pasada y pasada se
   mueven un poco el tiempo, la cámara dentro de su lente, las luces dentro de su superficie y el píxel.
-- `sonido.js` — los efectos, sintetizados, con los mismos tiempos que la imagen. Escribe un WAV.
+- `sonido.js` — qué suena y cuándo, con los mismos tiempos que la imagen (no sintetiza nada); `sonido-real.mjs` lo arma
+  con grabaciones reales de la biblioteca de Recorte.
 - `letras3d.js` — letras sólidas en 3D desde una fuente de Google (para palabras o números hechos del material).
 - `personaje.js` — el kit de personajes: uno de caricatura que camina, saluda, habla con la voz, señala, salta y pone
   caras, vestido con el material del estilo (ver «Personajes»).
@@ -146,13 +147,12 @@ conectarHyperFrames(E)
 - `U`: `tramo`, `curva`, `resorte`, `pista` (claves que se detienen), `camino` (claves que fluyen, para la cámara),
   `azar`, `hash`, `ruido`, `lienzo` (texturas en canvas), `textoPlano`, `fuente` (Google Fonts para canvas),
   `colocar` (instancias).
-- `sonido.js`: `M.toca(nombre, t, { vol, pan, f, dur })` con pop, tic, clic, toc, soplo, silbido, subida, golpe,
-  impacto, sello, campana, exito, error, destellos, falla, cuenta, papel, palmada, cinta, presion, plop, gota, trazo,
-  tecla, tecleo, neon y zumbido. Además:
-  - `M.tono(...)` y `M.ruido(...)` para sonidos propios;
-  - `M.menor(() => ...)` para lo chico y frecuente;
-  - `M.fondo(...)` y `M.musica(...)`, que se omiten con voz.
+- `sonido.js`: **nada se sintetiza** (los efectos inventados sonaban falsos). En `sonido(M)`:
+  - `M.musica('colchon' | 'pulso', t0, t1, { vol, pista })`: música real de la biblioteca (`kit.py musica`; `pista` la
+    elige por su nombre). Con voz no suena.
+  - `M.efecto('<id>', t, { vol })`: un efecto real de `kit.py sonidos` (puerta, monedas, pagina, pasos, lluvia…). **Por
+    defecto, ninguno**: solo si el usuario los pide o si lo que se ve hace ese ruido de verdad, pocos y bajo la voz.
+  - `M.toca`, `M.tono`, `M.ruido` y `M.fondo` ya no suenan (quedan para que los guiones viejos sigan corriendo).
 
-  Los golpes grandes (la revelación, el resultado) van completos y, si se puede, en una pausa de la voz.
 
 Para Recorte (desarrollo): `node scripts/motor3d.mjs cuadros|video|vista <id>` prueba las escenas de referencia.

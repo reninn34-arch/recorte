@@ -63,7 +63,9 @@ movimientos de la historia.
 - Entran con el mismo rebote que los objetos. Sin sombra dura ni contorno.
 
 ## Sonido
-- Golpecitos blandos (pop, plop, squish) en cada aterrizaje y una música alegre y ligera (ukelele, marimba, palmas).
+- Música real de la biblioteca de Recorte (`python kit/kit.py musica`): una alegre y ligera. Con narración, la voz manda.
+- **Sin efectos de sonido por defecto** (nada sintetizado ni por costumbre en cada pieza que entra). Solo si el usuario los
+  pide o si lo que se ve hace ese ruido de verdad: `M.efecto('<id>', t)` con una grabación de `kit.py sonidos`.
 
 ## Evita
 - Brillos, reflejos, metales, vidrio y texturas fotográficas: rompen la plastilina.

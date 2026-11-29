@@ -39,7 +39,9 @@ está el método paso a paso, el `index.html` de la composición y cómo sacar e
 - Letras geométricas de palo seco (Montserrat, Poppins en negrita), planas o extruidas con pocas caras.
 
 ## Sonido
-- Música ambiental suave con marimba o sintetizador limpio; pequeños "pop" al aparecer piezas.
+- Música real de la biblioteca de Recorte (`python kit/kit.py musica`): una ambiental suave. Con narración, la voz manda.
+- **Sin efectos de sonido por defecto** (nada sintetizado ni por costumbre en cada pieza que entra). Solo si el usuario los
+  pide o si lo que se ve hace ese ruido de verdad: `M.efecto('<id>', t)` con una grabación de `kit.py sonidos`.
 
 ## Evita
 - Superficies lisas y redondas, o texturas fotográficas: rompen el estilo.

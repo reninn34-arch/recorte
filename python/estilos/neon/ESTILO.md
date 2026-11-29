@@ -49,7 +49,9 @@ está el método paso a paso, el `index.html` de la composición y cómo sacar e
   lo serio), hechas con el mismo tubo. Lo secundario, plano y blanco tenue.
 
 ## Sonido
-- El zumbido eléctrico y el clic de encendido en cada letrero, y una música synthwave o house suave.
+- Música real de la biblioteca de Recorte (`python kit/kit.py musica`): una electrónica suave. Con narración, la voz manda.
+- **Sin efectos de sonido por defecto** (nada sintetizado ni por costumbre en cada pieza que entra). Solo si el usuario los
+  pide o si lo que se ve hace ese ruido de verdad: `M.efecto('<id>', t)` con una grabación de `kit.py sonidos`.
 
 ## Evita
 - Fondo claro o mucha luz general: el neón solo luce en la oscuridad.
