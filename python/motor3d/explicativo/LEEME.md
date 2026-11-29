@@ -34,9 +34,16 @@ Una frase larga se ve por páginas de dos renglones.
   ]
 }
 ```
-- `cosas`: cada una con `icono` (un ícono de Lucide, en PascalCase: `ShieldCheck`, `CookingPot`; sale como tubos en 3D)
+- `cosas`: cada una con `icono` (un ícono de Phosphor, en PascalCase: `ShieldCheck`, `Tooth`, `UserFocus`; sale sólido y
+  extruido en 3D, como en Sloth; si Phosphor no lo tiene, uno de Lucide)
   o `modelo` (uno de `modelos-3d/`), `color` (`protagonista`, `segundo`, `dinero`, `pierde`, `regla`, `ajeno`,
-  `apagado` o #rrggbb), `tam` (metros: 1,1 un ícono, 1,6 un modelo) y `giro`. Cinco como mucho, con un protagonista que vuelve.
+  `apagado` o #rrggbb), `tam` (metros: 1,1 un ícono, 1,6 un modelo), `giro` y `en` ([x, z]: su sitio alrededor del
+  centro de su escena). Cinco como mucho, con un protagonista que vuelve.
+- `escenas` (arriba, como en Sloth): `{ "espejo": { "luz": "noche", "fondo": "#0b1f3a" }, "consultorio": { "luz": "dia",
+  "fondo": "#eef5fc" } }`, y `escena` en el momento que la abre. Cada escena es un lugar de la fila con su luz (`estudio`,
+  `dia`, `atardecer`, `noche`, `vela`, `neon`) y su fondo (el tema sale de lo claro del fondo); lo de esa escena se
+  coloca alrededor de su centro y se queda puesto (volver a una cosa no la mueve). Sin escenas, cada cosa entra en un
+  hueco nuevo de la fila. `vez` cuenta desde el principio de la voz, como en Sloth.
   Un modelo lleva además `opciones` (las de su ficha, para `crear`: colores) y `props` (cómo está en el primer cuadro).
 - **La pieza central**: el protagonista mejor como un modelo que cambia con la historia que como un ícono. Si no está en
   `modelos-3d/`, se hace ahí (`<id>/modelo.js` y `ficha.json`, ver `modelos-3d/LEEME.md`) con sus `props` de 0 a 1, y
@@ -69,10 +76,15 @@ Una frase larga se ve por páginas de dos renglones.
   menos que el momento, su último cuadro se queda. La previa enseña su primer cuadro; el video lo pone en movimiento.
 - Una cosa puede ser una `imagen` sin fondo (un PNG: `kit.py imagen "…" --recorte` o una foto recortada): se para en la
   fila como un recorte de cartón, siempre de frente a la cámara, con su sombra.
+- `cierre` (arriba): el logo de la marca, en video o imagen: `{ "clip": "../entrada/logo.mp4", "dura": 3 }` (o
+  `"imagen"`, y `"fondo"` para lo que no cubre, `"sonido": true` si su sonido va). Sale DESPUÉS de que termina la voz, a
+  pantalla completa, sin texto ni degradado; la fila del mundo se junta justo antes. Nunca el logo como `clip` de un
+  momento mientras se habla (salían los subtítulos encima).
+- `accion` dura su momento: si el protagonista tiembla en una frase, deja de temblar en la siguiente.
 - `sonido` (en un momento): un efecto de la biblioteca de grabaciones reales de Recorte (`kit.py sonidos`), en la
   palabra del momento: `"puerta"` o `{ "sonido": "monedas", "volumen": 0.4, "desfase": 0.2 }` (o `"archivo"`). Por
   defecto el video no lleva ninguno (nada de sintetizados): solo los que pidas, pocos y donde lo que se ve suena.
-- `musica` (arriba): `"../medios/musica-….mp3"` o `{ "archivo", "volumen" (0,18), "desde", "fundido" }`. En bucle, se
+- `musica` (arriba, **solo si el usuario la pidió**): `"../medios/musica-….mp3"` o `{ "archivo", "volumen" (0,18), "desde", "fundido" }`. En bucle, se
   agacha cuando habla la voz y se va al final. De `kit.py musica --usar <pista>` o la del usuario.
 
 - `titular` (arriba, junto a `paleta`): el gancho, enorme y en mayúsculas, entero en el primer medio segundo; la última

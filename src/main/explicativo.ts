@@ -52,10 +52,11 @@ ${dura ? `- **El usuario pidió unos ${dura} s: el guion tiene unas ${Math.round
   }
 2. **La pieza central** (lo que más sube el video: con ella la escena se arma frente al que mira; sin ella son íconos
    sueltos). Es el objeto que sostiene la historia (la olla del tamal, el aparato del baño de pies, la hogaza del pan). ${biblioteca}
-   Si no está, **hazlo tú** en \`modelos-3d/<id>/modelo.js\` con su \`ficha.json\` (el formato, en \`modelos-3d/LEEME.md\`):
+   **Usa uno de la biblioteca solo si se ve bien y tiene los estados que tu historia pide** (míralo con \`--modelo <id>\`,
+   abajo): uno pobre (tubos y cápsulas) baja todo el video. Si no está o no alcanza, **hazlo tú, detallado**, en \`modelos-3d/<id>/modelo.js\` con su \`ficha.json\` (el formato, en \`modelos-3d/LEEME.md\`):
    solo el núcleo de Three.js (no importa nada: recibe THREE), el objeto mismo sin mesa ni piso (el mundo ya los trae),
-   compacto y casi tan alto como ancho (lo largo va de pie), con formas redondeadas (esferas, cápsulas, LatheGeometry,
-   TubeGeometry) y MeshPhysicalMaterial. **Con props de 0 a 1 para lo que cambia en la historia** (en \`"props"\` de su
+   compacto y casi tan alto como ancho (lo largo va de pie), con su forma de verdad (geometría propia: superficies que se
+   curvan como el objeto real, como \`sonrisa-diseno\`, con cientos de líneas; no tres esferas) y MeshPhysicalMaterial. **Con props de 0 a 1 para lo que cambia en la historia** (en \`"props"\` de su
    ficha, con su valor de reposo), que se vean de frente y a su tamaño (la tapa que se levanta, el vapor que sale, la
    masa que se infla), y una que lo haga actuar solo mientras vale más de 0 (late, gotea, chispea: con \`t\` en
    \`animar\`), con el detalle de la vida real (lo que salta o se deshace), no solo subir y bajar.
@@ -65,7 +66,7 @@ ${dura ? `- **El usuario pidió unos ${dura} s: el guion tiene unas ${Math.round
 3. \`subtitulos.txt\`: el guion, una frase por renglón (las mismas palabras, en el mismo orden), marcado como en Sloth.
    **Cada frase lleva sus marcas**: lo que no se marca sale fino y gris, así que sin marcas el texto entero se ve
    apagado. \`*negrita*\` en lo que carga sentido (de una a tres palabras por frase: el nombre, la cifra, el verbo que
-   gira), \`[caja]\` en una palabra por frase (la que importa) y \`{Icono}palabra\` (un ícono de Lucide) donde ayude:
+   gira), \`[caja]\` en una palabra por frase (la que importa) y \`{Icono}palabra\` (un ícono de Phosphor, en PascalCase: \`Tooth\`) donde ayude:
    \`El *nervio* deja de [mandar] {Zap}*mensajes*.\`
 4. \`momentos.json\`: un momento cada 2 o 3 segundos de voz (ninguno de más de 4 s). El primero es el primer cuadro y la
    portada: **la cosa protagonista haciendo ya lo que sorprende**. El protagonista vuelve en la mitad de los momentos o
@@ -73,8 +74,14 @@ ${dura ? `- **El usuario pidió unos ${dura} s: el guion tiene unas ${Math.round
    \`{ "palabra": "hierve", "cosa": "olla", "anima": { "hierve": 1 } }\`), cada cambio cuando la voz lo dice y en ese
    orden (el gancho no gasta lo que se explica después), sin \`accion\` encima mientras cambia; \`gris\` para lo
    desmentido. Cinco cosas como mucho. Cada momento enseña aquello de lo que habla la frase. Lo que dice la tarjeta es
-   lo que dice la voz (la misma cifra). ${fotos ? `El usuario trajo ${fotos} foto${fotos > 1 ? 's' : ''}: úsalas como tarjetas \`imagen\` (prueba real), después del gancho.` : 'De dos a tres fotos reales como prueba (tarjetas `imagen`), después del gancho, si las hay.'}
+   lo que dice la voz (la misma cifra). ${fotos ? `El usuario trajo ${fotos} foto${fotos > 1 ? 's' : ''}: úsalas como tarjetas \`imagen\` (prueba real), después del gancho.` : 'De dos a tres fotos reales como prueba (tarjetas `imagen`), después del gancho: las del usuario o, si eligió imágenes generadas, las de `kit.py imagen` (un paciente, el antes); si no tiene ni eligió, propónselo: suben mucho el video.'}
    Un plano distinto en cada momento importante (\`camara\`).
+   **Escenas, como en Sloth** (lo que más arma el video): \`"escenas": { "espejo": { "luz": "noche", "fondo": "#0b1f3a" },
+   "consultorio": { "luz": "dia", "fondo": "#eef5fc" } }\` y \`"escena"\` en el momento que la abre. Cada escena es un lugar
+   con su luz (\`estudio\`, \`dia\`, \`atardecer\`, \`noche\`, \`vela\`, \`neon\`) y su fondo; lo de esa escena se coloca alrededor
+   del protagonista (o en su \`"en": [x, z]\`) y se queda puesto. Dos o tres escenas que cuentan el antes y el después (el
+   problema de noche, la solución de día). **Los íconos son de Phosphor** (\`"icono": "Camera"\`, en PascalCase): salen
+   sólidos en 3D; usa los colores con significado (\`protagonista\`, \`segundo\`, \`regla\`, \`dinero\`, \`pierde\`).
 5. \`node motor3d/explicativo/hacer.mjs explicativo --revisa\` hasta que diga ✓ (dice todo lo que falla de una vez).
 6. \`node motor3d/explicativo/hacer.mjs explicativo --previa\` y **mira \`previas/hoja.jpg\`**: que cada momento enseñe lo que
    se dice, que nada se tape ni se corte y que se entienda sin sonido. Corrige y repite, **dos vueltas como mucho**: solo
@@ -92,10 +99,13 @@ descartes porque el estilo sea 3D. Cada pieza, en el momento de la frase que la 
 - **Imágenes**: una foto de prueba es una tarjeta \`imagen\`; un objeto o personaje sin fondo (\`kit.py imagen "…" --recorte\`,
   o una foto suya recortada) puede ser **una cosa del mundo**: \`"cosas": { "abuela": { "imagen": "../medios/img-….png" } }\`,
   de pie en la fila y siempre de frente a la cámara.
-- **Música** (arriba en momentos.json): \`"musica": { "archivo": "../medios/musica-….mp3", "volumen": 0.18 }\`; elígela con
-  \`python kit/kit.py musica --animo <ánimo>\` y cópiala con \`--usar\`, o la que trajo el usuario. Se agacha sola cuando habla
-  la voz y se va al final. Sin pedido, una suave del ánimo de la historia le da vida.
-- **Efectos de sonido: por defecto, ninguno** (el video ya lleva voz y música). Solo si el usuario los pide o si lo que se
+- **El cierre de la marca**: si el usuario trajo su logo (un video o una imagen), va en
+  \`"cierre": { "clip": "../entrada/logo.mp4", "dura": 3 }\` (o \`"imagen"\`): sale DESPUÉS de que termina la voz, a pantalla
+  completa y sin texto. Nunca como \`clip\` de un momento mientras se habla.
+- **Música: solo si el usuario la pidió o la trajo** (sin pedido, el video va sin música: solo la voz). Va arriba en
+  momentos.json: \`"musica": { "archivo": "../medios/musica-….mp3", "volumen": 0.18 }\`; la suya, o una de
+  \`python kit/kit.py musica --animo <ánimo>\` copiada con \`--usar\`. Se agacha sola cuando habla la voz y se va al final.
+- **Efectos de sonido: por defecto, ninguno**. Solo si el usuario los pide o si lo que se
   ve hace ese ruido en la vida real (una puerta, monedas, una página, una campanilla): \`"sonido": "puerta"\` en ese momento
   (o \`{ "sonido": "monedas", "volumen": 0.4, "desfase": 0.2 }\`), de la biblioteca de grabaciones reales
   (\`python kit/kit.py sonidos\`). Pocos, y nunca uno por costumbre en cada cosa que entra.

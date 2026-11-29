@@ -1,0 +1,41 @@
+{
+ "nombre": "Sonrisa (diseño de sonrisa)",
+ "descripcion": "Boca de frente, sin cara: labios esculpidos con sus arrugas, arcada superior con incisivos, laterales, caninos y premolares, encía festoneada y los dientes de abajo. Muestra los problemas reales (una mancha, los bordes desgastados, la esquina rota de un lateral, un hueco entre los centrales) y el diseño de sonrisa que lo arregla todo, con un destello que recorre los dientes. La mejor para videos dentales.",
+ "etiquetas": [
+  "boca",
+  "dientes",
+  "sonrisa",
+  "dental",
+  "odontología",
+  "labios",
+  "diente",
+  "diseño de sonrisa",
+  "carillas",
+  "encía"
+ ],
+ "opciones": {
+  "colorLabios": "#ffffff"
+ },
+ "estados": [
+  "abre 0-1",
+  "mancha 0-1",
+  "desgaste 0-1",
+  "roto 0-1",
+  "espacio 0-1",
+  "diseno 0-1",
+  "brilla 0-1"
+ ],
+ "props": {
+  "abre": 0,
+  "mancha": 0,
+  "desgaste": 0,
+  "roto": 0,
+  "espacio": 0,
+  "diseno": 0,
+  "brilla": 0
+ },
+ "origen": "Hecha por el agente del usuario en un video de OdontoHouse (Sloth), pasada a Three.js para Recorte",
+ "base": {
+  "abre": 1
+ }
+}

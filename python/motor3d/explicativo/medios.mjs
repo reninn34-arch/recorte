@@ -98,6 +98,25 @@ export function clipsDe(datos, base, linea, W, H) {
     const r = rectClip(c, info.ancho / info.alto, W, H)
     clips.push({ n: m.n, ruta, t0: m.t0, t1: m.t1, desde, vel, modo: c.modo || 'ventana', alfa, sonido: Boolean(c.sonido) && info.sonido, volumen: Number(c.volumen ?? 0.6), r, img: `clip-${m.n}.png` })
   })
+  // el cierre de la marca ("cierre": su logo, en video o imagen): después de la voz, a pantalla completa, sin texto
+  const ci = datos?.cierre
+  if (ci && linea?.cierre) {
+    const src = ci.clip || ci.imagen || ci.src
+    const ruta = src && buscar(base, src)
+    if (!src) errores.push('"cierre": pon "clip" (el video del logo) o "imagen" (el logo en imagen)')
+    else if (!ruta) errores.push(`"cierre": no encuentro «${src}» (pon la ruta desde la carpeta de momentos.json, como "../entrada/logo.mp4")`)
+    else {
+      const info = probar(ruta)
+      const esImagen = /\.(png|jpe?g|webp)$/i.test(ruta)
+      if (!info?.ancho) errores.push(`"cierre": «${src}» no es un video ni una imagen que ffmpeg pueda leer`)
+      else {
+        const asp = info.ancho / info.alto, cuadro = W / H
+        // del mismo formato: llena el cuadro; si no, entero sobre el fondo (un logo cuadrado no se corta)
+        const r = Math.abs(asp - cuadro) / cuadro < 0.2 ? { x: 0, y: 0, w: W, h: H } : asp > cuadro ? { x: 0, y: par((H - W / asp) / 2), w: W, h: par(W / asp) } : { x: par((W - H * asp) / 2), y: 0, w: par(H * asp), h: H }
+        clips.push({ n: 'cierre', ruta, t0: linea.cierre.t0, t1: linea.cierre.t1, desde: Number(ci.desde) || 0, vel: 1, modo: 'completa', alfa: false, imagen: esImagen, sonido: Boolean(ci.sonido) && info.sonido, volumen: Number(ci.volumen ?? 0.8), r, img: 'clip-cierre.png' })
+      }
+    }
+  }
   return { clips, errores, avisos }
 }
 
@@ -105,7 +124,7 @@ export function clipsDe(datos, base, linea, W, H) {
 export function posters(clips, carpeta) {
   for (const c of clips) {
     const dec = c.alfa && /\.webm$/i.test(c.ruta) ? ['-c:v', 'libvpx-vp9'] : []
-    spawnSync(FFMPEG, ['-v', 'error', '-y', '-ss', String(c.desde + 0.05), ...dec, '-i', c.ruta, '-frames:v', '1', join(carpeta, 'img', c.img)])
+    spawnSync(FFMPEG, ['-v', 'error', '-y', ...(c.imagen ? [] : ['-ss', String(c.desde + 0.05)]), ...dec, '-i', c.ruta, '-frames:v', '1', join(carpeta, 'img', c.img)])
   }
 }
 
@@ -121,10 +140,11 @@ export function componerClips(mudo, salida, clips, W, H, fps = 30) {
   clips.forEach((c, i) => {
     const k = i + 1, dura = c.t1 - c.t0
     const dec = c.alfa && /\.webm$/i.test(c.ruta) ? ['-c:v', 'libvpx-vp9'] : []
-    ent.push('-ss', String(c.desde), ...dec, '-i', c.ruta)
+    if (c.imagen) ent.push('-loop', '1', '-framerate', String(fps), '-t', dura.toFixed(3), '-i', c.ruta)
+    else ent.push('-ss', String(c.desde), ...dec, '-i', c.ruta)
     const { w, h } = c.r
     let f = `[${k}:v]setpts=(PTS-STARTPTS)/${c.vel},fps=${fps},`
-    f += c.modo === 'capa' ? `scale=${w}:${h},` : `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},`
+    f += c.modo === 'capa' || c.modo === 'completa' ? `scale=${w}:${h},` : `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},`
     f += `setsar=1,format=yuva420p,tpad=stop_mode=clone:stop_duration=${dura.toFixed(2)},trim=duration=${dura.toFixed(3)}`
     // las esquinas redondas de la ventana y el fundido de la pantalla con el fondo
     if (c.modo === 'ventana' && c.r.radio) {
@@ -135,7 +155,7 @@ export function componerClips(mudo, salida, clips, W, H, fps = 30) {
       const b = Math.round(h * 0.12)
       f += c.r.funde === 'arriba' ? `,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='alpha(X,Y)*min(1,Y/${b})'` : `,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='alpha(X,Y)*min(1,(H-Y)/${b})'`
     }
-    f += `,fade=t=in:st=0:d=${ENTRA}:alpha=1,fade=t=out:st=${Math.max(0, dura - SALE).toFixed(3)}:d=${SALE}:alpha=1,setpts=PTS+${c.t0.toFixed(3)}/TB[c${k}]`
+    f += `,fade=t=in:st=0:d=${ENTRA}:alpha=1,${c.modo === 'completa' ? '' : `fade=t=out:st=${Math.max(0, dura - SALE).toFixed(3)}:d=${SALE}:alpha=1,`}setpts=PTS+${c.t0.toFixed(3)}/TB[c${k}]`
     partes.push(f)
     partes.push(`${ultimo}[c${k}]overlay=${c.r.x}:${c.r.y}:eof_action=pass:enable='between(t,${c.t0.toFixed(3)},${c.t1.toFixed(3)})'[v${k}]`)
     ultimo = `[v${k}]`
@@ -234,6 +254,7 @@ export function mezclar({ video, voz, efectos, sonidos = [], musica, clips = [],
     pistas.push(`[sf${i}]`)
   })
   clips.filter((c) => c.sonido).forEach((c, i) => {
+    if (c.imagen) return
     const k = entrada('-ss', String(c.desde), '-i', c.ruta)
     const dura = c.t1 - c.t0
     partes.push(`[${k}:a]aresample=48000,aformat=channel_layouts=stereo,atempo=${c.vel},atrim=0:${dura.toFixed(3)},asetpts=PTS-STARTPTS,volume=${c.volumen},afade=t=in:d=0.1,afade=t=out:st=${Math.max(0, dura - 0.2).toFixed(3)}:d=0.2,adelay=${Math.round(c.t0 * 1000)}:all=1[cl${i}]`)

@@ -47,7 +47,7 @@ try {
   malo.momentos[7].pose = 'baila'
   const res = H.revisar({ ...p, datos: malo, iconos: Object.fromEntries(Object.entries(p.iconos).filter(([k]) => k !== 'CookingPott')) })
   const todo = res.errores.join('\n')
-  for (const e of [/no tiene el ícono «CookingPott».*¿«cooking-pot»\?/, /no hay modelo «no-existe»/, /«brochaa» no está en "cosas".*¿«brocha»\?/, /plano: «lejano» no existe/, /no dice «tortilla»/, /tarjeta \(cifra\): le falta "valor"/, /no encuentro la imagen «no-esta.jpg»/, /tarjeta.tipo: «grafica» no existe/, /"contador" necesita "nota"/, /pide la pose «baila» pero no hay "personaje"/]) assert.match(todo, e)
+  for (const e of [/no hay el ícono «CookingPott».*¿«cooking-pot»\?/, /no hay modelo «no-existe»/, /«brochaa» no está en "cosas".*¿«brocha»\?/, /plano: «lejano» no existe/, /no dice «tortilla»/, /tarjeta \(cifra\): le falta "valor"/, /no encuentro la imagen «no-esta.jpg»/, /tarjeta.tipo: «grafica» no existe/, /"contador" necesita "nota"/, /pide la pose «baila» pero no hay "personaje"/]) assert.match(todo, e)
   console.log(`el revisor dice las ${res.errores.length} cosas que fallan ✓`)
 
   // 3b. La voz que genera Recorte por frases (kit.py voz): se junta en una sola y cada palabra cae en su frase
@@ -202,6 +202,69 @@ try {
     console.log('efectos: ninguno por defecto, los que pide un momento son grabaciones reales ✓')
   }
 
+  // 3b5. Como en Sloth: escenas con su luz y su fondo (lo de una escena alrededor de su centro y quieto), íconos de
+  // Phosphor sólidos y la boca del diseño de sonrisa en la biblioteca
+  {
+    const datos = {
+      escenas: { espejo: { luz: 'noche', fondo: '#0b1f3a' }, consultorio: { luz: 'dia', fondo: '#eef5fc' } },
+      cosas: { boca: { modelo: 'x' }, cam: { icono: 'Camera' }, cara: { icono: 'UserFocus', en: [-1.8, 0.2] } },
+      momentos: [{ t: 0, escena: 'espejo', cosa: 'boca' }, { t: 1, cosa: 'cam' }, { t: 2, cosa: 'boca' }, { t: 3, escena: 'consultorio', cosa: 'boca' }, { t: 4, cosa: 'cara' }],
+    }
+    const r = L.resolver(datos, [], { duracion: 6 })
+    assert.deepEqual(r.errores, [])
+    assert.equal(r.visitas.boca.length, 2, 'en su escena, volver a la boca no la mueve: una visita por escena')
+    const [esp, con] = r.escenas
+    assert.deepEqual([esp.luz, con.luz], ['noche', 'dia'])
+    assert.ok(Math.hypot(r.visitas.cam[0].p[0] - esp.centro[0], r.visitas.cam[0].p[2] - esp.centro[2]) < 3, 'la cámara, alrededor de la boca')
+    assert.deepEqual(r.visitas.cara[0].p, [con.centro[0] - 1.8, 0, con.centro[2] + 0.2], 'su "en"')
+    assert.deepEqual(r.temas.map((x) => [x.tema, x.fondo]), [['oscuro', '#0b1f3a'], ['claro', '#eef5fc']])
+    assert.match(L.resolver({ ...datos, momentos: [{ t: 0, escena: 'espejoo', cosa: 'boca' }] }, [], { duracion: 2 }).errores.join(), /la escena «espejoo» no está en "escenas".*¿«espejo»\?/)
+    // "vez" cuenta desde el principio de la voz, como en Sloth, y una palabra parecida vale
+    const pal = L.palabrasDeTexto('un diseño de sonrisa no es todo, un diseño es crear. y cómo funcional al morder.')
+    const rv = L.resolver({ cosas: { a: { icono: 'X' } }, momentos: [{ palabra: 'un diseño', cosa: 'a' }, { palabra: 'crear' }, { palabra: 'un diseño', vez: 2 }, { palabra: 'cómo funciona' }] }, pal)
+    assert.deepEqual(rv.errores, [])
+    // los íconos de Phosphor (rellenos, 3D sólidos) antes que Lucide
+    const pi = H.prepararContexto(EJEMPLO)
+    assert.ok(pi.iconos.CookingPot?.ph?.length, 'CookingPot sale de Phosphor')
+    const ph = JSON.parse(readFileSync('python/motor3d/explicativo/phosphor.json', 'utf8'))
+    assert.ok(Object.keys(ph).length > 1400 && ph.tooth && ph['user-focus'])
+    // la boca del diseño de sonrisa: sus estados, sin importar nada
+    const M = H.leerModelo('python/motor3d/explicativo', 'sonrisa-diseno')
+    assert.ok(M && !M.fallas.length, JSON.stringify(M?.fallas))
+    assert.deepEqual(M.props, ['abre', 'mancha', 'desgaste', 'roto', 'espacio', 'diseno', 'brilla'])
+    console.log('como en Sloth: escenas con su luz, cosas alrededor, íconos sólidos de Phosphor y la boca del diseño de sonrisa ✓')
+  }
+
+  // 3b6. El cierre de la marca: el logo después de la voz, a pantalla completa (antes el agente lo ponía como clip
+  // mientras hablaba, con los subtítulos encima)
+  {
+    const M = await import('../python/motor3d/explicativo/medios.mjs')
+    const dir = join(tmp, 'cierre')
+    cpSync(EJEMPLO, join(dir, 'explicativo'), { recursive: true })
+    const { mkdirSync } = await import('node:fs')
+    mkdirSync(join(dir, 'entrada'), { recursive: true })
+    assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=gold:s=360x640:r=30:d=2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', join(dir, 'entrada', 'logo.mp4')]).status, 0)
+    const e = join(dir, 'explicativo')
+    const m = JSON.parse(readFileSync(join(e, 'momentos.json'), 'utf8'))
+    const sin = H.revisar(H.prepararContexto(e)).linea
+    m.cierre = { clip: '../entrada/logo.mp4', dura: 2.5 }
+    writeFileSync(join(e, 'momentos.json'), JSON.stringify(m))
+    const pc = H.prepararContexto(e), rc = H.revisar(pc)
+    assert.deepEqual(rc.errores, [])
+    assert.ok(Math.abs(rc.linea.duracion - (sin.duracion + 2.5)) < 0.02, 'el cierre alarga el video: va después de la voz')
+    assert.equal(rc.linea.cierre.t0, rc.linea.momentos.at(-1).t1, 'el último momento acaba donde empieza el cierre')
+    assert.ok(rc.linea.cierre.t0 >= pc.palabras.at(-1).fin, 'el cierre empieza cuando ya terminó la voz')
+    const c = M.clipsDe(pc.datos, e, rc.linea, 1080, 1920).clips.find((x) => x.n === 'cierre')
+    assert.ok(c && c.modo === 'completa' && c.r.w === 1080 && c.r.h === 1920, 'a pantalla completa')
+    // el logo como clip del último momento: el revisor avisa que va en "cierre"
+    delete m.cierre
+    m.momentos.at(-1).clip = '../entrada/logo.mp4'
+    delete m.momentos.at(-1).tarjeta
+    writeFileSync(join(e, 'momentos.json'), JSON.stringify(m))
+    assert.ok(H.revisar(H.prepararContexto(e)).avisos.some((x) => /ponlo en "cierre"/.test(x)))
+    console.log('el cierre de la marca va después de la voz, a pantalla completa y sin texto ✓')
+  }
+
   // 3c. El manual del agente para la tarjeta Explicativo 3D
   {
     const { seccionExplicativo } = await import('../src/main/explicativo.ts')
@@ -220,6 +283,9 @@ try {
     assert.match(seccionExplicativo({ formato: 'vertical', adjuntos: [], duracion: 35 }, false), /unos 35 s: el guion tiene unas 119 palabras/)
     assert.match(sinVoz, /dos vueltas como mucho/)
     assert.match(sinVoz, /Efectos de sonido: por defecto, ninguno/)
+    assert.match(sinVoz, /Escenas, como en Sloth/)
+    assert.match(sinVoz, /Los íconos son de Phosphor/)
+    assert.match(sinVoz, /El cierre de la marca/)
     assert.match(sinVoz, /"modo": "ventana"/)
     assert.match(sinVoz, /kit\/kit\.py musica/)
     assert.match(sinVoz, /"anima": \{ "hierve": 1 \}/)

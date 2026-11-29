@@ -40,12 +40,15 @@ function icono(ctx, paths, x, y, lado, color, grosor = 2.4) {
   if (!paths) return
   ctx.save()
   ctx.translate(x, y)
-  ctx.scale(lado / 24, lado / 24)
+  const vb = paths.vb || 24
+  ctx.scale(lado / vb, lado / vb)
   ctx.strokeStyle = color
+  ctx.fillStyle = color
   ctx.lineWidth = grosor
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  for (const p of paths) ctx.stroke(p)
+  // Phosphor relleno (como en Sloth) o Lucide de trazo
+  for (const p of paths) paths.relleno ? ctx.fill(p) : ctx.stroke(p)
   ctx.restore()
 }
 

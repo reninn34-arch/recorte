@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { SVGLoader } from 'three/addons/loaders/SVGLoader.js'
 import { U } from './escenario.js'
 import DATOS from './datos.js'
-import { PALETA, SIGNIFICA, alzaDe, propsEn, resolver, tamDe, visitaEn } from './linea.js'
+import { LUCES, PALETA, SIGNIFICA, alzaDe, propsEn, resolver, tamDe, visitaEn } from './linea.js'
 import { coloresDe, dibujar } from './tarjetas.js'
 import { normal } from './director-linea.js'
 
@@ -20,14 +20,40 @@ const ASPECTO = VERTICAL ? 9 / 16 : 16 / 9
 // Sin acabado de cine (ni curva de tono, ni viñeta, ni grano), como Sloth: el fondo del 3D sale del color exacto del
 // fondo, y el degradado de arriba y abajo se funde sin que se note la unión. Con viñeta y curva, el fondo cambiaba un
 // poco de color y se veía una franja.
-export const ACABADO = { tono: 'ninguno', exposicion: 1.0, brillo: 0.08, umbral: 1.4, vineta: 0, grano: 0, obturador: 0.5, fov: 40, fondo: '#14161c' }
+export const ACABADO = { tono: 'neutro', exposicion: 1.0, brillo: 0.08, umbral: 1.4, vineta: 0, grano: 0, obturador: 0.5, fov: 40, fondo: '#14161c' }
 const pal = { ...PALETA, ...(DATOS.paleta || {}) }
 const colorDe = (c, otro = SIGNIFICA.protagonista) => (c ? SIGNIFICA[c] ?? c : otro)
 const mm = (x) => (2 * Math.atan(18 / x) * 180) / Math.PI // lente en mm a campo vertical (lado largo de 36 mm)
 const LENTE = { angular: 24, normal: 50, tele: 135 }
 
 // ---- los íconos de Lucide como tubos gruesos (el trazo hecho volumen)
+/** Un ícono de Phosphor (relleno) extruido: sólido, con bisel, de plástico brillante, a 24 de alto como los de Lucide. */
+function solido(ds, color) {
+  const datos = new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">${ds.map((d) => `<path d="${d}"/>`).join('')}</svg>`)
+  const formas = datos.paths.flatMap((p) => SVGLoader.createShapes(p))
+  const caja = new THREE.Box2()
+  const vol = formas.map((sh) => {
+    const v = (pts) => pts.map((q) => new THREE.Vector2(q.x, -q.y))
+    const n = new THREE.Shape(v(sh.getPoints(16)))
+    n.holes = sh.holes.map((h) => new THREE.Path(v(h.getPoints(16))))
+    n.getPoints(1).forEach((q) => caja.expandByPoint(q))
+    return n
+  })
+  const tam = caja.getSize(new THREE.Vector2()), centro = caja.getCenter(new THREE.Vector2())
+  const k = 24 / Math.max(tam.x, tam.y, 1e-3)
+  const geo = new THREE.ExtrudeGeometry(vol, { depth: 0.16 * 24 / k, bevelEnabled: true, bevelThickness: 0.03 * 24 / k, bevelSize: 0.02 * 24 / k, bevelSegments: 3, curveSegments: 16 })
+  geo.translate(-centro.x, -centro.y, 0)
+  geo.scale(k, k, k)
+  geo.computeVertexNormals()
+  const m = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color, roughness: 0.28, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.15 }))
+  m.castShadow = true
+  const g = new THREE.Group()
+  g.add(m)
+  return g
+}
+
 function glifo(nodos, color) {
+  if (nodos?.ph) return solido(nodos.ph, color)
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${nodos.map(([t, a]) => `<${t} ${Object.entries(a).map(([k, v]) => `${k}="${v}"`).join(' ')}/>`).join('')}</svg>`
   const datos = new SVGLoader().parse(svg)
   const g = new THREE.Group()
@@ -53,30 +79,71 @@ function glifo(nodos, color) {
   return g
 }
 
+// La curva «neutro» del motor (escenario.js), en JS: suaviza los colores como en Sloth, pero oscurece un poco los
+// fondos. El fondo, la niebla y el piso se pintan con el color de ANTES de la curva, para que después quede exacto (y el
+// degradado de arriba y abajo, que va con el color del fondo, se funda sin franja).
+const neutro = ([r, g, b]) => {
+  const m = Math.min(r, g, b), off = m < 0.08 ? m - 6.25 * m * m : 0.04
+  let c = [r - off, g - off, b - off]
+  const p = Math.max(...c)
+  if (p < 0.76) return c
+  const q = 1 - 0.0576 / (p - 0.52)
+  c = c.map((x) => (x * q) / p)
+  const k = 1 - 1 / (0.15 * (p - q) + 1)
+  return c.map((x) => x + (q - x) * k)
+}
+const antesDeLaCurva = (col) => {
+  const meta = [col.r, col.g, col.b]
+  let x = meta.slice()
+  for (let i = 0; i < 24; i++) { const y = neutro(x); x = x.map((v, k) => Math.max(0, v + (meta[k] - y[k]))) }
+  return new THREE.Color(x[0], x[1], x[2])
+}
+
 export async function construir(E) {
   const { scene } = E
   // ---- el estudio: un cuarto que se refleja, una luz principal con sombra y un contraluz del color de la luz
   E.entorno({ arriba: '#cfd6e6', horizonte: '#8d96a8', abajo: '#2a2d36', intensidad: 0.55, paneles: [{ pos: [-6, 9, 8], tam: [10, 8], color: '#ffffff', potencia: 2.6 }, { pos: [8, 5, -6], tam: [5, 8], color: pal.luz, potencia: 1.6 }] })
   const ancho = Math.max(10, L.huecos * 4.4 + 8)
-  const principal = E.sol({ desde: [-6, 12, 9], hacia: [ancho / 2 - 4, 0, 0], color: '#ffffff', potencia: 2.4, cubre: ancho, suave: 0.6 })
-  const contra = new THREE.DirectionalLight(pal.luz, 1.2)
-  contra.position.set(6, 5, -10)
-  scene.add(contra)
-  const relleno = new THREE.HemisphereLight('#ffffff', '#222', 0.6)
+  // las luces como en Sloth: siguen a lo que se mira (la sombra cae siempre cerca y nítida) y toman la luz de la escena
+  // (noche, día, estudio…): la principal con sombra, un contraluz que recorta y el cielo que rellena
+  const principal = E.sol({ desde: [3.5, 9, 6], hacia: [0, 0, 0], color: '#fff4e6', potencia: 2.4, cubre: 8, suave: 0.6, lejos: 40 })
+  const contra = new THREE.DirectionalLight(pal.luz, 2.6)
+  scene.add(contra, contra.target)
+  const relleno = new THREE.HemisphereLight('#ffffff', '#d8d8d8', 0.25)
   scene.add(relleno)
-  void principal
 
-  // el piso con su cuadrícula, del color del fondo; la niebla funde el mundo con el fondo a lo lejos
-  const rejilla = U.lienzo(512, 512, (ctx) => {
-    ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, 512, 512)
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 3
-    for (let i = 0; i <= 512; i += 128) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke() }
-  }, { repetir: [ancho / 2, 20] })
-  const piso = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(400, ancho * 8), 400), new THREE.MeshStandardMaterial({ color: '#808080', roughness: 0.85, map: DATOS.rejilla === false ? null : rejilla }))
+  // el piso como en Sloth: del color exacto del fondo y sin luz (se funde con la niebla), una cuadrícula apenas
+  // marcada y, encima, solo las sombras. El de antes era un piso iluminado con líneas blancas: se veía gris y sucio
+  const LADO = Math.max(400, ancho * 8)
+  const piso = new THREE.Mesh(new THREE.PlaneGeometry(LADO, LADO), new THREE.MeshBasicMaterial({ color: '#808080', polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 }))
   piso.rotation.x = -Math.PI / 2
-  piso.position.set(ancho / 2 - 4, 0, -10)
-  piso.receiveShadow = true
+  piso.position.set(ancho / 2 - 4, 0, 0)
   scene.add(piso)
+  let rejilla = null
+  if (DATOS.rejilla !== false) {
+    const pts = []
+    for (let i = -LADO / 2; i <= LADO / 2; i += 1) pts.push(i, 0, -LADO / 2, i, 0, LADO / 2, -LADO / 2, 0, i, LADO / 2, 0, i)
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
+    rejilla = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#808080' }))
+    rejilla.position.set(Math.round(ancho / 2 - 4), 0.002, 0)
+    scene.add(rejilla)
+  }
+  const sombras = new THREE.Mesh(new THREE.PlaneGeometry(LADO, LADO), new THREE.ShadowMaterial({ opacity: 0.45, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }))
+  sombras.rotation.x = -Math.PI / 2
+  sombras.position.set(ancho / 2 - 4, 0.004, 0)
+  sombras.receiveShadow = true
+  scene.add(sombras)
+  /** La luz en el segundo t: la de su escena, con ~0,66 s de paso al cambiar de una a otra. */
+  const luzEn = (t) => {
+    const de = (tr) => { const l = LUCES[tr?.luz || 'estudio']; return { ...l, contra: l.contra || pal.luz } }
+    const k = L.escenas.findLastIndex((x) => x.desde <= t)
+    const ahora = de(L.escenas[k])
+    if (k <= 0 || t - L.escenas[k].desde >= 0.66) return ahora
+    const antes = de(L.escenas[k - 1]), q = (t - L.escenas[k].desde) / 0.66
+    const col = (a, b) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), q).getHexString()
+    return { principal: col(antes.principal, ahora.principal), fuerza: U.mezcla(antes.fuerza, ahora.fuerza, q), contra: col(antes.contra, ahora.contra), contraFuerza: U.mezcla(antes.contraFuerza, ahora.contraFuerza, q), cielo: U.mezcla(antes.cielo, ahora.cielo, q), alto: U.mezcla(antes.alto, ahora.alto, q) }
+  }
   scene.fog = new THREE.Fog('#14161c', 12, 34)
   scene.background = new THREE.Color('#14161c')
 
@@ -132,7 +199,9 @@ export async function construir(E) {
     obj.position.set(-centro.x * k, -caja.min.y * k + alzaDe(c), -centro.z * k)
     cuerpo.rotation.y = ((Number(c.giro) || 0) * Math.PI) / 180
     const mallas = []
-    obj.traverse((h) => { if (h.isMesh) { h.castShadow = true; h.receiveShadow = true; const m = h.material.clone(); h.material = m; mallas.push({ m, color: m.color.clone() }) } })
+    // un modelo maneja sus materiales y sus sombras (la boca tiene sombreadores propios: clonarlos o repintarlos los
+    // rompía); a los íconos y a las imágenes se les clona el material para apagarlos cuando no son el foco
+    if (!c.modelo) obj.traverse((h) => { if (h.isMesh) { h.castShadow = true; h.receiveShadow = true; const m = h.material.clone(); h.material = m; mallas.push({ m, color: m.color.clone() }) } })
     scene.add(grupo)
     cosas[id] = { id, c, grupo, cuerpo, obj, mallas, tam: tamDe(c), alto: s.y * k + alzaDe(c), ancho: Math.max(s.x, s.z) * k }
   }
@@ -189,7 +258,8 @@ export async function construir(E) {
   // el cierre: lo que quedó en el mundo (cada cosa en su última visita) se junta en una fila apretada, de izquierda a
   // derecha como entró, y la cámara se aleja hasta verla entera. Antes encuadraba todos los huecos: con un protagonista
   // que vuelve siete veces la fila medía 60 m y todo salía diminuto.
-  const CIERRE = Math.max(0, L.duracion - 1.6)
+  // la fila se junta al final de la voz: si hay un cierre de la marca (el logo), antes de él
+  const CIERRE = Math.max(0, (L.cierre ? L.cierre.t0 : L.duracion) - 1.6)
   const finales = Object.values(cosas).map((o) => ({ o, v: visitaEn(L, o.id, CIERRE) })).filter((x) => x.v).sort((a, b) => a.v.p[0] - b.v.p[0])
   const paso = Math.max(1.6, ...finales.map((x) => x.o.ancho)) * 1.35
   const centroX = finales.length ? finales.reduce((a, x) => a + x.v.p[0], 0) / finales.length : 0
@@ -225,13 +295,14 @@ export async function construir(E) {
   }
 
   // ---- los temas: oscuro y claro repintan el mismo mundo (el fondo, el piso, la niebla, la luz)
-  const colTema = (tema) => new THREE.Color(tema === 'claro' ? pal.claro : pal.oscuro)
+  // el color de un tema: el fondo de su escena si lo trae (la noche azul, el consultorio), si no el de la paleta
+  const colTema = (x) => new THREE.Color(x.fondo || (x.tema === 'claro' ? pal.claro : pal.oscuro))
   const temaEn = (t) => {
     let i = 0
     while (i + 1 < L.temas.length && L.temas[i + 1].t <= t) i++
-    const actual = colTema(L.temas[i].tema)
+    const actual = colTema(L.temas[i])
     const k = i > 0 ? U.limitar((t - L.temas[i].t) / 0.25) : 1
-    const antes = i > 0 ? colTema(L.temas[i - 1].tema) : actual
+    const antes = i > 0 ? colTema(L.temas[i - 1]) : actual
     return { color: antes.clone().lerp(actual, k), claro: (L.temas[i].tema === 'claro') === (k > 0.5), k }
   }
 
@@ -241,6 +312,7 @@ export async function construir(E) {
   const frases = DATOS.__frases || []
   const ICONOS2D = {}
   for (const [n, nodos] of Object.entries(DATOS.__iconos || {})) {
+    if (nodos.ph) { const l = nodos.ph.map((d) => new Path2D(d)); l.relleno = true; l.vb = 256; ICONOS2D[n] = l; continue }
     ICONOS2D[n] = nodos.map(([tag, a]) => {
       const p = new Path2D()
       if (tag === 'path') p.addPath(new Path2D(a.d))
@@ -271,7 +343,7 @@ export async function construir(E) {
   const dibujarClips = (ctx, t, W, H) => {
     for (const c of CLIPS) {
       if (t < c.t0 || t > c.t1) continue
-      const a = Math.min(U.limitar((t - c.t0) / 0.2), U.limitar((c.t1 - t) / 0.15))
+      const a = c.modo === 'completa' ? U.limitar((t - c.t0) / 0.2) : Math.min(U.limitar((t - c.t0) / 0.2), U.limitar((c.t1 - t) / 0.15))
       const x = c.x * W, y = c.y * H, w = c.w * W, h = c.h * H, R = c.radio * Math.min(W, H)
       ctx.save()
       ctx.globalAlpha = a
@@ -382,6 +454,14 @@ export async function construir(E) {
     else { g.addColorStop(0, fondo + '00'); g.addColorStop(0.66, fondo + '00'); g.addColorStop(0.8, fondo); g.addColorStop(1, fondo) }
     ctx.fillStyle = g
     ctx.fillRect(0, 0, W, H)
+    // el cierre de la marca: ya terminó la voz; solo el logo, a pantalla completa, sin texto (antes el agente lo ponía
+    // como un clip mientras hablaba, con los subtítulos y el degradado encima)
+    if (L.cierre && t >= L.cierre.t0) {
+      const a = U.limitar((t - L.cierre.t0) / 0.3)
+      ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = DATOS.cierre?.fondo || '#000000'; ctx.fillRect(0, 0, W, H); ctx.restore()
+      dibujarClips(ctx, t, W, H)
+      return
+    }
     // los clips de este momento (su primer cuadro; el video va encima después del render)
     dibujarClips(ctx, t, W, H)
     // las tarjetas: clavadas sobre su cosa, dentro de la franja del mundo; entran desenfocadas y un poco grandes
@@ -536,7 +616,7 @@ export async function construir(E) {
     const f = frases[n]
     // como Sloth: la negrita y la caja son las que marca subtitulos.txt (*negrita*, [caja]); sin marcas, todo es relleno
     const fichas = f.p.map((w) => {
-      const clave = Boolean(w.k)
+      const clave = Boolean(w.k || w.c) // la de la caja también va en negrita, como en Sloth
       ctx.font = `${clave ? 800 : 600} ${TAM}px FigtreeSubs, sans-serif`
       const icono = w.i && ICONOS2D[w.i] ? w.i : null
       return { ...w, clave, icono, ancho: ctx.measureText(w.w).width - TAM * 0.01 * w.w.length + (icono ? ICON : 0) }
@@ -589,9 +669,10 @@ export async function construir(E) {
           const lado = TAM * 0.92
           ctx.save()
           ctx.translate(xx, yy + TAM * 0.14)
-          ctx.scale(lado / 24, lado / 24)
-          ctx.strokeStyle = color; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'
-          for (const p of ICONOS2D[fi.icono]) ctx.stroke(p)
+          const ic = ICONOS2D[fi.icono], vb = ic.vb || 24
+          ctx.scale(lado / vb, lado / vb)
+          ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'
+          for (const p of ic) ic.relleno ? ctx.fill(p) : ctx.stroke(p)
           ctx.restore()
           xx += ICON
         }
@@ -608,10 +689,13 @@ export async function construir(E) {
   const gris = new THREE.Color('#8a8f98')
   E.alActualizar((t) => {
     const tema = temaEn(t)
-    scene.background.copy(tema.color)
-    scene.fog.color.copy(tema.color)
-    piso.material.color.copy(tema.color)
-    relleno.intensity = tema.claro ? 1.0 : 0.55
+    const base = antesDeLaCurva(tema.color)
+    scene.background.copy(base)
+    scene.fog.color.copy(base)
+    piso.material.color.copy(base)
+    // la cuadrícula, apenas: el fondo con un 7 % de blanco (oscuro) o un 8 % de negro (claro), como en Sloth
+    if (rejilla) rejilla.material.color.copy(antesDeLaCurva(tema.color.clone().lerp(new THREE.Color(tema.claro ? '#000000' : '#ffffff'), tema.claro ? 0.084 : 0.067)))
+    sombras.material.opacity = tema.claro ? 0.2 : 0.5
     const momento = L.momentos.find((m) => t >= m.t0 && t < m.t1) ?? L.momentos.at(-1)
     for (const o of Object.values(cosas)) {
       const v = visitaEn(L, o.id, t)
@@ -625,7 +709,8 @@ export async function construir(E) {
       o.grupo.scale.setScalar(Math.max(0.001, e))
       // lo que hace una y otra vez (golpea, late, tiembla, gira, salta), desde el momento que lo pide
       let accion = null, desde = 0
-      for (const m of L.momentos) if (m.t0 <= t && m.datos.cosa === o.id && m.datos.accion) { accion = m.datos.accion; desde = m.t0 }
+      // la acción dura su momento, como en Sloth (la boca que temblaba en «No te mientas» seguía temblando hasta el final)
+      for (const m of L.momentos) if (m.t0 <= t && t < m.t1 && m.datos.cosa === o.id && m.datos.accion) { accion = m.datos.accion; desde = m.t0 }
       o.cuerpo.position.y = 0; o.cuerpo.rotation.x = 0; o.cuerpo.rotation.z = 0
       const s = t - desde
       if (accion === 'late') o.cuerpo.scale.setScalar(1 + 0.07 * Math.max(0, Math.sin(s * 7.5)) ** 3)
@@ -651,5 +736,14 @@ export async function construir(E) {
     scene.fog.far = d * 2.3 + 4
     E.camara(c.pos.toArray(), c.mira.toArray(), c.fov)
     E.enfoque(c.mira.toArray(), 0.012)
+    // las luces siguen a lo que se mira, con la luz de la escena
+    const l = luzEn(t), k = tema.claro ? 1 : 0, m = c.mira
+    principal.position.set(m.x + 3.5, m.y + l.alto, m.z + 6); principal.target.position.copy(m); principal.target.updateMatrixWorld()
+    principal.color.set(l.principal); principal.intensity = Math.max(0.3, l.fuerza - 0.6 * k)
+    contra.position.set(m.x - 6, m.y + 3, m.z - 6); contra.target.position.copy(m); contra.target.updateMatrixWorld()
+    contra.color.set(l.contra); contra.intensity = Math.max(0, l.contraFuerza - 1.8 * k * (l.contraFuerza / 2.6))
+    relleno.intensity = l.cielo + 0.6 * k
+    // el estudio se refleja más, como en Sloth: los labios y el plástico se ven claros y suaves, no oscuros
+    scene.environmentIntensity = 0.75 + 0.25 * k
   })
 }

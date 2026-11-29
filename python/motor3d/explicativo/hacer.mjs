@@ -25,8 +25,13 @@ const THREE = 'https://cdn.jsdelivr.net/npm/three@0.181.2'
 const TAM = { '9:16': [1080, 1920], '16:9': [1920, 1080] }
 const leerJson = (r) => JSON.parse(readFileSync(r, 'utf8').replace(/^﻿/, ''))
 const kebab = (n) => n.replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/([A-Z])([A-Z][a-z])/g, '$1-$2').replace(/[_\s]+/g, '-').toLowerCase()
-let LUCIDE = null
+let LUCIDE = null, PHOSPHOR = null
 const lucide = () => (LUCIDE ||= leerJson(join(AQUI, 'lucide.json')))
+// los íconos como en Sloth: Phosphor relleno (sólidos, se extruyen en 3D); Lucide solo para los nombres que Phosphor no tiene
+const phosphor = () => (PHOSPHOR ||= leerJson(join(AQUI, 'phosphor.json')))
+const nombresIconos = () => [...new Set([...Object.keys(phosphor()), ...Object.keys(lucide())])]
+/** Los íconos de unos nombres (Phosphor relleno, o Lucide si Phosphor no lo tiene), para el texto y las escenas. */
+export function iconosDe(nombres) { const out = {}; for (const n of nombres) { const k = kebab(n), ph = phosphor()[k]; if (ph) out[n] = { ph }; else if (lucide()[k]) out[n] = lucide()[k] } return out }
 
 function carpetasModelos(base) {
   return [join(base, 'modelos-3d'), join(process.cwd(), 'modelos-3d'), join(MOTOR, '..', 'modelos-3d')].filter((c) => existsSync(c))
@@ -51,7 +56,7 @@ const PAUSA_PUNTO = 0.3, PAUSA_COMA = 0.2, PAUSA = 0.12
  * Junta las frases de la voz en una sola, al ritmo del estilo (ver prepararContexto). Se guarda: si las frases y la
  * velocidad no cambiaron, no se vuelve a hacer. Devuelve el archivo y las palabras con sus tiempos.
  */
-function juntarVoz(lineas, archivos, carpeta, velocidad) {
+export function juntarVoz(lineas, archivos, carpeta, velocidad) {
   const tempo = Math.min(1.4, Math.max(0.8, Number.isFinite(velocidad) && velocidad > 0 ? velocidad : 1.12))
   const salida = join(carpeta, 'voz-explicativo.wav'), memo = join(carpeta, 'voz-explicativo.json')
   const clave = JSON.stringify({ lineas, archivos: archivos.map((a) => [a, existsSync(a) ? statSync(a).mtimeMs : 0]), tempo, v: 2 })
@@ -154,7 +159,7 @@ export function prepararContexto(ruta) {
   // las imágenes que se paran en el mundo como una cosa (una de kit.py imagen --recorte, una foto sin fondo)
   for (const c of Object.values(datos.cosas || {})) if (c.imagen) imagenes[c.imagen] = buscar(base, c.imagen)
   const iconos = {}
-  for (const n of nombres) { const x = lucide()[kebab(n)]; if (x) iconos[n] = x }
+  for (const n of nombres) { const k = kebab(n), ph = phosphor()[k]; if (ph) iconos[n] = { ph }; else if (lucide()[k]) iconos[n] = lucide()[k] }
   const modelos = [...new Set(carpetasModelos(base).flatMap((c) => readdirSync(c).filter((n) => existsSync(join(c, n, 'modelo.js')))))]
   // el personaje: una carpeta con una imagen por pose (<pose>.png y <pose>-abierta.png, o su personaje.json como en Sloth)
   let personaje = null
@@ -190,7 +195,7 @@ export function revisar(p) {
   for (const [id, c] of Object.entries(cosas)) {
     if (!c.icono && !c.modelo && !c.imagen) E.push(`cosa «${id}»: le falta "icono" (de Lucide, como "ShieldCheck"), "modelo" (de modelos-3d) o "imagen" (un PNG sin fondo)`)
     if (c.imagen && !p.imagenes?.[c.imagen]) E.push(`cosa «${id}»: no encuentro la imagen «${c.imagen}» (pon la ruta desde la carpeta de momentos.json, como "../medios/img-….png")`)
-    if (c.icono && !p.iconos[c.icono]) E.push(`cosa «${id}»: Lucide no tiene el ícono «${c.icono}»${sug(kebab(c.icono), Object.keys(lucide()))}`)
+    if (c.icono && !p.iconos[c.icono]) E.push(`cosa «${id}»: no hay el ícono «${c.icono}» (Phosphor, en PascalCase)${sug(kebab(c.icono), nombresIconos())}`)
     if (c.modelo && !p.modelos.includes(c.modelo)) E.push(`cosa «${id}»: no hay modelo «${c.modelo}» en modelos-3d${sug(c.modelo, p.modelos)}`)
     if (c.modelo && p.modelos.includes(c.modelo)) {
       const M = leerModelo(p.base, c.modelo)
@@ -199,6 +204,12 @@ export function revisar(p) {
     }
     if (c.color && !VOCAB.colores.includes(c.color) && !/^#[0-9a-f]{6}$/i.test(c.color)) E.push(`cosa «${id}»: el color es uno de ${VOCAB.colores.join(', ')} o #rrggbb`)
   }
+  // las escenas, como en Sloth: { "espejo": { "luz": "noche", "fondo": "#0b1f3a" } }
+  for (const [n, e] of Object.entries(datos.escenas || {})) {
+    if (e?.luz != null && !VOCAB.luces.includes(e.luz)) E.push(`escena «${n}».luz: «${e.luz}» no existe (${VOCAB.luces.join(', ')})`)
+    if (e?.fondo != null && !/^#[0-9a-f]{6}$/i.test(e.fondo)) E.push(`escena «${n}».fondo: un color #rrggbb`)
+  }
+  for (const [id, c] of Object.entries(cosas)) if (c.en != null && !(Array.isArray(c.en) && c.en.length >= 2 && c.en.every((v) => typeof v === 'number'))) E.push(`cosa «${id}».en: [x, z] en metros alrededor del centro de su escena (como [-1.8, 0.2])`)
   if (Object.keys(cosas).length > 5) A.push(`hay ${Object.keys(cosas).length} cosas: cinco como mucho (una escena que se arma, no un objeto por idea)`)
   const momentos = datos.momentos || []
   if (!momentos.length) E.push('no hay "momentos"')
@@ -227,7 +238,7 @@ export function revisar(p) {
       if (tj.tipo === 'iconos' && !(tj.iconos || []).length) E.push(`${d}.tarjeta: "iconos" lleva de dos a cuatro íconos`)
       if (tj.tipo === 'post') { falta('sub'); falta('titulo') }
       if (tj.tipo === 'prueba' && tj.logo && !p.imagenes[tj.logo]) E.push(`${d}.tarjeta: no encuentro el logo «${tj.logo}» (en logos/)`)
-      for (const n of [tj.icono, ...(tj.tipo === 'iconos' ? tj.iconos || [] : [])].filter(Boolean)) if (!p.iconos[n]) E.push(`${d}.tarjeta: Lucide no tiene el ícono «${n}»${sug(kebab(n), Object.keys(lucide()))}`)
+      for (const n of [tj.icono, ...(tj.tipo === 'iconos' ? tj.iconos || [] : [])].filter(Boolean)) if (!p.iconos[n]) E.push(`${d}.tarjeta: no hay el ícono «${n}» (Phosphor, en PascalCase)${sug(kebab(n), nombresIconos())}`)
       if (tj.tipo === 'cifra' && tj.cuenta && !(Array.isArray(tj.cuenta) && tj.cuenta.length === 2 && tj.cuenta.every((v) => typeof v === 'number'))) E.push(`${d}.tarjeta: "cuenta" es [desde, hasta]`)
     }
   })
@@ -266,6 +277,9 @@ export function revisar(p) {
     E.push(...musicaDe(datos, p.base).errores)
     E.push(...efectosDe(datos, p.base, linea).errores)
   }
+  // el logo de la marca va en "cierre" (después de la voz, solo), no como clip mientras se habla
+  const ultimo = linea.momentos.at(-1)
+  if (ultimo?.datos.clip && !datos.cierre) A.push(`momento ${ultimo.n}: si ese clip es el logo de la marca, ponlo en "cierre": { "clip": "…" } (sale después de la voz, a pantalla completa y sin texto), no como clip mientras se habla`)
   if (!E.length) {
     linea.momentos.forEach((m) => { if (m.t1 - m.t0 > 4.2 && m.n < linea.momentos.length) A.push(`momento ${m.n}: dura ${(m.t1 - m.t0).toFixed(1)} s; ninguno de más de 4 s (pártelo en dos)`) })
     if (!linea.momentos[0]?.datos.cosa) A.push('el primer momento no trae cosa: el primer cuadro (la portada) tiene que enseñar ya lo que sorprende')
@@ -415,8 +429,9 @@ export async function verModelo(ruta, id) {
   if (M.fallas.length) { console.log(`✗ el modelo «${id}»:`); M.fallas.forEach((x) => console.log(`  - ${x}`)); return { ok: false } }
   const est = Object.fromEntries((M.ficha.estados || []).map((e) => [String(e).trim().split(' ')[0], String(e)]))
   const props = M.props.filter((k) => (k in (M.ficha.props || {}) ? typeof M.ficha.props[k] === 'number' : /0 ?(-|a) ?1/.test(est[k] || '')))
-  const cero = Object.fromEntries(props.map((k) => [k, 0]))
-  const pasos = [{ nombre: 'todo en 0', anima: cero }, ...props.map((k) => ({ nombre: `${k}: 1`, anima: { ...cero, [k]: 1 } }))]
+  // "base" de la ficha: cómo se ve cada estado (la boca abierta para ver sus dientes)
+  const cero = { ...Object.fromEntries(props.map((k) => [k, 0])), ...(M.ficha.base || {}) }
+  const pasos = [{ nombre: 'todo en 0', anima: Object.fromEntries(props.map((k) => [k, 0])) }, ...props.filter((k) => !(k in (M.ficha.base || {}))).map((k) => ({ nombre: `${k}: 1`, anima: { ...cero, [k]: 1 } }))]
   const datos = {
     formato: '9:16', tema: 'oscuro',
     cosas: { m: { modelo: id, color: 'protagonista', tam: 1.6 } },
