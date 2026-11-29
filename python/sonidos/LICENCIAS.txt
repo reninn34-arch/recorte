@@ -2,25 +2,25 @@ Efectos de sonido incluidos en Recorte. Todos tienen licencia CC0 1.0 (dominio p
 modificar y distribuir, también con fines comerciales, sin pedir permiso ni dar crédito.
 https://creativecommons.org/publicdomain/zero/1.0/
 
-whoosh.wav: «Whoosh» — Recorte — CC0 1.0 — hecho para Recorte
+whoosh.wav: «Whoosh» — Joseph Sardin (BigSoundBank) — CC0 1.0 — https://bigsoundbank.com/whoosh-3-s1795.html
 swish.wav: «Swish» — artisticdude — CC0 1.0 — https://opengameart.org/content/swishes-sound-pack
-reversa.wav: «Reversa» — Recorte (sintetizado) — CC0 1.0 — hecho para Recorte
+reversa.wav: «Reversa» — Joseph Sardin (BigSoundBank), al revés — CC0 1.0 — https://bigsoundbank.com/whoosh-4-s1796.html
 glitch.wav: «Glitch» — Recorte (sintetizado) — CC0 1.0 — hecho para Recorte
-pop.wav: «Pop» — Recorte — CC0 1.0 — hecho para Recorte
-pop-alto.wav: «Pop agudo» — Recorte — CC0 1.0 — hecho para Recorte
-ding.wav: «Ding» — Recorte — CC0 1.0 — hecho para Recorte
-caching.wav: «Caja registradora» — Recorte — CC0 1.0 — hecho para Recorte
+pop.wav: «Pop» — Joseph Sardin (BigSoundBank) — CC0 1.0 — https://bigsoundbank.com/champagne-cork-2-s0648.html
+pop-alto.wav: «Pop agudo» — Joseph Sardin (BigSoundBank), 4 semitonos más agudo — CC0 1.0 — https://bigsoundbank.com/champagne-cork-2-s0648.html
+ding.wav: «Ding» — Joseph Sardin (BigSoundBank) — CC0 1.0 — https://bigsoundbank.com/counter-bell-s0479.html
+caching.wav: «Caja registradora» — Joseph Sardin (BigSoundBank): monedas y campanilla — CC0 1.0 — https://bigsoundbank.com/coins-1-s0193.html y https://bigsoundbank.com/counter-bell-2-s2530.html
 campana.wav: «Campana» — rubberduck — CC0 1.0 — https://opengameart.org/content/100-cc0-sfx
 interruptor.wav: «Interruptor» — rubberduck — CC0 1.0 — https://opengameart.org/content/100-cc0-sfx
 gong.wav: «Gong» — rubberduck — CC0 1.0 — https://opengameart.org/content/100-cc0-sfx
 golpe.wav: «Golpe» — rubberduck — CC0 1.0 — https://opengameart.org/content/100-cc0-sfx
 cristal.wav: «Cristal roto» — rubberduck — CC0 1.0 — https://opengameart.org/content/100-cc0-sfx
-impacto.wav: «Impacto de cine» — Recorte (sintetizado) — CC0 1.0 — hecho para Recorte
+impacto.wav: «Impacto de cine» — Joseph Sardin (BigSoundBank): golpe de teatro y explosión lejana — CC0 1.0 — https://bigsoundbank.com/3-blows-at-the-theater-s1025.html y https://bigsoundbank.com/explosion-far-away-s1023.html
 explosion.wav: «Explosión» — rubberduck y Recorte — CC0 1.0 — https://opengameart.org/content/100-cc0-sfx
 latido.wav: «Latido» — bart — CC0 1.0 — https://opengameart.org/content/heartbeat-sounds
 alarma.wav: «Alarma» — rubberduck — CC0 1.0 — https://opengameart.org/content/30-cc0-sfx-loops
-subida.wav: «Subida» — Recorte (sintetizado) — CC0 1.0 — hecho para Recorte
-tension.wav: «Zumbido de tensión» — Recorte (sintetizado) — CC0 1.0 — hecho para Recorte
+subida.wav: «Subida» — Joseph Sardin (BigSoundBank): platillo al revés — CC0 1.0 — https://bigsoundbank.com/cymbale-16-1-s2311.html
+tension.wav: «Zumbido de tensión» — Joseph Sardin (BigSoundBank): gong suave, más lento — CC0 1.0 — https://bigsoundbank.com/gong-sweet-s1482.html
 camara-foto.wav: «Cámara de fotos» — themightyglider — CC0 1.0 — https://opengameart.org/content/camera
 pagina.wav: «Página» — StarNinjas — CC0 1.0 — https://opengameart.org/content/10-book-page-flips
 papel.wav: «Papel» — rubberduck — CC0 1.0 — https://opengameart.org/content/100-cc0-sfx

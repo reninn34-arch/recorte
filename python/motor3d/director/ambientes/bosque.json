@@ -1,0 +1,44 @@
+{
+ "nombre": "Bosque",
+ "descripcion": "Un claro del bosque: pasto, árboles alrededor y rocas.",
+ "fondo": "#a8d6a0",
+ "suelo": "#6fae58",
+ "luz": {
+  "desde": "izquierda",
+  "color": "#fff0d0",
+  "fuerza": 1.05,
+  "dureza": 0.2,
+  "relleno": 0.5,
+  "cielo": "#e6f5d8",
+  "suelo": "#4a6b34"
+ },
+ "decorado": [
+  {
+   "hecho": "arbol",
+   "cuantos": 5,
+   "zona": "detras",
+   "tam": [
+    1.0,
+    1.6
+   ]
+  },
+  {
+   "hecho": "arbol",
+   "cuantos": 2,
+   "zona": "lados",
+   "tam": [
+    1.1,
+    1.5
+   ]
+  },
+  {
+   "hecho": "roca",
+   "cuantos": 2,
+   "zona": "lados",
+   "tam": [
+    0.4,
+    0.7
+   ]
+  }
+ ]
+}

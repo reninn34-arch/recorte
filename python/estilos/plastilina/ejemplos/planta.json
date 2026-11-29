@@ -1,0 +1,40 @@
+{
+  "estilo": "plastilina",
+  "formato": "16:9",
+  "nota": "La escena de referencia de Plastilina («una planta necesita agua, sol y tiempo»), escrita para el director.",
+  "objetos": [
+    { "id": "maceta", "en": [0.4, 0, 0.1], "partes": [
+      { "forma": "cilindro", "radio": [0.62, 0.45], "alto": 0.8, "color": "#c4573b" },
+      { "forma": "toro", "radio": 0.6, "grosor": 0.09, "en": [0, 0.4, 0], "giro": [90, 0, 0], "color": "#de7a4a" },
+      { "forma": "disco", "radio": 0.56, "alto": 0.08, "en": [0, 0.36, 0], "color": "#5a3a28" } ] },
+    { "id": "gota", "en": [-2.2, 0, 0.8], "partes": [ { "forma": "gota", "radio": 0.17, "color": "#2f86d4" } ] },
+    { "id": "planta", "en": { "sobre": "maceta" }, "partes": [
+      { "forma": "tubo", "puntos": [[0, 0, 0], [0.04, 0.35, 0.02], [-0.04, 0.7, 0], [0, 1.05, 0]], "radio": 0.055, "color": "#4f9a4c" },
+      { "forma": "hoja", "largo": 0.48, "en": [0.25, 0.35, 0], "giro": [0, 0, 20], "color": "#5fae4f" },
+      { "forma": "hoja", "largo": 0.44, "en": [-0.24, 0.6, 0], "giro": [0, 0, -20], "color": "#5fae4f" } ] },
+    { "id": "flor", "en": { "sobre": "planta" }, "partes": [
+      { "forma": "esfera", "radio": 0.13, "escala": [1, 0.7, 1], "color": "#f5b82e" },
+      { "forma": "hoja", "largo": 0.3, "en": [0.2, 0, 0], "color": "#ef6f97" },
+      { "forma": "hoja", "largo": 0.3, "en": [-0.2, 0, 0], "color": "#ef6f97" },
+      { "forma": "hoja", "largo": 0.3, "en": [0, 0, 0.2], "giro": [0, 90, 0], "color": "#ef6f97" },
+      { "forma": "hoja", "largo": 0.3, "en": [0, 0, -0.2], "giro": [0, 90, 0], "color": "#ef6f97" } ] },
+    { "id": "sol", "en": "arriba-derecha", "partes": [
+      { "forma": "esfera", "radio": 0.42, "escala": [1, 1, 0.55], "color": "#f7c335" },
+      { "forma": "cono", "radio": 0.09, "alto": 0.3, "en": [0, 0.62, 0], "color": "#f39a1d" },
+      { "forma": "cono", "radio": 0.09, "alto": 0.3, "en": [0.6, 0.2, 0], "giro": [0, 0, -72], "color": "#f39a1d" },
+      { "forma": "cono", "radio": 0.09, "alto": 0.3, "en": [-0.6, 0.2, 0], "giro": [0, 0, 72], "color": "#f39a1d" },
+      { "forma": "cono", "radio": 0.09, "alto": 0.3, "en": [0.37, -0.5, 0], "giro": [0, 0, -144], "color": "#f39a1d" },
+      { "forma": "cono", "radio": 0.09, "alto": 0.3, "en": [-0.37, -0.5, 0], "giro": [0, 0, 144], "color": "#f39a1d" } ] }
+  ],
+  "momentos": [
+    { "t": 0.4, "hace": [ { "quien": "gota", "accion": "aparece", "como": "pop" }, { "quien": "gota", "accion": "va", "a": "maceta", "arco": 1.4, "dura": 0.6, "despues": 0.3 } ],
+      "texto": { "dice": "AGUA" }, "camara": { "mira": ["gota", "maceta"], "plano": "medio" } },
+    { "t": 1.6, "hace": [ { "quien": "gota", "accion": "sale", "como": "hunde" }, { "quien": "planta", "accion": "aparece", "como": "crece", "dura": 0.9, "despues": 0.2 } ],
+      "camara": { "mira": ["maceta", "planta"], "plano": "medio", "mov": "acerca" } },
+    { "t": 3.2, "hace": { "quien": "sol", "accion": "aparece", "como": "pega" }, "texto": { "dice": "SOL", "donde": "izquierda" },
+      "camara": { "mira": ["sol"], "plano": "medio" } },
+    { "t": 4.8, "hace": [ { "quien": "planta", "accion": "escala", "a": 1.35 }, { "quien": "flor", "accion": "aparece", "como": "crece", "despues": 0.8 } ],
+      "texto": { "dice": "TIEMPO" }, "camara": { "plano": "todo", "mov": "acerca" } }
+  ],
+  "duracion": 8
+}

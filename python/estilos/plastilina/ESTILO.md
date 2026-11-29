@@ -14,16 +14,22 @@ colores: #f3d6c6,#f0a94a,#5da7e0
 Un mundo de plastilina hecho a mano, como una animación cuadro a cuadro de estudio pequeño. Se programa en 3D con
 HyperFrames y Three.js (o CSS 3D si no alcanza).
 
-## Cómo se hace: con el motor 3D de Recorte y la escena de referencia
-Este estilo trae una **escena de referencia completa** en esta misma carpeta: `escena.js` (la imagen) y `guion.js`
-(los tiempos y el sonido). Está hecha con el motor 3D de Recorte (`motor3d/`, lee `motor3d/LEEME.md` entero: ahí
-está el método paso a paso, el `index.html` de la composición y cómo sacar el sonido).
-- Léela entera antes de planear. De ella copia el ASPECTO: materiales, luz, cámara, acabado (`ACABADO`) y la forma de
-  moverse. Sus piezas generales (la superficie, el material, amasar, el set y el reloj del stop-motion) están en
-  `material.js`: úsalas tal cual. Cambia la historia, los objetos y las palabras por los del usuario.
-- Si hay un personaje, mira `personaje/`: el kit de personajes del motor vestido de plastilina (Lupe camina, saluda,
-  habla con su voz, señala, se sorprende y festeja).
-- Si algo de esta guía choca con la escena de referencia, manda la referencia: es la que se ve bien.
+## Cómo se hace: con el director (no programes la escena)
+Este estilo tiene **director**: escribes `escena.json` (qué cosas salen y qué pasa en cada momento) y
+`node motor3d/director/hacer.mjs escena.json` hace el resto con el oficio de la plastilina ya puesto (el material con
+huellas, el amasado, la cartulina, la luz de estudio, el stop-motion, el aplastado, las letras y los «plop»).
+- Lee `motor3d/director/LEEME.md` entero: el vocabulario, los pasos (`--revisa`, `--previa` y el video) y un ejemplo.
+  Hay más en `ejemplos/` de esta carpeta: `planta.json` (la escena de referencia) y `megalodon.json` (vertical).
+- Tú pones la historia; el estilo, cómo se ve. Lo que el usuario dirija (luz, cámara, lente, colores, ritmo) va en
+  `escena.json`; lo que no pida, déjalo al estilo.
+- Mira siempre `previas/hoja.jpg` antes de renderizar el video.
+- La escena de referencia programada a mano (`escena.js`, `guion.js` y `material.js`, con el motor de `motor3d/LEEME.md`)
+  queda para lo que el director no pueda hacer. Solo si el usuario pide algo que no cabe en el vocabulario, y si sabes
+  programar Three.js, haz esa pieza como objeto `libre` dentro de `escena.json` con `kit.material` y `kit.forma`.
+- Si hay un personaje, usa un objeto `personaje`: es el kit de personajes vestido de plastilina.
+
+Lo que sigue describe el estilo: el director ya lo hace solo. Sirve para elegir bien los colores, las formas y los
+movimientos de la historia.
 
 ## Cómo se ve
 - **Material**: nada brilla. `MeshStandardMaterial` con `roughness` 0.85–0.95 y `metalness` 0. Encima, una textura de

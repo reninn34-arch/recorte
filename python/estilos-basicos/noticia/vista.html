@@ -1,0 +1,40 @@
+<style>
+  #p-fondo { position: absolute; inset: 0; background: linear-gradient(160deg, #0f1f3d, #08101f); }
+  #p-rejilla { position: absolute; inset: 0; opacity: .12; background-image: linear-gradient(#5b8cff 1px, transparent 1px), linear-gradient(90deg, #5b8cff 1px, transparent 1px); background-size: 40px 40px; }
+  #p-tag { position: absolute; left: 7%; top: 9%; padding: .8% 2.2%; background: #e63946; color: #fff; font: 900 18px 'Montserrat', sans-serif; letter-spacing: .1em; opacity: 0; }
+  #p-vivo { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #fff; margin-right: 8px; vertical-align: 1px; }
+  #p-titular { position: absolute; left: 7%; top: 19%; width: 86%; font: 800 36px/1.12 'Outfit', sans-serif; color: #fff; }
+  #p-titular span { display: inline-block; opacity: 0; white-space: pre; }
+  #p-dato { position: absolute; left: 7%; top: 46%; font: 900 118px/1 'Montserrat', sans-serif; color: #ffd23f; opacity: 0; }
+  #p-nota { position: absolute; left: 49%; top: 52%; width: 44%; font: 600 22px/1.2 'Outfit', sans-serif; color: rgba(255,255,255,.85); opacity: 0; }
+  #p-barra { position: absolute; left: 7%; top: 72%; width: 86%; height: 14px; background: rgba(255,255,255,.12); border-radius: 99px; overflow: hidden; }
+  #p-lleno { width: 0; height: 100%; background: #ffd23f; border-radius: 99px; }
+  #p-cinta { position: absolute; left: 0; bottom: 0; width: 100%; height: 11%; background: #e63946; overflow: hidden; }
+  #p-corre { position: absolute; top: 50%; white-space: nowrap; font: 800 20px 'Outfit', sans-serif; color: #fff; }
+</style>
+<div id="p-fondo"></div>
+<div id="p-rejilla"></div>
+<div id="p-tag"><span id="p-vivo"></span>ÚLTIMA HORA</div>
+<div id="p-titular"></div>
+<div id="p-dato">0%</div>
+<div id="p-nota">de los videos se ven sin sonido</div>
+<div id="p-barra"><div id="p-lleno"></div></div>
+<div id="p-cinta"><div id="p-corre">QUÉ PASÓ  ·  POR QUÉ IMPORTA  ·  QUÉ SIGUE  ·  QUÉ PASÓ  ·  POR QUÉ IMPORTA  ·  QUÉ SIGUE  ·  QUÉ PASÓ  ·  POR QUÉ IMPORTA</div></div>
+<script>
+  // Vista de la tarjeta «Noticia o análisis»: la etiqueta de última hora, el titular palabra por palabra, la cifra
+  // que corre hasta su valor con su barra y la cinta de abajo: qué pasó, por qué importa y qué sigue.
+  tl.fromTo('#p-tag', { opacity: 0, x: -40 }, { immediateRender: false, opacity: 1, x: 0, duration: .3, ease: 'power3.out' }, .1)
+  tl.to('#p-vivo', { keyframes: { opacity: [1, .2, 1] }, duration: .8, repeat: 6 }, .4)
+  const tit = document.getElementById('p-titular')
+  ;['Casi ', 'nadie ', 'activa ', 'el ', 'sonido'].forEach((w, i) => {
+    const s = document.createElement('span'); s.textContent = w; tit.appendChild(s)
+    tl.fromTo(s, { opacity: 0, y: 14, filter: 'blur(8px)' }, { immediateRender: false, opacity: 1, y: 0, filter: 'blur(0px)', duration: .22, ease: 'power3.out' }, .5 + i * .15)
+  })
+  const dato = document.getElementById('p-dato'), n = { v: 0 }
+  tl.fromTo('#p-dato', { opacity: 0, y: 20 }, { immediateRender: false, opacity: 1, y: 0, duration: .3 }, 1.6)
+  tl.fromTo(n, { v: 0 }, { immediateRender: false, v: 85, duration: 1.4, ease: 'power2.out', onUpdate: () => { dato.textContent = `${Math.round(n.v)}%` } }, 1.7)
+  tl.fromTo('#p-lleno', { width: '0%' }, { immediateRender: false, width: '85%', duration: 1.4, ease: 'power2.out' }, 1.7)
+  tl.fromTo('#p-nota', { opacity: 0, x: 20 }, { immediateRender: false, opacity: 1, x: 0, duration: .4, ease: 'power3.out' }, 2.3)
+  tl.set('#p-corre', { yPercent: -50 }, 0)
+  tl.fromTo('#p-corre', { x: 0 }, { x: -420, duration: 6, ease: 'none' }, 0)
+</script>

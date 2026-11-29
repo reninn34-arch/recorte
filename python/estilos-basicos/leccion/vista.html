@@ -1,0 +1,51 @@
+<style>
+  #p-fondo { position: absolute; inset: 0; background: radial-gradient(circle at 50% 20%, #fffaf0, #efe6d4); }
+  #p-chip { position: absolute; left: 50%; top: 7%; padding: .5% 3%; border-radius: 999px; background: #1f2a44; color: #fff;
+    font: 700 15px 'Outfit', sans-serif; letter-spacing: .14em; opacity: 0; }
+  #p-titulo { position: absolute; left: 50%; top: 15%; width: 90%; text-align: center; font: 800 40px/1.1 'Outfit', sans-serif; color: #1f2a44; }
+  #p-titulo span { display: inline-block; opacity: 0; white-space: pre; }
+  #p-titulo .p-clave { color: #ff5a5f; }
+  .p-paso { position: absolute; left: 11%; width: 78%; height: 15%; border-radius: 18px; background: #fff; opacity: 0;
+    box-shadow: 0 10px 24px rgba(31,42,68,.14); display: flex; align-items: center; gap: 4%; padding: 0 4%; }
+  .p-num { flex: none; width: 46px; height: 46px; border-radius: 50%; background: #ff5a5f; color: #fff; font: 800 24px 'Outfit', sans-serif;
+    display: flex; align-items: center; justify-content: center; }
+  .p-txt { flex: 1; font: 700 24px 'Outfit', sans-serif; color: #1f2a44; }
+  .p-check { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #2bb673; opacity: 0; display: flex; align-items: center; justify-content: center; }
+  #p-barra { position: absolute; left: 11%; bottom: 8%; width: 78%; height: 12px; border-radius: 99px; background: rgba(31,42,68,.12); overflow: hidden; }
+  #p-lleno { width: 0; height: 100%; background: linear-gradient(90deg, #ff5a5f, #ffb347); border-radius: 99px; }
+  #p-listo { position: absolute; right: 4%; top: 3%; padding: 1% 3%; border: 4px solid #2bb673; border-radius: 12px; color: #2bb673;
+    font: 800 30px 'Outfit', sans-serif; opacity: 0; }
+</style>
+<div id="p-fondo"></div>
+<div id="p-chip">TUTORIAL</div>
+<div id="p-titulo"></div>
+<div id="p-pasos"></div>
+<div id="p-barra"><div id="p-lleno"></div></div>
+<div id="p-listo">¡LISTO!</div>
+<script>
+  // Vista de la tarjeta «Clase o tutorial»: la promesa arriba, palabra por palabra, y los pasos numerados que entran
+  // uno a uno y se van tachando con su check, con la barra de avance abajo.
+  tl.set('#p-chip', { xPercent: -50 }, 0)
+  tl.set('#p-titulo', { xPercent: -50 }, 0)
+  tl.fromTo('#p-chip', { opacity: 0, y: -10 }, { immediateRender: false, opacity: 1, y: 0, duration: .3, ease: 'power3.out' }, .1)
+  const titulo = document.getElementById('p-titulo')
+  ;['Edita ', 'en ', '3 ', 'pasos'].forEach((w, i) => {
+    const s = document.createElement('span'); s.textContent = w; if (i >= 2) s.className = 'p-clave'; titulo.appendChild(s)
+    tl.fromTo(s, { opacity: 0, y: 14, filter: 'blur(8px)' }, { immediateRender: false, opacity: 1, y: 0, filter: 'blur(0px)', duration: .22, ease: 'power3.out' }, .3 + i * .16)
+  })
+  const pasos = ['Corta lo que sobra', 'Pon la música', 'Exporta en vertical']
+  const caja = document.getElementById('p-pasos')
+  pasos.forEach((t, i) => {
+    const el = document.createElement('div')
+    el.className = 'p-paso'
+    el.style.top = `${36 + i * 17.5}%`
+    el.innerHTML = `<div class="p-num">${i + 1}</div><div class="p-txt">${t}</div><div class="p-check"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4 10.5l4 4 8-9" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`
+    caja.appendChild(el)
+    const t0 = 1.2 + i * .95
+    tl.fromTo(el, { opacity: 0, x: -60 }, { immediateRender: false, opacity: 1, x: 0, duration: .4, ease: 'back.out(1.6)' }, t0)
+    tl.fromTo(el.querySelector('.p-num'), { scale: 0 }, { immediateRender: false, scale: 1, duration: .35, ease: 'back.out(3)' }, t0 + .1)
+    tl.fromTo(el.querySelector('.p-check'), { opacity: 0, scale: 0 }, { immediateRender: false, opacity: 1, scale: 1, duration: .3, ease: 'back.out(3)' }, t0 + .55)
+    tl.to('#p-lleno', { width: `${((i + 1) / pasos.length) * 100}%`, duration: .4, ease: 'power2.out' }, t0 + .55)
+  })
+  tl.fromTo('#p-listo', { opacity: 0, scale: 1.8, rotation: -14 }, { immediateRender: false, opacity: 1, scale: 1, rotation: -8, duration: .3, ease: 'power4.out' }, 4.4)
+</script>

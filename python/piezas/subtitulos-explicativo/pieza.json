@@ -1,0 +1,54 @@
+{
+  "nombre": "Explicativo",
+  "para": "Subtítulos de video explicativo, como los de Sloth: cada palabra entra de borrosa a nítida al ritmo de la voz y el renglón se recentra solo; lo que importa en negrita, el relleno más fino, una palabra con la caja de selección de Figma y, si quieres, un ícono delante. Márcalas como en Sloth: *negrita*, [caja] y {Icono}palabra.",
+  "categoria": "Subtítulos",
+  "subtitulos": true,
+  "duracion": {
+    "defecto": 8,
+    "min": 0.5,
+    "max": 900
+  },
+  "capa": {
+    "x": 0.5,
+    "y": 0.5,
+    "ancho": 1
+  },
+  "vars": [
+    {
+      "id": "colorTexto",
+      "tipo": "color",
+      "nombre": "Color de la letra",
+      "defecto": "#ffffff"
+    },
+    {
+      "id": "colorCaja",
+      "tipo": "color",
+      "nombre": "Color de la caja de selección",
+      "defecto": "#2f80ed"
+    },
+    {
+      "id": "conCaja",
+      "tipo": "si",
+      "nombre": "Caja de selección en una palabra por frase",
+      "defecto": true
+    },
+    {
+      "id": "sombra",
+      "tipo": "si",
+      "nombre": "Sombra (para leerse sobre video)",
+      "defecto": false
+    },
+    {
+      "id": "y",
+      "tipo": "numero",
+      "nombre": "A qué altura (% desde arriba; 0 = como en Sloth)",
+      "defecto": 0
+    },
+    {
+      "id": "tamano",
+      "tipo": "numero",
+      "nombre": "Tamaño (%)",
+      "defecto": 100
+    }
+  ]
+}

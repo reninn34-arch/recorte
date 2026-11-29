@@ -1,0 +1,133 @@
+{
+  "formato": "9:16",
+  "paleta": {
+    "oscuro": "#2a1d14",
+    "claro": "#f3ead8",
+    "luz": "#ffb347"
+  },
+  "cosas": {
+    "olla": {
+      "icono": "CookingPot",
+      "color": "protagonista",
+      "tam": 1.4
+    },
+    "brocha": {
+      "icono": "Paintbrush",
+      "color": "ajeno"
+    },
+    "maiz": {
+      "icono": "Wheat",
+      "color": "dinero"
+    },
+    "enfermo": {
+      "icono": "Thermometer",
+      "color": "pierde"
+    },
+    "escudo": {
+      "icono": "ShieldCheck",
+      "color": "regla"
+    }
+  },
+  "momentos": [
+    {
+      "palabra": "Tu tamal",
+      "cosa": "olla",
+      "accion": "tiembla"
+    },
+    {
+      "palabra": "Sí, la misma",
+      "cosa": "brocha",
+      "camara": {
+        "plano": "primer",
+        "angulo": "tres-cuartos"
+      },
+      "tarjeta": {
+        "tipo": "iconos",
+        "iconos": [
+          "Paintbrush",
+          "House"
+        ],
+        "color": "ajeno"
+      }
+    },
+    {
+      "palabra": "Pero tranquilo",
+      "cosa": "olla",
+      "accion": "quieta",
+      "tarjeta": {
+        "tipo": "versus",
+        "a": "Pared",
+        "b": "Tamal",
+        "color": "protagonista"
+      }
+    },
+    {
+      "palabra": "el maíz",
+      "cosa": "maiz",
+      "accion": "gira",
+      "tarjeta": {
+        "tipo": "prueba",
+        "icono": "BookOpenText",
+        "fuente": "FAO · 2019",
+        "antes": "La cal ",
+        "frase": "libera la niacina",
+        "subraya": "niacina"
+      }
+    },
+    {
+      "palabra": "Por eso",
+      "cosa": "enfermo",
+      "tema": "claro",
+      "camara": {
+        "plano": "medio",
+        "angulo": "lado"
+      },
+      "tarjeta": {
+        "tipo": "cifra",
+        "valor": "1735",
+        "cuenta": [
+          1700,
+          1735
+        ],
+        "nota": "primer caso descrito",
+        "fuente": "Gaspar Casal",
+        "color": "pierde"
+      },
+      "cuenta": 0
+    },
+    {
+      "palabra": "se enfermaban",
+      "cosa": "enfermo",
+      "gris": true,
+      "cuenta": 70
+    },
+    {
+      "palabra": "La cal no",
+      "cosa": "escudo",
+      "accion": "late",
+      "camara": {
+        "plano": "primer",
+        "movimiento": "orbita"
+      },
+      "tarjeta": {
+        "tipo": "boton",
+        "texto": "Te pinta",
+        "icono": "Paintbrush",
+        "no": "no"
+      },
+      "cuenta": 5
+    },
+    {
+      "palabra": "Mándaselo",
+      "cosa": "olla",
+      "camara": {
+        "plano": "general"
+      }
+    }
+  ],
+  "contador": {
+    "nota": "pueblos enfermos",
+    "color": "pierde",
+    "sufijo": " %"
+  }
+}

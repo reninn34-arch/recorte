@@ -4,10 +4,10 @@
   "nombre": "Whoosh",
   "tipo": "transicion",
   "para": "un cambio rápido, algo que entra volando",
-  "duracion": 0.5,
-  "autor": "Recorte",
+  "duracion": 0.31,
+  "autor": "Joseph Sardin (BigSoundBank)",
   "licencia": "CC0 1.0",
-  "fuente": "hecho para Recorte"
+  "fuente": "https://bigsoundbank.com/whoosh-3-s1795.html"
  },
  {
   "id": "swish",
@@ -24,10 +24,10 @@
   "nombre": "Reversa",
   "tipo": "transicion",
   "para": "el aire que se recoge antes de un corte (termina en seco, como la subida pero más corta)",
-  "duracion": 1.6,
-  "autor": "Recorte (sintetizado)",
+  "duracion": 0.42,
+  "autor": "Joseph Sardin (BigSoundBank), al revés",
   "licencia": "CC0 1.0",
-  "fuente": "hecho para Recorte"
+  "fuente": "https://bigsoundbank.com/whoosh-4-s1796.html"
  },
  {
   "id": "glitch",
@@ -44,40 +44,40 @@
   "nombre": "Pop",
   "tipo": "interfaz",
   "para": "un logo o un ícono que aparece",
-  "duracion": 0.14,
-  "autor": "Recorte",
+  "duracion": 0.1,
+  "autor": "Joseph Sardin (BigSoundBank)",
   "licencia": "CC0 1.0",
-  "fuente": "hecho para Recorte"
+  "fuente": "https://bigsoundbank.com/champagne-cork-2-s0648.html"
  },
  {
   "id": "pop-alto",
   "nombre": "Pop agudo",
   "tipo": "interfaz",
   "para": "otro ícono, o el siguiente de una serie",
-  "duracion": 0.12,
-  "autor": "Recorte",
+  "duracion": 0.09,
+  "autor": "Joseph Sardin (BigSoundBank), 4 semitonos más agudo",
   "licencia": "CC0 1.0",
-  "fuente": "hecho para Recorte"
+  "fuente": "https://bigsoundbank.com/champagne-cork-2-s0648.html"
  },
  {
   "id": "ding",
   "nombre": "Ding",
   "tipo": "interfaz",
   "para": "un dato, un acierto, un precio",
-  "duracion": 1.1,
-  "autor": "Recorte",
+  "duracion": 1.5,
+  "autor": "Joseph Sardin (BigSoundBank)",
   "licencia": "CC0 1.0",
-  "fuente": "hecho para Recorte"
+  "fuente": "https://bigsoundbank.com/counter-bell-s0479.html"
  },
  {
   "id": "caching",
   "nombre": "Caja registradora",
   "tipo": "interfaz",
   "para": "una oferta, un descuento, una venta",
-  "duracion": 1.2,
-  "autor": "Recorte",
+  "duracion": 1.42,
+  "autor": "Joseph Sardin (BigSoundBank): monedas y campanilla",
   "licencia": "CC0 1.0",
-  "fuente": "hecho para Recorte"
+  "fuente": "https://bigsoundbank.com/coins-1-s0193.html y https://bigsoundbank.com/counter-bell-2-s2530.html"
  },
  {
   "id": "campana",
@@ -134,10 +134,10 @@
   "nombre": "Impacto de cine",
   "tipo": "impacto",
   "para": "un golpe grave y largo: el título, la gran cifra, el giro de la historia",
-  "duracion": 3.5,
-  "autor": "Recorte (sintetizado)",
+  "duracion": 2.42,
+  "autor": "Joseph Sardin (BigSoundBank): golpe de teatro y explosión lejana",
   "licencia": "CC0 1.0",
-  "fuente": "hecho para Recorte"
+  "fuente": "https://bigsoundbank.com/3-blows-at-the-theater-s1025.html y https://bigsoundbank.com/explosion-far-away-s1023.html"
  },
  {
   "id": "explosion",
@@ -174,20 +174,20 @@
   "nombre": "Subida",
   "tipo": "tension",
   "para": "la tensión que sube hasta un corte o una revelación (termina en seco: ponlo para que acabe justo en el corte)",
-  "duracion": 3.0,
-  "autor": "Recorte (sintetizado)",
+  "duracion": 3,
+  "autor": "Joseph Sardin (BigSoundBank): platillo al revés",
   "licencia": "CC0 1.0",
-  "fuente": "hecho para Recorte"
+  "fuente": "https://bigsoundbank.com/cymbale-16-1-s2311.html"
  },
  {
   "id": "tension",
   "nombre": "Zumbido de tensión",
   "tipo": "tension",
   "para": "de fondo bajo un momento de misterio o peligro, 8 s",
-  "duracion": 8.0,
-  "autor": "Recorte (sintetizado)",
+  "duracion": 8,
+  "autor": "Joseph Sardin (BigSoundBank): gong suave, más lento",
   "licencia": "CC0 1.0",
-  "fuente": "hecho para Recorte"
+  "fuente": "https://bigsoundbank.com/gong-sweet-s1482.html"
  },
  {
   "id": "camara-foto",
@@ -294,7 +294,7 @@
   "nombre": "Lluvia",
   "tipo": "ambiente",
   "para": "de fondo en una escena de lluvia o tristeza",
-  "duracion": 10.0,
+  "duracion": 10,
   "autor": "Kresiek The Furry",
   "licencia": "CC0 1.0",
   "fuente": "https://opengameart.org/content/amb-rain-loop-1"
@@ -304,7 +304,7 @@
   "nombre": "Tráfico",
   "tipo": "ambiente",
   "para": "de fondo en la ciudad, una calle, una autopista",
-  "duracion": 10.0,
+  "duracion": 10,
   "autor": "rubberduck",
   "licencia": "CC0 1.0",
   "fuente": "https://opengameart.org/content/100-cc0-sfx-2"
@@ -314,7 +314,7 @@
   "nombre": "Obra en construcción",
   "tipo": "ambiente",
   "para": "de fondo cuando se construye algo, una fábrica que nace",
-  "duracion": 10.0,
+  "duracion": 10,
   "autor": "rubberduck",
   "licencia": "CC0 1.0",
   "fuente": "https://opengameart.org/content/100-cc0-sfx-2"
@@ -334,7 +334,7 @@
   "nombre": "Multitud",
   "tipo": "ambiente",
   "para": "de fondo con gente: un mercado, una protesta, un estadio",
-  "duracion": 10.0,
+  "duracion": 10,
   "autor": "StarNinjas",
   "licencia": "CC0 1.0",
   "fuente": "https://opengameart.org/content/crowd-shoutingspeaking-ambience"

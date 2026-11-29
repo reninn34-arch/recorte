@@ -1,0 +1,181 @@
+{
+ "estilo": "plastilina",
+ "formato": "9:16",
+ "nota": "Cómo se extinguió el megalodón, sin voz y con vida: el tiburón entra nadando, ataca a un pez, los peces huyen, recorre la escena, la ballena pasa por detrás y el tiburón se hunde. Con voz, cambia cada \"t\" por la \"palabra\" en que empieza.",
+ "ambiente": "mar",
+ "objetos": [
+  {
+   "id": "megalodon",
+   "hecho": "tiburon",
+   "en": "centro",
+   "real": 16
+  },
+  {
+   "id": "pez1",
+   "hecho": "pez",
+   "en": [
+    0.9,
+    1.1,
+    0.4
+   ]
+  },
+  {
+   "id": "pez2",
+   "hecho": "pez",
+   "en": [
+    1.3,
+    0.6,
+    0.2
+   ],
+   "colores": {
+    "cuerpo": "#f7c335",
+    "aletas": "#f08a3c"
+   }
+  },
+  {
+   "id": "ballena",
+   "hecho": "ballena",
+   "en": "fondo-derecha"
+  }
+ ],
+ "momentos": [
+  {
+   "t": 0.2,
+   "hace": [
+    {
+     "quien": "pez1",
+     "accion": "aparece"
+    },
+    {
+     "quien": "pez2",
+     "accion": "aparece",
+     "despues": 0.3
+    },
+    {
+     "quien": "megalodon",
+     "accion": "aparece",
+     "desde": "izquierda",
+     "dura": 1.6,
+     "despues": 0.6
+    }
+   ],
+   "texto": "MEGALODÓN",
+   "camara": {
+    "mira": "megalodon",
+    "plano": "medio"
+   }
+  },
+  {
+   "t": 2.8,
+   "hace": [
+    {
+     "quien": "megalodon",
+     "accion": "ataca",
+     "a": "pez1"
+    },
+    {
+     "quien": "pez1",
+     "accion": "nada",
+     "a": [
+      2.6,
+      1.4,
+      -0.4
+     ],
+     "despues": 0.35,
+     "dura": 0.9
+    },
+    {
+     "quien": "pez2",
+     "accion": "nada",
+     "a": [
+      2.4,
+      0.3,
+      0.6
+     ],
+     "despues": 0.4,
+     "dura": 0.8
+    }
+   ],
+   "camara": {
+    "mira": [
+     "megalodon",
+     "pez1"
+    ],
+    "plano": "cerca"
+   }
+  },
+  {
+   "t": 4.6,
+   "hace": {
+    "quien": "megalodon",
+    "accion": "nada",
+    "camino": [
+     [
+      1.2,
+      1.0,
+      -0.3
+     ],
+     [
+      -1.0,
+      0.8,
+      0.2
+     ]
+    ],
+    "dura": 2.2
+   },
+   "texto": "18 METROS",
+   "camara": {
+    "mira": "megalodon",
+    "plano": "medio",
+    "mov": "rodea"
+   }
+  },
+  {
+   "t": 7.2,
+   "hace": [
+    {
+     "quien": "ballena",
+     "accion": "aparece",
+     "desde": "derecha"
+    },
+    {
+     "quien": "ballena",
+     "accion": "nada",
+     "a": [
+      3.5,
+      0.9,
+      -0.5
+     ],
+     "despues": 1.4,
+     "dura": 1.2
+    }
+   ],
+   "fondo": "#1d4f6e",
+   "luz": "noche",
+   "texto": "SIN COMIDA",
+   "camara": {
+    "mira": [
+     "ballena"
+    ],
+    "plano": "medio"
+   }
+  },
+  {
+   "t": 10,
+   "hace": {
+    "quien": "megalodon",
+    "accion": "sale",
+    "como": "hunde",
+    "dura": 1.8
+   },
+   "luz": "dramatica",
+   "texto": "EXTINTO",
+   "camara": {
+    "mira": "megalodon",
+    "plano": "medio",
+    "mov": "aleja"
+   }
+  }
+ ],
+ "duracion": 12.5
+}

@@ -1,5 +1,6 @@
 import { carpetaDePieza } from './piezas'
 import { carpetaEstiloCatalogo } from './estiloscatalogo'
+import { rutaScriptPython } from './transcribir'
 import { protocol } from 'electron'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { extname, join, resolve, sep } from 'node:path'
@@ -63,7 +64,9 @@ export function registrarMedia(proyectos: Proyectos, creaciones: Creaciones, car
     // `estilos/<id>/vista.mp4|vista.jpg`: la vista previa de un estilo de la sección «Estilos».
     if (id === 'estilos') {
       const m = /^([a-z0-9][a-z0-9-]{1,48})\/(vista\.(?:mp4|jpg))$/.exec(relativo)
-      const carpeta = m ? carpetaEstiloCatalogo(m[1]) : null
+      // un estilo del catálogo o una de las tarjetas básicas (Clase o tutorial, Promo…), que traen su vista aparte
+      const basico = m ? join(rutaScriptPython('estilos-basicos'), m[1]) : ''
+      const carpeta = m ? (carpetaEstiloCatalogo(m[1]) ?? (existsSync(join(basico, m[2])) ? basico : null)) : null
       if (!m || !carpeta) return new Response('No encontrado', { status: 404 })
       return servirArchivo(join(carpeta, m[2]), request)
     }

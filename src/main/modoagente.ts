@@ -26,6 +26,8 @@ import { mediosDisponibles } from './mediosagente'
 import { buscarPython, rutaScriptPython, transcribirArchivo } from './transcribir'
 import { PIEZAS_ENCIMA } from './recetaeditor'
 import { traerModelos } from './modelos3d'
+import { seccionDirector } from './directorestilo'
+import { seccionExplicativo } from './explicativo'
 import { guardarHabilidadNueva, guardarLecciones, prepararHabilidades } from './habilidades'
 
 /**
@@ -136,7 +138,39 @@ async function herramientasDisponibles(): Promise<string[]> {
   return lineas
 }
 
-export async function escribirManual(carpeta: string, c: Creacion): Promise<void> {
+/** `agente`: el que va a trabajar (claude, codex, kimi…), para decirle lo que le conviene según lo que sabe hacer. */
+/**
+ * El paso 6 del método: revisar antes de entregar. En general, a fondo (kit.py revisar, otro agente con ojos frescos,
+ * corregir y volver a revisar). En el Explicativo 3D no: ya se revisó con sus previas (hacer.mjs --previa enseña cada
+ * momento y el cierre), `kit.py revisar` pide un cambio de imagen cada 1–2 s y ahí la cámara recorre un solo mundo sin
+ * cortes a propósito, y con Kimi la revisión larga se comía la mitad del tiempo (y del plan) después de tener el video.
+ */
+function pasoRevisar(c: Pick<Creacion, 'estilo'>): string {
+  if (c.estilo === 'explicativo3d') {
+    return `6. **Míralo una vez y entrega** (ya lo revisaste con las previas): saca seis cuadros repartidos del video final
+   (\`ffmpeg -i salida/<video>.mp4 -vf fps=6/<duración>,scale=360:-1,tile=6x1 -frames:v 1 revision/final.jpg\`) y mira que los
+   clips estén en su sitio, que el texto no se tape y que nada quede vacío. **Una sola vuelta de corrección**, y solo si
+   algo se tapa, se corta o queda vacío (lo que solo podría verse un poco mejor, no). **No** uses \`kit.py revisar\` (mide
+   cortes por segundo y aquí la cámara recorre un solo mundo sin cortes, a propósito) ni lances otro agente para revisar.
+`
+  }
+  return `6. **Revísalo como un editor antes de entregar** (no solo unos fotogramas sueltos):
+   - \`python kit/kit.py revisar salida/<video>.mp4 [--referencia entrada/<ref>.mp4]\` deja en \`revision/\` la hoja del
+     ritmo (dos cuadros por segundo), una tira de 7 cuadros seguidos por cada corte (para ver el MOVIMIENTO: temblores,
+     saltos, estelas, capas que se descuadran), tu video al lado de la referencia y \`revisar.md\` con medidas (cortes por
+     segundo frente a la referencia, tramos casi vacíos, destellos) y la lista de lo que hay que mirar. ÁBRELAS y amplía
+     (recorta y agranda) los bordes de cada recorte y cada texto: los defectos se ven de cerca.
+   - **Ojos frescos**: si puedes lanzar otro agente (la herramienta Task o Agent; con Claude Code, con el modelo más
+     capaz: \`model: "opus"\`), pídele que revise SOLO viendo las
+     imágenes de \`revision/\`, \`revisar.md\`, la referencia y el pedido del usuario (sin la receta ni tus notas), y que te
+     devuelva la lista de defectos concretos con su segundo. Quien hizo el video ve lo que quiso hacer; el revisor ve lo
+     que hay. Si no puedes lanzarlo, haz tú la revisión punto por punto de \`revisar.md\` como si fuera el video de otro.
+   - Corrige cada defecto, vuelve a armar (solo se rehacen los segundos que cambian) y vuelve a revisar lo corregido.
+     No entregues con un defecto que viste.
+`
+}
+
+export async function escribirManual(carpeta: string, c: Creacion, agente?: string): Promise<void> {
   const trabajo = carpetaTrabajo(carpeta)
   mkdirSync(join(trabajo, 'salida'), { recursive: true })
   mkdirSync(join(trabajo, 'revision'), { recursive: true })
@@ -221,7 +255,7 @@ Escribe código propio solo para lo que el kit no tenga, y aun así usa el kit p
 
 `
       : ''
-  }${seccionPlantilla(c, trabajo)}${await seccionHerramientas(c)}${prepararHabilidades(trabajo)}## El método (síguelo siempre)
+  }${seccionPlantilla(c, trabajo, agente)}${await seccionHerramientas(c)}${prepararHabilidades(trabajo)}## El método (síguelo siempre)
 1. **Entiende el pedido.** ¿Es un video para redes, un recurso para otro editor (sin textos, con croma…),
    una pieza corta? No impongas un formato: haz lo que se pide.
 2. **Mira los archivos de verdad.** Abre cada imagen de \`entrada/\` y míralas. De los videos, usa ffprobe y
@@ -232,20 +266,7 @@ Escribe código propio solo para lo que el kit no tenga, y aun así usa el kit p
 4. **Elige la herramienta.** FFmpeg para montar y cortar; Python + FFmpeg para animar con control de cada
    píxel; HyperFrames para diseño, tipografía y motion graphics.
 5. **Hazlo** y deja el resultado en \`salida/\`.
-6. **Revísalo como un editor antes de entregar** (no solo unos fotogramas sueltos):
-   - \`python kit/kit.py revisar salida/<video>.mp4 [--referencia entrada/<ref>.mp4]\` deja en \`revision/\` la hoja del
-     ritmo (dos cuadros por segundo), una tira de 7 cuadros seguidos por cada corte (para ver el MOVIMIENTO: temblores,
-     saltos, estelas, capas que se descuadran), tu video al lado de la referencia y \`revisar.md\` con medidas (cortes por
-     segundo frente a la referencia, tramos casi vacíos, destellos) y la lista de lo que hay que mirar. ÁBRELAS y amplía
-     (recorta y agranda) los bordes de cada recorte y cada texto: los defectos se ven de cerca.
-   - **Ojos frescos**: si puedes lanzar otro agente (la herramienta Task o Agent; con Claude Code, con el modelo más
-     capaz: \`model: "opus"\`), pídele que revise SOLO viendo las
-     imágenes de \`revision/\`, \`revisar.md\`, la referencia y el pedido del usuario (sin la receta ni tus notas), y que te
-     devuelva la lista de defectos concretos con su segundo. Quien hizo el video ve lo que quiso hacer; el revisor ve lo
-     que hay. Si no puedes lanzarlo, haz tú la revisión punto por punto de \`revisar.md\` como si fuera el video de otro.
-   - Corrige cada defecto, vuelve a armar (solo se rehacen los segundos que cambian) y vuelve a revisar lo corregido.
-     No entregues con un defecto que viste.
-7. **Entrega** escribiendo \`resultado.json\` en esta carpeta:
+${pasoRevisar(c)}7. **Entrega** escribiendo \`resultado.json\` en esta carpeta:
    \`{"archivo": "salida/<nombre>", "receta": "receta.json", "resumen": "qué hiciste, en 1-3 frases", "comprobaciones": ["qué comprobaste y cómo salió", "…"], "habilidades": [], "lecciones": []}\`
    (las habilidades que usaste y lo que aprendiste con ellas: mira «Tus habilidades» arriba)
    En un cambio, el resumen contesta PUNTO POR PUNTO lo que pidió el usuario: «Pediste X → hice Y (en el segundo Z)»,
@@ -278,8 +299,10 @@ No hay duración por defecto: NO recortes a 30 s (ni a ninguna cifra) si el usua
   el editor (texto, letra, color, caja). Si haces algo que el kit no tiene, que el texto siga yendo en la receta.
 - **Identidad de la marca.** Si hay logo, toma de él los colores y el estilo para rótulos y transiciones; el logo
   completo va solo donde lo pida el usuario (normalmente, al cierre).
-- **Sonido en los momentos clave** (un golpe de aire en los cortes, un «pop» al aparecer un rótulo, una campana o caja
-  registradora en precios y promociones), siempre por debajo de la voz. Los recursos que crees (íconos, efectos), hazlos tú.
+- **Efectos de sonido: por defecto, ninguno.** Solo si el usuario los pide o si lo que se ve hace ese ruido en la vida
+  real y no se oye en su material (una puerta, una foto que cae, monedas, pasos, lluvia de fondo). Y siempre los
+  grabados de Recorte (\`kit.py sonidos\`) o los suyos: **nunca sintetices ni inventes un efecto** con código (sonaban
+  falsos), ni pongas un «pop» o un «whoosh» por costumbre en cada rótulo o corte. Los íconos que hagan falta, hazlos tú.
 
 ## Formato por defecto (salvo que el pedido diga otra cosa)
 Video ${ancho}×${alto} (${c.formato === 'horizontal' ? '16:9' : '9:16 vertical'}), 30 fps, H.264 (libx264, yuv420p, \`-movflags +faststart\`), audio AAC si hay audio.
@@ -404,12 +427,32 @@ ni la cambies, y el video dura lo que ella (más el cierre). Recorta solo el sil
   return partes.join('\n\n')
 }
 
+/** Si el usuario subió una narración (un audio que no es música; sin transcribir, cuenta como narración). */
+function hayNarracion(c: Creacion, trabajo: string): boolean {
+  const subidos = c.adjuntos.filter((a) => a.tipo === 'audio').length
+  const clasificados = audiosSubidos(dirname(trabajo))
+  return subidos > 0 && (clasificados.length < subidos || clasificados.some((a) => !a.musica))
+}
+
 /**
  * La plantilla del tipo de video (las tarjetas con estilo propio, como «Explicativo 3D»): si ya hay una
  * de videos anteriores, se parte de ella; si no, el agente la arma reutilizable y Recorte la guarda.
  */
-function seccionPlantilla(c: Creacion, trabajo: string): string {
+function seccionPlantilla(c: Creacion, trabajo: string, agente?: string): string {
   const estilo = estiloPorId(c.estilo)
+  const director = seccionDirector(c, trabajo, agente, hayNarracion(c, trabajo))
+  if (director) return director
+  // Explicativo 3D: como el explicativo de Sloth, con su motor (motor3d/explicativo)
+  if (estilo.id === 'explicativo3d') {
+    let modelos: string[] = []
+    try {
+      traerModelos(trabajo)
+      modelos = readdirSync(join(trabajo, 'modelos-3d')).filter((n) => existsSync(join(trabajo, 'modelos-3d', n, 'modelo.js')))
+    } catch {
+      // Sin biblioteca, el agente hace la pieza que necesite.
+    }
+    return seccionExplicativo(c, hayNarracion(c, trabajo), modelos)
+  }
   if (!estilo.plantilla) return ''
   const hay = existsSync(join(trabajo, 'plantilla'))
   let modelos: string[] = []
@@ -457,8 +500,8 @@ ${
   palabras, \`python kit/kit.py palabras <json> --guion <guion.txt>\` deja \`plantilla/palabras.json\` para la plantilla.`
   }
 - **El sonido**: renderiza la animación SIN audio y luego \`python kit/kit.py mezclar mezcla.json\` le pone la voz, la
-  música (baja sola cuando hay voz) y los efectos de sonido de Recorte (\`kit.py sonidos\`): un «pop» o «swish» cuando
-  entra un ícono o una tarjetita, un «whoosh» en el cambio de ambiente, siempre por debajo de la voz. El formato está en
+  música (baja sola cuando hay voz) y los efectos de sonido de Recorte (\`kit.py sonidos\`) solo si el usuario los quiere o lo que se ve hace ese ruido (nada de
+  «pop» o «whoosh» por costumbre en cada ícono o cambio), pocos y siempre por debajo de la voz. El formato está en
   «Videos hechos con código» de \`kit/RECETA.md\`.
 
 `
@@ -847,7 +890,7 @@ export async function pasoPlan(
   onLinea('Recorte prepara un vistazo de tus archivos')
   // Antes que el manual: el manual dice qué es cada audio subido (narración o música) según su transcripción.
   await prepararVistazo(c, carpeta)
-  await escribirManual(carpeta, c)
+  await escribirManual(carpeta, c, cmd.agente)
   const completo = `Lee AGENTS.md (tu manual). Esto es SOLO LA CHARLA DEL PLAN: un vistazo rápido, de pocos minutos.
 Mira vistazo/LEEME.txt y las hojas de vistazo/ (miniaturas y fotogramas), entiende el pedido y propón cómo lo harás.
 TODAVÍA NO HAGAS EL VIDEO: no midas el audio a fondo, no hagas pruebas ni renders y no crees nada en salida/.
@@ -896,7 +939,7 @@ export async function pasoHacer(
   const cmd = config.activa && config.proveedor === 'cli' ? comandoAgentico(config.comandoCli) : null
   if (!cmd) throw new Error('El modo agente necesita un agente que trabaje con herramientas (Claude Code, Antigravity, Kimi, Codex u OpenCode). Conéctalo en Inicio.')
   await prepararVistazo(c, carpeta)
-  await escribirManual(carpeta, c)
+  await escribirManual(carpeta, c, cmd.agente)
   const resultadoJson = join(trabajo, 'resultado.json')
   // Al seguir, su resultado.json (si alcanzó a escribirlo) vale: no se borra.
   if (!seguir && existsSync(resultadoJson)) rmSync(resultadoJson, { force: true })

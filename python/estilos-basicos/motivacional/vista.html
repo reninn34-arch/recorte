@@ -1,0 +1,34 @@
+<style>
+  #p-fondo { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, #1d1a16, #050505); }
+  #p-oro { position: absolute; inset: 0; background: radial-gradient(circle at 50% 55%, rgba(255,190,80,.55), rgba(255,140,40,0) 60%); opacity: 0; }
+  #p-rayo { position: absolute; top: -20%; left: -60%; width: 40%; height: 140%; background: linear-gradient(90deg, transparent, rgba(255,236,190,.35), transparent); transform: rotate(18deg); }
+  .p-palabra { position: absolute; left: 50%; top: 50%; font: 900 124px 'Montserrat', sans-serif; color: #fff; letter-spacing: -.02em; opacity: 0; white-space: nowrap; }
+  #p-fin { font-size: 96px; color: #ffc657; text-shadow: 0 0 40px rgba(255,180,60,.6); }
+  #p-sub { position: absolute; left: 50%; top: 76%; font: 700 24px 'Outfit', sans-serif; color: rgba(255,255,255,.75); letter-spacing: .3em; opacity: 0; white-space: nowrap; }
+</style>
+<div id="p-fondo"></div>
+<div id="p-oro"></div>
+<div id="p-rayo"></div>
+<div id="p-palabras"></div>
+<div id="p-sub">EMPIEZA HOY</div>
+<script>
+  // Vista de la tarjeta «Motivacional»: una frase por golpe, grande y centrada (el texto es el video), cada golpe más
+  // fuerte que el anterior, una pausa antes de la palabra clave, y el cierre en oro con un barrido de luz.
+  const palabras = ['NO', 'PARES', 'HASTA', 'LOGRARLO']
+  const caja = document.getElementById('p-palabras')
+  palabras.forEach((w, i) => {
+    const e = document.createElement('div'); e.className = 'p-palabra'; e.textContent = w; if (i === palabras.length - 1) e.id = 'p-fin'
+    caja.appendChild(e)
+    tl.set(e, { xPercent: -50, yPercent: -50 }, 0)
+    const t0 = i < 3 ? .3 + i * .75 : 3.0
+    const fuerza = 1.6 + i * .3
+    tl.fromTo(e, { opacity: 0, scale: fuerza }, { immediateRender: false, opacity: 1, scale: 1, duration: .2, ease: 'power4.out' }, t0)
+    tl.fromTo(e, { x: 0 }, { immediateRender: false, keyframes: { x: [0, -8 - i * 2, 7 + i * 2, -4, 0] }, duration: .22 }, t0 + .18)
+    if (i < palabras.length - 1) tl.to(e, { opacity: 0, scale: .92, duration: .12 }, i < 2 ? t0 + .62 : 2.6)
+  })
+  tl.fromTo('#p-oro', { opacity: 0 }, { immediateRender: false, opacity: 1, duration: .5 }, 3.0)
+  tl.fromTo('#p-rayo', { left: '-60%' }, { immediateRender: false, left: '120%', duration: 1.1, ease: 'power2.inOut' }, 3.4)
+  tl.set('#p-sub', { xPercent: -50 }, 0)
+  tl.fromTo('#p-sub', { opacity: 0, y: 12 }, { immediateRender: false, opacity: 1, y: 0, duration: .5, ease: 'power3.out' }, 3.9)
+  tl.to('#p-fin', { scale: 1.06, duration: 2, ease: 'sine.out' }, 3.25)
+</script>

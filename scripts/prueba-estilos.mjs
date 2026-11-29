@@ -50,7 +50,9 @@ try {
       assert.ok(g.DURACION > 0 && typeof g.sonido === 'function', `guion incompleto: ${id}`)
       const M2 = crearMezcla(g.DURACION, { conVoz: false }); g.sonido(M2)
       for (const f of ['vista.mp4', 'vista.jpg']) assert.ok(existsSync(join('python/estilos', id, f)), `${id} sin ${f}`)
-      assert.match(readFileSync(join('python/estilos', id, 'ESTILO.md'), 'utf8'), /escena de referencia completa/, `${id}: la guía no manda a la escena`)
+      // la guía manda a su escena de referencia o, si el estilo tiene director, a escena.json
+      const conDirector = existsSync(join('python/estilos', id, 'kit.js')) && existsSync(join('python/estilos', id, 'director.json'))
+      assert.match(readFileSync(join('python/estilos', id, 'ESTILO.md'), 'utf8'), conDirector ? /motor3d\/director\/LEEME\.md/ : /escena de referencia completa/, `${id}: la guía no manda a la escena`)
     }
     console.log(`${conEscena.length} estilos con escena de referencia, guion, sonido y vista ✓`)
     // la boca de un personaje sale de la voz: abre al hablar y se cierra en las pausas
@@ -105,7 +107,10 @@ try {
   assert.ok(existsSync(join(trabajo, 'habilidades', 'estilo-plastilina', 'material.js')), 'falta material.js de plastilina')
   for (const f of ['escena.js', 'guion.js', 'boca.js']) assert.ok(existsSync(join(trabajo, 'habilidades', 'estilo-plastilina', 'personaje', f)), `falta personaje/${f}`)
   assert.ok(!existsSync(join(trabajo, 'habilidades', 'estilo-plastilina', 'personaje', 'voz.wav')), 'la voz de prueba no va al trabajo')
-  assert.match(readFileSync(join(trabajo, 'habilidades', 'estilo-plastilina', 'HABILIDAD.md'), 'utf8'), /escena de referencia completa/)
+  // plastilina tiene director: su guía manda a escena.json, y llegan su kit, su director.json, sus ejemplos y el director
+  assert.match(readFileSync(join(trabajo, 'habilidades', 'estilo-plastilina', 'HABILIDAD.md'), 'utf8'), /motor3d\/director\/LEEME\.md/)
+  for (const f of ['kit.js', 'director.json', 'ejemplos/megalodon.json', 'ejemplos/planta.json']) assert.ok(existsSync(join(trabajo, 'habilidades', 'estilo-plastilina', f)), `falta ${f} de plastilina`)
+  for (const f of ['escena.js', 'guion.js', 'linea.js', 'revisar.mjs', 'hacer.mjs', 'LEEME.md']) assert.ok(existsSync(join(trabajo, 'motor3d', 'director', f)), `falta motor3d/director/${f}`)
   H.guardarLecciones([{ habilidad: 'estilo-neon', leccion: 'A este usuario le gusta el neón en rosa y celeste, sin amarillo.' }])
   assert.equal(C.catalogoEstilos(lecciones).find((x) => x.id === 'neon').lecciones, 1)
   assert.match(readFileSync(join(H.prepararHabilidades(trabajo) && trabajo, 'habilidades', 'estilo-neon', 'HABILIDAD.md'), 'utf8'), /rosa y celeste/)

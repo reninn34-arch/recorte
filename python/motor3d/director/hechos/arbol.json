@@ -1,0 +1,62 @@
+{
+ "nombre": "Árbol",
+ "descripcion": "Un árbol de copa redonda y frondosa.",
+ "etiquetas": [
+  "arbol",
+  "bosque",
+  "parque",
+  "planta"
+ ],
+ "colores": {
+  "tronco": "#7a5136",
+  "copa": "#5fae4f",
+  "copa2": "#86c25e"
+ },
+ "vida": "mece",
+ "partes": [
+  {
+   "forma": "cilindro",
+   "radio": [
+    0.09,
+    0.13
+   ],
+   "alto": 0.8,
+   "en": [
+    0,
+    0.4,
+    0
+   ],
+   "color": "@tronco"
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.42,
+   "en": [
+    0,
+    1.0,
+    0
+   ],
+   "color": "@copa"
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.3,
+   "en": [
+    0.3,
+    0.85,
+    0.1
+   ],
+   "color": "@copa2"
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.3,
+   "en": [
+    -0.28,
+    0.88,
+    -0.05
+   ],
+   "color": "@copa"
+  }
+ ]
+}

@@ -1,0 +1,37 @@
+<style>
+  #p-cielo { position: absolute; inset: 0; background: linear-gradient(#0c1330 0%, #2b2350 55%, #5a3352 100%); }
+  #p-luna { position: absolute; left: 70%; top: 26%; width: 70px; height: 70px; border-radius: 50%; background: #f6ecd0; box-shadow: 0 0 60px 18px rgba(246,236,208,.35); }
+  .p-monte { position: absolute; bottom: 0; left: -10%; width: 120%; }
+  #p-casa { position: absolute; left: 22%; bottom: 23%; width: 60px; height: 44px; background: #0b0a14; }
+  #p-casa::before { content: ''; position: absolute; left: -8px; top: -30px; border-left: 38px solid transparent; border-right: 38px solid transparent; border-bottom: 30px solid #0b0a14; }
+  #p-ventana { position: absolute; left: 22px; top: 14px; width: 14px; height: 14px; background: #ffcf6e; box-shadow: 0 0 14px 4px rgba(255,207,110,.6); }
+  #p-escena { position: absolute; inset: 0; transform-origin: 35% 70%; }
+  .p-barra { position: absolute; left: 0; width: 100%; height: 11%; background: #000; }
+  .p-linea { position: absolute; left: 50%; width: 90%; text-align: center; font: italic 600 30px 'Playfair Display', serif; color: #f4ecdf; opacity: 0;
+    text-shadow: 0 2px 12px rgba(0,0,0,.6); }
+  #p-giro { color: #ff6b6b; font-style: normal; font-weight: 800; }
+  #p-grano { position: absolute; inset: 0; opacity: .12; background-image: radial-gradient(rgba(255,255,255,.6) 1px, transparent 1px); background-size: 3px 3px; mix-blend-mode: overlay; }
+</style>
+<div id="p-escena">
+  <div id="p-cielo"></div>
+  <div id="p-luna"></div>
+  <svg class="p-monte" viewBox="0 0 768 200" style="height: 46%"><path d="M0 200 L0 120 L120 60 L220 130 L330 40 L460 140 L560 80 L680 130 L768 90 L768 200 Z" fill="#1b1430"/></svg>
+  <svg class="p-monte" viewBox="0 0 768 200" style="height: 30%"><path d="M0 200 L0 110 L160 80 L300 120 L430 70 L600 125 L768 95 L768 200 Z" fill="#0b0a14"/></svg>
+  <div id="p-casa"><div id="p-ventana"></div></div>
+</div>
+<div id="p-grano"></div>
+<div class="p-barra" style="top:0"></div>
+<div class="p-barra" style="bottom:0"></div>
+<div class="p-linea" id="p-l1" style="top:16%">Era una noche como cualquier otra…</div>
+<div class="p-linea" id="p-l2" style="top:16%"><span id="p-giro">pero nadie esperaba esto</span></div>
+<script>
+  // Vista de la tarjeta «Historia»: un plano de cine (bandas negras, grano, luna) que se acerca despacio; la frase
+  // que sostiene la historia y el giro en rojo; la luz de la ventana se apaga en el giro.
+  tl.set(['#p-l1', '#p-l2'], { xPercent: -50 }, 0)
+  tl.to('#p-escena', { scale: 1.16, duration: 6, ease: 'none' }, 0)
+  tl.fromTo('#p-l1', { opacity: 0, y: 10 }, { immediateRender: false, opacity: 1, y: 0, duration: .8, ease: 'power2.out' }, .4)
+  tl.to('#p-l1', { opacity: 0, duration: .4 }, 2.7)
+  tl.to('#p-ventana', { keyframes: { opacity: [1, .2, 1, 0] }, duration: .5 }, 3.1)
+  tl.fromTo('#p-l2', { opacity: 0, scale: 1.3, filter: 'blur(10px)' }, { immediateRender: false, opacity: 1, scale: 1, filter: 'blur(0px)', duration: .45, ease: 'power3.out' }, 3.3)
+  tl.to('#p-cielo', { filter: 'brightness(.65)', duration: .6 }, 3.3)
+</script>

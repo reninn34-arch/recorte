@@ -24,7 +24,8 @@ const FILTROS: { id: 'todos' | GrupoEstilo | 'mios' | 'anadidos'; nombre: string
  * verlos junto a los demás, con su categoría.
  */
 const ICONO_BASICO = new Map(ESTILOS.map((e) => [e.id, e.icono as IconName]))
-const BASICOS: EstiloCatalogo[] = ESTILOS.filter((e) => e.id !== 'libre').map((e) => ({
+/** Una tarjeta básica como un estilo del catálogo, con su vista animada (python/estilos-basicos/<id>/). */
+export const basicoComoCatalogo = (e: (typeof ESTILOS)[number]): EstiloCatalogo => ({
   id: e.id,
   nombre: e.nombre,
   grupo: e.grupo,
@@ -35,15 +36,18 @@ const BASICOS: EstiloCatalogo[] = ESTILOS.filter((e) => e.id !== 'libre').map((e
   colores: [],
   origen: 'recorte',
   anadido: true,
-  lecciones: 0
-}))
+  lecciones: 0,
+  vista: `recorte-media://estilos/${e.id}/vista.mp4`,
+  poster: `recorte-media://estilos/${e.id}/vista.jpg`
+})
+const BASICOS: EstiloCatalogo[] = ESTILOS.filter((e) => e.id !== 'libre').map(basicoComoCatalogo)
 const esBasico = (e: EstiloCatalogo): boolean => e.etiqueta === 'BÁSICO' && ICONO_BASICO.has(e.id)
 
 const sinAcentos = (t: string): string => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 
 /** La vista previa de un estilo: su video si lo tiene; si no, un dibujo con sus colores. */
 export function VistaEstilo({ estilo, viva = true, className = '' }: { estilo: EstiloCatalogo; viva?: boolean; className?: string }) {
-  if (esBasico(estilo)) {
+  if (esBasico(estilo) && !estilo.vista) {
     return (
       <span className={`te-vista is-icono ${className}`}>
         <Icon name={ICONO_BASICO.get(estilo.id)!} size={className.includes('is-grande') ? 54 : 34} />

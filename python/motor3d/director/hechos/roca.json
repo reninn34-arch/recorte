@@ -1,0 +1,41 @@
+{
+ "nombre": "Roca",
+ "descripcion": "Una roca redondeada.",
+ "etiquetas": [
+  "roca",
+  "piedra",
+  "mar",
+  "montana"
+ ],
+ "colores": {
+  "roca": "#8a8578",
+  "sombra": "#6f6a60"
+ },
+ "partes": [
+  {
+   "forma": "esfera",
+   "radio": 0.45,
+   "escala": [
+    1.3,
+    0.75,
+    1
+   ],
+   "color": "@roca"
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.28,
+   "en": [
+    0.45,
+    -0.08,
+    0.15
+   ],
+   "escala": [
+    1.2,
+    0.8,
+    1
+   ],
+   "color": "@sombra"
+  }
+ ]
+}

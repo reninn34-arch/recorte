@@ -37,7 +37,9 @@ Deja en \`modelos-3d/<id>/\` (id en minúsculas, con guiones):
 - \`modelo.js\`: un módulo que exporta \`crear(THREE, opciones)\` (devuelve un THREE.Group centrado en el origen, de unas
   2 unidades) y \`animar(grupo, t, estado)\`. Solo el núcleo de Three.js (nada de addons ni archivos externos), para
   que sirva en cualquier composición.
-- \`ficha.json\`: {"nombre", "descripcion", "etiquetas": […], "opciones": {…con sus valores por defecto}, "estados": […]}.
+- \`ficha.json\`: {"nombre", "descripcion", "etiquetas": […], "opciones": {…con sus valores por defecto}, "estados": […],
+  "props": {"abierto": 0, …}}. \`opciones\` van a \`crear\` (colores, tamaños); \`props\` son lo que cambia en la historia,
+  de 0 a 1 con su valor de reposo, y llegan a \`animar\` en cada cuadro (el explicativo las mueve con \`anima\`).
 - \`vista.jpg\`: un fotograma del modelo (sácalo de tu render), para elegirlo de un vistazo.
 Cuando el video sale bien, Recorte lo guarda y los siguientes videos lo encuentran aquí.
 `

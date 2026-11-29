@@ -1,0 +1,49 @@
+{
+ "nombre": "Nube",
+ "descripcion": "Una nube esponjosa.",
+ "etiquetas": [
+  "nube",
+  "cielo"
+ ],
+ "colores": {
+  "nube": "#f4f6fa"
+ },
+ "vida": "flota",
+ "partes": [
+  {
+   "forma": "esfera",
+   "radio": 0.35,
+   "color": "@nube"
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.28,
+   "en": [
+    0.38,
+    -0.06,
+    0
+   ],
+   "color": "@nube"
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.25,
+   "en": [
+    -0.36,
+    -0.08,
+    0
+   ],
+   "color": "@nube"
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.22,
+   "en": [
+    0.12,
+    0.2,
+    0
+   ],
+   "color": "@nube"
+  }
+ ]
+}

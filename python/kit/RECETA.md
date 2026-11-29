@@ -72,7 +72,7 @@ rótulos sueltos que el usuario mueve y cambia.
 Cada momento puede entrar con `"transicion"`: `fundido` (por defecto), `barrido-izquierda`, `barrido-derecha`, `barrido-arriba`,
 `barrido-abajo` (empuja lo de antes hacia ese lado, como un paneo rápido), `zoom`, `desenfoque`, `destello` (pasa por blanco) o
 `circulo`. Dura `entra` segundos (0.45 por defecto con estas). En el editor son las transiciones de cada corte. Úsalas con medida:
-en los cambios de tema o de escena, con un «whoosh» en el barrido; lo demás, cortes y fundidos.
+en los cambios de tema o de escena; lo demás, cortes y fundidos (el «whoosh» solo si el usuario quiere efectos).
 Los títulos (`titulo`) también entran `"entrada": "palabras"`: palabra a palabra, como una pregunta que se va armando.
 
 ## Reglas
@@ -142,11 +142,14 @@ NUNCA los pegues con un script aparte: así quedan en las pistas «Encima» y «
   - **objetos y acciones**: `maquina-escribir` (un texto que se escribe), `camara-foto` (una foto que aparece), `pagina`,
     `papel`, `reloj` (el tiempo que pasa), `pasos`, `puerta`, `monedas`, `telefono`.
   - **ambientes** (de fondo, 10 s): `lluvia`, `trafico`, `obra`, `maquinas`, `multitud`, `trueno`.
-- Como un editor: un «pop» cuando entra cada logo o ícono, la `maquina-escribir` bajo un texto que se escribe, la
-  `camara-foto` cuando cae una foto de archivo, un `whoosh` o un `swish` en los cortes fuertes y, en el gran momento, la
-  `subida` que acaba JUSTO en el corte (`"en"` = el corte − 3) y el `impacto` en el corte. Un ambiente bajo (0.25–0.35)
-  da lugar a una escena (la ciudad, la fábrica, la lluvia): ponlo seguido varias veces si la escena dura más de 10 s.
-  Sin abusar: uno cada pocos segundos, y nunca encima de una frase importante de la voz.
+- **Por defecto, SIN efectos de sonido.** Al usuario le sonaban falsos y metidos a la fuerza en casi todos sus videos (un
+  «pop» en cada ícono, un «whoosh» en cada corte). Ponlos solo si:
+  1. el usuario los pide («ponle efectos», «que suene la puerta»), o
+  2. lo que se VE hace ese ruido en la vida real y no se oye en el material: una puerta que se cierra, una foto que cae
+     con su cámara, unas monedas, una página que se pasa, pasos, lluvia o tráfico de fondo en una escena de ciudad.
+  Entonces, pocos (uno cada varios segundos como mucho), bajos (0.3–0.5) y nunca encima de una frase importante de la
+  voz. Nada de «pop», «swish» o «whoosh» por costumbre en cada ícono, tarjeta o corte. Si el material del usuario ya
+  trae su sonido (un video con su audio), no le encimes efectos. En el resumen di qué efectos pusiste y por qué.
 
 ## Por piezas: así se hace un documental con personas (el método normal)
 Como un editor con sus recursos sueltos: no pidas escenas enteras con la persona dentro; pide las PIEZAS y compón.
@@ -214,7 +217,7 @@ lejano. Así se arma:
    la persona 0.4–0.6, algo en primer plano (una rama, una barandilla, hierba) 0.8–1 con `"desenfoque": 0.4`. Sin
    `profundidad`, la capa queda fija en la pantalla (logos, sellos, textos): no la pongas en esos.
 4. **Que se arme ante los ojos**: cada pieza entra en su momento (la bandera `"entrada": "izquierda"`, la casa `"abajo"`, la
-   persona con `"fundido"`), con unas décimas entre una y otra, y un «whoosh» suave en las que llegan de un lado. Anímalas
+   persona con `"fundido"`), con unas décimas entre una y otra, (sin «whoosh»: efectos solo si el usuario los quiere). Anímalas
    (`"animar": "ondear"` la bandera, `"balanceo"` la persona). `"desenfoque"` (0 a 1) deja fuera de foco lo que está muy cerca.
 ```json
 "momentos": [{ "tipo": "foto", "archivo": "medios/cielo.png", "desde": 4.0, "hasta": 7.5,
@@ -407,5 +410,5 @@ Cuando el video no sale de una receta (el «Explicativo 3D», por ejemplo), el k
        "sonidos": [{"sonido": "pop", "en": 2.4, "volumen": 0.5}, {"sonido": "whoosh", "en": 9.8, "volumen": 0.4}],
        "audio_del_video": false}
 
-  La música baja sola mientras habla la voz y se funde al final; los efectos son los de `kit.py sonidos` (o
+  La música baja sola mientras habla la voz y se funde al final; los efectos (solo si el usuario los quiere o lo que se ve hace ese ruido: ver «Capas encima y efectos de sonido») son los de `kit.py sonidos` (o
   `"archivo"`). Pon cada efecto en el segundo en que entra lo que suena (el `desde` de su palabra en palabras.json).

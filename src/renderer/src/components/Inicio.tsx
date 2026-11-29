@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Creacion, EstiloPropio, PeticionCreacion } from '../../../shared/creacion'
 import { ESTILOS, type EstiloCatalogo } from '../../../shared/estilos'
-import { VistaEstilo } from './TiendaEstilos'
+import { basicoComoCatalogo, VistaEstilo } from './TiendaEstilos'
 import type { Project } from '../../../shared/types'
 import type { Agentes } from '../hooks/agentes'
 import { Icon, type IconName } from '../Icons'
@@ -161,10 +161,12 @@ export function Inicio({
                 key={e.id}
                 className={`ini-tarjeta ${estilo === e.id && !propio ? 'is-on' : ''}`}
                 onClick={() => (setPropio(null), setEstilo(estilo === e.id ? 'libre' : e.id))}
+                onMouseEnter={() => setEncima(e.id)}
+                onMouseLeave={() => setEncima(null)}
                 title={e.descripcion}
               >
-                <span className="ini-tarjeta-vista is-icono">
-                  <Icon name={e.icono as IconName} size={22} />
+                <span className="ini-tarjeta-vista">
+                  <VistaEstilo estilo={basicoComoCatalogo(e)} viva={encima === e.id || (estilo === e.id && !propio)} />
                 </span>
                 <span className="ini-tarjeta-nombre">{e.nombre}</span>
               </button>

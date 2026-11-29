@@ -1,0 +1,273 @@
+{
+ "nombre": "Pez",
+ "descripcion": "Un pez chico de plastilina esculpido en una pieza, de colores y con ojos grandes. Mira hacia +x y nada solo. Varios hacen un cardumen.",
+ "etiquetas": [
+  "pez",
+  "mar",
+  "rio",
+  "acuario",
+  "cardumen"
+ ],
+ "colores": {
+  "cuerpo": "#f08a3c",
+  "aletas": "#f7c335",
+  "panza": "#ffd9a0",
+  "ojo": "#141418"
+ },
+ "vida": "nada",
+ "altura": 0.6,
+ "real": 0.35,
+ "esculpir": true,
+ "suave": 0.06,
+ "detalle": 110,
+ "amasado": 0.6,
+ "partes": [
+  {
+   "forma": "espina",
+   "color": "@cuerpo",
+   "escala": [
+    1,
+    1.15,
+    0.55
+   ],
+   "puntos": [
+    [
+     -0.42,
+     0,
+     0,
+     0.05
+    ],
+    [
+     -0.2,
+     0,
+     0,
+     0.17
+    ],
+    [
+     0.08,
+     0.01,
+     0,
+     0.24
+    ],
+    [
+     0.3,
+     0.02,
+     0,
+     0.18
+    ],
+    [
+     0.44,
+     0.02,
+     0,
+     0.07
+    ]
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@aletas",
+   "propio": true,
+   "escala": [
+    1,
+    1,
+    0.4
+   ],
+   "puntos": [
+    [
+     -0.38,
+     0,
+     0,
+     0.05
+    ],
+    [
+     -0.58,
+     0.17,
+     0,
+     0.08
+    ],
+    [
+     -0.66,
+     0.26,
+     0,
+     0.04
+    ]
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@aletas",
+   "propio": true,
+   "escala": [
+    1,
+    1,
+    0.4
+   ],
+   "puntos": [
+    [
+     -0.38,
+     0,
+     0,
+     0.05
+    ],
+    [
+     -0.58,
+     -0.17,
+     0,
+     0.08
+    ],
+    [
+     -0.66,
+     -0.26,
+     0,
+     0.04
+    ]
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@aletas",
+   "propio": true,
+   "escala": [
+    1,
+    1,
+    0.4
+   ],
+   "puntos": [
+    [
+     0.12,
+     0.25,
+     0,
+     0.06
+    ],
+    [
+     -0.05,
+     0.36,
+     0,
+     0.05
+    ],
+    [
+     -0.2,
+     0.33,
+     0,
+     0.03
+    ]
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@aletas",
+   "propio": true,
+   "puntos": [
+    [
+     0.1,
+     -0.12,
+     0.1,
+     0.04
+    ],
+    [
+     -0.02,
+     -0.2,
+     0.17,
+     0.03
+    ]
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@aletas",
+   "propio": true,
+   "puntos": [
+    [
+     0.1,
+     -0.12,
+     -0.1,
+     0.04
+    ],
+    [
+     -0.02,
+     -0.2,
+     -0.17,
+     0.03
+    ]
+   ]
+  },
+  {
+   "forma": "elipsoide",
+   "color": "@panza",
+   "pinta": true,
+   "borde": 0.02,
+   "en": [
+    0.05,
+    -0.15,
+    0
+   ],
+   "radio": 0.2,
+   "escala": [
+    1.8,
+    0.6,
+    1.2
+   ]
+  },
+  {
+   "forma": "elipsoide",
+   "color": null,
+   "resta": true,
+   "suave": 0.01,
+   "en": [
+    0.45,
+    -0.03,
+    0
+   ],
+   "radio": 0.035,
+   "escala": [
+    1,
+    0.6,
+    1.6
+   ]
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.075,
+   "suelta": true,
+   "en": [
+    0.25,
+    0.06,
+    0.1
+   ],
+   "color": "#ffffff"
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.075,
+   "suelta": true,
+   "en": [
+    0.25,
+    0.06,
+    -0.1
+   ],
+   "color": "#ffffff"
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.042,
+   "suelta": true,
+   "en": [
+    0.29,
+    0.06,
+    0.15
+   ],
+   "color": "@ojo"
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.042,
+   "suelta": true,
+   "en": [
+    0.29,
+    0.06,
+    -0.15
+   ],
+   "color": "@ojo"
+  }
+ ]
+}

@@ -10,6 +10,7 @@ import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, MODELO_EDITAR_VIDEO, MODELOS_IM
 import { tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, type LetraTL, type Timeline, type TipoAnimar } from '../shared/timeline'
 import type { Project } from '../shared/types'
 import { prepararGraficos, type Grafico } from '../shared/grafico'
+import { ESTILOS } from '../shared/estilos'
 
 /** Lo que se añade a un pedido de imagen «para recortar» (lo mismo que PARA_RECORTAR del kit). */
 const PARA_RECORTAR =
@@ -1011,6 +1012,7 @@ export function herramientasRecorte(ctx: ContextoMcp): HerramientaMcp[] {
             clips: { type: 'boolean', description: 'Que el agente pueda generar clips de video con Google Flow (gastan créditos).' },
             modelo_clips: { type: 'string', description: `Modelo de los clips: ${modelosVideoVigentes().join(', ')}.` },
             directo: { type: 'boolean', description: 'Empezar el video sin esperar el «Hazlo» (el agente decide lo que dude).' },
+            estilo: { type: 'string', description: `La tarjeta de estilo, como en la caja de crear (por defecto, libre): ${ESTILOS.map((e) => e.id).join(', ')}.` },
             agente: { type: 'string', enum: ['claude', 'codex', 'gemini', 'kimi', 'opencode', 'antigravity'], description: 'Qué agente conectado hace el video (por defecto, el activo de la app). Ej.: "claude".' },
             modelo: { type: 'string', description: 'El modelo de ese agente, como lo nombra él (Claude: "opus", "sonnet", "haiku"; Codex: su slug). Sin él, el suyo de siempre.' },
             esfuerzo: { type: 'string', description: 'Cuánto piensa el modelo, si lo admite: low, medium, high, xhigh o max. Ej.: "medium".' },
@@ -1047,9 +1049,12 @@ export function herramientasRecorte(ctx: ContextoMcp): HerramientaMcp[] {
           if ((args.modelo !== undefined && !seguro(args.modelo)) || (args.esfuerzo !== undefined && !seguro(args.esfuerzo))) return fallo('Modelo o esfuerzo con caracteres no válidos.')
           if (!agente && (args.modelo !== undefined || args.esfuerzo !== undefined)) return fallo('Para elegir modelo o esfuerzo di también "agente".')
           const eleccion = agente ? { agente, ...(seguro(args.modelo) ? { modelo: seguro(args.modelo) } : {}), ...(seguro(args.esfuerzo) ? { esfuerzo: seguro(args.esfuerzo) } : {}) } : undefined
+          // La tarjeta de estilo, como en la caja de crear (libre si no la dice).
+          const estilo = args.estilo === undefined ? 'libre' : ESTILOS.find((e) => e.id === args.estilo)?.id
+          if (!estilo) return fallo(`No conozco la tarjeta «${String(args.estilo)}». Usa una de: ${ESTILOS.map((e) => e.id).join(', ')}.`)
           const c = await ctx.creaciones.nueva({
             peticion: peticion.slice(0, 4000),
-            estilo: 'libre',
+            estilo,
             formato: args.formato === 'horizontal' ? 'horizontal' : 'vertical',
             duracion,
             adjuntos: archivos,

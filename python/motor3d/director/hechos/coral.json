@@ -1,0 +1,111 @@
+{
+ "nombre": "Coral",
+ "descripcion": "Un coral de ramitas.",
+ "etiquetas": [
+  "coral",
+  "mar",
+  "arrecife"
+ ],
+ "colores": {
+  "coral": "#ef6f97",
+  "puntas": "#f7a7bf"
+ },
+ "partes": [
+  {
+   "forma": "tubo",
+   "puntos": [
+    [
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0.25,
+     0
+    ],
+    [
+     0.12,
+     0.45,
+     0
+    ]
+   ],
+   "radio": 0.05,
+   "color": "@coral"
+  },
+  {
+   "forma": "tubo",
+   "puntos": [
+    [
+     0,
+     0.2,
+     0
+    ],
+    [
+     -0.15,
+     0.38,
+     0.03
+    ],
+    [
+     -0.2,
+     0.52,
+     0.03
+    ]
+   ],
+   "radio": 0.045,
+   "color": "@coral"
+  },
+  {
+   "forma": "tubo",
+   "puntos": [
+    [
+     0,
+     0.15,
+     0
+    ],
+    [
+     0.05,
+     0.3,
+     -0.14
+    ],
+    [
+     0.02,
+     0.42,
+     -0.2
+    ]
+   ],
+   "radio": 0.04,
+   "color": "@coral"
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.06,
+   "en": [
+    0.12,
+    0.47,
+    0
+   ],
+   "color": "@puntas"
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.055,
+   "en": [
+    -0.2,
+    0.55,
+    0.03
+   ],
+   "color": "@puntas"
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.05,
+   "en": [
+    0.02,
+    0.45,
+    -0.2
+   ],
+   "color": "@puntas"
+  }
+ ]
+}

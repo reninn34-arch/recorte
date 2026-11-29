@@ -1,3 +1,4 @@
+import { iconosDeFrases } from './iconos'
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, shell } from 'electron'
 import { tomasDelProyecto } from './analizarvideo'
 import { AGENTES_CHAT_HERRAMIENTAS, turnoChatHerramientas } from './chatherramientas'
@@ -792,7 +793,7 @@ app.whenReady().then(() => {
         delete c.agente.pausa
         try {
           guardarPlantilla(c)
-          if (estiloPorId(c.estilo).plantilla) guardarModelos(join(creaciones.carpeta(c.id), 'trabajo'))
+          if (estiloPorId(c.estilo).plantilla || c.estilo === 'explicativo3d') guardarModelos(join(creaciones.carpeta(c.id), 'trabajo'))
         } catch {
           // Si no se pudo guardar, el video igual está bien: la próxima vez la arma otra vez.
         }
@@ -2258,7 +2259,8 @@ app.whenReady().then(() => {
     if (!pieza) throw new Error(`No existe el estilo de subtítulos «${s.pieza}».`)
     const { inicio, duracion, frases } = frasesSubtitulos(tl)
     if (!frases.length) throw new Error('No hay subtítulos: créalos desde la voz primero.')
-    const valores = { ...valoresConMarca(pieza, s.valores, { primary: p.brand.primary, secondary: p.brand.secondary, logo: p.brand.logo }), frases: JSON.stringify(frases) }
+    // con los íconos que piden (`{Icono}palabra`), dibujados: la pieza no baja nada
+    const valores = { ...valoresConMarca(pieza, s.valores, { primary: p.brand.primary, secondary: p.brand.secondary, logo: p.brand.logo }), frases: JSON.stringify(frases), iconos: JSON.stringify(iconosDeFrases(frases)) }
     const r = await renderizarPieza(proyectos.carpeta(id), pieza.id, valores, {}, p.source.width || 1080, p.source.height || 1920, duracion, onProgreso)
     const ruta = join(proyectos.carpeta(id), r.archivo)
     let project = p

@@ -89,27 +89,13 @@ export const ESTILOS: EstiloVideo[] = [
     grupo: 'ensenar',
     nombre: 'Explicativo 3D',
     icono: 'cubo',
-    descripcion: 'Un mundo 3D animado con personaje, íconos y texto palabra por palabra.',
-    plantilla: true,
-    guia: `Explicativo 3D animado (motion graphics en 3D, como un video educativo de marca). El protagonista es el 3D que
-programas con HyperFrames y Three.js (o CSS 3D si no alcanza). Se combina con todo lo que el usuario eligió en la caja:
-la voz, las imágenes y clips generados (como fondos, texturas, tarjetitas con foto o un detalle en movimiento) y su material.
-- Guion: el del usuario palabra por palabra, o su narración grabada; si no trae ninguno, escríbelo tú (gancho que
-  contradice lo que cree el espectador, el problema, la explicación y la llamada a la acción).
-- Personaje: UN objeto 3D estilizado que representa el tema (en salud dental, una boca de caricatura con labios y dientes;
-  en otro tema, su objeto: una muela, un frasco, un auto…), suave, brillante y con los colores de la marca. Es el
-  protagonista: se abre, gira, se acerca y muestra cada problema (la mancha, el desgaste, el diente roto…).
-- Dos ambientes: uno oscuro (azul marino profundo, luz de estudio y suelo con reflejo) para el problema y otro claro
-  (blanco con celeste) para la solución. El paso de uno a otro marca el giro del guion.
-- Íconos 3D redondeados, estilo app y del color de la marca, que entran con un pequeño rebote para cada idea
-  (un ojo, un diente, un escáner de cara, una carpeta clínica, una cámara…).
-- Texto arriba y centrado, palabra por palabra al ritmo de la voz, en minúsculas naturales, con la palabra clave
-  resaltada (una caja suave de color). El primer titular puede ir grande y en mayúsculas.
-- Tarjetitas que resumen la idea («Timidez ≠ Tus dientes», «Todos blancos» tachado en rojo) y, si el usuario trajo
-  fotos, en marco blanco con su pie de foto. Nada de texto escrito dentro del 3D.
-- Cámara con movimientos suaves y continuos que se acercan a cada detalle; sin cortes bruscos.
-- Cierre: el logo del usuario (si lo adjuntó) en su fondo, sin texto encima.
-- Duración: la de la narración; cada frase es un momento de la animación.`
+    descripcion: 'Un mundo 3D que la cámara recorre, con tarjetas, titular, personaje y texto palabra por palabra.',
+    guia: `Explicativo 3D, como los explicativos de Sloth: un solo mundo 3D que la cámara recorre de principio a fin, cada
+cosa entra en la palabra que la nombra (íconos 3D o modelos), lo ya dicho se queda atrás, las tarjetas clavadas encima
+(cifras que corren, pruebas con su dato subrayado, fotos reales, botones, versus), el titular del gancho enorme en el
+primer segundo, un contador vivo si hay algo que se cuenta, el personaje del usuario como sticker que habla (si trajo sus
+imágenes) y el texto palabra por palabra con su caja de selección. Se hace con motor3d/explicativo (las instrucciones
+van en «Cómo se hace «Explicativo 3D»»): el guion es lo que más importa, con las reglas de ahí.`
   },
   {
     id: 'lista',

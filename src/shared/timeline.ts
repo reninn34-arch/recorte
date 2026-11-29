@@ -560,7 +560,41 @@ export function trazoTexto(t: Pick<TextoTL, 'sinCaja' | 'contorno' | 'sombra' | 
 }
 
 /** El texto como se ve (en mayúsculas si lo pide), lo mismo en el monitor y en el MP4. */
-export const textoVisible = (t: Pick<TextoTL, 'texto' | 'mayusculas'>): string => (t.mayusculas ? t.texto.toLocaleUpperCase('es') : t.texto)
+export const textoVisible = (t: Pick<TextoTL, 'texto' | 'mayusculas'>): string => {
+  const texto = sinMarcasSubtitulo(t.texto)
+  return t.mayusculas ? texto.toLocaleUpperCase('es') : texto
+}
+
+/**
+ * Las marcas de los subtítulos «Explicativo» (como en los explicativos de Sloth): `[palabra]` lleva la caja de
+ * selección y `{Icono}palabra` un ícono delante. Fuera de ese estilo no se ven: se quitan y queda la palabra.
+ */
+export const sinMarcasSubtitulo = (texto: string): string => texto.replace(/\{[A-Za-z][\w-]*\}/g, '').replace(/\[([^\]]*)\]/g, '$1')
+
+/**
+ * Las palabras de un subtítulo con sus marcas: `*negrita*` (una o varias palabras), `[caja]` y `{Icono}palabra`.
+ * `marcada` dice si la frase trae alguna marca (así el estilo sabe si decide solo qué resaltar).
+ */
+export function palabrasMarcadas(texto: string): { w: string; k: boolean; c: boolean; i?: string }[] {
+  const res: { w: string; k: boolean; c: boolean; i?: string }[] = []
+  let negrita = false, caja = false
+  for (const crudo of texto.split(/\s+/).filter(Boolean)) {
+    let x = crudo, icono: string | undefined
+    const m = /\{([A-Za-z][\w-]*)\}/.exec(x)
+    if (m) { icono = m[1]; x = x.replace(m[0], '') }
+    let k = negrita, c = caja
+    // las marcas pueden abrir y cerrar en la misma palabra (*así*, [así]) o abarcar varias
+    for (const ch of x) {
+      if (ch === '*') { negrita = !negrita; k = k || negrita }
+      else if (ch === '[') { caja = true; c = true }
+      else if (ch === ']') caja = false
+    }
+    if (/\*/.test(x) && !k) k = true
+    const w = x.replace(/[*[\]]/g, '')
+    if (w) res.push({ w, k, c, ...(icono ? { i: icono } : {}) })
+  }
+  return res
+}
 
 export type AnimacionTexto = 'palabras' | 'maquina' | 'pop' | 'subir' | 'pintar' | 'rotulo' | 'desenfoque' | 'palabras-desenfoque' | 'zoom' | 'izquierda' | 'derecha'
 export const ANIMACIONES_TEXTO: { id: AnimacionTexto; nombre: string }[] = [
@@ -706,13 +740,13 @@ export const APARECER_S = 0.15
 export const COLOR_PINTADO = '#ffe14d'
 
 /** El texto sin las marcas de resaltado (los asteriscos de «No es *timidez*»). */
-export const sinMarcas = (texto: string): string => texto.replace(/\*/g, '')
+export const sinMarcas = (texto: string): string => sinMarcasSubtitulo(texto).replace(/\*/g, '')
 
 /** Los trozos de un texto: los que van entre asteriscos son palabras resaltadas (en su color). */
 export function partesClave(texto: string): { texto: string; clave: boolean }[] {
   const partes: { texto: string; clave: boolean }[] = []
   let clave = false
-  for (const trozo of texto.split('*')) {
+  for (const trozo of sinMarcasSubtitulo(texto).split('*')) {
     if (trozo) partes.push({ texto: trozo, clave })
     clave = !clave
   }
@@ -2044,8 +2078,11 @@ export interface FraseSubtitulo {
   /** Desde y hasta, en segundos desde que empieza la capa. */
   a: number
   b: number
-  /** Las palabras (sin asteriscos), si va resaltada y cuándo empieza cada una (segundos desde que empieza la capa). */
-  p: { w: string; k: boolean; a: number }[]
+  /**
+   * Las palabras (sin marcas), si va resaltada (k), si lleva la caja de selección (c), su ícono (i) y cuándo empieza
+   * cada una (segundos desde que empieza la capa).
+   */
+  p: { w: string; k: boolean; c?: boolean; i?: string; a: number }[]
 }
 
 /** Los subtítulos de la timeline en orden, y el tramo que cubre la capa que los dibuja. */
@@ -2057,8 +2094,7 @@ export function frasesSubtitulos(tl: Timeline): { inicio: number; duracion: numb
   const r = (n: number) => Math.round(n * 1000) / 1000
   const frases = subs.map((t) => {
     const tiempos = tiemposPalabras(t)
-    const palabras: { w: string; k: boolean }[] = []
-    for (const parte of partesClave(t.texto)) for (const w of parte.texto.split(/\s+/).filter(Boolean)) palabras.push({ w, k: parte.clave })
+    const palabras = palabrasMarcadas(t.texto).map((x) => ({ w: x.w, k: x.k, ...(x.c ? { c: true } : {}), ...(x.i ? { i: x.i } : {}) }))
     return {
       t: t.texto,
       a: r(t.inicio - inicio),

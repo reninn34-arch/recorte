@@ -1,0 +1,645 @@
+{
+ "nombre": "Ballena",
+ "descripcion": "Una ballena jorobada de plastilina esculpida en una pieza: cabezota con bultitos, boca larga, panza clara rayada, aletas del pecho largas y blancas, y la cola levantada con su aleta ancha. Mira hacia +x y nada sola.",
+ "etiquetas": [
+  "ballena",
+  "jorobada",
+  "mar",
+  "cetaceo",
+  "presa"
+ ],
+ "colores": {
+  "lomo": "#45648f",
+  "panza": "#e3e9f0",
+  "rayas": "#b3c1d3",
+  "pecho": "#e6ebf1",
+  "ojo": "#141418",
+  "boca": "#243651"
+ },
+ "vida": "nada",
+ "altura": 1.15,
+ "real": 12,
+ "esculpir": true,
+ "suave": 0.18,
+ "detalle": 140,
+ "amasado": 1.6,
+ "partes": [
+  {
+   "forma": "espina",
+   "color": "@lomo",
+   "escala": [
+    1,
+    0.92,
+    0.9
+   ],
+   "puntos": [
+    [
+     -1.3,
+     0.25,
+     0,
+     0.12
+    ],
+    [
+     -1.0,
+     0.1,
+     0,
+     0.24
+    ],
+    [
+     -0.5,
+     0,
+     0,
+     0.45
+    ],
+    [
+     0.1,
+     0,
+     0,
+     0.6
+    ],
+    [
+     0.7,
+     0.02,
+     0,
+     0.62
+    ],
+    [
+     1.15,
+     0.0,
+     0,
+     0.5
+    ],
+    [
+     1.45,
+     -0.05,
+     0,
+     0.3
+    ]
+   ]
+  },
+  {
+   "forma": "elipsoide",
+   "color": "@lomo",
+   "en": [
+    0.9,
+    -0.18,
+    0
+   ],
+   "radio": 0.55,
+   "escala": [
+    1.25,
+    0.75,
+    0.92
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@lomo",
+   "puntos": [
+    [
+     -1.2,
+     0.2,
+     0,
+     0.15
+    ],
+    [
+     -1.55,
+     0.45,
+     0,
+     0.12
+    ],
+    [
+     -1.8,
+     0.62,
+     0,
+     0.1
+    ]
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@lomo",
+   "propio": true,
+   "en": [
+    -1.8,
+    0.62,
+    0
+   ],
+   "giro": [
+    0,
+    0,
+    25
+   ],
+   "escala": [
+    1,
+    0.42,
+    1
+   ],
+   "puntos": [
+    [
+     0,
+     0,
+     0,
+     0.13
+    ],
+    [
+     -0.25,
+     0.06,
+     0.45,
+     0.16
+    ],
+    [
+     -0.38,
+     0.12,
+     0.78,
+     0.08
+    ]
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@lomo",
+   "propio": true,
+   "en": [
+    -1.8,
+    0.62,
+    0
+   ],
+   "giro": [
+    0,
+    0,
+    25
+   ],
+   "escala": [
+    1,
+    0.42,
+    1
+   ],
+   "puntos": [
+    [
+     0,
+     0,
+     0,
+     0.13
+    ],
+    [
+     -0.25,
+     0.06,
+     -0.45,
+     0.16
+    ],
+    [
+     -0.38,
+     0.12,
+     -0.78,
+     0.08
+    ]
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@pecho",
+   "propio": true,
+   "en": [
+    0.55,
+    -0.32,
+    0.44
+   ],
+   "puntos": [
+    [
+     0,
+     0,
+     0,
+     0.14
+    ],
+    [
+     -0.38,
+     -0.22,
+     0.32,
+     0.13
+    ],
+    [
+     -0.78,
+     -0.4,
+     0.5,
+     0.07
+    ]
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@pecho",
+   "propio": true,
+   "en": [
+    0.55,
+    -0.32,
+    -0.44
+   ],
+   "puntos": [
+    [
+     0,
+     0,
+     0,
+     0.14
+    ],
+    [
+     -0.38,
+     -0.22,
+     -0.32,
+     0.13
+    ],
+    [
+     -0.78,
+     -0.4,
+     -0.5,
+     0.07
+    ]
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@lomo",
+   "propio": true,
+   "escala": [
+    1,
+    1,
+    0.55
+   ],
+   "puntos": [
+    [
+     -0.55,
+     0.42,
+     0,
+     0.11
+    ],
+    [
+     -0.72,
+     0.54,
+     0,
+     0.06
+    ]
+   ]
+  },
+  {
+   "forma": "elipsoide",
+   "color": "@lomo",
+   "en": [
+    1.25,
+    0.34,
+    0.1
+   ],
+   "radio": 0.055
+  },
+  {
+   "forma": "elipsoide",
+   "color": "@lomo",
+   "en": [
+    1.1,
+    0.42,
+    0.18
+   ],
+   "radio": 0.055
+  },
+  {
+   "forma": "elipsoide",
+   "color": "@lomo",
+   "en": [
+    1.38,
+    0.26,
+    0.2
+   ],
+   "radio": 0.055
+  },
+  {
+   "forma": "elipsoide",
+   "color": "@lomo",
+   "en": [
+    1.0,
+    0.47,
+    0.06
+   ],
+   "radio": 0.055
+  },
+  {
+   "forma": "elipsoide",
+   "color": "@lomo",
+   "en": [
+    1.25,
+    0.34,
+    -0.1
+   ],
+   "radio": 0.055
+  },
+  {
+   "forma": "elipsoide",
+   "color": "@lomo",
+   "en": [
+    1.1,
+    0.42,
+    -0.18
+   ],
+   "radio": 0.055
+  },
+  {
+   "forma": "elipsoide",
+   "color": "@lomo",
+   "en": [
+    1.38,
+    0.26,
+    -0.2
+   ],
+   "radio": 0.055
+  },
+  {
+   "forma": "elipsoide",
+   "color": "@lomo",
+   "en": [
+    1.0,
+    0.47,
+    -0.06
+   ],
+   "radio": 0.055
+  },
+  {
+   "forma": "espina",
+   "color": "@boca",
+   "resta": true,
+   "suave": 0.015,
+   "puntos": [
+    [
+     1.6,
+     -0.08,
+     0.14,
+     0.03
+    ],
+    [
+     1.35,
+     -0.22,
+     0.42,
+     0.03
+    ],
+    [
+     1.0,
+     -0.3,
+     0.55,
+     0.03
+    ],
+    [
+     0.78,
+     -0.28,
+     0.56,
+     0.03
+    ]
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@boca",
+   "resta": true,
+   "suave": 0.015,
+   "puntos": [
+    [
+     1.6,
+     -0.08,
+     -0.14,
+     0.03
+    ],
+    [
+     1.35,
+     -0.22,
+     -0.42,
+     0.03
+    ],
+    [
+     1.0,
+     -0.3,
+     -0.55,
+     0.03
+    ],
+    [
+     0.78,
+     -0.28,
+     -0.56,
+     0.03
+    ]
+   ]
+  },
+  {
+   "forma": "elipsoide",
+   "color": "@panza",
+   "pinta": true,
+   "borde": 0.05,
+   "en": [
+    0.45,
+    -0.45,
+    0
+   ],
+   "radio": 0.6,
+   "escala": [
+    2.2,
+    0.55,
+    1.4
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@rayas",
+   "pinta": true,
+   "borde": 0.0,
+   "puntos": [
+    [
+     1.3,
+     -0.42,
+     0.36,
+     0.022
+    ],
+    [
+     0.6,
+     -0.56,
+     0.4,
+     0.022
+    ],
+    [
+     0.0,
+     -0.5,
+     0.34,
+     0.022
+    ]
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@rayas",
+   "pinta": true,
+   "borde": 0.0,
+   "puntos": [
+    [
+     1.3,
+     -0.42,
+     -0.36,
+     0.022
+    ],
+    [
+     0.6,
+     -0.56,
+     -0.4,
+     0.022
+    ],
+    [
+     0.0,
+     -0.5,
+     -0.34,
+     0.022
+    ]
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@rayas",
+   "pinta": true,
+   "borde": 0.0,
+   "puntos": [
+    [
+     1.3,
+     -0.47,
+     0.41,
+     0.022
+    ],
+    [
+     0.6,
+     -0.6000000000000001,
+     0.46,
+     0.022
+    ],
+    [
+     0.0,
+     -0.53,
+     0.39,
+     0.022
+    ]
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@rayas",
+   "pinta": true,
+   "borde": 0.0,
+   "puntos": [
+    [
+     1.3,
+     -0.47,
+     -0.41,
+     0.022
+    ],
+    [
+     0.6,
+     -0.6000000000000001,
+     -0.46,
+     0.022
+    ],
+    [
+     0.0,
+     -0.53,
+     -0.39,
+     0.022
+    ]
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@rayas",
+   "pinta": true,
+   "borde": 0.0,
+   "puntos": [
+    [
+     1.3,
+     -0.52,
+     0.45999999999999996,
+     0.022
+    ],
+    [
+     0.6,
+     -0.64,
+     0.52,
+     0.022
+    ],
+    [
+     0.0,
+     -0.56,
+     0.44000000000000006,
+     0.022
+    ]
+   ]
+  },
+  {
+   "forma": "espina",
+   "color": "@rayas",
+   "pinta": true,
+   "borde": 0.0,
+   "puntos": [
+    [
+     1.3,
+     -0.52,
+     -0.45999999999999996,
+     0.022
+    ],
+    [
+     0.6,
+     -0.64,
+     -0.52,
+     0.022
+    ],
+    [
+     0.0,
+     -0.56,
+     -0.44000000000000006,
+     0.022
+    ]
+   ]
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.06,
+   "suelta": true,
+   "en": [
+    0.95,
+    -0.12,
+    0.52
+   ],
+   "color": "@ojo"
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.06,
+   "suelta": true,
+   "en": [
+    0.95,
+    -0.12,
+    -0.52
+   ],
+   "color": "@ojo"
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.019,
+   "suelta": true,
+   "en": [
+    0.99,
+    -0.09,
+    0.57
+   ],
+   "color": "#ffffff"
+  },
+  {
+   "forma": "esfera",
+   "radio": 0.019,
+   "suelta": true,
+   "en": [
+    0.99,
+    -0.09,
+    -0.57
+   ],
+   "color": "#ffffff"
+  }
+ ]
+}

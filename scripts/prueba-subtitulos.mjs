@@ -22,7 +22,7 @@ try {
 
   // Los estilos de la app.
   const estilos = listarPiezas().filter((p) => p.subtitulos)
-  assert.deepEqual(estilos.map((p) => p.id).sort(), ['subtitulos-palabra', 'subtitulos-pildora', 'subtitulos-rotulo'])
+  assert.deepEqual(estilos.map((p) => p.id).sort(), ['subtitulos-explicativo', 'subtitulos-palabra', 'subtitulos-pildora', 'subtitulos-rotulo'])
   assert.ok(estilos.every((p) => p.categoria === 'Subtítulos' && p.duracion.max >= 600 && !p.vars.some((v) => v.tipo === 'texto')))
 
   // Un video gris de 4 s, vertical chico, y dos subtítulos.

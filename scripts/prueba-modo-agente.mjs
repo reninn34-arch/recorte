@@ -338,21 +338,18 @@ try {
   // «Explicativo 3D»: el primer video arma su plantilla y Recorte la guarda; el segundo parte de ella.
   const nueva3d = () =>
     evaluar(cliente, `window.recorte.creacionNueva(${JSON.stringify({ peticion: 'Explica el sarro', estilo: 'explicativo3d', formato: 'vertical', duracion: 30, adjuntos: [foto], modo: 'agente' })})`)
+  // Explicativo 3D: como el de Sloth, con su motor (motor3d/explicativo); el manual manda escribir momentos.json
   const primera = await nueva3d()
   await evaluar(cliente, `window.recorte.agentePlan(${JSON.stringify(primera.id)})`)
   const manual3d = readFileSync(join(datos, 'creaciones', primera.id, 'trabajo', 'CLAUDE.md'), 'utf8')
-  if (!manual3d.includes('La plantilla de «Explicativo 3D»') || !manual3d.includes('Es la primera vez')) throw new Error('El manual no presenta la plantilla de «Explicativo 3D».')
+  if (!manual3d.includes('Cómo se hace «Explicativo 3D»') || !manual3d.includes('motor3d/explicativo/LEEME.md')) throw new Error('El manual no presenta el motor del «Explicativo 3D».')
+  if (!manual3d.includes('El gancho, en la primera frase')) throw new Error('El manual no trae las reglas del guion del explicativo.')
+  if (!existsSync(join(datos, 'creaciones', primera.id, 'trabajo', 'motor3d', 'explicativo', 'hacer.mjs'))) throw new Error('El motor del explicativo no llegó a la carpeta del agente.')
   if (!manual3d.includes('## Todas tus herramientas') || !manual3d.includes('PROPÓNSELO')) throw new Error('El manual no le enseña al agente todas las herramientas del usuario.')
-  const hecha3d = await evaluar(cliente, `window.recorte.agenteHacer(${JSON.stringify(primera.id)})`, 5 * 60_000)
-  if (hecha3d.fase !== 'listo') throw new Error(`El primer Explicativo 3D no terminó: ${hecha3d.mensajes.at(-1)?.texto}`)
-  if (!existsSync(join(datos, 'estilos', 'explicativo3d', 'momentos.json'))) throw new Error('Recorte no guardó la plantilla del Explicativo 3D.')
-  const segunda = await nueva3d()
-  await evaluar(cliente, `window.recorte.agentePlan(${JSON.stringify(segunda.id)})`)
-  const manual3d2 = readFileSync(join(datos, 'creaciones', segunda.id, 'trabajo', 'CLAUDE.md'), 'utf8')
-  if (!existsSync(join(datos, 'creaciones', segunda.id, 'trabajo', 'plantilla', 'momentos.json')) || !manual3d2.includes('PARTE DE ELLA')) {
-    throw new Error('El segundo Explicativo 3D no partió de la plantilla guardada.')
-  }
-  console.log('Explicativo 3D: guarda su plantilla y el siguiente video parte de ella ✓')
+  // la revisión corta: ya se revisó con las previas; nada de kit.py revisar ni de otro agente (con Kimi se comía la mitad del tiempo)
+  if (!manual3d.includes('Míralo una vez y entrega') || manual3d.includes('**Ojos frescos**')) throw new Error('El manual del «Explicativo 3D» trae la revisión larga en vez de la corta.')
+  if (!manual3d.includes('unos 30 s: el guion tiene unas 102 palabras')) throw new Error('El manual del «Explicativo 3D» no ata el guion a la duración pedida.')
+  console.log('Explicativo 3D: el manual manda escribir momentos.json y el motor llega a su carpeta ✓')
 
   // Subtítulos: con voz, Recorte exige que vayan en la receta; en el editor son textos sueltos y los
   // tramos fijos salen de la versión sin textos (nada se ve dos veces).

@@ -1,0 +1,19 @@
+{
+ "nombre": "Burbuja",
+ "descripcion": "Una burbuja de aire.",
+ "etiquetas": [
+  "burbuja",
+  "mar",
+  "agua"
+ ],
+ "colores": {
+  "burbuja": "#d8f1fb"
+ },
+ "partes": [
+  {
+   "forma": "esfera",
+   "radio": 0.06,
+   "color": "@burbuja"
+  }
+ ]
+}

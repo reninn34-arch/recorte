@@ -1,0 +1,59 @@
+{
+ "nombre": "Fondo del mar",
+ "descripcion": "Bajo el agua: suelo de arena, agua azul que se pierde a lo lejos, algas que se mecen, rocas, corales y burbujas que suben. Luz que baja desde la superficie.",
+ "fondo": "#2b86ad",
+ "suelo": "#e2c690",
+ "luz": {
+  "desde": "arriba",
+  "color": "#c9efff",
+  "fuerza": 1.05,
+  "dureza": 0.25,
+  "relleno": 0.55,
+  "cielo": "#9fdcf2",
+  "suelo": "#24556a"
+ },
+ "niebla": {
+  "color": "#2b86ad",
+  "cerca": 7,
+  "lejos": 26
+ },
+ "burbujas": 14,
+ "decorado": [
+  {
+   "hecho": "alga",
+   "cuantos": 5,
+   "zona": "detras",
+   "tam": [
+    0.8,
+    1.3
+   ]
+  },
+  {
+   "hecho": "roca",
+   "cuantos": 3,
+   "zona": "lados",
+   "tam": [
+    0.6,
+    1.1
+   ]
+  },
+  {
+   "hecho": "coral",
+   "cuantos": 3,
+   "zona": "detras",
+   "tam": [
+    0.8,
+    1.2
+   ]
+  },
+  {
+   "hecho": "alga",
+   "cuantos": 2,
+   "zona": "lados",
+   "tam": [
+    0.9,
+    1.4
+   ]
+  }
+ ]
+}

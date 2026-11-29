@@ -1,0 +1,34 @@
+{
+ "nombre": "Cielo",
+ "descripcion": "Al aire libre de día: cielo celeste y nubes que flotan.",
+ "fondo": "#8fd0f2",
+ "luz": {
+  "desde": "izquierda",
+  "color": "#fff4e0",
+  "fuerza": 1.05,
+  "relleno": 0.6,
+  "cielo": "#cdeeff",
+  "suelo": "#7aa860"
+ },
+ "suelo": "#86c25e",
+ "decorado": [
+  {
+   "hecho": "nube",
+   "cuantos": 4,
+   "zona": "pared",
+   "tam": [
+    0.8,
+    1.4
+   ]
+  },
+  {
+   "hecho": "arbol",
+   "cuantos": 2,
+   "zona": "lados",
+   "tam": [
+    0.9,
+    1.3
+   ]
+  }
+ ]
+}
