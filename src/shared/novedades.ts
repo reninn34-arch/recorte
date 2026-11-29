@@ -40,6 +40,18 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.5.6',
+    fecha: '2026-11-28',
+    resumen: 'La tarjeta Motivacional vuelve a enseñar su vista previa.',
+    novedades: [
+      {
+        icono: 'image',
+        titulo: 'La vista de Motivacional, arreglada',
+        texto: 'En el inicio, la tarjeta Motivacional salía con la imagen rota. Ahora enseña su vista previa como las demás, y al pasar el ratón se reproduce.'
+      }
+    ]
+  },
+  {
     version: '0.5.5',
     fecha: '2026-11-28',
     resumen: 'El Explicativo 3D, rehecho: una pieza que cambia con la historia, clips, música y texto palabra por palabra. Y los efectos de sonido ahora son grabaciones reales.',
