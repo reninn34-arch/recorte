@@ -40,6 +40,33 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.5.5',
+    fecha: '2026-11-28',
+    resumen: 'El Explicativo 3D, rehecho: una pieza que cambia con la historia, clips, música y texto palabra por palabra. Y los efectos de sonido ahora son grabaciones reales.',
+    novedades: [
+      {
+        icono: 'sparkles',
+        titulo: 'Explicativo 3D, rehecho',
+        texto: 'Un solo mundo 3D que la cámara recorre: cada cosa entra en la palabra que la nombra, con tarjetas, titular, contador y el texto palabra por palabra. El agente modela la pieza central de la historia (la muela, la pierna) y la hace cambiar en cada momento; queda guardada para los siguientes videos.'
+      },
+      {
+        icono: 'film',
+        titulo: 'Combina clips, imágenes y música',
+        texto: 'En el Explicativo 3D caben tus clips o los de Google Flow (en una ventana, a pantalla completa o sin fondo encima del mundo), imágenes recortadas que se paran en la escena y música que baja sola cuando habla la voz.'
+      },
+      {
+        icono: 'volumen',
+        titulo: 'Efectos de sonido reales, y solo si hacen falta',
+        texto: 'Se acabaron los «pop» y «whoosh» inventados en cada corte. El agente ya no pone efectos por costumbre: solo si los pides o si lo que se ve hace ese ruido. Y los que pone son grabaciones reales (una campanilla, un corcho, unas monedas), también en los estilos 3D.'
+      },
+      {
+        icono: 'clock',
+        titulo: 'Más rápido y a la medida',
+        texto: 'La voz del Explicativo va al ritmo de los videos para redes, el guion respeta la duración que pides y el agente revisa una vez y entrega, sin dar vueltas.'
+      }
+    ]
+  },
+  {
     version: '0.5.4',
     fecha: '2026-11-28',
     resumen: 'La línea de tiempo ya no salta al reproducir y la edición con Omni se baja bien.',
