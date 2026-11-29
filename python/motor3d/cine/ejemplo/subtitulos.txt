@@ -1,0 +1,6 @@
+# una frase por renglón: *negrita*, [caja], {Icono}palabra
+¿Por qué no se *enfría?*
+Tu termo tiene un *secreto:* [dos paredes] de acero.
+Entre ellas no hay *aire,* hay [vacío.]
+Sin aire, el {Fire}*calor* no tiene por dónde *escapar.*
+Por eso tu {Coffee}*café* sigue [caliente] horas después.

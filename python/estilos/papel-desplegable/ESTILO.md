@@ -50,7 +50,7 @@ está el método paso a paso, el `index.html` de la composición y cómo sacar e
   igual que las piezas, o escritas sobre una tira de papel. Sin sombras fuera de la que hace la luz.
 
 ## Sonido
-- Música real de la biblioteca de Recorte (`python kit/kit.py musica`): una suave de piano o cuerdas. Con narración, la voz manda.
+- Música: **solo si el usuario la pidió** (sin pedido, sin música; en el guion, `export const MUSICA = true`). Real, de la biblioteca de Recorte (`python kit/kit.py musica`): una suave de piano o cuerdas. Con narración, la voz manda.
 - **Sin efectos de sonido por defecto** (nada sintetizado ni por costumbre en cada pieza que entra). Solo si el usuario los
   pide o si lo que se ve hace ese ruido de verdad: `M.efecto('<id>', t)` con una grabación de `kit.py sonidos`.
 

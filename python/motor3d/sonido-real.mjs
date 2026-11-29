@@ -33,7 +33,7 @@ export function biblioteca(desde) {
 
 /** Corre el guion y deja en `salida` un WAV con sus efectos y su música reales (o en silencio si no pide nada). */
 export async function sonidoReal(G, { conVoz = false, salida, desde } = {}) {
-  const M = crearMezcla(G.DURACION, { conVoz })
+  const M = crearMezcla(G.DURACION, { conVoz, musica: G.MUSICA === true })
   G.sonido(M)
   const { efectos, musica } = M.pedidos()
   const B = biblioteca(desde || dirname(salida))

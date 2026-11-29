@@ -46,7 +46,7 @@ está el método paso a paso, el `index.html` de la composición y cómo sacar e
 - Letras de cartel de teatro (Abril Fatface, Playfair Display) en un rótulo colgado o pintado sobre el telón.
 
 ## Sonido
-- Música real de la biblioteca de Recorte (`python kit/kit.py musica`): una de piano o cuerdas, de época. Con narración, la voz manda.
+- Música: **solo si el usuario la pidió** (sin pedido, sin música; en el guion, `export const MUSICA = true`). Real, de la biblioteca de Recorte (`python kit/kit.py musica`): una de piano o cuerdas, de época. Con narración, la voz manda.
 - **Sin efectos de sonido por defecto** (nada sintetizado ni por costumbre en cada pieza que entra). Solo si el usuario los
   pide o si lo que se ve hace ese ruido de verdad: `M.efecto('<id>', t)` con una grabación de `kit.py sonidos`.
 

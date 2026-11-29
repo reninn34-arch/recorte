@@ -1,0 +1,18 @@
+{
+  "formato": "4:3",
+  "titular": "Silencio total",
+  "luz": "#4fb3ff",
+  "texto": {
+    "tema": "oscuro"
+  },
+  "duracion": 6,
+  "muestras": 24,
+  "previas": [
+    0.4,
+    1.4,
+    2.4,
+    3.4,
+    4.4,
+    5.6
+  ]
+}

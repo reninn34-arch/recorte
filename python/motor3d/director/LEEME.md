@@ -158,7 +158,7 @@ si se repite) o en un segundo (`"t": 4.2`). Dura hasta que empieza el siguiente.
 - `desenfoque`: de 0 (todo nítido) a 1 (miniatura).
 - `ritmo`: `stopmotion` (a poses, como animación a mano) o `fluido`.
 - `acabado`: `{ grano, vineta, saturacion, contraste, exposicion }`.
-- `musica`: false, para que no lleve música de fondo.
+- `musica`: true **solo si el usuario pidió música** (sin pedido, el video va sin música); `{ "pista": "<nombre>" }` la elige.
 
 ## Lo que mira el director de arte
 

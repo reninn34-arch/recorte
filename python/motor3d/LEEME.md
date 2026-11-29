@@ -149,7 +149,7 @@ conectarHyperFrames(E)
   `colocar` (instancias).
 - `sonido.js`: **nada se sintetiza** (los efectos inventados sonaban falsos). En `sonido(M)`:
   - `M.musica('colchon' | 'pulso', t0, t1, { vol, pista })`: música real de la biblioteca (`kit.py musica`; `pista` la
-    elige por su nombre). Con voz no suena.
+    elige por su nombre). **Solo suena si el usuario la pidió**: el guion exporta `export const MUSICA = true`. Con voz no suena.
   - `M.efecto('<id>', t, { vol })`: un efecto real de `kit.py sonidos` (puerta, monedas, pagina, pasos, lluvia…). **Por
     defecto, ninguno**: solo si el usuario los pide o si lo que se ve hace ese ruido de verdad, pocos y bajo la voz.
   - `M.toca`, `M.tono`, `M.ruido` y `M.fondo` ya no suenan (quedan para que los guiones viejos sigan corriendo).

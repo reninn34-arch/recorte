@@ -63,7 +63,7 @@ movimientos de la historia.
 - Entran con el mismo rebote que los objetos. Sin sombra dura ni contorno.
 
 ## Sonido
-- Música real de la biblioteca de Recorte (`python kit/kit.py musica`): una alegre y ligera. Con narración, la voz manda.
+- Música: **solo si el usuario la pidió** (sin pedido, sin música; en el guion, `export const MUSICA = true`). Real, de la biblioteca de Recorte (`python kit/kit.py musica`): una alegre y ligera. Con narración, la voz manda.
 - **Sin efectos de sonido por defecto** (nada sintetizado ni por costumbre en cada pieza que entra). Solo si el usuario los
   pide o si lo que se ve hace ese ruido de verdad: `M.efecto('<id>', t)` con una grabación de `kit.py sonidos`.
 

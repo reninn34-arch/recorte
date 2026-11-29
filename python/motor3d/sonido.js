@@ -10,13 +10,15 @@
 //                                             // o { pista: 'calma-nevada' } para elegirla
 //   const p = M.pedidos()                     // { efectos, musica }: lo arma sonido-real.mjs
 //
-// Por defecto, sin efectos: lo que el guion de un estilo llama por costumbre (M.toca en cada cosa que entra, M.fondo,
-// M.tono, M.ruido) ya no suena. Un efecto va solo si el usuario lo pide o si lo que se ve hace ese ruido de verdad.
+// Por defecto, sin música ni efectos: M.musica solo suena si el usuario la pidió (el guion exporta MUSICA = true), y
+// lo que el guion de un estilo llama por costumbre (M.toca en cada cosa que entra, M.fondo, M.tono, M.ruido) ya no suena. Un efecto va solo si el usuario lo pide o si lo que se ve hace ese ruido de verdad.
 
 const SR = 48000
 
 export function crearMezcla(duracion, op = {}) {
   const conVoz = Boolean(op.conVoz)
+  // la música, solo si el usuario la pidió (el guion exporta MUSICA = true): sin pedido, el video va sin música
+  const conMusica = Boolean(op.musica)
   const efectos = [], musica = []
   const M = { duracion, conVoz, SR }
   // lo que antes se inventaba: no suena (se deja la llamada para que los guiones viejos sigan corriendo)
@@ -29,8 +31,8 @@ export function crearMezcla(duracion, op = {}) {
   M.sonidos = []
   /** Un efecto real de la biblioteca de Recorte, en el segundo t. o: vol (0..1, 0,45 por defecto). */
   M.efecto = (id, t, o = {}) => { if (t >= 0 && t < duracion) efectos.push({ sonido: String(id), en: t, volumen: o.vol ?? 0.45 }) }
-  /** Música real de la biblioteca entre t0 y t1 (con voz no suena: la voz manda). nombre: 'colchon' o 'pulso'; o.pista: una pista. */
-  M.musica = (nombre, t0, t1, o = {}) => { if (!conVoz) musica.push({ nombre, t0, t1: Math.min(t1, duracion), volumen: Math.min(1, 0.6 * (o.vol ?? 1)), pista: o.pista || null }) }
+  /** Música real de la biblioteca entre t0 y t1, solo si se pidió (op.musica) y sin voz (la voz manda). nombre: 'colchon' o 'pulso'; o.pista: una pista. */
+  M.musica = (nombre, t0, t1, o = {}) => { if (!conVoz && conMusica) musica.push({ nombre, t0, t1: Math.min(t1, duracion), volumen: Math.min(1, 0.6 * (o.vol ?? 1)), pista: o.pista || null }) }
   M.pedidos = () => ({ efectos: efectos.slice(), musica: musica.slice() })
   /** Un WAV en silencio del largo del video (para lo que todavía lo pide); el sonido de verdad lo arma sonido-real.mjs. */
   M.aWav = () => {

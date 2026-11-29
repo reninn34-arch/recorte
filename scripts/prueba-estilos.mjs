@@ -69,11 +69,14 @@ try {
         const r = await sonidoReal(conEfecto, { salida: join(d, 'b.wav') })
         assert.deepEqual(r.faltan, [])
         assert.ok(vol(join(d, 'b.wav'), 1.5, 0.6) > vol(join(d, 'b.wav'), 0, 1.2) + 30, 'la puerta (real) suena en su segundo')
-        const conMusica = { DURACION: 3, sonido: (M) => M.musica('colchon', 0, 3) }
+        // la música: sin pedido no va (el guion la llama por costumbre); pedida (MUSICA = true), suena la real
+        const sinPedido = { DURACION: 3, sonido: (M) => M.musica('colchon', 0, 3) }
+        assert.equal((await sonidoReal(sinPedido, { salida: join(d, 'c0.wav') })).musica, 0, 'sin pedido, sin música')
+        const conMusica = { DURACION: 3, MUSICA: true, sonido: (M) => M.musica('colchon', 0, 3) }
         const rm = await sonidoReal(conMusica, { salida: join(d, 'c.wav') })
         assert.ok(rm.musica === 1 && vol(join(d, 'c.wav'), 1, 1) > -40, 'la música real suena')
       } finally { rmSync(d, { recursive: true, force: true }) }
-      console.log('sonido real: nada sintetizado, el efecto pedido y la música salen de la biblioteca ✓')
+      console.log('sonido real: nada sintetizado, el efecto pedido y la música (solo pedida) salen de la biblioteca ✓')
     }
     // todos los que traen escena: guion con duración y sonido, vista hecha y la guía que manda a la referencia
     const { readdirSync } = await import('node:fs')

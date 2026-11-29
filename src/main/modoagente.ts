@@ -28,6 +28,7 @@ import { PIEZAS_ENCIMA } from './recetaeditor'
 import { traerModelos } from './modelos3d'
 import { seccionDirector } from './directorestilo'
 import { seccionExplicativo } from './explicativo'
+import { seccionCine } from './cine'
 import { guardarHabilidadNueva, guardarLecciones, prepararHabilidades } from './habilidades'
 
 /**
@@ -146,7 +147,7 @@ async function herramientasDisponibles(): Promise<string[]> {
  * cortes a propósito, y con Kimi la revisión larga se comía la mitad del tiempo (y del plan) después de tener el video.
  */
 function pasoRevisar(c: Pick<Creacion, 'estilo'>): string {
-  if (c.estilo === 'explicativo3d') {
+  if (c.estilo === 'explicativo3d' || c.estilo === 'cine3d') {
     return `6. **Míralo una vez y entrega** (ya lo revisaste con las previas): saca seis cuadros repartidos del video final
    (\`ffmpeg -i salida/<video>.mp4 -vf fps=6/<duración>,scale=360:-1,tile=6x1 -frames:v 1 revision/final.jpg\`) y mira que los
    clips estén en su sitio, que el texto no se tape y que nada quede vacío. **Una sola vuelta de corrección**, y solo si
@@ -246,8 +247,8 @@ de museo bajo un foco que entra girando en 3D y fotos de archivo que caen apilad
 - **Decorado por planos**: el lugar vacío de fondo y, sueltas sobre verde, las piezas de delante (una mesa, una valla,
   plantas, una estantería), cada una en su capa con su \`profundidad\`; el personaje queda entre ellas y la cámara 3D
   separa los planos. Así se siente el espacio.
-- **Música**: si el usuario no trae, elige de la biblioteca libre de Recorte (\`python kit/kit.py musica --animo tensa\`,
-  luego \`--usar <archivo>\`). No la sintetices tú.
+- **Música: solo si el usuario la pidió o la trajo** (sin pedido, el video va sin música). Si la pidió y no trajo, elige de
+  la biblioteca libre de Recorte (\`python kit/kit.py musica --animo tensa\`, luego \`--usar <archivo>\`). No la sintetices tú.
 - \`python kit/kit.py golpes <audio-o-video>\`: los golpes de la música y el tempo, para poner cada momento en su golpe.
 - \`python kit/kit.py encuadre <foto> --zoom 1.3 --cx .5 --cy .5\`: cómo queda una foto a pantalla completa.
 - \`python kit/kit.py armar receta.json --prueba 0.5,3,8\`: solo esos fotogramas, en segundos, para corregir antes.
@@ -452,6 +453,17 @@ function seccionPlantilla(c: Creacion, trabajo: string, agente?: string): string
       // Sin biblioteca, el agente hace la pieza que necesite.
     }
     return seccionExplicativo(c, hayNarracion(c, trabajo), modelos)
+  }
+  // Cine 3D: la escena la programa el agente a medida; motor3d/cine pone la voz, el texto, el cierre y el render
+  if (estilo.id === 'cine3d') {
+    let modelos: string[] = []
+    try {
+      traerModelos(trabajo)
+      modelos = readdirSync(join(trabajo, 'modelos-3d')).filter((n) => existsSync(join(trabajo, 'modelos-3d', n, 'modelo.js')))
+    } catch {
+      // Sin biblioteca, el agente hace lo que necesite.
+    }
+    return seccionCine(c, hayNarracion(c, trabajo), modelos)
   }
   if (!estilo.plantilla) return ''
   const hay = existsSync(join(trabajo, 'plantilla'))

@@ -9,10 +9,13 @@ export const DURACION = L.duracion
 export const POSTER = Math.min(L.duracion - 0.2, L.momentos.length ? L.momentos[L.momentos.length - 1].t0 + 1.2 : L.duracion * 0.8)
 export const VOZ = DATOS.voz?.archivo ? { archivo: 'voz' + (DATOS.voz.archivo.match(/\.[a-z0-9]+$/i)?.[0] || '.wav'), desde: Number(DATOS.voz.desde ?? 0) || 0 } : null
 
+// la música, solo si el usuario la pidió ("direccion": { "musica": true } en escena.json); la del estilo ya no va sola
+export const MUSICA = Boolean(DATOS.direccion?.musica)
+
 export function sonido(M) {
   const d = { ...(CONF.direccion || {}), ...(DATOS.direccion || {}) }
   M.fondo('cuarto', 0, DURACION, { vol: 0.8 })
-  if (d.musica !== false && CONF.musica) M.musica('colchon', 0, DURACION, { vol: 0.45, ...CONF.musica })
+  if (MUSICA) M.musica('colchon', 0, DURACION, { vol: 0.45, ...(CONF.musica || {}), ...(typeof d.musica === 'object' ? d.musica : {}) })
   // los efectos: solo los que pide un momento ("sonido": "puerta" o { "sonido", "volumen", "desfase" }), grabaciones
   // reales de la biblioteca; los de cada acción del director.json ya no suenan (eran sintetizados y por costumbre)
   void sonidosDe

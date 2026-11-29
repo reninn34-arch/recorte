@@ -793,7 +793,7 @@ app.whenReady().then(() => {
         delete c.agente.pausa
         try {
           guardarPlantilla(c)
-          if (estiloPorId(c.estilo).plantilla || c.estilo === 'explicativo3d') guardarModelos(join(creaciones.carpeta(c.id), 'trabajo'))
+          if (estiloPorId(c.estilo).plantilla || c.estilo === 'explicativo3d' || c.estilo === 'cine3d') guardarModelos(join(creaciones.carpeta(c.id), 'trabajo'))
         } catch {
           // Si no se pudo guardar, el video igual está bien: la próxima vez la arma otra vez.
         }

@@ -279,9 +279,9 @@ y rayas, trama de puntos de imprenta, viñeta y parpadeo de proyector. Van encim
 subtítulos; en el editor quedan como sus «Filtros» y el usuario los sube, los baja o los quita. Un documental de archivo:
 grano 0.3, polvo 0.25, viñeta 0.5; un aire de revista: trama 0.4. NUNCA los quemes con un script aparte.
 
-## La música (si el usuario no trae)
-Recorte trae una biblioteca de música libre (CC0: sirve para cualquier video, sin dar crédito ni pagar). No sintetices
-música propia salvo que no haya otra cosa:
+## La música (solo si el usuario la pidió)
+**Sin pedido, el video va sin música.** Si la pidió y no trajo la suya, Recorte trae una biblioteca de música libre (CC0:
+sirve para cualquier video, sin dar crédito ni pagar). Nunca sintetices música propia:
 - `python kit/kit.py musica [--animo tensa|epica|emotiva|alegre|calma|misterio] [--duracion 50]` → las pistas con su
   estilo (clásica o moderna) y su duración.
 - `python kit/kit.py musica --usar <archivo>` → la copia a `medios/` y te da su ruta para `"musica": {"archivo": …}`.
@@ -410,5 +410,5 @@ Cuando el video no sale de una receta (el «Explicativo 3D», por ejemplo), el k
        "sonidos": [{"sonido": "pop", "en": 2.4, "volumen": 0.5}, {"sonido": "whoosh", "en": 9.8, "volumen": 0.4}],
        "audio_del_video": false}
 
-  La música baja sola mientras habla la voz y se funde al final; los efectos (solo si el usuario los quiere o lo que se ve hace ese ruido: ver «Capas encima y efectos de sonido») son los de `kit.py sonidos` (o
+  La música (solo si el usuario la pidió) baja sola mientras habla la voz y se funde al final; los efectos (solo si el usuario los quiere o lo que se ve hace ese ruido: ver «Capas encima y efectos de sonido») son los de `kit.py sonidos` (o
   `"archivo"`). Pon cada efecto en el segundo en que entra lo que suena (el `desde` de su palabra en palabras.json).

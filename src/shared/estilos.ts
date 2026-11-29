@@ -98,6 +98,18 @@ imágenes) y el texto palabra por palabra con su caja de selección. Se hace con
 van en «Cómo se hace «Explicativo 3D»»): el guion es lo que más importa, con las reglas de ahí.`
   },
   {
+    id: 'cine3d',
+    grupo: 'ensenar',
+    nombre: 'Cine 3D',
+    icono: 'film',
+    descripcion: 'Una escena 3D a medida, de calidad de comercial: producto, explicación, tutorial o historia con personajes.',
+    guia: `Cine 3D: una escena 3D programada a medida para ESTE video (el objeto, el lugar, los personajes, la cámara y lo
+que pasa en cada segundo), con planos de comercial (luz de estudio, corte técnico, recorridos de cámara), y encima el
+texto del Explicativo (titular del gancho y palabra por palabra con su caja). Sirve para cualquier tema: un producto, cómo
+funciona algo, un tutorial o una historia escena tras escena. Se hace con motor3d/cine (las instrucciones van en «Cómo
+se hace «Cine 3D»»): el kit de piezas ayuda, pero la escena es libre. Sin música ni efectos si el usuario no los pide.`
+  },
+  {
     id: 'lista',
     grupo: 'ensenar',
     nombre: 'Lista o top',
