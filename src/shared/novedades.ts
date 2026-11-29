@@ -40,6 +40,28 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.6.0',
+    fecha: '2026-11-29',
+    resumen: 'Nueva tarjeta Cine 3D: escenas 3D a medida, con calidad de comercial. Y la música ya no se pone sola.',
+    novedades: [
+      {
+        icono: 'film',
+        titulo: 'Tarjeta Cine 3D',
+        texto: 'El agente arma una escena 3D a medida para tu video: un producto por dentro con su corte técnico, cómo funciona algo, un tutorial o una historia con personajes. Lleva luces y cámaras de comercial, y encima el texto del Explicativo, palabra por palabra.'
+      },
+      {
+        icono: 'music',
+        titulo: 'Sin música si no la pides',
+        texto: 'Los videos ya no llevan música por su cuenta. Si quieres música, pídela o sube la tuya.'
+      },
+      {
+        icono: 'cubo',
+        titulo: 'Explicativo 3D, mejorado',
+        texto: 'Las escenas tienen su propia luz y su fondo. Los íconos salen sólidos en 3D. Hay un modelo nuevo de sonrisa y, si subes tu logo, sale al final, cuando termina la voz.'
+      }
+    ]
+  },
+  {
     version: '0.5.6',
     fecha: '2026-11-28',
     resumen: 'La tarjeta Motivacional vuelve a enseñar su vista previa.',
