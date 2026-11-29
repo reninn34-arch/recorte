@@ -42,6 +42,15 @@ try {
     assert.equal(String.fromCharCode(...wav.slice(0, 4)), 'RIFF')
     assert.equal(wav.length, 44 + Math.ceil(G.DURACION * 48000) * 4)
     console.log('el sonido de una escena sale de su guion ✓')
+    // cada tarjeta básica tiene su vista en una carpeta con su mismo id (la de «motivacion» se llamaba «motivacional» y
+    // la tarjeta salía rota)
+    {
+      const { ESTILOS } = await import('../src/shared/estilos.ts')
+      const { existsSync } = await import('node:fs')
+      const sinVista = ESTILOS.filter((e) => e.id !== 'libre').filter((e) => !['vista.mp4', 'vista.jpg'].every((f) => existsSync(`python/estilos-basicos/${e.id}/${f}`))).map((e) => e.id)
+      assert.deepEqual(sinVista, [], `tarjetas básicas sin vista: ${sinVista.join(', ')}`)
+      console.log('cada tarjeta básica tiene su vista ✓')
+    }
     // nada se sintetiza: lo de antes (toca, tono, fondo) no suena; un efecto pedido es una grabación de la biblioteca,
     // en su segundo, y la música es una pista real
     {
