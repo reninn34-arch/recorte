@@ -265,12 +265,15 @@ export function Opciones({
   agentes,
   onAviso,
   onVolver,
-  onNovedades
+  onNovedades,
+  onGuia
 }: {
   agentes: Agentes
   onAviso: (t: string) => void
   onVolver?: () => void
   onNovedades?: () => void
+  /** Vuelve a mostrar la guía de primer uso. */
+  onGuia?: () => void
 }) {
   const [sistema, setSistema] = useState<EstadoSistema | null>(null)
   const [midiendo, setMidiendo] = useState(false)
@@ -682,6 +685,18 @@ export function Opciones({
           <>
         <Seccion titulo="Versión">
           <FilaVersion onNovedades={onNovedades} />
+          {onGuia && (
+            <div className="op-fila">
+              <span className="op-icono"><Icon name="gift" size={16} /></span>
+              <div className="op-fila-texto">
+                <strong>Guía de inicio</strong>
+                <span>Los pasos para empezar: agente, herramientas de video, tu marca y tu primer video.</span>
+              </div>
+              <div className="op-fila-lado">
+                <button className="btn small ghost" onClick={onGuia}>Ver la guía</button>
+              </div>
+            </div>
+          )}
         </Seccion>
           </>
         )}

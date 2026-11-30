@@ -116,6 +116,8 @@ export interface Preferencias {
   equipoLento?: boolean
   /** Atajos de teclado cambiados: la tecla de siempre de una acción → la nueva (ver shared/atajos.ts). */
   atajos?: Record<string, string>
+  /** La guía de primer uso ya se vio (o se cerró). */
+  guiaVista?: boolean
   /** Tu marca para todos los proyectos (null la borra al guardar). */
   marca?: MarcaGlobal | null
 }

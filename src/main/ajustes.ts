@@ -52,6 +52,8 @@ export interface Preferencias {
   equipoLento?: boolean
   /** Atajos de teclado cambiados: la tecla de siempre de una acción → la nueva. */
   atajos?: Record<string, string>
+  /** La guía de primer uso ya se vio (o se cerró). */
+  guiaVista?: boolean
   /** Tu marca para todos los proyectos. */
   marca?: MarcaGlobal
 }
@@ -251,6 +253,7 @@ export class Ajustes {
     if (typeof cambio.novedadesVistas === 'string') limpio.novedadesVistas = cambio.novedadesVistas.slice(0, 20)
     if (typeof cambio.crearDirecto === 'boolean') limpio.crearDirecto = cambio.crearDirecto
     if (typeof cambio.equipoLento === 'boolean') limpio.equipoLento = cambio.equipoLento
+    if (typeof cambio.guiaVista === 'boolean') limpio.guiaVista = cambio.guiaVista
     if (cambio.atajos !== undefined) limpio.atajos = normalizarAtajos(cambio.atajos)
     const aBorrar = (cambio as { marca?: unknown }).marca === null
     const marca = limpiarMarca((cambio as { marca?: unknown }).marca)
