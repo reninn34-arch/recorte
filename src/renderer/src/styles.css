@@ -4076,6 +4076,7 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .at-entrada-zoom { animation-name: at-zoom; }
 .at-entrada-izquierda { animation-name: at-izquierda; }
 .at-entrada-derecha { animation-name: at-derecha; }
+.at-entrada-juntar { animation-name: at-juntar; }
 .at-entrada-palabras b, .at-entrada-maquina b { animation-name: at-aparece; }
 .at-entrada-palabras-desenfoque b { animation-name: at-nitida; }
 .at-entrada-pintar b { animation-name: at-pinta; }
@@ -4086,6 +4087,7 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 @keyframes at-zoom { 0% { opacity: 0; transform: scale(1.6); } 17%, 85% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
 @keyframes at-izquierda { 0% { opacity: 0; transform: translateX(-1.2em); } 20%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 @keyframes at-derecha { 0% { opacity: 0; transform: translateX(1.2em); } 20%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes at-juntar { 0% { opacity: 0; letter-spacing: 0.8em; } 28%, 85% { opacity: 1; letter-spacing: 0.01em; } 100% { opacity: 0; } }
 @keyframes at-aparece { 0%, 10% { opacity: 0; } 14%, 85% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes at-nitida { 0%, 8% { opacity: 0; filter: blur(5px); } 26%, 85% { opacity: 1; filter: none; } 100% { opacity: 0; } }
 @keyframes at-pinta { 0%, 12% { color: var(--text); } 22%, 85% { color: #ffe14d; } 100% { color: var(--text); } }

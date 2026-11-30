@@ -1,10 +1,40 @@
 import type { CSSProperties } from 'react'
-import type { CapaTransicion } from '../../shared/transiciones'
+import { nubeAlfa, type CapaTransicion } from '../../shared/transiciones'
+
+/**
+ * La máscara de la nube en un momento q: la textura de nubeAlfa pintada en un lienzo chico (se estira suave, como las
+ * nubes) y guardada por pasos de 1/60, así reproducir no vuelve a pintarla en cada cuadro.
+ */
+const mascarasNube = new Map<number, string>()
+function mascaraNube(q: number): string | undefined {
+  const paso = Math.round(Math.min(1, Math.max(0, q)) * 60)
+  const hecha = mascarasNube.get(paso)
+  if (hecha) return hecha
+  if (typeof document === 'undefined') return undefined
+  const [w, h] = [160, 160]
+  const lienzo = document.createElement('canvas')
+  lienzo.width = w
+  lienzo.height = h
+  const ctx = lienzo.getContext('2d')
+  if (!ctx) return undefined
+  const img = ctx.createImageData(w, h)
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 0
+      img.data[i + 3] = Math.round(255 * nubeAlfa((x + 0.5) / w, (y + 0.5) / h, paso / 60))
+    }
+  ctx.putImageData(img, 0, 0)
+  const url = `url(${lienzo.toDataURL('image/png')})`
+  mascarasNube.set(paso, url)
+  return url
+}
 
 /** El estilo de una de las dos capas de una transición (la que entra o la que sale), con su orden encima o debajo. */
 export function estiloCapaTransicion(c: CapaTransicion, idFiltro: string, ancho: number, z: number): CSSProperties {
   const mover = c.x || c.y || c.desenfoqueX
   const escalar = c.escalaX !== 1 || c.escalaY !== 1
+  const mascara = c.nube !== undefined ? mascaraNube(c.nube) : c.mascara
   const filtros = `${c.gris > 0.001 ? `grayscale(${c.gris.toFixed(4)}) ` : ''}${c.desenfoqueX > 0 && ancho > 0 ? `url(#${idFiltro})` : ''}`.trim()
   return {
     zIndex: z,
@@ -16,10 +46,10 @@ export function estiloCapaTransicion(c: CapaTransicion, idFiltro: string, ancho:
         : undefined,
     transformOrigin: c.origen ? `${(c.origen[0] * 100).toFixed(4)}% ${(c.origen[1] * 100).toFixed(4)}%` : undefined,
     clipPath: c.recorte,
-    maskImage: c.mascara,
-    WebkitMaskImage: c.mascara,
-    maskSize: c.mascara ? '100% 100%' : undefined,
-    WebkitMaskSize: c.mascara ? '100% 100%' : undefined,
+    maskImage: mascara,
+    WebkitMaskImage: mascara,
+    maskSize: mascara ? '100% 100%' : undefined,
+    WebkitMaskSize: mascara ? '100% 100%' : undefined,
     filter: filtros || undefined
   }
 }

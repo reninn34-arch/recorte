@@ -56,6 +56,11 @@ export interface ClipTL {
   curvas?: CurvasTL
   /** Un LUT 3D (.cube) que el usuario cargó (un look de cine, el de su cámara): antes del resto del color. */
   lut?: LutClip
+  /**
+   * Los filtros de película propios del clip (grano, polvo, trama, viñeta, parpadeo): en su tramo mandan sobre los de
+   * todo el video. Vacío ({}) = este clip sin filtros aunque el video los tenga; sin él, los de todo el video.
+   */
+  filtros?: FiltrosTL
 }
 
 export const MAX_FUNDIDO = 1.5
@@ -130,6 +135,7 @@ export type TransicionClip =
   | 'zoom'
   | 'aplastar-vertical'
   | 'aplastar-horizontal'
+  | 'nube'
 
 /** Las familias de transiciones (las carpetas del panel, como las de Premiere). */
 export type GrupoTransicion = 'Disolver' | 'Deslizar' | 'Barrer' | 'Formas' | 'Movimiento'
@@ -145,6 +151,7 @@ export const TRANSICIONES: { id: TransicionClip; nombre: string; grupo: GrupoTra
   { id: 'destello', nombre: 'Pasar por blanco', grupo: 'Disolver', xfade: 'fadewhite', para: 'un flash, un recuerdo' },
   { id: 'gris', nombre: 'Por blanco y negro', grupo: 'Disolver', xfade: 'fadegrays', para: 'pierde el color y entra el siguiente' },
   { id: 'desenfoque', nombre: 'Desenfoque', grupo: 'Disolver', xfade: 'hblur', para: 'un salto de tiempo suave' },
+  { id: 'nube', nombre: 'Nube', grupo: 'Disolver', xfade: 'custom', para: 'entra a manchas suaves, como humo o un recuerdo (tarda más en exportar)' },
   { id: 'barrido-izquierda', nombre: 'Empujar ←', grupo: 'Deslizar', xfade: 'slideleft', para: 'el siguiente empuja al anterior' },
   { id: 'barrido-derecha', nombre: 'Empujar →', grupo: 'Deslizar', xfade: 'slideright', para: 'el siguiente empuja al anterior' },
   { id: 'barrido-arriba', nombre: 'Empujar ↑', grupo: 'Deslizar', xfade: 'slideup', para: 'el siguiente empuja al anterior' },
@@ -596,7 +603,7 @@ export function palabrasMarcadas(texto: string): { w: string; k: boolean; c: boo
   return res
 }
 
-export type AnimacionTexto = 'palabras' | 'maquina' | 'pop' | 'subir' | 'pintar' | 'rotulo' | 'desenfoque' | 'palabras-desenfoque' | 'zoom' | 'izquierda' | 'derecha'
+export type AnimacionTexto = 'palabras' | 'maquina' | 'pop' | 'subir' | 'pintar' | 'rotulo' | 'desenfoque' | 'palabras-desenfoque' | 'zoom' | 'izquierda' | 'derecha' | 'juntar'
 export const ANIMACIONES_TEXTO: { id: AnimacionTexto; nombre: string }[] = [
   { id: 'rotulo', nombre: 'Rótulo (aparece y crece un poco)' },
   { id: 'palabras', nombre: 'Palabra a palabra' },
@@ -608,8 +615,18 @@ export const ANIMACIONES_TEXTO: { id: AnimacionTexto; nombre: string }[] = [
   { id: 'subir', nombre: 'Subiendo' },
   { id: 'zoom', nombre: 'Desde grande' },
   { id: 'izquierda', nombre: 'Desde la izquierda' },
-  { id: 'derecha', nombre: 'Desde la derecha' }
+  { id: 'derecha', nombre: 'Desde la derecha' },
+  { id: 'juntar', nombre: 'Letras que se juntan' }
 ]
+
+/**
+ * «Letras que se juntan»: el rótulo aparece con las letras muy separadas (JUNTAR_EM de más entre letra y letra) y se
+ * juntan hasta su espaciado en JUNTAR_S, rápido al principio y suave al final (el \t de libass con aceleración 0,5).
+ */
+export const JUNTAR_EM = 0.8
+export const JUNTAR_S = 0.5
+/** El espacio de más entre letras (en em) `dt` segundos después de aparecer: lo mismo en el monitor y en el MP4. */
+export const juntarExtra = (dt: number): number => JUNTAR_EM * (1 - Math.sqrt(Math.min(1, Math.max(0, dt) / JUNTAR_S)))
 
 /** Lo que dura la entrada de un rótulo que se anima entero (pop, subir…), en segundos; 0 si no se anima entero. */
 export function durEntradaTexto(a: AnimacionTexto | undefined): number {
@@ -620,6 +637,8 @@ export function durEntradaTexto(a: AnimacionTexto | undefined): number {
       return 0.2
     case 'zoom':
       return 0.3
+    case 'juntar':
+      return JUNTAR_S
     case 'subir':
     case 'desenfoque':
     case 'izquierda':
@@ -2230,6 +2249,7 @@ export function normalizarTimeline(entrada: unknown, duracionFuente: number, otr
       ...(normalizarClaves(c.claves) ? { claves: normalizarClaves(c.claves) } : {}),
       ...(normalizarCurvas(c.curvas) ? { curvas: normalizarCurvas(c.curvas) } : {}),
       ...(normalizarLut(c.lut) ? { lut: normalizarLut(c.lut) } : {}),
+      ...(c.filtros && typeof c.filtros === 'object' ? { filtros: normalizarFiltros(c.filtros) ?? {} } : {}),
       ...(normalizarClavesVolumen(c.clavesVolumen) ? { clavesVolumen: normalizarClavesVolumen(c.clavesVolumen) } : {}),
       ...(normalizarRampa(c.rampa) ? { rampa: normalizarRampa(c.rampa) } : {}),
       // Los clips de dentro de un anidado se guardan tal cual (se validan al desanidar).
@@ -2335,6 +2355,48 @@ export function cambiarFiltros(tl: Timeline, cambio: FiltrosTL): Timeline {
   const filtros = normalizarFiltros({ ...(tl.filtros ?? {}), ...cambio })
   const { filtros: _antes, ...resto } = tl
   return filtros ? { ...resto, filtros } : resto
+}
+
+/**
+ * Cambia los filtros propios de un clip (un valor 0 quita ese filtro). Si el clip aún no tenía, parte de los de todo el
+ * video. Con `null`, el clip vuelve a usar los de todo el video.
+ */
+export function cambiarFiltrosClip(tl: Timeline, clipId: string, cambio: FiltrosTL | null): Timeline {
+  if (!tl.clips.some((c) => c.id === clipId)) return tl
+  return {
+    ...tl,
+    clips: tl.clips.map((c) => {
+      if (c.id !== clipId) return c
+      const { filtros: antes, ...resto } = c
+      return cambio === null ? resto : { ...resto, filtros: normalizarFiltros({ ...(antes ?? tl.filtros ?? {}), ...cambio }) ?? {} }
+    })
+  }
+}
+
+const mismosFiltros = (a: FiltrosTL, b: FiltrosTL): boolean => FILTROS.every(({ id }) => (a[id] ?? 0) === (b[id] ?? 0))
+const hayFiltros = (f: FiltrosTL | undefined): f is FiltrosTL => Boolean(f && FILTROS.some(({ id }) => (f[id] ?? 0) > 0))
+
+/**
+ * Los tramos de la timeline con filtros: en cada clip, los suyos o los de todo el video; los vecinos iguales se juntan.
+ * Lo mismo usan el monitor (filtrosEn) y el MP4.
+ */
+export function tramosFiltros(tl: Timeline): { inicio: number; fin: number; filtros: FiltrosTL }[] {
+  const salida: { inicio: number; fin: number; filtros: FiltrosTL }[] = []
+  for (const t of tramos(tl)) {
+    const f = t.clip.filtros ?? tl.filtros
+    if (!hayFiltros(f)) continue
+    const ultimo = salida[salida.length - 1]
+    if (ultimo && Math.abs(ultimo.fin - t.inicio) < EPSILON && mismosFiltros(ultimo.filtros, f)) ultimo.fin = t.fin
+    else salida.push({ inicio: t.inicio, fin: t.fin, filtros: f })
+  }
+  return salida
+}
+
+/** Los filtros que se ven en el segundo `t`: los del clip que está ahí o, si no tiene, los de todo el video. */
+export function filtrosEn(tl: Timeline, t: number): FiltrosTL | undefined {
+  const aqui = ubicar(tl, t)
+  const f = aqui ? (aqui.clip.filtros ?? tl.filtros) : tl.filtros
+  return hayFiltros(f) ? f : undefined
 }
 
 /** La posición libre de un rótulo, si la tiene y es válida. */

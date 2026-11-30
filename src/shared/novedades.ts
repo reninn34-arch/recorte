@@ -40,6 +40,38 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.6.2',
+    fecha: '2026-11-30',
+    resumen: 'Filtros de película por clip, la transición Nube, letras que se juntan y subtítulos palabra por palabra en los videos del agente.',
+    novedades: [
+      {
+        icono: 'sliders',
+        titulo: 'Filtros por clip',
+        texto: 'Cada clip puede llevar su propio grano, polvo, trama, viñeta o parpadeo: un recuerdo con grano entre tomas limpias. Elige el clip y abre «Película (solo el clip)» en Efectos.'
+      },
+      {
+        icono: 'film',
+        titulo: 'Transición Nube',
+        texto: 'El siguiente clip entra a manchas suaves, como humo o un recuerdo. Se ve igual en el monitor y en el MP4 (tarda un poco más en exportar).'
+      },
+      {
+        icono: 'type',
+        titulo: 'Letras que se juntan',
+        texto: 'Una entrada nueva para los textos: las letras llegan separadas y se juntan en el título, también con caja.'
+      },
+      {
+        icono: 'sparkles',
+        titulo: 'Copiar un estilo, más fiel',
+        texto: 'El porcentaje ya cuenta que Recorte recorta a la persona y trae música, y los subtítulos palabra por palabra llegan al editor pintándose al ritmo de la voz.'
+      },
+      {
+        icono: 'image',
+        titulo: 'Personajes que se mueven, por MCP',
+        texto: 'Tu agente externo ya puede pedir a Flow un clip sobre verde y recibirlo sin fondo, listo para usar como capa.'
+      }
+    ]
+  },
+  {
     version: '0.6.1',
     fecha: '2026-11-30',
     resumen: 'Atajos que se pueden cambiar, punto de anclaje y curvas libres en los fotogramas, marca global y un monitor más fiel al MP4.',

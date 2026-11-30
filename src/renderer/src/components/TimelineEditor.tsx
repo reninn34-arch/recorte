@@ -80,6 +80,7 @@ import {
   TIPOS_SONIDO,
   VOLUMEN_SONIDO,
   cambiarFiltros,
+  cambiarFiltrosClip,
   FILTROS,
   TRANSICIONES,
   GRUPOS_TRANSICION,
@@ -2114,6 +2115,60 @@ export function TimelineEditor({
                           </span>
                         </div>
                       ))}
+                    </details>
+                  )}
+
+                  {clipElegido && (PELICULAS.some(coincide) || !buscarEfecto) && (
+                    <details className="ed-carpeta" open>
+                      <summary>Película (solo el clip {clipElegido.indice + 1})</summary>
+                      <label className="tl-check" title="En el tramo de este clip mandan sus filtros, no los de todo el video">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(clipElegido.clip.filtros)}
+                          onChange={(e) => historial.aplicar(cambiarFiltrosClip(timeline, clipElegido.clip.id, e.target.checked ? {} : null))}
+                        />
+                        Filtros propios en este clip
+                      </label>
+                      {clipElegido.clip.filtros && (
+                        <>
+                          <div className="ed-rejilla ed-efectos">
+                            {PELICULAS.filter(coincide).map((x) => {
+                              const puesto = FILTROS.every((f) => Math.abs((clipElegido.clip.filtros?.[f.id] ?? 0) - x.filtros[f.id]) < 0.005)
+                              return (
+                                <button
+                                  key={x.id}
+                                  className={`ed-efecto ed-efecto-texto ${puesto ? 'is-on' : ''}`}
+                                  title={`Para ${x.para}, solo en este clip`}
+                                  onClick={() => historial.aplicar(cambiarFiltrosClip(timeline, clipElegido.clip.id, x.filtros))}
+                                >
+                                  <span className="ed-efecto-vista">
+                                    <Icon name="sliders" size={18} />
+                                  </span>
+                                  <span>{x.nombre}</span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                          {FILTROS.map((f) => (
+                            <div key={f.id} className="tl-ajuste aj" title={`Para ${f.para}, solo en este clip`}>
+                              <span>
+                                {f.nombre}
+                                <ValorArrastrable
+                                  nombre={f.nombre}
+                                  valor={clipElegido.clip.filtros?.[f.id] ?? 0}
+                                  min={0}
+                                  max={1}
+                                  paso={0.01}
+                                  formato={(v) => `${Math.round(v * 100)} %`}
+                                  porDefecto={0}
+                                  onEmpezar={empezarAjuste}
+                                  onCambio={(v) => deslizar(cambiarFiltrosClip(timeline, clipElegido.clip.id, { [f.id]: v }))}
+                                />
+                              </span>
+                            </div>
+                          ))}
+                        </>
+                      )}
                     </details>
                   )}
                 </>

@@ -2,7 +2,7 @@
 // cambie el proyecto en disco y avise a la interfaz. npm run prueba:mcp
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -33,12 +33,20 @@ const ocupadas = new Set()
 const turnos = []
 let vocesGeneradas = 0
 const recortes = []
+const pedidosFlow = []
 const animadas = []
 const herramientas = herramientasRecorte({
   proyectos,
   listarCreaciones: () => [],
   ingerir: async () => assert.fail('no se usa'),
-  agregarRutas: async () => assert.fail('no se usa'),
+  // Lo que llega de Flow entra a la biblioteca como un medio más (un video, para el clip «para recortar»).
+  agregarRutas: async (pid, rutas) => {
+    const p = proyectos.abrir(pid)
+    const ids = rutas.map((_, k) => `m-flow-${(p.medios ?? []).length + k}`)
+    p.medios = [...(p.medios ?? []), ...rutas.map((ruta, k) => ({ id: ids[k], ruta, nombre: 'clip-flow.mp4', tipo: 'video', duracion: 8 }))]
+    proyectos.save(p)
+    return { project: p, agregados: ids, fallos: [] }
+  },
   transcribir: async () => ({ ok: false }),
   exportar: async () => ({ ok: false }),
   copiarSonido: async () => ({ archivo: 'media/pop.wav', duracion: 0.14, nombre: 'Pop' }),
@@ -102,7 +110,16 @@ const herramientas = herramientasRecorte({
       return []
     }
   },
-  flow: { conectado: () => true, derechos: () => true, generar: async () => assert.fail('no se usa') }
+  flow: {
+    conectado: () => true,
+    derechos: () => true,
+    generar: async (pedido, carpeta) => {
+      pedidosFlow.push(pedido)
+      const archivo = join(carpeta, 'clip-flow.mp4')
+      writeFileSync(archivo, 'x')
+      return { archivo, creditos: 20, correo: 'prueba@ejemplo.com' }
+    }
+  }
 })
 const servidor = new ServidorMcp(herramientas, 'secreto-de-prueba-0123456789', { nombre: 'recorte', version: '0', instrucciones: 'x' })
 const puerto = await servidor.iniciar(47900 + Math.floor(Math.random() * 50))
@@ -169,6 +186,19 @@ try {
   assert.equal(proyectos.get(id).timeline.voces.at(-1).texto, 'hola')
   const repetido = await llamar('editar_timeline', { proyecto: id, operaciones: opsVoz, confirmacion: codigo })
   assert.match(repetido.content[0].text, /Esto gasta/, 'un código se usa una sola vez')
+
+  // Un clip «para recortar» por MCP: pide el costo, se pide sobre verde croma en el formato del video y le quita el verde.
+  const clipPedido = { proyecto: id, tipo: 'video', prompt: 'Un astronauta que saluda', para_recortar: true }
+  const sinOk = await llamar('generar_con_flow', clipPedido)
+  const codigoClip = sinOk.content[0].text.match(/"confirmacion": "([0-9A-F]+)"/)?.[1]
+  assert.ok(codigoClip && pedidosFlow.length === 0, 'el clip gasta: primero el costo')
+  const clip = await llamar('generar_con_flow', { ...clipPedido, confirmacion: codigoClip })
+  assert.ok(!clip.isError, clip.content[0].text)
+  assert.match(pedidosFlow[0].prompt, /verde croma/, 'el clip se pide sobre verde')
+  assert.notEqual(pedidosFlow[0].formato, '1:1', 'el clip va en el formato del video, no cuadrado')
+  assert.equal(recortes.at(-1), clip.content[0].text.match(/Listo: (m-flow-\d+)/)?.[1], 'al clip generado se le quita el fondo')
+  assert.match(clip.content[0].text, /Sin fondo: m-recorte/)
+  recortes.length = 0
 
   // Crear: con voz pide permiso; con el código empieza la charla del plan y vuelve al momento.
   for (const n of ['crear_video', 'ver_creacion', 'hablar_con_agente', 'hacer_video', 'parar_agente', 'pasar_al_editor', 'ver_voces', 'probar_voz', 'generar_con_flow']) {
