@@ -1,0 +1,204 @@
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
+import { duracionTimeline, type Timeline } from '../shared/timeline'
+import type { Project } from '../shared/types'
+import { ejecutar } from './crear'
+import { exportarTimeline } from './exportar'
+import { resolverBinario } from './binarios'
+import { PIEZAS_ENCIMA, proyectoDesdeReceta } from './recetaeditor'
+import { buscarPython } from './transcribir'
+
+/**
+ * El video del agente lo dibuja el editor. El agente escribe su receta y `python kit/kit.py armar` se la pasa a Recorte
+ * (servidorgraficos.ts, POST /armar): Recorte la convierte en el proyecto del editor (recetaeditor.ts) y la exporta con
+ * su motor (exportar.ts). Así lo que revisa el agente es lo mismo que el usuario abre y exporta, y cada efecto se
+ * programa una sola vez. Solo lo que el editor no sabe armar (un tramo fijo) lo sigue pintando el kit: Recorte le pide
+ * esos segundos, sin textos, y los pone como el video principal del proyecto.
+ */
+
+export interface PedidoArmar {
+  /** La receta (ruta absoluta). */
+  receta: string
+  /** La carpeta de trabajo (la que tiene kit/): las rutas de la receta son relativas a ella. */
+  trabajo: string
+  /** Solo estos segundos, como fotogramas sueltos (`--prueba`), a `revision/`. */
+  prueba?: number[]
+}
+
+export type ResultadoArmar =
+  | {
+      ok: true
+      /** El MP4 (ruta absoluta), o los fotogramas de prueba. */
+      salida?: string
+      pruebas?: string[]
+      editables: number
+      fijos: number
+    }
+  | { ok: false; error: string }
+
+/** Lo que deja Recorte junto al MP4 que armó: con él, la entrega sabe que ya es el video del editor. */
+export interface MarcaArmado {
+  /** El tamaño del MP4 que armó (si cambió, lo pintó otro). */
+  tamano: number
+  editables: number
+  fijos: number
+  /** Los tramos fijos que pintó el kit, sin textos (ruta absoluta). */
+  piezas?: string
+}
+
+/** Dónde queda la marca del armado de un MP4. */
+export const rutaMarcaArmado = (mp4: string): string => join(dirname(mp4), `.${basename(mp4)}.armado.json`)
+
+/** La marca del armado de un MP4, si es la de ese mismo archivo (si no, lo pintó el kit). */
+export function marcaArmado(mp4: string): MarcaArmado | null {
+  try {
+    const m = JSON.parse(readFileSync(rutaMarcaArmado(mp4), 'utf8')) as MarcaArmado
+    return m && m.tamano === statSync(mp4).size ? m : null
+  } catch {
+    return null
+  }
+}
+
+const num = (x: unknown, defecto: number): number => (typeof x === 'number' && Number.isFinite(x) ? x : defecto)
+/** Un argumento para `ejecutar` (que pasa por la consola): entre comillas si lleva espacios. */
+const cita = (x: string) => (/[\s"]/.test(x) ? `"${x}"` : x)
+
+/**
+ * La receta sin lo que el editor pone en sus pistas (rótulos, subtítulos, capas, sonidos, filtros, las piezas que van
+ * encima): lo que queda es la imagen de debajo, para los tramos fijos. Con `sinAudio`, tampoco la voz ni la música.
+ */
+export function recetaSinTextos(r: Record<string, unknown>, sinAudio = false): Record<string, unknown> {
+  const momentos = (Array.isArray(r.momentos) ? r.momentos : []) as Record<string, unknown>[]
+  const limpia: Record<string, unknown> = { ...r }
+  delete limpia.subtitulos
+  delete limpia.capas
+  delete limpia.sonidos
+  delete limpia.filtros
+  if (sinAudio) {
+    delete limpia.voz
+    delete limpia.musica
+  }
+  limpia.momentos = momentos
+    // Los rótulos que van encima de otra cosa son textos del editor: fuera.
+    .filter((m) => !(m.tipo === 'texto' && Number(m.oscurecer ?? 0) > 0) && !PIEZAS_ENCIMA.includes(String(m.tipo)))
+    .map((m) => ({ ...m, rotulo: null }))
+  return limpia
+}
+
+/** Si la receta lleva algo que el editor pone en sus pistas (si no, el video del kit ya está «limpio»). */
+export function recetaConTextos(r: Record<string, unknown>): boolean {
+  const momentos = (Array.isArray(r.momentos) ? r.momentos : []) as Record<string, unknown>[]
+  return (
+    Boolean((r.subtitulos as { frases?: unknown[] } | undefined)?.frases?.length) ||
+    momentos.some((m) => m.rotulo || (m.tipo === 'texto' && Number(m.oscurecer ?? 0) > 0) || PIEZAS_ENCIMA.includes(String(m.tipo))) ||
+    (Array.isArray(r.capas) && r.capas.length > 0) ||
+    Boolean(r.filtros)
+  )
+}
+
+/**
+ * Pide al kit que pinte la receta (sin lo que va en las pistas del editor) a `salida`, solo en esos segundos (`tramos`;
+ * el resto, negro) o entera. Devuelve false si no pudo.
+ */
+export async function pintarConKit(rutaReceta: string, trabajo: string, receta: Record<string, unknown>, salida: string, tramos?: [number, number][]): Promise<boolean> {
+  const kit = join(trabajo, 'kit', 'kit.py')
+  const py = await buscarPython()
+  if (!py || !existsSync(kit)) return false
+  // Junto a la receta original: sus rutas relativas siguen valiendo.
+  const limpia = join(dirname(rutaReceta), `.receta-${basename(salida, extname(salida))}.json`)
+  writeFileSync(limpia, JSON.stringify({ ...receta, salida }), 'utf8')
+  const orden = [[py.cmd, ...py.args].map(cita).join(' '), cita(kit), 'armar', cita(limpia), '--pintar']
+  if (tramos?.length) orden.push('--tramos', tramos.map(([a, b]) => `${a.toFixed(3)}-${b.toFixed(3)}`).join(','))
+  try {
+    const r = await ejecutar(orden, trabajo, 30 * 60_000)
+    return r.codigo === 0 && existsSync(salida)
+  } finally {
+    rmSync(limpia, { force: true })
+  }
+}
+
+/** La receta convertida y exportada con el motor del editor (el MP4 o los fotogramas de prueba). */
+export async function armarConEditor(pedido: PedidoArmar, onProgreso: (pct: number, texto?: string) => void = () => {}): Promise<ResultadoArmar> {
+  let receta: Record<string, unknown>
+  try {
+    receta = JSON.parse(readFileSync(pedido.receta, 'utf8').replace(/^﻿/, '')) as Record<string, unknown>
+  } catch (e) {
+    return { ok: false, error: `No puedo leer la receta: ${e instanceof Error ? e.message : String(e)}` }
+  }
+  const W = Math.round(num(receta.ancho, 1080))
+  const H = Math.round(num(receta.alto, 1920))
+  const fps = Math.round(num(receta.fps, 30))
+  // Lo que dura, como en el kit: `duracion` o hasta donde acaba el último momento.
+  const momentos = (Array.isArray(receta.momentos) ? receta.momentos : []) as Record<string, unknown>[]
+  const fin = Math.max(1, ...momentos.map((m) => num(m.hasta, 0)))
+  const duracion = num(receta.duracion, fin)
+  // El proyecto del editor de este armado, en la carpeta de trabajo (se rehace en cada armado).
+  const carpeta = join(pedido.trabajo, '.editor')
+  rmSync(carpeta, { recursive: true, force: true })
+  mkdirSync(carpeta, { recursive: true })
+  onProgreso(0.01, 'Convierto la receta en el proyecto del editor')
+  const armado = await proyectoDesdeReceta(pedido.receta, pedido.trabajo, carpeta, duracion)
+  if (!armado) return { ok: false, error: 'La receta no trae nada que montar (ni un momento a pantalla completa).' }
+  // Lo que el editor no sabe armar lo pinta el kit, sin textos (van en las pistas), solo en esos segundos.
+  let principal = ''
+  if (armado.tramosFijos.length) {
+    onProgreso(0.03, `El kit pinta ${armado.tramosFijos.length} tramo${armado.tramosFijos.length === 1 ? '' : 's'} que el editor no sabe armar`)
+    const salidaPiezas = join(dirname(pedido.receta), 'salida', `.piezas-${basename(pedido.receta, extname(pedido.receta))}.mp4`)
+    mkdirSync(dirname(salidaPiezas), { recursive: true })
+    if (!(await pintarConKit(pedido.receta, pedido.trabajo, recetaSinTextos(receta, true), salidaPiezas, armado.tramosFijos))) {
+      return { ok: false, error: 'El kit no pudo pintar los tramos que el editor no sabe armar.' }
+    }
+    principal = salidaPiezas
+  }
+  const ahora = Date.now()
+  const proyecto: Project = {
+    id: 'agente',
+    name: basename(pedido.receta, extname(pedido.receta)),
+    source: { path: principal, name: basename(principal || pedido.receta), duration: duracion, width: W, height: H, fps },
+    brand: { name: '', primary: '#ffffff', secondary: '#000000', font: 'Inter' },
+    createdAt: ahora,
+    updatedAt: ahora,
+    transcription: 'pendiente',
+    medios: armado.medios
+  }
+  const timeline: Timeline = armado.timeline
+  const temporal = join(carpeta, 'salidas')
+  if (pedido.prueba?.length) {
+    // Solo unos fotogramas: un tramo cortito de cada segundo pedido, y su primer cuadro.
+    const revision = join(pedido.trabajo, 'revision')
+    mkdirSync(revision, { recursive: true })
+    const pruebas: string[] = []
+    const total = duracionTimeline(timeline)
+    for (const [i, t0] of [...pedido.prueba].sort((a, b) => a - b).entries()) {
+      const t = Math.min(Math.max(0, t0), Math.max(0, total - 0.15))
+      onProgreso(0.05 + (0.9 * i) / pedido.prueba.length, `Fotograma del segundo ${t0}`)
+      const r = await exportarTimeline(proyecto, timeline, carpeta, { formato: 'original', subtitulos: false, desde: t, hasta: t + Math.max(0.12, 3 / fps), calidad: 'alta' }, () => {}, temporal)
+      if (!r.ok || !r.output) return { ok: false, error: r.error ?? `No pude sacar el fotograma del segundo ${t0}.` }
+      const destino = join(revision, `prueba-${t0.toFixed(2).padStart(5, '0')}.jpg`)
+      const ff = await ejecutar([cita(resolverBinario('ffmpeg') ?? 'ffmpeg'), '-y', '-v', 'error', '-i', cita(r.output), '-frames:v', '1', '-q:v', '3', cita(destino)], carpeta, 60_000)
+      if (ff.codigo !== 0 || !existsSync(destino)) return { ok: false, error: `No pude guardar el fotograma del segundo ${t0}.` }
+      pruebas.push(destino)
+    }
+    return { ok: true, pruebas, editables: armado.editables, fijos: armado.fijos }
+  }
+  const r = await exportarTimeline(proyecto, timeline, carpeta, { formato: 'original', subtitulos: false, calidad: 'alta' }, (pct, texto) => onProgreso(0.05 + pct * 0.95, texto), temporal)
+  if (!r.ok || !r.output) return { ok: false, error: r.error ?? 'El editor no pudo exportar el video.' }
+  // A donde dice la receta (`salida`, relativa a ella), como el kit.
+  const pedida = typeof receta.salida === 'string' && receta.salida.trim() ? receta.salida : 'salida/final.mp4'
+  const salida = isAbsolute(pedida) ? pedida : resolve(dirname(pedido.receta), pedida)
+  mkdirSync(dirname(salida), { recursive: true })
+  try {
+    renameSync(r.output, salida)
+  } catch {
+    copyFileSync(r.output, salida)
+    rmSync(r.output, { force: true })
+  }
+  const marca: MarcaArmado = {
+    tamano: statSync(salida).size,
+    editables: armado.editables,
+    fijos: armado.fijos,
+    ...(principal ? { piezas: principal } : {})
+  }
+  writeFileSync(rutaMarcaArmado(salida), JSON.stringify(marca), 'utf8')
+  return { ok: true, salida, editables: armado.editables, fijos: armado.fijos }
+}

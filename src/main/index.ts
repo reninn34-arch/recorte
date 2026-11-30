@@ -61,6 +61,7 @@ import { arreglarVoz, revisarAudio } from './revisaraudio'
 import { listarPiezas, renderizarPieza } from './piezas'
 import { dibujarGrafico } from './graficos'
 import { servirGraficos } from './servidorgraficos'
+import { armarConEditor } from './armareditor'
 import { ANCHO_DISENO, normalizarGrafico, prepararGraficos, type Grafico } from '../shared/grafico'
 import { borrarPiezaPropia, crearPiezaConAgente } from './tallerpiezas'
 import { valoresConMarca, type PiezaAnimada, type ValoresPieza } from '../shared/piezas'
@@ -2885,7 +2886,12 @@ No pude animar los subtítulos (se animan al exportar): ${e instanceof Error ? e
     }).catch(() => {})
   }
   // El kit del agente pide aquí el dibujo de sus gráficos editables (no tiene Chromium); solo dentro de las creaciones.
-  void servirGraficos(join(app.getPath('userData'), 'creaciones'), (g, o) => dibujarGrafico(o.base, g, { imagenes: {}, escala: o.escala, base: o.base, salida: o.salida })).catch(() => {})
+  void servirGraficos(
+    join(app.getPath('userData'), 'creaciones'),
+    (g, o) => dibujarGrafico(o.base, g, { imagenes: {}, escala: o.escala, base: o.base, salida: o.salida }),
+    // El video del agente lo arma el editor (`kit.py armar`): lo mismo que el usuario abre y exporta.
+    (pedido, onProgreso) => armarConEditor(pedido, onProgreso)
+  ).catch(() => {})
   const mcp = iniciarMcpRecorte({
     proyectos,
     uso: () => usoAhora(),

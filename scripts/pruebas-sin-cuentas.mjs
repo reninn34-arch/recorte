@@ -30,6 +30,7 @@ const PRUEBAS = [
   'catalogo',
   'receta-texto',
   'retoques',
+  'armar-editor',
   // Exportar (FFmpeg 7).
   'exportar',
   'capas-textos',

@@ -4,6 +4,11 @@ Un JSON que describe el video; `python kit/kit.py armar receta.json` lo hace en 
 y deja `revision/hoja-final.jpg`. Con `--prueba 0.5,3,8` saca solo esos fotogramas a `revision/` en segundos:
 úsalo para ajustar antes del render. Las rutas son relativas a la receta (p. ej. `entrada/01-foto.jpg`).
 
+Dentro de Recorte, `armar` se la pasa al editor: la convierte en su proyecto (cada foto, texto, capa y sonido en su
+pista) y la exporta con su motor, así que lo que revisas es lo que el usuario abre y retoca. La salida lo dice con
+`"motor": "editor de Recorte"`. Si el editor no sabe armar un tramo, el kit pinta solo esos segundos (sin textos)
+y lo cuenta en `tramos_del_kit`. Si Recorte no responde, el kit pinta el video entero él mismo y lo avisa.
+
 ```json
 {
   "ancho": 1080, "alto": 1920, "fps": 30,
@@ -267,6 +272,7 @@ que cada toma se ve en 3D. Elige la toma por lo que cuenta la frase:
   lo que hay que mirar). Úsalo antes de entregar.
 - `python kit/kit.py donde "la bandera"` → las piezas de la receta que nombra el usuario, con sus segundos y su cuadro
   del último render en `revision/donde-N.jpg`. Úsalo en cada cambio para ubicar de qué habla.
+- Lo que sigue (render en paralelo y quirúrgico) vale cuando el kit pinta el video él mismo (Recorte no responde).
 - **Render en paralelo**: `armar` dibuja varios cuadros a la vez (uno por núcleo libre, sin pasarse de la memoria) y va
   diciendo cuánto falta; al final dice cuánto tardó. No lances dos `armar` a la vez: se quitan los núcleos el uno al otro.
 - **Render quirúrgico**: `armar` recuerda lo último que renderizó; si armas la receta cambiada a OTRO archivo de

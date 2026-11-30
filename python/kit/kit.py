@@ -2895,12 +2895,77 @@ def memoria_render(base, receta):
     return os.path.join(base, 'salida', '.ultimo-render.json' if nombre == 'receta' else f'.ultimo-render-{nombre}.json')
 
 
-def armar(ruta, prueba=None, todo=False):
+def _armar_en_recorte(ruta, prueba=None):
+    """Pide a Recorte que arme la receta con el motor de su editor (el mismo que usa el usuario al abrir y exportar el
+    proyecto). Devuelve su respuesta, o None si Recorte no está (entonces el kit lo pinta él, como antes)."""
+    import urllib.request
+    import urllib.error
+    datos = _R.get('armar') or {}
+    if not datos.get('url') or not datos.get('token') or os.environ.get('RECORTE_KIT_PINTA'):
+        return None
+    cuerpo = json.dumps({'receta': os.path.abspath(ruta), 'base': _trabajo(), **({'prueba': prueba} if prueba else {})}).encode('utf-8')
+    pedido = urllib.request.Request(datos['url'], data=cuerpo, method='POST',
+                                    headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + datos['token']})
+    try:
+        r = urllib.request.urlopen(pedido, timeout=3600)
+    except urllib.error.HTTPError as e:
+        try:
+            motivo = json.loads(e.read().decode('utf-8')).get('error')
+        except Exception:
+            motivo = str(e)
+        raise SystemExit(f'Recorte no pudo armar el video: {motivo}')
+    except (urllib.error.URLError, OSError):
+        print('Recorte no responde: el kit pinta el video él mismo (puede verse distinto en el editor).', file=sys.stderr, flush=True)
+        return None
+    # Recorte va diciendo cómo va (una línea JSON por paso) y al final da el resultado.
+    fin = None
+    with r:
+        for linea in r:
+            try:
+                d = json.loads(linea.decode('utf-8'))
+            except ValueError:
+                continue
+            if 'progreso' in d:
+                print(f"armando con el editor: {round(d['progreso'] * 100)} %" + (f" · {d['texto']}" if d.get('texto') else ''), file=sys.stderr, flush=True)
+            elif 'fin' in d:
+                fin = d['fin']
+    if not fin:
+        raise SystemExit('Recorte cortó el armado a medias: vuelve a armar.')
+    if not fin.get('ok'):
+        raise SystemExit(f"Recorte no pudo armar el video: {fin.get('error') or 'sin motivo'}")
+    return fin
+
+
+def armar(ruta, prueba=None, todo=False, pintar=False, tramos=None):
     r, L, momentos, dur = cargar(ruta)
     avisos = avisos_receta(r, L, momentos)
     fundido_final = float(r.get('fundido_final', 0.5))
     revision = os.path.join(L.base, 'revision')
     os.makedirs(revision, exist_ok=True)
+    # Dentro de Recorte, el video lo dibuja su editor: lo que ve el agente es lo que el usuario abre y exporta.
+    hecho = None if pintar else _armar_en_recorte(ruta, prueba)
+    if hecho is not None:
+        for m in momentos:
+            if isinstance(m, Video):
+                m.cerrar()
+        extra = {**({'avisos': avisos} if avisos else {}), 'motor': 'editor de Recorte',
+                 **({'tramos_del_kit': hecho['fijos']} if hecho.get('fijos') else {})}
+        if prueba:
+            print(json.dumps({'pruebas': [os.path.relpath(p, L.base) for p in hecho.get('pruebas') or []], **extra}, ensure_ascii=False))
+            return
+        salida = hecho['salida']
+        hoja_ruta = hoja(salida, 12, os.path.join(revision, 'hoja-final.jpg'))
+        info = probar(salida)
+        # Para `donde` (el cuadro del último render). Sin huella: si un día el kit lo pinta él, lo hace entero.
+        try:
+            with open(memoria_render(L.base, ruta), 'w', encoding='utf-8') as f:
+                json.dump({'salida': os.path.relpath(salida, L.base), 'ancho': L.W, 'alto': L.H, 'fps': L.fps, 'motor': 'editor'}, f, ensure_ascii=False)
+        except OSError:
+            pass
+        print(json.dumps({'salida': os.path.relpath(salida, L.base), 'duracion': round(info['duracion'], 2), 'ancho': info['ancho'],
+                          'alto': info['alto'], 'audio': info['audio'], 'hoja': os.path.relpath(hoja_ruta, L.base), **extra},
+                         ensure_ascii=False))
+        return
     if prueba:
         # Solo unos fotogramas, para mirar antes del render (segundos, no minutos).
         rutas = []
@@ -2975,7 +3040,7 @@ def armar(ruta, prueba=None, todo=False):
     memoria = memoria_render(L.base, ruta)
     huella = huella_receta(r, L)
     anterior, rehacer = None, None
-    if not todo:
+    if not todo and not tramos:
         try:
             with open(memoria, encoding='utf-8') as f:
                 m = json.load(f)
@@ -3000,6 +3065,10 @@ def armar(ruta, prueba=None, todo=False):
     # el video anterior no tenga).
     cuadros_viejos = int(round(probar(anterior)['duracion'] * L.fps)) - 1 if anterior else 0
     hay_que = [i for i in range(total) if not anterior or i >= cuadros_viejos or any(a <= i / L.fps < b for a, b in rehacer)]
+    # Solo unos tramos (los que Recorte no sabe armar): el resto va en negro, sin dibujarlo.
+    if tramos:
+        hay_que = [i for i in hay_que if any(a - 1e-6 <= i / L.fps < b for a, b in tramos)]
+    negro = bytes(L.W * L.H * 3) if tramos else None
     # Varios a la vez (uno por núcleo libre), en orden; con pocos cuadros no compensa arrancar los trabajadores.
     hilos = hilos_render() if len(hay_que) >= 48 else 1
     piscina = None
@@ -3046,6 +3115,8 @@ def armar(ruta, prueba=None, todo=False):
                 dibujados += 1
             elif len(viejo) == tam:
                 ff.stdin.write(viejo)
+            elif negro is not None:
+                ff.stdin.write(negro)
             else:
                 ff.stdin.write(np.asarray(cuadro(L, momentos, t, dur, fundido_final), dtype=np.uint8).tobytes())
                 dibujados += 1
@@ -3068,8 +3139,9 @@ def armar(ruta, prueba=None, todo=False):
     hoja_ruta = hoja(salida, 12, os.path.join(revision, 'hoja-final.jpg'))
     info = probar(salida)
     try:
-        with open(memoria, 'w', encoding='utf-8') as f:
-            json.dump({'salida': os.path.relpath(salida, L.base), 'ancho': L.W, 'alto': L.H, 'fps': L.fps, 'huella': huella}, f, ensure_ascii=False)
+        if not tramos:
+            with open(memoria, 'w', encoding='utf-8') as f:
+                json.dump({'salida': os.path.relpath(salida, L.base), 'ancho': L.W, 'alto': L.H, 'fps': L.fps, 'huella': huella}, f, ensure_ascii=False)
     except OSError:
         pass
     print(json.dumps({'salida': os.path.relpath(salida, L.base), 'duracion': round(info['duracion'], 2), 'ancho': info['ancho'],
@@ -5423,6 +5495,8 @@ def main():
     a.add_argument('receta')
     a.add_argument('--prueba', help='segundos separados por coma: solo esos fotogramas, a revision/')
     a.add_argument('--todo', action='store_true', help='dibujar el video entero aunque haya un render anterior que aprovechar')
+    a.add_argument('--pintar', action='store_true', help='pintarlo con el kit aunque Recorte esté abierto (sin su editor)')
+    a.add_argument('--tramos', help='solo estos segundos (desde-hasta separados por coma); el resto en negro (lo usa Recorte)')
     v = sub.add_parser('voz')
     v.add_argument('archivo', help='texto con una frase por línea')
     v.add_argument('--nueva', action='store_true', help='pedir todas las frases otra vez (si el usuario cambió de voz)')
@@ -5622,7 +5696,8 @@ def main():
     elif x.orden == 'encuadre':
         vista_encuadre(x.foto, x.zoom, x.cx, x.cy, x.ancho, x.alto)
     else:
-        armar(x.receta, [float(v) for v in x.prueba.split(',')] if x.prueba else None, todo=x.todo)
+        tramos = [tuple(float(v) for v in t.split('-', 1)) for t in x.tramos.split(',')] if x.tramos else None
+        armar(x.receta, [float(v) for v in x.prueba.split(',')] if x.prueba else None, todo=x.todo, pintar=x.pintar or bool(tramos), tramos=tramos)
 
 
 if __name__ == '__main__':

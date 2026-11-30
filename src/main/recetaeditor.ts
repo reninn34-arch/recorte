@@ -10,6 +10,7 @@ import {
   ANIMAR_CAPA,
   ENTRADAS_CAPA,
   MARGEN_ANIMAR,
+  PISTAS_ENCIMA,
   TRANSICIONES,
   type TipoAnimar,
   type TransicionClip,
@@ -69,6 +70,8 @@ export interface ProyectoDeReceta {
   /** Cuántos tramos quedaron sueltos y cuántos como video ya hecho (para decírselo al usuario). */
   editables: number
   fijos: number
+  /** Los segundos [desde, hasta] de la receta que quedaron como tramo del video hecho (los pinta el kit). */
+  tramosFijos: [number, number][]
 }
 
 /** La ruta de un archivo de la receta, solo si existe y está dentro de la carpeta de trabajo. */
@@ -231,9 +234,11 @@ export async function proyectoDesdeReceta(
   mkdirSync(join(carpetaProyecto, 'media'), { recursive: true })
   let editables = 0
   let fijos = 0
+  const tramosFijos: [number, number][] = []
   /** Un tramo del video ya hecho (lo que no se puede dejar suelto). */
   const fijo = (a: number, b: number) => {
     if (b - a < MIN) return
+    tramosFijos.push([Math.round(a * 1000) / 1000, Math.round(b * 1000) / 1000])
     // Un tramo del video ya hecho trae su transición dibujada por el kit: el editor no le pone otra encima.
     clips.push({ id: nuevoId('clip'), fuente: FUENTE_PRINCIPAL, entrada: a, salida: b, ...(hayPistasDeAudio ? { mudo: true } : {}) })
     fijos += 1
@@ -242,7 +247,11 @@ export async function proyectoDesdeReceta(
   const ARMAR: Record<string, typeof collage> = { collage, comparar, objeto, apiladas }
 
   // Cada momento dura hasta que entra el siguiente (en el kit se funden; aquí van uno tras otro).
-  if (base[0].desde > MIN) fijo(0, base[0].desde)
+  // Antes del primer momento, el kit deja ver su fondo: un clip de ese color.
+  if (base[0].desde > MIN) {
+    const fondo = await medioLiso(fondoReceta)
+    clips.push({ id: nuevoId('clip'), fuente: fondo.id, entrada: 0, salida: base[0].desde })
+  }
   for (const [i, m] of base.entries()) {
     const a = m.desde
     const b = i + 1 < base.length ? Math.max(a, base[i + 1].desde) : total
@@ -632,6 +641,24 @@ export async function proyectoDesdeReceta(
         : {})
     })
   }
+  // El fundido a negro del final del kit (`fundido_final`, medio segundo si no dice otra cosa): una capa negra que entra
+  // fundiéndose, encima de todo lo demás. Se borra o se alarga como cualquier capa.
+  const fundidoFinal = pinza(num(receta.fundido_final, 0.5), 0, Math.min(3, total / 2))
+  if (fundidoFinal >= 0.05) {
+    const negro = await medioLiso([0, 0, 0])
+    capas.push({
+      id: nuevoId('capa'),
+      fuente: negro.id,
+      inicio: Math.round((total - fundidoFinal) * 1000) / 1000,
+      duracion: Math.round(fundidoFinal * 1000) / 1000,
+      x: 0.5,
+      y: 0.5,
+      ancho: 1,
+      entrada: 'fundido',
+      durEntrada: Math.round(fundidoFinal * 1000) / 1000,
+      pista: PISTAS_ENCIMA
+    })
+  }
   // Los efectos de sonido: los incluidos (kit/sonidos) o los del agente, copiados al proyecto.
   const sonidos: SonidoTL[] = []
   for (const [i, x] of sonidosReceta.entries()) {
@@ -677,7 +704,7 @@ export async function proyectoDesdeReceta(
     duracionesDeMedios(medios)
   )
   if (!timeline.clips.length) return null
-  return { medios, timeline, editables, fijos }
+  return { medios, timeline, editables, fijos, tramosFijos }
 }
 
 /**
