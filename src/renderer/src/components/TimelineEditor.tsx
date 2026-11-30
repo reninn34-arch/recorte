@@ -306,7 +306,7 @@ export function TimelineEditor({
   vistaPrevia,
   portadaDe
 }: {
-  /** El proyecto y la medida del video, para la portada (sin ella, no se ofrece: en una demo). */
+  /** El proyecto y la medida del video, para la portada (sin ella, no se ofrece). */
   portadaDe?: { proyectoId: string; ancho: number; alto: number }
   /** La vista previa renderizada: se marca en la regla qué tramos pesados ya están listos. */
   vistaPrevia?: VistaPrevia | null

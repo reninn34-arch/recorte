@@ -211,9 +211,6 @@ export interface Progreso {
   fase: FaseProgreso
   pct: number
   texto?: string
-  clipId?: string
-  /** Posición dentro de un render por lote: clip actual y total. */
-  lote?: { indice: number; total: number }
   /** Creaciones: cuándo empezó este paso (ms), para que el reloj no vuelva a cero al salir y entrar. */
   desde?: number
   /** Modo agente: lo último que hizo el agente, en vivo. */
@@ -237,30 +234,12 @@ export interface TranscripcionResultado {
   transcript?: TranscriptSegment[]
 }
 
-export interface AnalisisResultado {
-  ok: boolean
-  error?: string
-  project?: Project
-  /** 'ia' si los momentos salieron del modelo; 'local' si se usaron las heurísticas. */
-  fuente?: 'ia' | 'local'
-  /** Aviso no fatal, p. ej. «la IA falló y se usó la selección local». */
-  aviso?: string
-}
-
 export interface RenderResultado {
   ok: boolean
   error?: string
   project?: Project
   output?: string
   cover?: string
-}
-
-export interface RenderLoteResultado {
-  ok: boolean
-  error?: string
-  project?: Project
-  renderizados: number
-  fallidos: number
 }
 
 export interface TurnoChat {
@@ -366,7 +345,6 @@ export interface RecorteApi {
   /** Quita un medio del proyecto y sus clips de la timeline (el archivo no se toca). */
   quitarMedio: (id: string, medio: string) => Promise<Project>
   transcribir: (id: string) => Promise<TranscripcionResultado>
-  generarClips: (id: string) => Promise<AnalisisResultado>
   cargarAjustes: () => Promise<AjustesIA>
   /** `clave` undefined conserva la actual; '' la borra. */
   guardarAjustes: (ajustes: Omit<AjustesIA, 'tieneClave' | 'claveCifrada'>, clave?: string) => Promise<AjustesIA>
@@ -406,20 +384,6 @@ export interface RecorteApi {
   marcaElegirLogo: () => Promise<string | null>
   preferenciasCargar: () => Promise<Preferencias>
   preferenciasGuardar: (cambio: Partial<Preferencias>) => Promise<Preferencias>
-  renderizarClip: (id: string, clipId: string) => Promise<RenderResultado>
-  renderizarLote: (id: string, clipIds?: string[]) => Promise<RenderLoteResultado>
-  /** Fase 1: el agente propone una RecetaEdicion y queda en el proyecto. */
-  editarConAgente: (id: string) => Promise<AnalisisResultado>
-  renderizarEdicion: (id: string) => Promise<RenderResultado>
-  abrirEdicion: (id: string) => Promise<boolean>
-  /** Fase 2: el agente diseña una composición HyperFrames y se renderiza a MP4. */
-  crearVideo: (
-    id: string,
-    peticion: string,
-    opciones?: { incluirMaterial?: boolean; estilo?: string }
-  ) => Promise<RenderResultado & { fuente?: 'ia' | 'local'; aviso?: string }>
-  abrirCreacion: (id: string) => Promise<boolean>
-  abrirSalida: (id: string, clipId: string) => Promise<boolean>
   /** Exporta la timeline tal como se ve en el monitor. */
   exportarTimeline: (id: string, timeline: Timeline, opciones: OpcionesExport) => Promise<RenderResultado>
   abrirExportacion: (id: string) => Promise<boolean>

@@ -41,11 +41,10 @@ export function SourceCard({
         )}
         <span className="source-play"><Icon name="play" size={18} /></span>
         <span className="source-duration">{tiempo(source.duration)}</span>
-        {proyecto.demo && <span className="source-demo">Ejemplo</span>}
       </button>
 
       <div className="source-info">
-        <div className="eyebrow"><Icon name="film" size={14} /> Clase importada</div>
+        <div className="eyebrow"><Icon name="film" size={14} /> Video principal</div>
         <h1>{proyecto.name}</h1>
         <p>{source.name} · {source.width}×{source.height} · {source.fps} fps</p>
 
@@ -69,20 +68,16 @@ export function SourceCard({
           <p className="source-error">{proyecto.transcriptionError}</p>
         )}
 
-        {!proyecto.demo && proyecto.transcription !== 'lista' && !transcribiendo && (
-          <button className="btn primary source-action" onClick={onTranscribir}>
+        {proyecto.transcription !== 'lista' && !transcribiendo && (
+          <button
+            className="btn primary source-action"
+            onClick={onTranscribir}
+            title="Con la transcripción salen los subtítulos y se pueden quitar silencios y muletillas"
+          >
             <Icon name="sparkles" size={16} />
-            {proyecto.transcription === 'error' ? 'Reintentar transcripción' : 'Transcribir clase'}
+            {proyecto.transcription === 'error' ? 'Reintentar transcripción' : 'Transcribir el video'}
           </button>
         )}
-      </div>
-
-      <div className="source-side">
-        <span className="source-side-label">Momentos</span>
-        <strong>{proyecto.clips.length}</strong>
-        <span className="source-side-label">
-          {proyecto.transcription === 'lista' ? 'Transcrito' : 'Sin transcribir'}
-        </span>
       </div>
     </section>
   )

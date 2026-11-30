@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { OpcionesExport, Preferencias, Progreso } from '../../shared/api'
-import type { BrandKit, ClipSuggestion, Project, RenderJob } from '../../shared/types'
+import type { BrandKit, Project } from '../../shared/types'
 import { BrandView } from './components/BrandView'
 import { AgentePanel } from './components/AgentePanel'
 import { Editor } from './components/Editor'
@@ -58,28 +58,12 @@ function mensajeDe(error: unknown): string {
   return texto.replace(/^Error invoking remote method '[^']+':\s*/, '')
 }
 
-/** Los clips ya renderizados vuelven a la cola al reabrir el proyecto. */
-function colaDe(proyecto: Project): RenderJob[] {
-  return proyecto.clips
-    .filter((clip) => clip.status === 'listo' || clip.status === 'error' || clip.status === 'renderizando')
-    .map((clip) => ({
-      id: `job-${clip.id}`,
-      clipId: clip.id,
-      title: clip.title,
-      progress: clip.status === 'listo' ? 100 : 0,
-      status: clip.status === 'listo' ? 'listo' : clip.status === 'error' ? 'error' : 'en cola',
-      output: clip.output
-    }))
-}
-
 export default function App() {
   const [vista, setVista] = useState('inicio')
   // El estilo que se eligió con «Probar ya» en la sección «Estilos» (el inicio lo deja marcado).
   const [estiloInicio, setEstiloInicio] = useState<string | null>(null)
   const [proyectos, setProyectos] = useState<Project[]>([])
   const [proyecto, setProyecto] = useState<Project | null>(null)
-  const [seleccion, setSeleccion] = useState('')
-  const [cola, setCola] = useState<RenderJob[]>([])
   const [progreso, setProgreso] = useState<Progreso | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [verNovedades, setVerNovedades] = useState(false)
@@ -99,8 +83,6 @@ export default function App() {
   }
   const [cargando, setCargando] = useState(true)
   const [importando, setImportando] = useState(false)
-  const [generando, setGenerando] = useState(false)
-  const [editando, setEditando] = useState(false)
   const [creando, setCreando] = useState(false)
   const [creaciones, setCreaciones] = useState<Creacion[]>([])
   const [creacion, setCreacion] = useState<Creacion | null>(null)
@@ -131,9 +113,7 @@ export default function App() {
   const solos = useRef(new Set<string>())
   const terminoSoloRef = useRef<(id: string) => void>(() => {})
   const [estadoVoz, setEstadoVoz] = useState<Awaited<ReturnType<typeof window.recorte.vozEstado>>>({ tieneClave: false })
-  const [renderizando, setRenderizando] = useState(false)
   const [exportando, setExportando] = useState(false)
-  const [lote, setLote] = useState<{ indice: number; total: number } | null>(null)
   const guardado = useRef('')
   const agentes = useAgentes(setAviso)
   const [carpetaVideos, setCarpetaVideos] = useState<string | undefined>()
@@ -155,19 +135,13 @@ export default function App() {
   // El editor comparte con el chat su timeline, el cabezal y su deshacer.
   const puente = useRef<PuenteEditor | null>(null)
 
-  const clip = proyecto?.clips.find((c) => c.id === seleccion) ?? proyecto?.clips[0]
   const progresoActual = progreso && proyecto && progreso.id === proyecto.id ? progreso : null
 
   function abrir(original: Project) {
     // Los proyectos viejos (y los recién importados) aún no tienen timeline: nace con
     // todo el material en un clip. Se guarda en cuanto el usuario la toque.
-    const p =
-      original.timeline || original.demo
-        ? original
-        : { ...original, timeline: timelineInicial(original.source.duration) }
+    const p = original.timeline ? original : { ...original, timeline: timelineInicial(original.source.duration) }
     setProyecto(p)
-    setSeleccion(p.clips[0]?.id ?? '')
-    setCola(colaDe(p))
     guardado.current = huella(p)
   }
 
@@ -266,16 +240,6 @@ export default function App() {
           const desde = evento.desde
           if (desde !== undefined) setEnCurso((e) => (e[evento.id] !== undefined && e[evento.id] !== desde ? { ...e, [evento.id]: desde } : e))
         }
-        if (evento.fase === 'render' && evento.lote) setLote(evento.lote)
-        if (evento.fase === 'render' && evento.clipId) {
-          setCola((previa) =>
-            previa.map((job) =>
-              job.clipId === evento.clipId && job.status !== 'listo'
-                ? { ...job, progress: Math.round(evento.pct * 100), status: 'renderizando' }
-                : job
-            )
-          )
-        }
       }),
     []
   )
@@ -288,7 +252,7 @@ export default function App() {
 
   // Guardado con retardo: escribir un título no debe tocar el disco en cada tecla.
   useEffect(() => {
-    if (!proyecto || proyecto.demo) return
+    if (!proyecto) return
     const actual = huella(proyecto)
     if (actual === guardado.current) return
 
@@ -312,7 +276,7 @@ export default function App() {
       const resultado = await window.recorte.crearProyecto(ruta)
       abrir(resultado.project)
       setVista('proyectos')
-      setAviso(`«${resultado.project.name}» está lista. Ahora transcríbela.`)
+      setAviso(`«${resultado.project.name}» ya está en el editor.`)
       await recargarProyectos()
     } catch (error) {
       setAviso(`No pude importar el video: ${mensajeDe(error)}`)
@@ -350,7 +314,7 @@ export default function App() {
   }
 
   async function transcribir() {
-    if (!proyecto || proyecto.demo || proyecto.transcription === 'transcribiendo') return
+    if (!proyecto || proyecto.transcription === 'transcribiendo') return
     const id = proyecto.id
 
     setProyecto((p) =>
@@ -375,7 +339,7 @@ export default function App() {
               }
             : p
         )
-        setAviso(resultado.error ?? 'No pude transcribir la clase.')
+        setAviso(resultado.error ?? 'No pude transcribir el video.')
       }
     } catch (error) {
       setProyecto((p) =>
@@ -383,97 +347,10 @@ export default function App() {
           ? { ...p, transcription: 'error', transcriptionError: mensajeDe(error) }
           : p
       )
-      setAviso(`No pude transcribir la clase: ${mensajeDe(error)}`)
+      setAviso(`No pude transcribir el video: ${mensajeDe(error)}`)
     }
 
     await recargarProyectos()
-  }
-
-  async function generarLote() {
-    if (!proyecto || generando) return
-    if (proyecto.demo) {
-      setAviso('Estás viendo un proyecto de ejemplo. Importa una clase para trabajar con material real.')
-      return
-    }
-    if (proyecto.transcription !== 'lista') {
-      setAviso('Primero transcribe la clase: los momentos salen de la transcripción.')
-      return
-    }
-
-    setGenerando(true)
-    try {
-      const resultado = await window.recorte.generarClips(proyecto.id)
-      if (resultado.ok && resultado.project) {
-        abrir(resultado.project)
-        setAviso(
-          resultado.aviso ??
-            `${resultado.project.clips.length} momentos propuestos${
-              resultado.fuente === 'ia' ? ' con IA' : ''
-            }. Revisa el gancho y el corte de cada uno.`
-        )
-      } else {
-        setAviso(resultado.error ?? 'No pude analizar la transcripción.')
-      }
-    } catch (error) {
-      setAviso(`No pude analizar la transcripción: ${mensajeDe(error)}`)
-    } finally {
-      setGenerando(false)
-    }
-  }
-
-  // Fase 1: el agente propone una RecetaEdicion completa sobre el material.
-  async function editarConAgente() {
-    if (!proyecto || editando) return
-    if (proyecto.demo) {
-      setAviso('Estás viendo un proyecto de ejemplo. Importa una clase para trabajar con material real.')
-      return
-    }
-    if (proyecto.transcription !== 'lista') {
-      setAviso('Primero transcribe la clase: la edición sale de la transcripción.')
-      return
-    }
-
-    setEditando(true)
-    try {
-      const resultado = await window.recorte.editarConAgente(proyecto.id)
-      if (resultado.ok && resultado.project) {
-        abrir(resultado.project)
-        setAviso(
-          resultado.aviso ??
-            `Edición propuesta${resultado.fuente === 'ia' ? ' por el agente' : ''}. Revísala y renderiza cuando quieras.`
-        )
-      } else {
-        setAviso(resultado.error ?? 'No pude generar la edición.')
-      }
-    } catch (error) {
-      setAviso(`No pude generar la edición: ${mensajeDe(error)}`)
-    } finally {
-      setEditando(false)
-    }
-  }
-
-  async function renderizarEdicion() {
-    if (!proyecto || renderizando) return
-    setRenderizando(true)
-    try {
-      const resultado = await window.recorte.renderizarEdicion(proyecto.id)
-      if (resultado.ok && resultado.project) {
-        abrir(resultado.project)
-        setAviso('Edición renderizada. Ábrela para revisar el resultado.')
-      } else {
-        setAviso(resultado.error ?? 'No pude renderizar la edición.')
-      }
-    } catch (error) {
-      setAviso(`No pude renderizar la edición: ${mensajeDe(error)}`)
-    } finally {
-      setRenderizando(false)
-    }
-  }
-
-  async function abrirEdicion() {
-    if (!proyecto) return
-    const ok = await window.recorte.abrirEdicion(proyecto.id)
-    if (!ok) setAviso('Todavía no hay una edición renderizada.')
   }
 
   // ===== Crear con IA =====
@@ -734,18 +611,8 @@ export default function App() {
     }
   }
 
-  function cambiarClip(cambio: Partial<ClipSuggestion>) {    if (!clip) return
-    setProyecto((p) =>
-      p ? { ...p, clips: p.clips.map((c) => (c.id === clip.id ? { ...c, ...cambio } : c)) } : p
-    )
-  }
-
   async function exportarTimeline(opciones: OpcionesExport) {
-    if (!proyecto?.timeline || exportando || renderizando || lote) return
-    if (proyecto.demo) {
-      setAviso('Estás viendo un proyecto de ejemplo. Importa un video para exportar de verdad.')
-      return
-    }
+    if (!proyecto?.timeline || exportando) return
     const id = proyecto.id
     setExportando(true)
     try {
@@ -786,138 +653,6 @@ export default function App() {
 
   function cambiarMarca(cambio: Partial<BrandKit>) {
     setProyecto((p) => (p ? { ...p, brand: { ...p.brand, ...cambio } } : p))
-  }
-
-  async function renderizar() {
-    if (!proyecto || !clip || renderizando || lote) return
-    if (proyecto.demo) {
-      setAviso('Estás viendo un proyecto de ejemplo. Importa una clase para renderizar de verdad.')
-      return
-    }
-
-    setRenderizando(true)
-    setCola((previa) => [
-      ...previa.filter((job) => job.clipId !== clip.id),
-      {
-        id: crypto.randomUUID(),
-        clipId: clip.id,
-        title: clip.title,
-        progress: 0,
-        status: 'renderizando'
-      }
-    ])
-    setProyecto((p) =>
-      p
-        ? { ...p, clips: p.clips.map((c) => (c.id === clip.id ? { ...c, status: 'renderizando' } : c)) }
-        : p
-    )
-
-    try {
-      const resultado = await window.recorte.renderizarClip(proyecto.id, clip.id)
-      if (resultado.ok && resultado.project) {
-        setProyecto(resultado.project)
-        setSeleccion(resultado.project.clips.find((c) => c.id === clip.id)?.id ?? seleccion)
-        guardado.current = huella(resultado.project)
-        setCola((previa) =>
-          previa.map((job) =>
-            job.clipId === clip.id
-              ? { ...job, progress: 100, status: 'listo', output: resultado.output }
-              : job
-          )
-        )
-        setAviso(`Clip renderizado: ${resultado.output?.split(/[\\/]/).pop() ?? 'MP4 listo'}.`)
-      } else {
-        setProyecto((p) =>
-          p
-            ? {
-                ...p,
-                clips: p.clips.map((c) => (c.id === clip.id ? { ...c, status: 'error' } : c))
-              }
-            : p
-        )
-        setCola((previa) =>
-          previa.map((job) => (job.clipId === clip.id ? { ...job, status: 'error' } : job))
-        )
-        setAviso(resultado.error ?? 'No pude renderizar el clip.')
-      }
-    } catch (error) {
-      setCola((previa) =>
-        previa.map((job) => (job.clipId === clip.id ? { ...job, status: 'error' } : job))
-      )
-      setAviso(`No pude renderizar el clip: ${mensajeDe(error)}`)
-    } finally {
-      setRenderizando(false)
-    }
-  }
-
-  async function renderizarLote() {
-    if (!proyecto || renderizando || lote) return
-    if (proyecto.demo) {
-      setAviso('Estás viendo un proyecto de ejemplo. Importa una clase para renderizar de verdad.')
-      return
-    }
-
-    const pendientes = proyecto.clips.filter(
-      (c) => c.status !== 'listo' && c.status !== 'renderizando'
-    )
-    if (pendientes.length === 0) {
-      setAviso('Todos los clips ya están renderizados.')
-      return
-    }
-
-    const ids = new Set(pendientes.map((c) => c.id))
-    setLote({ indice: 0, total: pendientes.length })
-    setCola((previa) => [
-      ...previa.filter((job) => !ids.has(job.clipId)),
-      ...pendientes.map((c) => ({
-        id: crypto.randomUUID(),
-        clipId: c.id,
-        title: c.title,
-        progress: 0,
-        status: 'en cola' as const
-      }))
-    ])
-    setProyecto((p) =>
-      p
-        ? { ...p, clips: p.clips.map((c) => (ids.has(c.id) ? { ...c, status: 'renderizando' } : c)) }
-        : p
-    )
-
-    try {
-      const resultado = await window.recorte.renderizarLote(proyecto.id)
-      if (resultado.project) {
-        const final = resultado.project
-        setProyecto(final)
-        guardado.current = huella(final)
-        setCola((previa) =>
-          previa.map((job) => {
-            if (!ids.has(job.clipId)) return job
-            const c = final.clips.find((item) => item.id === job.clipId)
-            if (!c) return job
-            if (c.status === 'listo') {
-              return { ...job, progress: 100, status: 'listo', output: c.output }
-            }
-            if (c.status === 'error') return { ...job, status: 'error' }
-            return job
-          })
-        )
-      }
-      setAviso(
-        resultado.ok
-          ? `Lote listo: ${resultado.renderizados === 1 ? '1 clip renderizado' : `${resultado.renderizados} clips renderizados`}.`
-          : (resultado.error ?? 'El lote terminó con errores.')
-      )
-    } catch (error) {
-      setAviso(`No pude renderizar el lote: ${mensajeDe(error)}`)
-    } finally {
-      setLote(null)
-    }
-  }
-
-  async function abrirSalida(job: RenderJob) {
-    if (!proyecto) return
-    const abierto = await window.recorte.abrirSalida(proyecto.id, job.clipId)
-    if (!abierto) setAviso('No encontré el MP4. Puede que se haya movido o borrado.')
   }
 
   function guardarMarca() {
@@ -1156,20 +891,6 @@ export default function App() {
     )
   }
 
-  const textoVacio = generando
-    ? 'Buscando momentos en la transcripción…'
-    : proyecto.transcription === 'transcribiendo'
-      ? 'La transcripción está en marcha. Los momentos aparecerán al terminar.'
-      : proyecto.transcription === 'lista'
-        ? 'La clase ya está transcrita. Pulsa «Generar lote» para proponer momentos.'
-        : proyecto.transcription === 'error'
-          ? 'La transcripción falló. Reinténtala desde la tarjeta de la clase.'
-          : 'Transcribe la clase para que la IA encuentre los mejores momentos.'
-
-  const pendientesLote = proyecto.clips.filter(
-    (c) => c.status !== 'listo' && c.status !== 'renderizando'
-  ).length
-
   return (
     <div className={`app ${vista === 'proyectos' ? 'is-editor' : ''}`}>
       <Sidebar
@@ -1182,17 +903,7 @@ export default function App() {
       />
 
       <main className="main">
-        <TopBar
-          name={proyecto.name}
-          onImport={importar}
-          onBatch={generarLote}
-          puedeGenerar={proyecto.transcription === 'lista'}
-          importando={importando}
-          generando={generando}
-          onInicio={() => setVista('inicio')}
-          onRenderReceta={proyecto.receta ? renderizarEdicion : undefined}
-          renderizando={renderizando}
-        />
+        <TopBar name={proyecto.name} onImport={importar} importando={importando} onInicio={() => setVista('inicio')} />
 
         <div className={`content ${vista === 'proyectos' ? `is-editor ${chatPlegado ? 'is-chat-plegado' : ''}` : 'is-wide'}`}>
           {vista === 'proyectos' ? (
@@ -1209,17 +920,6 @@ export default function App() {
               <Editor
                 proyecto={proyecto}
                 progreso={progresoActual}
-                seleccion={seleccion}
-                onSelect={setSeleccion}
-                clip={clip}
-                onCambiarClip={cambiarClip}
-                onRenderClip={renderizar}
-                renderizando={renderizando}
-                editando={editando}
-                generando={generando}
-                onEditar={editarConAgente}
-                onRenderizarEdicion={renderizarEdicion}
-                onAbrirEdicion={abrirEdicion}
                 onTranscribir={transcribir}
                 onCambiarTimeline={cambiarTimeline}
                 exportando={exportando}
@@ -1229,12 +929,6 @@ export default function App() {
                 onAviso={setAviso}
                 carpetaVideos={carpetaVideos}
                 onMedios={(medios) => setProyecto((p) => (p ? { ...p, medios } : p))}
-                cola={cola}
-                pendientesLote={pendientesLote}
-                lote={lote}
-                onRenderLote={renderizarLote}
-                onAbrirSalida={abrirSalida}
-                textoVacio={textoVacio}
                 onPendienteAplicada={() => setProyecto((p) => (p ? { ...p, timelinePendiente: undefined } : p))}
               />
               {creacion?.modo === 'agente' && creacion.proyectoEditor === proyecto.id ? (
@@ -1247,12 +941,6 @@ export default function App() {
                 onCambiarChat={cambiarChat}
                 onAjustesChat={cambiarAjustesChat}
                 onCambiarAgente={() => setVista('inicio')}
-                editando={editando}
-                generando={generando}
-                renderizando={renderizando}
-                onEditar={editarConAgente}
-                onGenerar={generarLote}
-                onRenderizarEdicion={renderizarEdicion}
                 onAbrirAjustes={() => setVista('ajustes')}
               />
               )}

@@ -49,7 +49,7 @@ export function MediosPanel({
     (proyecto.timeline?.clips ?? []).filter((c) => c.fuente === id).length + (proyecto.timeline?.capas ?? []).filter((c) => c.fuente === id).length
   /** Se arrastra a la pista de video, a la de «Encima» o al monitor. */
   const arrastrable = (fuente: string) => ({
-    draggable: !proyecto.demo,
+    draggable: true,
     onDragStart: (e: React.DragEvent) => {
       e.dataTransfer.setData(TIPO_ARRASTRE_MEDIO, fuente)
       e.dataTransfer.effectAllowed = 'copy'
@@ -67,7 +67,7 @@ export function MediosPanel({
             {medios.length + 1} {medios.length ? 'archivos' : 'archivo'} · agrega todos los videos e imágenes que quieras usar
           </span>
         </div>
-        <button className="btn primary small" onClick={onAgregar} disabled={agregando || proyecto.demo}>
+        <button className="btn primary small" onClick={onAgregar} disabled={agregando}>
           <Icon name="plus" size={14} /> {agregando ? 'Importando…' : 'Importar medios'}
         </button>
       </div>

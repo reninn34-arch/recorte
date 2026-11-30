@@ -10,12 +10,10 @@ import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, resolve, sep } from 'node:path'
 import type {
-  AnalisisResultado,
   EstadoUso,
   IngestaResultado,
   OpcionesExport,
   Progreso,
-  RenderLoteResultado,
   RenderResultado,
   TranscripcionResultado
 } from '../shared/api'
@@ -38,13 +36,9 @@ usarListaDeModelos(catalogoRecordado)
 import { alCambiarCatalogo, catalogoAgente, catalogoRecordado, eleccionVigente } from './catalogo'
 import { crearMiniatura, crearProxy, duracionMedio, probeVideo } from './ffmpeg'
 import { prepararProxysDeMedios } from './proxysmedios'
-import { proponerClipsConAgente, proponerClipsConIA, proponerRecetaConAgente, proponerRecetaConIA } from './ia'
 import { registrarMedia } from './media'
-import { proponerClips } from './momentos'
 import { Proyectos } from './proyectos'
-import { recetaLocal } from './receta'
-import { crearVideo, ejecutar } from './crear'
-import { renderClip, renderReceta } from './render'
+import { ejecutar } from './crear'
 import { exportarTimeline } from './exportar'
 import { VistaPrevia } from './vistaprevia'
 import { iniciarMcpRecorte } from './mcpapp'
@@ -223,7 +217,6 @@ app.whenReady().then(() => {
         height: info.height,
         fps: info.fps
       },
-      clips: [],
       // Tu marca (Ajustes de marca) si la guardaste; si no, la de siempre.
       brand: marcaGuardada
         ? { name: marcaGuardada.name || nombre, primary: marcaGuardada.primary, secondary: marcaGuardada.secondary, font: marcaGuardada.font, ...(marcaGuardada.logo && existsSync(marcaGuardada.logo) ? { logo: marcaGuardada.logo } : {}) }
@@ -2072,7 +2065,7 @@ app.whenReady().then(() => {
   // Borrar es mandar la carpeta a la Papelera: se puede recuperar y el video original no se toca.
   ipcMain.handle('proyecto:borrar', async (_evento, id: unknown) => {
     if (typeof id !== 'string' || !proyectos.get(id)) return false
-    if (enRender.has(id) || enLote.has(id)) throw new Error('Ese proyecto está renderizando: espera a que acabe.')
+    if (enRender.has(id)) throw new Error('Ese proyecto está exportando: espera a que acabe.')
     await shell.trashItem(proyectos.carpeta(id))
     return true
   })
@@ -2638,455 +2631,6 @@ app.whenReady().then(() => {
     }
   )
 
-  ipcMain.handle('proyecto:generar', async (_evento, id: unknown): Promise<AnalisisResultado> => {
-    if (typeof id !== 'string') return { ok: false, error: 'Proyecto inválido.' }
-
-    const proyecto = proyectos.abrir(id)
-    if (!proyecto) return { ok: false, error: 'No existe el proyecto.' }
-    if (proyecto.transcription !== 'lista' || !proyecto.transcript?.length) {
-      return { ok: false, error: 'Primero transcribe la clase.' }
-    }
-
-    let clips: Project['clips']
-    let fuente: 'ia' | 'local' = 'local'
-    let aviso: string | undefined
-
-    const config = await ajustes.cargar()
-    if (config.activa && config.proveedor === 'cli') {
-      // Modo plan: usa la sesión de un agente CLI local, sin clave API.
-      try {
-        clips = await proponerClipsConAgente(
-          proyecto.transcript,
-          proyecto.source.duration,
-          config.comandoCli
-        )
-        fuente = 'ia'
-      } catch (error) {
-        aviso = `El agente falló (${error instanceof Error ? error.message : String(error)}). Usé la selección local.`
-      }
-    } else if (config.activa) {
-      // Los servidores locales (Ollama, LM Studio) ignoran la clave.
-      const esLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(config.baseUrl)
-      const clave = (await ajustes.clave()) ?? (esLocal ? 'local' : null)
-      if (!clave) {
-        aviso = 'La IA está activada pero falta la clave. Usé la selección local.'
-      } else {
-        try {
-          clips = await proponerClipsConIA(proyecto.transcript, proyecto.source.duration, {
-            baseUrl: config.baseUrl,
-            modelo: config.modelo,
-            clave
-          })
-          fuente = 'ia'
-        } catch (error) {
-          aviso = `La IA falló (${error instanceof Error ? error.message : String(error)}). Usé la selección local.`
-        }
-      }
-    }
-
-    clips ??= proponerClips(proyecto.transcript, proyecto.source.duration)
-    if (clips.length === 0) {
-      return {
-        ok: false,
-        error: 'No encontré momentos con suficiente duración. Prueba con una clase más larga.'
-      }
-    }
-
-    // El agente puede tardar minutos: se relee el proyecto para no pisar lo que el
-    // usuario editó mientras tanto (la timeline, la marca…).
-    const actualGen = proyectos.abrir(id) ?? proyecto
-    actualGen.clips = clips
-    proyectos.save(actualGen)
-    return { ok: true, project: actualGen, fuente, aviso }
-  })
-
-  // Fase 1: el agente edita el video completo y devuelve una RecetaEdicion.
-  ipcMain.handle('proyecto:editar', async (_evento, id: unknown): Promise<AnalisisResultado> => {
-    if (typeof id !== 'string') return { ok: false, error: 'Proyecto inválido.' }
-
-    const proyecto = proyectos.abrir(id)
-    if (!proyecto) return { ok: false, error: 'No existe el proyecto.' }
-    if (proyecto.transcription !== 'lista' || !proyecto.transcript?.length) {
-      return { ok: false, error: 'Primero transcribe la clase.' }
-    }
-
-    let receta: Project['receta']
-    let fuente: 'ia' | 'local' = 'local'
-    let aviso: string | undefined
-
-    const config = await ajustes.cargar()
-    if (config.activa && config.proveedor === 'cli') {
-      try {
-        receta = await proponerRecetaConAgente(
-          proyecto.transcript,
-          proyecto.source.duration,
-          config.comandoCli
-        )
-        fuente = 'ia'
-      } catch (error) {
-        aviso = `El agente falló (${error instanceof Error ? error.message : String(error)}). Armé una edición local.`
-      }
-    } else if (config.activa) {
-      const esLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(config.baseUrl)
-      const clave = (await ajustes.clave()) ?? (esLocal ? 'local' : null)
-      if (!clave) {
-        aviso = 'La IA está activada pero falta la clave. Armé una edición local.'
-      } else {
-        try {
-          receta = await proponerRecetaConIA(proyecto.transcript, proyecto.source.duration, {
-            baseUrl: config.baseUrl,
-            modelo: config.modelo,
-            clave
-          })
-          fuente = 'ia'
-        } catch (error) {
-          aviso = `La IA falló (${error instanceof Error ? error.message : String(error)}). Armé una edición local.`
-        }
-      }
-    }
-
-    receta ??= recetaLocal(proyecto.transcript, proyecto.source.duration)
-
-    const actualEd = proyectos.abrir(id) ?? proyecto
-    actualEd.receta = receta
-    actualEd.recetaSalida = undefined
-    proyectos.save(actualEd)
-    return { ok: true, project: actualEd, fuente, aviso }
-  })
-
-  const enRender = new Set<string>()
-  const enLote = new Set<string>()
-
-  ipcMain.handle(
-    'proyecto:renderizar-edicion',
-    async (_evento, id: unknown): Promise<RenderResultado> => {
-      if (typeof id !== 'string') return { ok: false, error: 'Proyecto inválido.' }
-      if (enRender.has(id) || enLote.has(id)) {
-        return { ok: false, error: 'Ya hay un render en marcha en este proyecto.' }
-      }
-
-      const proyecto = proyectos.abrir(id)
-      if (!proyecto?.receta) return { ok: false, error: 'Primero genera la edición con el agente.' }
-      if (!existsSync(proyecto.source.path)) {
-        return { ok: false, error: 'El video original ya no está en esa ruta.' }
-      }
-
-      enRender.add(id)
-      try {
-        enviarProgreso({ id, fase: 'render', pct: 0, texto: 'Renderizando la edición' })
-
-        let resultado: RenderResultado
-        try {
-          resultado = await renderReceta(
-            proyecto,
-            proyecto.receta,
-            proyectos.carpeta(id),
-            (pct, texto) => enviarProgreso({ id, fase: 'render', pct, texto })
-          )
-        } catch (error) {
-          resultado = {
-            ok: false,
-            error: `No pude renderizar: ${error instanceof Error ? error.message : String(error)}`
-          }
-        }
-
-        const actual = proyectos.abrir(id)
-        if (!actual) return { ...resultado, ok: false, error: 'El proyecto ya no existe.' }
-        if (resultado.ok && resultado.output) {
-          actual.recetaSalida = resultado.output
-          proyectos.save(actual)
-        }
-
-        return { ...resultado, project: actual }
-      } finally {
-        enRender.delete(id)
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'proyecto:crear-video',
-    async (_evento, id: unknown, peticion: unknown, opciones: unknown): Promise<RenderResultado & { fuente?: 'ia' | 'local'; aviso?: string }> => {
-      if (typeof id !== 'string' || typeof peticion !== 'string' || !peticion.trim()) {
-        return { ok: false, error: 'Datos inválidos.' }
-      }
-      const incluirMaterial =
-        typeof opciones === 'object' && opciones !== null
-          ? (opciones as { incluirMaterial?: unknown }).incluirMaterial === true
-          : false
-      const estilo =
-        typeof opciones === 'object' && opciones !== null
-          ? String((opciones as { estilo?: unknown }).estilo ?? '')
-          : ''
-      if (enRender.has(id) || enLote.has(id)) {
-        return { ok: false, error: 'Ya hay un render en marcha en este proyecto.' }
-      }
-
-      const proyecto = proyectos.abrir(id)
-      if (!proyecto) return { ok: false, error: 'No existe el proyecto.' }
-
-      enRender.add(id)
-      try {
-        enviarProgreso({ id, fase: 'render', pct: 0, texto: 'Creando el video' })
-
-        const config = await ajustes.cargar()
-        let api: { baseUrl: string; modelo: string; clave: string } | undefined
-        if (config.activa && config.proveedor === 'api') {
-          const esLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(config.baseUrl)
-          const clave = (await ajustes.clave()) ?? (esLocal ? 'local' : null)
-          if (clave) api = { baseUrl: config.baseUrl, modelo: config.modelo, clave }
-        }
-
-        let resultado
-        try {
-          resultado = await crearVideo(
-            proyecto,
-            peticion.trim(),
-            {
-              activa: config.activa && (config.proveedor === 'cli' || api !== undefined),
-              proveedor: config.proveedor,
-              comandoCli: config.comandoCli,
-              api
-            },
-            proyectos.carpeta(id),
-            (pct, texto) => enviarProgreso({ id, fase: 'render', pct, texto }),
-            { incluirMaterial, estilo }
-          )
-        } catch (error) {
-          resultado = {
-            ok: false,
-            error: `No pude crear el video: ${error instanceof Error ? error.message : String(error)}`
-          }
-        }
-
-        const actual = proyectos.abrir(id)
-        if (!actual) return { ...resultado, ok: false, error: 'El proyecto ya no existe.' }
-        if (resultado.ok && resultado.output) {
-          actual.creacionSalida = resultado.output
-          proyectos.save(actual)
-        }
-
-        return { ...resultado, project: actual }
-      } finally {
-        enRender.delete(id)
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'proyecto:renderizar',
-    async (_evento, id: unknown, clipId: unknown): Promise<RenderResultado> => {
-      if (typeof id !== 'string' || typeof clipId !== 'string') {
-        return { ok: false, error: 'Datos inválidos.' }
-      }
-      const llave = `${id}:${clipId}`
-      if (enRender.has(llave)) {
-        return { ok: false, error: 'Ese clip ya se está renderizando.' }
-      }
-      if (enLote.has(id)) {
-        return { ok: false, error: 'Hay un lote renderizándose en este proyecto.' }
-      }
-
-      const proyecto = proyectos.abrir(id)
-      if (!proyecto) return { ok: false, error: 'No existe el proyecto.' }
-
-      const clip = proyecto.clips.find((item) => item.id === clipId)
-      if (!clip) return { ok: false, error: 'No existe ese clip.' }
-      if (!existsSync(proyecto.source.path)) {
-        return { ok: false, error: 'El video original ya no está en esa ruta.' }
-      }
-
-      enRender.add(llave)
-      try {
-        clip.status = 'renderizando'
-        proyectos.save(proyecto)
-        enviarProgreso({
-          id,
-          fase: 'render',
-          pct: 0,
-          texto: `Renderizando ${clip.title}`,
-          clipId
-        })
-
-        let resultado: RenderResultado
-        try {
-          resultado = await renderClip(
-            proyecto,
-            clip,
-            proyectos.carpeta(id),
-            (pct, texto) => enviarProgreso({ id, fase: 'render', pct, texto, clipId })
-          )
-        } catch (error) {
-          resultado = {
-            ok: false,
-            error: `No pude renderizar: ${error instanceof Error ? error.message : String(error)}`
-          }
-        }
-
-        const actual = proyectos.abrir(id)
-        if (!actual) return { ...resultado, ok: false, error: 'El proyecto ya no existe.' }
-
-        const clipActual = actual.clips.find((item) => item.id === clipId)
-        if (clipActual) {
-          clipActual.status = resultado.ok ? 'listo' : 'error'
-          if (resultado.output) clipActual.output = resultado.output
-          if (resultado.cover) clipActual.cover = resultado.cover
-          proyectos.save(actual)
-        }
-
-        return { ...resultado, project: actual }
-      } finally {
-        enRender.delete(llave)
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'proyecto:renderizar-lote',
-    async (_evento, id: unknown, clipIds: unknown): Promise<RenderLoteResultado> => {
-      const vacio = { renderizados: 0, fallidos: 0 }
-      if (typeof id !== 'string') return { ok: false, error: 'Proyecto inválido.', ...vacio }
-      if (enLote.has(id)) {
-        return { ok: false, error: 'Este proyecto ya tiene un lote en marcha.', ...vacio }
-      }
-
-      const proyecto = proyectos.abrir(id)
-      if (!proyecto) return { ok: false, error: 'No existe el proyecto.', ...vacio }
-      if (!existsSync(proyecto.source.path)) {
-        return { ok: false, error: 'El video original ya no está en esa ruta.', ...vacio }
-      }
-
-      const ids = Array.isArray(clipIds)
-        ? clipIds.filter((item): item is string => typeof item === 'string')
-        : undefined
-
-      // Por defecto el lote toma todo lo pendiente; los errores anteriores reintentan.
-      const objetivos = proyecto.clips.filter(
-        (clip) =>
-          (ids ? ids.includes(clip.id) : true) &&
-          clip.status !== 'listo' &&
-          !enRender.has(`${id}:${clip.id}`)
-      )
-      if (objetivos.length === 0) {
-        return { ok: false, error: 'No hay clips pendientes de render.', ...vacio }
-      }
-
-      enLote.add(id)
-      let renderizados = 0
-      let fallidos = 0
-
-      try {
-        for (let indice = 0; indice < objetivos.length; indice++) {
-          const meta = objetivos[indice]
-          const llave = `${id}:${meta.id}`
-          enRender.add(llave)
-
-          // Se relee el proyecto en cada clip: la interfaz pudo guardar cambios
-          // de título, gancho o marca mientras corría el render anterior.
-          const actual = proyectos.abrir(id)
-          if (!actual) break
-          const clip = actual.clips.find((item) => item.id === meta.id)
-          if (!clip) {
-            enRender.delete(llave)
-            continue
-          }
-
-          const lote = { indice: indice + 1, total: objetivos.length }
-          clip.status = 'renderizando'
-          proyectos.save(actual)
-          enviarProgreso({
-            id,
-            fase: 'render',
-            pct: 0,
-            texto: `Clip ${lote.indice} de ${lote.total}: ${clip.title}`,
-            clipId: clip.id,
-            lote
-          })
-
-          let resultado: RenderResultado
-          try {
-            resultado = await renderClip(actual, clip, proyectos.carpeta(id), (pct, texto) =>
-              enviarProgreso({ id, fase: 'render', pct, texto, clipId: clip.id, lote })
-            )
-          } catch (error) {
-            resultado = {
-              ok: false,
-              error: `No pude renderizar: ${error instanceof Error ? error.message : String(error)}`
-            }
-          }
-
-          const final = proyectos.abrir(id)
-          if (final) {
-            const clipFinal = final.clips.find((item) => item.id === meta.id)
-            if (clipFinal) {
-              clipFinal.status = resultado.ok ? 'listo' : 'error'
-              if (resultado.output) clipFinal.output = resultado.output
-              if (resultado.cover) clipFinal.cover = resultado.cover
-              proyectos.save(final)
-            }
-          }
-
-          if (resultado.ok) renderizados++
-          else fallidos++
-          enviarProgreso({
-            id,
-            fase: 'render',
-            pct: 1,
-            texto: resultado.ok ? `Clip ${lote.indice} de ${lote.total} listo` : 'Clip con error',
-            clipId: clip.id,
-            lote
-          })
-          enRender.delete(llave)
-        }
-      } finally {
-        enLote.delete(id)
-      }
-
-      const proyectoFinal = proyectos.abrir(id)
-      return {
-        ok: fallidos === 0,
-        error:
-          fallidos > 0
-            ? fallidos === 1
-              ? '1 clip falló durante el lote.'
-              : `${fallidos} clips fallaron durante el lote.`
-            : undefined,
-        project: proyectoFinal ?? undefined,
-        renderizados,
-        fallidos
-      }
-    }
-  )
-
-  ipcMain.handle('proyecto:abrir-salida', (_evento, id: unknown, clipId: unknown) => {
-    if (typeof id !== 'string' || typeof clipId !== 'string') return false
-
-    const proyecto = proyectos.get(id)
-    const clip = proyecto?.clips.find((item) => item.id === clipId)
-    if (!clip?.output || !existsSync(clip.output)) return false
-
-    const carpeta = resolve(proyectos.carpeta(id))
-    const salida = resolve(clip.output)
-    if (!salida.startsWith(carpeta + sep)) return false
-
-    shell.showItemInFolder(salida)
-    return true
-  })
-
-  ipcMain.handle('proyecto:abrir-edicion', (_evento, id: unknown) => {
-    if (typeof id !== 'string') return false
-
-    const proyecto = proyectos.get(id)
-    if (!proyecto?.recetaSalida || !existsSync(proyecto.recetaSalida)) return false
-
-    const carpeta = resolve(proyectos.carpeta(id))
-    const salida = resolve(proyecto.recetaSalida)
-    if (!salida.startsWith(carpeta + sep)) return false
-
-    shell.showItemInFolder(salida)
-    return true
-  })
-
   ipcMain.handle('proyecto:exportar-timeline', (_evento, id: unknown, timeline: unknown, opciones: unknown) => exportarProyecto(id, timeline, opciones))
   // Exportar el cuadro del cabezal como imagen (la cámara de Premiere): con todo lo de encima, a la medida del video.
   ipcMain.handle('proyecto:exportar-cuadro', async (_evento, id: unknown, timeline: unknown, segundo: unknown) => {
@@ -3210,9 +2754,11 @@ app.whenReady().then(() => {
     writeFileSync(join(proyectos.carpeta(id), archivo), png)
     return { ok: true, archivo }
   })
+  /** Los proyectos que están exportando ahora: uno a la vez por proyecto. */
+  const enRender = new Set<string>()
   async function exportarProyecto(id: unknown, timeline: unknown, opciones: unknown): Promise<RenderResultado> {
       if (typeof id !== 'string') return { ok: false, error: 'Proyecto inválido.' }
-      if (enRender.has(id) || enLote.has(id)) {
+      if (enRender.has(id)) {
         return { ok: false, error: 'Ya hay un render en marcha en este proyecto.' }
       }
       const proyecto = proyectos.abrir(id)
@@ -3832,20 +3378,6 @@ No pude animar los subtítulos (se animan al exportar): ${e instanceof Error ? e
     const salida = resolve(proyecto.timelineSalida)
     const deVideos = resolve(await carpetaVideos())
     if (!salida.startsWith(carpeta + sep) && !salida.startsWith(deVideos + sep)) return false
-    shell.showItemInFolder(salida)
-    return true
-  })
-
-  ipcMain.handle('proyecto:abrir-creacion', (_evento, id: unknown) => {
-    if (typeof id !== 'string') return false
-
-    const proyecto = proyectos.get(id)
-    if (!proyecto?.creacionSalida || !existsSync(proyecto.creacionSalida)) return false
-
-    const carpeta = resolve(proyectos.carpeta(id))
-    const salida = resolve(proyecto.creacionSalida)
-    if (!salida.startsWith(carpeta + sep)) return false
-
     shell.showItemInFolder(salida)
     return true
   })

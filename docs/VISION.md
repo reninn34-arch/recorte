@@ -13,13 +13,12 @@
 - **El panel del agente ES el punto de conexión**: los 4 agentes (Kimi, Claude,
   Codex, Gemini) se listan ahí con su estado; un clic conecta (login del plan) o
   activa el que ya está conectado. Ajustes queda solo para lo avanzado (API, comando a mano).
-- Las funciones viejas (clips, edición con agente, cola, medios) viven como
-  **herramientas** en pestañas bajo la línea de tiempo.
+- Las funciones viejas del recortador de reels (clips sugeridos, receta del agente,
+  cola de renders) se retiraron después de la 0.6.2: todo sale de la línea de tiempo.
 - **HyperFrames** (`npm: hyperframes`, HTML → MP4) es el motor de generación
   mientras construimos el propio (fase 2): el agente escribe la composición y
-  Recorte la renderiza. **Ya integrado** (2026-11-05): pestaña «Crear» del editor,
-  `src/main/crear.ts`, probado de punta a punta con Kimi diseñando la composición
-  (`npm run prueba:crear`).
+  Recorte la renderiza. Hoy lo usan las creaciones del agente, los gráficos y los
+  subtítulos animados (la pestaña «Crear» del editor ya no existe).
 - Horizonte: **orquestador de agentes** — varias suscripciones conectadas, cada
   una con un rol (orquestador, diseñador, editor), estilo "claude squad".
 
@@ -115,7 +114,7 @@ Plan original:
 - `src/main/binarios.ts`: resuelve `hyperframes`, `kimi` y otros binarios globales
   aunque no estén en el PATH del usuario (npm-global de Daimon incluido).
 - El agente tiene 10 min para diseñar (Kimi piensa en voz alta y puede tardar 5+ min).
-- Probado de verdad: `npm run prueba:crear` — Kimi diseñó un promo intercalando 2
+- Probado de verdad (con la vieja `prueba:crear`, ya retirada): Kimi diseñó un promo intercalando 2
   fragmentos reales con titulares; MP4 1080×1920 con la voz del usuario. Además,
   prueba aislada con video colorido confirma que los fragmentos se ven a pantalla
   completa (el video de prueba habitual es un fondo oscuro sintético).

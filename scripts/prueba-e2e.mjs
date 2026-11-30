@@ -1,12 +1,13 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import electronPath from 'electron'
 
 /**
- * Prueba de humo del flujo real: abre la app compilada, importa un video,
- * transcribe y comprueba los archivos del proyecto.
+ * Prueba de humo del flujo real: abre la app compilada, importa un video, lo
+ * transcribe, exporta la timeline en vertical con subtítulos y comprueba los
+ * archivos del proyecto y del MP4.
  *
  * Uso: npm run prueba:e2e
  * Video: VIDEO_PRUEBA=<ruta> (por defecto, el de la carpeta temporal de pruebas).
@@ -49,6 +50,8 @@ const electron = spawn(
   }
 )
 
+/** Lo que la exportación dejó en tu carpeta de videos: se borra al terminar. */
+const exportados = []
 let registros = ''
 electron.stdout.on('data', (dato) => (registros += dato.toString()))
 electron.stderr.on('data', (dato) => (registros += dato.toString()))
@@ -152,133 +155,43 @@ try {
   )
   if (!transcripcion.ok) throw new Error(transcripcion.error ?? 'La transcripción falló.')
 
-  const analisis = await evaluar(
+  // Exportar la timeline (todo el material) en vertical con subtítulos: el mismo camino que el botón «Exportar».
+  const abiertoAntes = await evaluar(cliente, `window.recorte.abrirProyecto(${JSON.stringify(idProyecto)})`)
+  const timeline = abiertoAntes.timeline ?? {
+    version: 1,
+    clips: [{ id: 'clip-e2e', fuente: 'principal', entrada: 0, salida: Math.min(20, abiertoAntes.source.duration) }],
+    textos: []
+  }
+  const exportado = await evaluar(
     cliente,
-    `window.recorte.generarClips(${JSON.stringify(idProyecto)})`
+    `window.recorte.exportarTimeline(${JSON.stringify(idProyecto)}, ${JSON.stringify(timeline)}, { formato: 'vertical', subtitulos: true })`
   )
-  if (!analisis.ok) throw new Error(analisis.error ?? 'No se generaron momentos.')
-
-  const primerClip = analisis.project.clips[0]
-  console.log(`momentos: ${analisis.project.clips.length}`)
-  console.log(
-    `clip: «${primerClip.title}» · ${Math.round(primerClip.start)}–${Math.round(primerClip.end)} s · ` +
-      `puntuación ${primerClip.score}`
-  )
-  console.log(`motivo: ${primerClip.reason}`)
-
-  const render = await evaluar(
-    cliente,
-    `window.recorte.renderizarClip(${JSON.stringify(idProyecto)}, ${JSON.stringify(primerClip.id)})`
-  )
-  if (!render.ok) throw new Error(render.error ?? 'El render falló.')
-  console.log(`render: ${render.output}`)
+  if (!exportado.ok || !exportado.output) throw new Error(exportado.error ?? 'La exportación falló.')
+  console.log(`exportado: ${exportado.output}`)
+  exportados.push(exportado.output, exportado.output.replace(/\.mp4$/, '.srt'), ...(exportado.cover ? [exportado.cover] : []))
 
   const sonda = spawnSync(
     'ffprobe',
-    [
-      '-v',
-      'error',
-      '-select_streams',
-      'v:0',
-      '-show_entries',
-      'stream=width,height,duration',
-      '-of',
-      'json',
-      render.output
-    ],
+    ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,duration', '-of', 'json', exportado.output],
     { encoding: 'utf8' }
   )
-  if (sonda.status !== 0) throw new Error('ffprobe no pudo leer el MP4 renderizado.')
-  const videoRender = JSON.parse(sonda.stdout).streams?.[0]
-  if (!videoRender) throw new Error('El MP4 no tiene pista de video.')
-  console.log(
-    `mp4: ${videoRender.width}×${videoRender.height} · ${Number(videoRender.duration).toFixed(1)} s`
-  )
-  if (videoRender.width !== 1080 || videoRender.height !== 1920) {
-    throw new Error('El MP4 no salió en 1080×1920.')
+  if (sonda.status !== 0) throw new Error('ffprobe no pudo leer el MP4 exportado.')
+  const videoExportado = JSON.parse(sonda.stdout).streams?.[0]
+  if (!videoExportado) throw new Error('El MP4 no tiene pista de video.')
+  console.log(`mp4: ${videoExportado.width}×${videoExportado.height} · ${Number(videoExportado.duration).toFixed(1)} s`)
+  if (videoExportado.width !== 1080 || videoExportado.height !== 1920) {
+    throw new Error('El MP4 vertical no salió en 1080×1920.')
   }
+  const rutaSrt = exportado.output.replace(/\.mp4$/, '.srt')
+  if (!existsSync(rutaSrt)) throw new Error('Falta el SRT de los subtítulos.')
+  if (!exportado.cover || !existsSync(exportado.cover)) throw new Error('Falta la portada JPG.')
 
   const muestra = join(raiz, 'out', 'e2e')
   mkdirSync(muestra, { recursive: true })
-  copyFileSync(render.output, join(muestra, 'clip.mp4'))
-  const rutaSrt = render.output.replace(/\.mp4$/, '.srt')
-  if (existsSync(rutaSrt)) copyFileSync(rutaSrt, join(muestra, 'clip.srt'))
-  const rutaPortada = render.output.replace(/\.mp4$/, '.jpg')
-  if (!existsSync(rutaPortada)) throw new Error('Falta la portada JPG del clip.')
-  copyFileSync(rutaPortada, join(muestra, 'clip.jpg'))
-  console.log(`muestra: ${join(muestra, 'clip.mp4')}`)
-
-  // Render por lote: los dos momentos siguientes, en serie.
-  const restantes = analisis.project.clips.slice(1, 3).map((clip) => clip.id)
-  if (restantes.length > 0) {
-    const lote = await evaluar(
-      cliente,
-      `window.recorte.renderizarLote(${JSON.stringify(idProyecto)}, ${JSON.stringify(restantes)})`
-    )
-    console.log(`lote: ${lote.renderizados} ok · ${lote.fallidos} con error`)
-    if (!lote.ok) throw new Error(lote.error ?? 'El render por lote falló.')
-    if (lote.renderizados !== restantes.length) {
-      throw new Error(`El lote debía renderizar ${restantes.length} clips.`)
-    }
-  }
-
-  // Fase 1: edición con agente (respaldo local) + render de la receta.
-  const edicion = await evaluar(
-    cliente,
-    `window.recorte.editarConAgente(${JSON.stringify(idProyecto)})`
-  )
-  if (!edicion.ok) throw new Error(edicion.error ?? 'No se generó la edición.')
-  console.log(
-    `edición: «${edicion.project.receta?.titulo}» · ` +
-      `${edicion.project.receta?.cortes.length ?? 0} corte(s) · fuente ${edicion.fuente ?? '?'}`
-  )
-
-  // Forzamos una receta de dos cortes con fundido para ejercitar el camino xfade.
-  const proyectoConReceta = edicion.project
-  proyectoConReceta.receta = {
-    titulo: 'Prueba e2e fundido',
-    cortes: [
-      { start: 4, end: 18 },
-      { start: 20, end: 33 }
-    ],
-    color: { brillo: 0.02, contraste: 1.1, saturacion: 1.2 },
-    velocidad: 1.1,
-    transicion: 'fundido',
-    captions: true
-  }
-  await evaluar(cliente, `window.recorte.guardarProyecto(${JSON.stringify(proyectoConReceta)})`)
-
-  const renderEdicion = await evaluar(
-    cliente,
-    `window.recorte.renderizarEdicion(${JSON.stringify(idProyecto)})`
-  )
-  if (!renderEdicion.ok) throw new Error(renderEdicion.error ?? 'El render de la edición falló.')
-  if (!renderEdicion.project?.recetaSalida) throw new Error('La edición no guardó su salida.')
-  console.log(`render edición: ${renderEdicion.output}`)
-
-  const sondaEdicion = spawnSync(
-    'ffprobe',
-    [
-      '-v', 'error', '-select_streams', 'v:0',
-      '-show_entries', 'stream=width,height,duration',
-      '-of', 'json', renderEdicion.output
-    ],
-    { encoding: 'utf8' }
-  )
-  if (sondaEdicion.status !== 0) throw new Error('ffprobe no pudo leer la edición.')
-  const videoEdicion = JSON.parse(sondaEdicion.stdout).streams?.[0]
-  const duracionEsperada = (18 - 4 + 33 - 20) / 1.1 - 0.4
-  console.log(
-    `mp4 edición: ${videoEdicion.width}×${videoEdicion.height} · ` +
-      `${Number(videoEdicion.duration).toFixed(1)} s (esperados ≈ ${duracionEsperada.toFixed(1)} s)`
-  )
-  if (videoEdicion.width !== 1080 || videoEdicion.height !== 1920) {
-    throw new Error('La edición no salió en 1080×1920.')
-  }
-  if (Math.abs(Number(videoEdicion.duration) - duracionEsperada) > 1.5) {
-    throw new Error('La duración de la edición no cuadra con la receta.')
-  }
-  copyFileSync(renderEdicion.output, join(muestra, 'edicion.mp4'))
+  copyFileSync(exportado.output, join(muestra, 'exportado.mp4'))
+  copyFileSync(rutaSrt, join(muestra, 'exportado.srt'))
+  copyFileSync(exportado.cover, join(muestra, 'exportado.jpg'))
+  console.log(`muestra: ${join(muestra, 'exportado.mp4')}`)
 
   await cliente.enviar('Page.reload', { ignoreCache: true })
   await new Promise((listo) => setTimeout(listo, 2200))
@@ -289,9 +202,9 @@ try {
   )
   console.log(
     `reabierto: ${abierto.transcription} · ${abierto.transcript?.length ?? 0} segmentos · ` +
-      `proxy ${abierto.proxy ? 'sí' : 'no'} · clips ${abierto.clips.length} · ` +
-      `primer clip ${abierto.clips[0]?.status ?? 'sin estado'}`
+      `proxy ${abierto.proxy ? 'sí' : 'no'} · último MP4 ${abierto.timelineSalida ? 'sí' : 'no'}`
   )
+  if (abierto.timelineSalida !== exportado.output) throw new Error('El proyecto no recuerda su último MP4 exportado.')
 
   const carpeta =
     [
@@ -306,18 +219,6 @@ try {
   if (!archivos.includes('transcripcion.json')) throw new Error('Falta transcripcion.json.')
   if (!archivos.includes('miniatura.jpg')) throw new Error('Falta miniatura.jpg.')
   if (!archivos.includes('proxy.mp4')) throw new Error('Falta proxy.mp4.')
-
-  const archivosSalida = readdirSync(join(carpeta, 'salidas')).sort()
-  console.log(`salidas: ${archivosSalida.join(', ')}`)
-  if (!archivosSalida.some((archivo) => archivo.endsWith('.mp4'))) {
-    throw new Error('Falta el MP4 renderizado.')
-  }
-  if (!archivosSalida.some((archivo) => archivo.endsWith('.srt'))) {
-    throw new Error('Falta el SRT renderizado.')
-  }
-  if (!archivosSalida.some((archivo) => archivo.endsWith('.jpg'))) {
-    throw new Error('Falta la portada JPG.')
-  }
 
   const imagen = await cliente.enviar('Page.captureScreenshot', { format: 'png' })
   writeFileSync(captura, Buffer.from(imagen.data, 'base64'))
@@ -346,6 +247,15 @@ try {
       } catch {
         console.warn(`aviso: no pude borrar la carpeta temporal ${datos}`)
       }
+    }
+  }
+
+  if (process.env.RECORTE_E2E_CONSERVAR !== '1') {
+    for (const archivo of exportados) rmSync(archivo, { force: true })
+    try {
+      if (exportados[0] && readdirSync(dirname(exportados[0])).length === 0) rmSync(dirname(exportados[0]), { recursive: true })
+    } catch {
+      // La carpeta ya no está o tiene más cosas: se queda.
     }
   }
 

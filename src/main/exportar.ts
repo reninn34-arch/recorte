@@ -102,7 +102,7 @@ function negroDe(carpeta: string, ancho: number, alto: number): string | null {
   const r = spawnSync(rutaFfmpeg(), ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=black:s=${w}x${h}`, '-frames:v', '1', ruta], { windowsHide: true })
   return r.status === 0 && existsSync(ruta) ? ruta : null
 }
-import type { ClipSuggestion, Project } from '../shared/types'
+import type { Project } from '../shared/types'
 
 /** Igual que en el monitor (`DUCKING_FACTOR` de la interfaz): la música baja a un cuarto con voz. */
 const DUCKING_FACTOR = 0.25
@@ -155,7 +155,7 @@ function bloquesDeVoz(proyecto: Project, timeline: Timeline): Bloque[] {
   const bloques: Bloque[] = []
   for (const tramo of tramos(timeline)) {
     if (tramo.clip.fuente !== FUENTE_PRINCIPAL) continue
-    const delClip = construirBloques(proyecto, { start: tramo.clip.entrada, end: tramo.clip.salida } as ClipSuggestion)
+    const delClip = construirBloques(proyecto, { start: tramo.clip.entrada, end: tramo.clip.salida })
     for (const b of delClip) bloques.push({ start: tramo.inicio + b.start, end: tramo.inicio + b.end, texto: b.texto })
   }
   return bloques
