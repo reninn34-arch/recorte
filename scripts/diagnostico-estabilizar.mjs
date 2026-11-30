@@ -29,6 +29,10 @@ const entrada = ['-ss', '1.000', '-t', '4.000', '-i', tiembla]
 const salidaSeek = ['-i', tiembla, '-ss', '1.000', '-t', '4.000']
 const variantes = [
   ['actual', entrada, 'shakiness=6:accuracy=12', 'smoothing=24:zoom=3:optzoom=1,unsharp=5:5:0.5'],
+  ['optalgo gauss', entrada, 'shakiness=6:accuracy=12', 'optalgo=gauss:smoothing=24:zoom=3:optzoom=1,unsharp=5:5:0.5'],
+  ['optalgo gauss smoothing 30', entrada, 'shakiness=6:accuracy=12', 'optalgo=gauss:smoothing=30:zoom=3:optzoom=1,unsharp=5:5:0.5'],
+  ['L1 zoom 15', entrada, 'shakiness=6:accuracy=12', 'smoothing=24:zoom=15:optzoom=1,unsharp=5:5:0.5'],
+  ['L1 optzoom 2', entrada, 'shakiness=6:accuracy=12', 'smoothing=24:zoom=3:optzoom=2,unsharp=5:5:0.5'],
   ['sin unsharp', entrada, 'shakiness=6:accuracy=12', 'smoothing=24:zoom=3:optzoom=1'],
   ['buscar en salida', salidaSeek, 'shakiness=6:accuracy=12', 'smoothing=24:zoom=3:optzoom=1,unsharp=5:5:0.5'],
   ['video entero', ['-i', tiembla], 'shakiness=6:accuracy=12', 'smoothing=24:zoom=3:optzoom=1,unsharp=5:5:0.5'],

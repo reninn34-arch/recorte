@@ -57,8 +57,11 @@ export async function estabilizarTramo(
     await correr(['-y', '-v', 'error', '-stats', ...corte, '-vf', `vidstabdetect=shakiness=6:accuracy=12:result=${trf}`, '-f', 'null', '-'], carpeta, (s) =>
       alAvanzar?.(Math.min(0.5, (s / largo) * 0.5))
     )
+    // Suavizado gaussiano a propósito: el vid.stab más nuevo (el del FFmpeg que baja la app en Windows) usa por defecto
+    // un «camino óptimo» que, con solo un 3 % de zoom para esconder bordes, sigue casi todo el temblor (en la prueba
+    // bajaba de 35 a 27 en vez de a 17). Con `gauss` estabiliza igual con cualquier versión.
     await correr(
-      ['-y', '-v', 'error', '-stats', ...corte, '-vf', `vidstabtransform=input=${trf}:smoothing=24:zoom=3:optzoom=1,unsharp=5:5:0.5`, ...codifica, salida],
+      ['-y', '-v', 'error', '-stats', ...corte, '-vf', `vidstabtransform=input=${trf}:optalgo=gauss:smoothing=24:zoom=3:optzoom=1,unsharp=5:5:0.5`, ...codifica, salida],
       carpeta,
       (s) => alAvanzar?.(0.5 + Math.min(0.5, (s / largo) * 0.5))
     )
