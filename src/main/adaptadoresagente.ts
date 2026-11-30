@@ -1,6 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join, win32 } from 'node:path'
+
+/** El nombre del archivo de una ruta de Windows o de Mac (las dos barras valen, sea cual sea el equipo). */
+const basename = (ruta: string): string => win32.basename(ruta)
 
 /**
  * Los adaptadores de cada agente: cómo se lanza un turno (nuevo o retomando la sesión) y cómo

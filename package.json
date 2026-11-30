@@ -11,6 +11,7 @@
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "pruebas": "node scripts/pruebas-sin-cuentas.mjs",
     "prueba:e2e": "npm run build && node scripts/prueba-e2e.mjs",
     "package": "electron-vite build && node scripts/licencia-instalador.mjs && electron-builder",
     "prueba:modo-agente": "node scripts/prueba-modo-agente.mjs",

@@ -1,11 +1,13 @@
-# Revisa cada pull request y cada cambio a master: que los tipos cuadren y que pasen las pruebas que no necesitan
-# Electron, Python ni cuentas de agentes. Así un cambio roto se ve antes de fusionarlo y no al publicar la versión.
+# Revisa cada pull request, cada cambio a master y cada versión antes de publicarla (release.yml la llama): que los tipos
+# cuadren y que pasen todas las pruebas que no necesitan cuentas (la lista y las que quedan fuera, en
+# scripts/pruebas-sin-cuentas.mjs). Así un cambio roto se ve antes de fusionarlo y no al publicar la versión.
 name: Comprobar
 
 on:
   pull_request:
   push:
     branches: [master]
+  workflow_call:
 
 jobs:
   comprobar:
@@ -16,11 +18,31 @@ jobs:
         with:
           node-version: 26
           cache: npm
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      # El FFmpeg estable más nuevo de BtbN, el mismo que baja la app en Windows (el de Ubuntu es 6.x y exportar usa
+      # «-/filter_complex», que llegó en FFmpeg 7).
+      - name: FFmpeg
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(gh api repos/BtbN/FFmpeg-Builds/releases/latest --jq '
+            [.assets[] | select(.name | test("^ffmpeg-n[0-9]+\\.[0-9]+(\\.[0-9]+)?-latest-linux64-gpl-[0-9.]+\\.tar\\.xz$"))]
+            | sort_by(.name | capture("^ffmpeg-n(?<a>[0-9]+)\\.(?<b>[0-9]+)") | [(.a | tonumber), (.b | tonumber)])
+            | last | .browser_download_url')
+          echo "FFmpeg: $url"
+          curl -fsSL "$url" -o "$RUNNER_TEMP/ffmpeg.tar.xz"
+          mkdir -p "$RUNNER_TEMP/ffmpeg"
+          tar -xJf "$RUNNER_TEMP/ffmpeg.tar.xz" -C "$RUNNER_TEMP/ffmpeg" --strip-components=1
+          echo "$RUNNER_TEMP/ffmpeg/bin" >> "$GITHUB_PATH"
+      - run: ffmpeg -hide_banner -version | head -1
+
+      # Python con lo que usa el kit para fotos y video (sin el modelo de transcripción, que ninguna prueba necesita).
+      - name: Python
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install --disable-pip-version-check -q numpy pillow opencv-python-headless
+          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
+
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
-      - run: npm run prueba:receta-texto
-      - run: npm run prueba:proxys
-      - run: npm run prueba:atajos
-      - run: npm run prueba:curvas
-      - run: npm run prueba:marca
+      - run: npm run pruebas

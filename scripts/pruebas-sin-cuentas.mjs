@@ -1,0 +1,81 @@
+import { spawnSync } from 'node:child_process'
+
+/**
+ * Corre, una detrás de otra, todas las pruebas que no necesitan cuentas, la app abierta ni bajar modelos de IA, y al
+ * final dice cuáles fallaron. Es lo que corre GitHub en cada pull request y antes de publicar una versión.
+ *
+ * Uso: npm run pruebas
+ * Hace falta: FFmpeg 7 o más nuevo en el PATH (exportar usa «-/filter_complex»), Chrome o Edge, y Python con numpy,
+ * pillow y opencv-python-headless.
+ *
+ * Las que quedan fuera, y por qué:
+ * - Con cuentas o servicios de verdad: modo-agente, flow-real, flow-referencias, google-sesion, configcodex (Codex
+ *   instalado), antigravity y antigravity-reserva.
+ * - Con la app abierta y el modelo de transcripción: e2e.
+ * - Solo en Windows y Mac (bajan FFmpeg y Python como la app; corren en mac.yml): herramientas.
+ * - Bajan modelos de IA de cientos de MB: kit, persona, roto, cielo y borrar.
+ * - Dibujan con HyperFrames y Chrome (bajan GSAP de internet) y tardan minutos: explicativo, director, vista y
+ *   subtitulos.
+ */
+const PRUEBAS = [
+  // El formato del proyecto y la edición.
+  'versiones',
+  'edicion',
+  'recortes',
+  'multicam',
+  'curvas',
+  'filtros-clip',
+  'graficos',
+  'catalogo',
+  'receta-texto',
+  'retoques',
+  // Exportar (FFmpeg 7).
+  'exportar',
+  'capas-textos',
+  'orden-larga',
+  'zona',
+  'sonido',
+  'ancla',
+  'estabilizar',
+  'proxys',
+  'medios',
+  'archivos',
+  // Audio.
+  'audio',
+  'niveles',
+  'subtitulos-audio',
+  // El agente, el MCP y los estilos.
+  'mcp',
+  'mcp-puerto',
+  'adaptadores',
+  'habilidades',
+  'estilos',
+  'modelos',
+  'uso',
+  'voz-limite',
+  // La app.
+  'marca',
+  'atajos',
+  'navegador',
+  'navegador-predeterminado',
+  'actualizar-mac'
+]
+
+const fallaron = []
+const inicio = Date.now()
+for (const prueba of PRUEBAS) {
+  const desde = Date.now()
+  console.log(`\n▶ prueba:${prueba}`)
+  const r = spawnSync('npm', ['run', '-s', `prueba:${prueba}`], { stdio: 'inherit', shell: process.platform === 'win32' })
+  const segundos = Math.round((Date.now() - desde) / 1000)
+  if (r.status !== 0) fallaron.push(prueba)
+  console.log(`${r.status === 0 ? '✓' : '✗'} prueba:${prueba} (${segundos} s)`)
+}
+
+const minutos = ((Date.now() - inicio) / 60_000).toFixed(1)
+if (fallaron.length) {
+  console.error(`\n${fallaron.length} de ${PRUEBAS.length} pruebas fallaron (${minutos} min): ${fallaron.join(', ')}`)
+  process.exitCode = 1
+} else {
+  console.log(`\nLas ${PRUEBAS.length} pruebas pasaron (${minutos} min).`)
+}
