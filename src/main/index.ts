@@ -1,4 +1,3 @@
-import { iconosDeFrases } from './iconos'
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, shell } from 'electron'
 import { tomasDelProyecto } from './analizarvideo'
 import { AGENTES_CHAT_HERRAMIENTAS, turnoChatHerramientas } from './chatherramientas'
@@ -58,7 +57,7 @@ import { estabilizarTramo } from './estabilizar'
 import { desfasePorSonido } from './multicam'
 import { prepararEscala } from './escala'
 import { arreglarVoz, revisarAudio } from './revisaraudio'
-import { listarPiezas, renderizarPieza } from './piezas'
+import { listarPiezas, renderizarPieza, renderizarSubtitulos } from './piezas'
 import { dibujarGrafico } from './graficos'
 import { servirGraficos } from './servidorgraficos'
 import { armarConEditor } from './armareditor'
@@ -1080,6 +1079,26 @@ app.whenReady().then(() => {
   /** Los tramos fijos (los del video entregado) pasan a salir de `fuente`. */
   const tramosDe = (tl: Timeline, fuente: string): Timeline => ({ ...tl, clips: tl.clips.map((x) => (x.fuente === FUENTE_PRINCIPAL ? { ...x, fuente } : x)) })
   /**
+   * Los subtítulos animados que trajo la entrega (los del Explicativo de un video 3D, animados al armar): si sus textos
+   * son los mismos, entran como el render de los subtítulos del proyecto, sin volver a animarlos.
+   */
+  const subtitulosDeEntrega = async (c: Creacion, tl: Timeline, carpetaProyecto: string): Promise<{ timeline: Timeline; medio: MedioProyecto } | null> => {
+    const s = c.agente?.resultado?.subtitulos
+    if (!s || !tl.subtitulosHF || s.huella !== huellaSubtitulos(tl)) return null
+    const origen = join(creaciones.carpeta(c.id), s.archivo)
+    if (!existsSync(origen)) return null
+    try {
+      const destino = join(carpetaProyecto, 'media', `subtitulos-v${c.version}-${s.huella.slice(0, 8)}${extname(origen) || '.webm'}`)
+      mkdirSync(join(carpetaProyecto, 'media'), { recursive: true })
+      copyFileSync(origen, destino)
+      const info = await probeVideo(destino)
+      const medio: MedioProyecto = { id: `m-${randomUUID().slice(0, 8)}`, ruta: destino, nombre: 'Subtítulos animados', tipo: 'video', duracion: info.duration || s.duracion, ancho: info.width, alto: info.height, conAudio: false }
+      return { timeline: { ...tl, subtitulosHF: { ...tl.subtitulosHF, medio: medio.id, huella: s.huella, inicio: s.inicio, duracion: s.duracion } }, medio }
+    } catch {
+      return null
+    }
+  }
+  /**
    * La timeline tal como la entregó el agente (junto a su video, `salidas/agente-vN.editor.json`):
    * con ella se sabe después qué retocó el usuario a mano.
    */
@@ -1173,6 +1192,11 @@ app.whenReady().then(() => {
               const limpio = await medioLimpio(c)
               if (limpio) medios.push(limpio)
               timeline = tramosDe(armado.timeline, limpio?.id ?? mid)
+              const subs = await subtitulosDeEntrega(c, timeline, proyectos.carpeta(previo.id))
+              if (subs) {
+                medios.push(subs.medio)
+                timeline = subs.timeline
+              }
             }
           } catch {
             // Sin receta legible, la versión entra como un solo clip.
@@ -1214,6 +1238,11 @@ app.whenReady().then(() => {
           const limpio = await medioLimpio(c)
           p.medios = [...armado.medios, ...(limpio ? [limpio] : [])]
           p.timeline = limpio ? tramosDe(armado.timeline, limpio.id) : armado.timeline
+          const subs = await subtitulosDeEntrega(c, p.timeline, proyectos.carpeta(p.id))
+          if (subs) {
+            p.medios.push(subs.medio)
+            p.timeline = subs.timeline
+          }
           proyectos.save(p)
         }
       } catch {
@@ -1223,6 +1252,10 @@ app.whenReady().then(() => {
     // Sin frases de voz sueltas, el chat no sabría qué se dice: se transcribe solo, sin esperar.
     const abierto = proyectos.abrir(ingesta.project.id) ?? ingesta.project
     guardarEntregada(c, abierto.timeline ?? timelineInicial(abierto.source.duration))
+    // Subtítulos con su estilo que no llegaron animados: se animan sin esperar (hasta entonces se ven como texto).
+    if (abierto.timeline?.subtitulosHF && !subtitulosAlDia(abierto.timeline) && frasesSubtitulos(abierto.timeline).frases.length) {
+      void subtitulosListos(abierto.id, abierto.timeline).catch((e) => console.warn('[subtitulos] no pude animarlos al abrir', e))
+    }
     if (!abierto.timeline?.voces?.length) {
       void transcribirProyecto(abierto.id).then((r) => {
         if (!r.ok || !r.project) return
@@ -1889,14 +1922,8 @@ app.whenReady().then(() => {
     if (!p) throw new Error('El proyecto ya no existe.')
     const s = tl.subtitulosHF
     if (!s) throw new Error('Elige primero un estilo de subtítulos animados.')
-    const pieza = listarPiezas().find((x) => x.id === s.pieza && x.subtitulos)
-    if (!pieza) throw new Error(`No existe el estilo de subtítulos «${s.pieza}».`)
-    const { inicio, duracion, frases } = frasesSubtitulos(tl)
-    if (!frases.length) throw new Error('No hay subtítulos: créalos desde la voz primero.')
-    // con los íconos que piden (`{Icono}palabra`), dibujados: la pieza no baja nada
-    const valores = { ...valoresConMarca(pieza, s.valores, { primary: p.brand.primary, secondary: p.brand.secondary, logo: p.brand.logo }), frases: JSON.stringify(frases), iconos: JSON.stringify(iconosDeFrases(frases)) }
-    const r = await renderizarPieza(proyectos.carpeta(id), pieza.id, valores, {}, p.source.width || 1080, p.source.height || 1920, duracion, onProgreso)
-    const ruta = join(proyectos.carpeta(id), r.archivo)
+    const r = await renderizarSubtitulos(proyectos.carpeta(id), tl, p.source.width || 1080, p.source.height || 1920, { primary: p.brand.primary, secondary: p.brand.secondary, logo: p.brand.logo }, onProgreso)
+    const ruta = r.ruta
     let project = p
     let medio = p.medios?.find((m) => m.ruta === ruta)?.id
     if (!medio) {
@@ -1905,7 +1932,7 @@ app.whenReady().then(() => {
       project = hecho.project
       medio = hecho.agregados[0]
     }
-    const timeline: Timeline = { ...tl, subtitulosHF: { ...s, medio, huella: huellaSubtitulos(tl), inicio, duracion: r.duracion } }
+    const timeline: Timeline = { ...tl, subtitulosHF: { ...s, medio, huella: r.huella, inicio: r.inicio, duracion: r.duracion } }
     return { project, timeline }
   }
   /**

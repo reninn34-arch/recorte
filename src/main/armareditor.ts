@@ -1,10 +1,12 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
-import { duracionTimeline, type Timeline } from '../shared/timeline'
-import type { Project } from '../shared/types'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { duracionTimeline, frasesSubtitulos, type Timeline } from '../shared/timeline'
+import type { MedioProyecto, Project } from '../shared/types'
 import { ejecutar } from './crear'
 import { exportarTimeline } from './exportar'
 import { resolverBinario } from './binarios'
+import { probeVideo } from './ffmpeg'
+import { renderizarSubtitulos } from './piezas'
 import { PIEZAS_ENCIMA, proyectoDesdeReceta } from './recetaeditor'
 import { buscarPython } from './transcribir'
 
@@ -33,6 +35,8 @@ export type ResultadoArmar =
       pruebas?: string[]
       editables: number
       fijos: number
+      /** Lo que salió distinto de lo pedido (los subtítulos que no se pudieron animar). */
+      avisos?: string[]
     }
   | { ok: false; error: string }
 
@@ -44,6 +48,10 @@ export interface MarcaArmado {
   fijos: number
   /** Los tramos fijos que pintó el kit, sin textos (ruta absoluta). */
   piezas?: string
+  /** La receta con que se armó (ruta absoluta): la de un motor 3D no es la `receta.json` del kit. */
+  receta?: string
+  /** Los subtítulos animados de este armado (ruta absoluta del WebM, junto al MP4) y con qué textos (`huella`). */
+  subtitulos?: { ruta: string; huella: string; inicio: number; duracion: number }
 }
 
 /** Dónde queda la marca del armado de un MP4. */
@@ -117,8 +125,17 @@ export async function pintarConKit(rutaReceta: string, trabajo: string, receta: 
   }
 }
 
+/** Anima los subtítulos de una timeline con su pieza de estilo (piezas.ts); en las pruebas, otro que no use HyperFrames. */
+export type AnimarSubtitulos = (carpetaProyecto: string, tl: Timeline, ancho: number, alto: number) => Promise<{ ruta: string; inicio: number; duracion: number; huella: string }>
+
+const animarConPieza: AnimarSubtitulos = (carpeta, tl, ancho, alto) => renderizarSubtitulos(carpeta, tl, ancho, alto, { primary: '#ffffff', secondary: '#000000' })
+
 /** La receta convertida y exportada con el motor del editor (el MP4 o los fotogramas de prueba). */
-export async function armarConEditor(pedido: PedidoArmar, onProgreso: (pct: number, texto?: string) => void = () => {}): Promise<ResultadoArmar> {
+export async function armarConEditor(
+  pedido: PedidoArmar,
+  onProgreso: (pct: number, texto?: string) => void = () => {},
+  animarSubtitulos: AnimarSubtitulos = animarConPieza
+): Promise<ResultadoArmar> {
   let receta: Record<string, unknown>
   try {
     receta = JSON.parse(readFileSync(pedido.receta, 'utf8').replace(/^﻿/, '')) as Record<string, unknown>
@@ -161,7 +178,23 @@ export async function armarConEditor(pedido: PedidoArmar, onProgreso: (pct: numb
     transcription: 'pendiente',
     medios: armado.medios
   }
-  const timeline: Timeline = armado.timeline
+  let timeline: Timeline = armado.timeline
+  const avisos: string[] = []
+  let subtitulos: { ruta: string; huella: string; inicio: number; duracion: number } | null = null
+  // Los subtítulos con su pieza de estilo (los del Explicativo de un video 3D) se animan antes, como al exportar.
+  if (timeline.subtitulosHF && frasesSubtitulos(timeline).frases.length) {
+    onProgreso(0.04, 'Animo los subtítulos')
+    try {
+      const r = await animarSubtitulos(carpeta, timeline, W, H)
+      const info = await probeVideo(r.ruta)
+      const medio: MedioProyecto = { id: `m-subtitulos`, ruta: r.ruta, nombre: 'Subtítulos animados', tipo: 'video', duracion: info.duration || r.duracion, ancho: info.width, alto: info.height, conAudio: false }
+      proyecto.medios = [...(proyecto.medios ?? []), medio]
+      timeline = { ...timeline, subtitulosHF: { ...timeline.subtitulosHF, medio: medio.id, huella: r.huella, inicio: r.inicio, duracion: r.duracion } }
+      subtitulos = r
+    } catch (e) {
+      avisos.push(`No pude animar los subtítulos (salen como texto simple; el editor los anima al exportar): ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
   const temporal = join(carpeta, 'salidas')
   if (pedido.prueba?.length) {
     // Solo unos fotogramas: un tramo cortito de cada segundo pedido, y su primer cuadro.
@@ -179,13 +212,17 @@ export async function armarConEditor(pedido: PedidoArmar, onProgreso: (pct: numb
       if (ff.codigo !== 0 || !existsSync(destino)) return { ok: false, error: `No pude guardar el fotograma del segundo ${t0}.` }
       pruebas.push(destino)
     }
-    return { ok: true, pruebas, editables: armado.editables, fijos: armado.fijos }
+    return { ok: true, pruebas, editables: armado.editables, fijos: armado.fijos, ...(avisos.length ? { avisos } : {}) }
   }
   const r = await exportarTimeline(proyecto, timeline, carpeta, { formato: 'original', subtitulos: false, calidad: 'alta' }, (pct, texto) => onProgreso(0.05 + pct * 0.95, texto), temporal)
   if (!r.ok || !r.output) return { ok: false, error: r.error ?? 'El editor no pudo exportar el video.' }
   // A donde dice la receta (`salida`, relativa a ella), como el kit.
   const pedida = typeof receta.salida === 'string' && receta.salida.trim() ? receta.salida : 'salida/final.mp4'
   const salida = isAbsolute(pedida) ? pedida : resolve(dirname(pedido.receta), pedida)
+  if (!dentroDe(pedido.trabajo, salida)) {
+    rmSync(r.output, { force: true })
+    return { ok: false, error: `La salida de la receta tiene que quedar dentro de la carpeta de trabajo (${pedida}).` }
+  }
   mkdirSync(dirname(salida), { recursive: true })
   try {
     renameSync(r.output, salida)
@@ -193,12 +230,31 @@ export async function armarConEditor(pedido: PedidoArmar, onProgreso: (pct: numb
     copyFileSync(r.output, salida)
     rmSync(r.output, { force: true })
   }
+  // Los subtítulos animados, junto al MP4: el editor los usa al abrir el proyecto sin volver a animarlos.
+  let subtitulosJunto: MarcaArmado['subtitulos']
+  if (subtitulos) {
+    const destino = join(dirname(salida), `.${basename(salida, extname(salida))}.subtitulos${extname(subtitulos.ruta) || '.webm'}`)
+    try {
+      copyFileSync(subtitulos.ruta, destino)
+      subtitulosJunto = { ...subtitulos, ruta: destino }
+    } catch {
+      // Sin la copia, el editor los vuelve a animar.
+    }
+  }
   const marca: MarcaArmado = {
     tamano: statSync(salida).size,
     editables: armado.editables,
     fijos: armado.fijos,
-    ...(principal ? { piezas: principal } : {})
+    ...(principal ? { piezas: principal } : {}),
+    receta: pedido.receta,
+    ...(subtitulosJunto ? { subtitulos: subtitulosJunto } : {})
   }
   writeFileSync(rutaMarcaArmado(salida), JSON.stringify(marca), 'utf8')
-  return { ok: true, salida, editables: armado.editables, fijos: armado.fijos }
+  return { ok: true, salida, editables: armado.editables, fijos: armado.fijos, ...(avisos.length ? { avisos } : {}) }
+}
+
+/** Si `ruta` queda dentro de `carpeta` (o es ella). */
+function dentroDe(carpeta: string, ruta: string): boolean {
+  const r = relative(resolve(carpeta), resolve(ruta))
+  return !r.startsWith('..') && !isAbsolute(r)
 }

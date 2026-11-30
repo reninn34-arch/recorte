@@ -31,6 +31,8 @@ export interface ContextoPiezas {
   carpetaProyecto: string
   /** Una foto de la receta como medio del proyecto (null si no existe o no es una imagen). */
   foto: (relativa: unknown) => Promise<MedioProyecto | null>
+  /** Una foto o un video de la receta como medio del proyecto (null si no existe). */
+  medioReceta: (relativa: unknown) => Promise<MedioProyecto | null>
   /** Un archivo ya en el disco (una imagen derivada) como medio del proyecto. */
   medio: (ruta: string) => Promise<MedioProyecto | null>
   /** Una imagen de un solo color, del tamaño del video. */
@@ -632,5 +634,50 @@ export async function apiladas(ctx: ContextoPiezas, m: Momento, a: number, largo
       }
     })
   }
+  return true
+}
+
+/**
+ * El cierre de la marca (lo ponen los motores 3D: Cine 3D, Explicativo 3D): el logo del usuario, en video o en imagen,
+ * después de la voz y sin texto. Si tiene la forma del cuadro, lo llena como un clip; si no (un logo cuadrado), va
+ * entero en una capa sobre su fondo liso (`fondo`), sin cortarse. `inicio`: desde qué segundo del video del logo;
+ * `sonido`: con su sonido (`volumen`).
+ */
+export async function marca(ctx: ContextoPiezas, m: Momento, a: number, largo: number, fundido: { fundido?: number }, clips: ClipTL[]): Promise<boolean> {
+  const { anchoR, altoR } = ctx
+  const medio = await ctx.medioReceta(m.archivo)
+  if (!medio || !(medio.ancho > 0 && medio.alto > 0)) return false
+  const video = medio.tipo === 'video'
+  const inicio = video ? pinza(num(m.inicio, 0), 0, Math.max(0, medio.duracion - MIN)) : 0
+  const sonido = video && m.sonido === true && medio.conAudio
+  const volumen = sonido && typeof m.volumen === 'number' ? { sonido: { volumen: pinza(m.volumen, 0, 2) } } : {}
+  const aspecto = medio.ancho / medio.alto
+  const cuadro = anchoR / altoR
+  if (Math.abs(aspecto - cuadro) / cuadro < 0.2) {
+    // Del mismo formato: llena el cuadro, como en el motor.
+    clips.push({
+      id: nuevoId('clip'),
+      fuente: medio.id,
+      entrada: inicio,
+      salida: video ? Math.min(medio.duracion, inicio + largo) : largo,
+      llenar: true,
+      ...(sonido ? volumen : { mudo: true }),
+      ...fundido
+    })
+    return true
+  }
+  const fondo = await fondoDe(ctx, m.fondo)
+  clips.push({ id: nuevoId('clip'), fuente: fondo.id, entrada: 0, salida: largo, ...fundido })
+  // Entero sobre el fondo: a todo el ancho si es más ancho que el cuadro; si no, a todo el alto.
+  ctx.capas.push({
+    id: nuevoId('capa'),
+    fuente: medio.id,
+    inicio: a,
+    duracion: largo,
+    x: 0.5,
+    y: 0.5,
+    ancho: r3(aspecto > cuadro ? 1 : (altoR * aspecto) / anchoR),
+    ...entradaDe(fundido)
+  })
   return true
 }

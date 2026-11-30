@@ -31,6 +31,7 @@ const PRUEBAS = [
   'receta-texto',
   'retoques',
   'armar-editor',
+  'motor3d-editor',
   // Exportar (FFmpeg 7).
   'exportar',
   'capas-textos',

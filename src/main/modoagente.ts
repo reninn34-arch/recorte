@@ -1189,7 +1189,11 @@ export async function revisarYPublicar(
   // La receta de esta versión se guarda con ella: la siguiente ronda puede cambiar la de trabajo.
   let receta: string | undefined
   let limpio: string | undefined
-  const rutaReceta = tipo === 'video' ? recetaEntregada(carpeta, hallado.entrega.receta) : null
+  let subtitulos: ResultadoAgente['subtitulos']
+  // Lo que armó el editor de Recorte trae su marca: con qué receta (la de un video 3D no es receta.json).
+  const marca = tipo === 'video' ? marcaArmado(hallado.ruta) : null
+  const recetaDeMarca = marca?.receta && dentroDe(carpetaTrabajo(carpeta), marca.receta) && esArchivo(marca.receta) ? marca.receta : null
+  const rutaReceta = tipo === 'video' ? (recetaDeMarca ?? recetaEntregada(carpeta, hallado.entrega.receta)) : null
   if (rutaReceta) {
     // Si lleva subtítulos, van en la receta (editables) y de principio a fin de lo que se dice.
     const faltan = subtitulosQueFaltan(rutaReceta, c, info.duracion, audiosSubidos(carpeta))
@@ -1201,12 +1205,21 @@ export async function revisarYPublicar(
       // Sin receta, el editor abre el video entero.
     }
     if (receta) {
-      const marca = marcaArmado(hallado.ruta)
       if (marca) {
         // Ya lo armó el editor: lo único sin textos que hace falta son los tramos que pintó el kit (si los hubo).
         if (marca.piezas && existsSync(marca.piezas)) {
           limpio = `salidas/agente-v${version}-limpio.mp4`
           copyFileSync(marca.piezas, join(carpeta, limpio))
+        }
+        // Y los subtítulos animados al armar: el editor los pone tal cual.
+        if (marca.subtitulos && existsSync(marca.subtitulos.ruta)) {
+          const archivo = `salidas/agente-v${version}-subtitulos${extname(marca.subtitulos.ruta) || '.webm'}`
+          try {
+            copyFileSync(marca.subtitulos.ruta, join(carpeta, archivo))
+            subtitulos = { archivo, huella: marca.subtitulos.huella, inicio: marca.subtitulos.inicio, duracion: marca.subtitulos.duracion }
+          } catch {
+            // Sin ellos, el editor los vuelve a animar.
+          }
         }
       } else {
         // Lo pintó el kit (Recorte no respondió): la versión sin textos, para los tramos que el editor no separa.
@@ -1232,6 +1245,7 @@ export async function revisarYPublicar(
     resultado: {
       ...(receta ? { receta } : {}),
       ...(limpio ? { limpio } : {}),
+      ...(subtitulos ? { subtitulos } : {}),
       archivo: `salidas/${nombre}`,
       tipo,
       resumen: hallado.entrega.resumen || 'Listo.',

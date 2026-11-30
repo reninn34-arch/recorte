@@ -72,6 +72,8 @@
   frases.forEach((f, n) => {
     // con marcas, como las marcó quien escribe (igual que en Sloth); sin ninguna, decide sola
     const marcada = f.p.some((w) => w.k || w.c || w.i)
+    // su color propio, si lo trae (un capítulo claro de un video 3D, en letra oscura)
+    const colorF = (v.colorFrases === true || v.colorFrases === 'true') && f.col ? f.col : color
     let caja = f.p.findIndex((w) => w.c)
     const fichas = f.p.map((w) => {
       const clave = marcada ? Boolean(w.k) : !(RELLENO_PAL.has(limpia(w.w)) || limpia(w.w).length <= 2)
@@ -120,11 +122,11 @@
         }
         const inn = document.createElement('span')
         inn.className = 'p-in'
-        inn.style.cssText = `font-size:${TAM}px;font-weight:${fi.clave ? PESO.clave : PESO.relleno};color:${color};text-shadow:${sombra}`
+        inn.style.cssText = `font-size:${TAM}px;font-weight:${fi.clave ? PESO.clave : PESO.relleno};color:${colorF};text-shadow:${sombra}`
         if (fi.icono) {
           const ic = document.createElement('span')
           ic.className = 'p-ico'
-          ic.style.cssText = `width:${TAM * 0.92}px;height:${TAM * 0.92}px;margin-right:${TAM * 0.2}px;color:${color}`
+          ic.style.cssText = `width:${TAM * 0.92}px;height:${TAM * 0.92}px;margin-right:${TAM * 0.2}px;color:${colorF}`
           ic.innerHTML = fi.icono.replace('<svg ', `<svg width="${TAM * 0.92}" height="${TAM * 0.92}" `)
           inn.appendChild(ic)
         }

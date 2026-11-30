@@ -57,7 +57,10 @@ ${dura ? `- **El usuario pidió unos ${dura} s: unas ${Math.round(dura * 3.4)} p
 ${fotos ? `   El usuario trajo ${fotos} foto${fotos > 1 ? 's' : ''}: úsalas en la escena donde la voz las pida (abajo, cómo).\n` : ''}5. \`node motor3d/cine/hacer.mjs cine --revisa\` hasta que diga ✓.
 6. \`node motor3d/cine/hacer.mjs cine --previa\` y **mira \`cine/previas/hoja.jpg\`**: que cada cuadro enseñe lo que se dice,
    que el texto no tape el objeto y que se entienda sin sonido. Corrige y repite, **dos vueltas como mucho**.
-7. \`node motor3d/cine/hacer.mjs cine --salida salida/video.mp4\` (en primer plano). Entrega ese archivo.
+7. \`node motor3d/cine/hacer.mjs cine --salida salida/video.mp4\` (en primer plano). Entrega ese archivo. Dentro de
+   Recorte lo arma su editor (dice «lo armó el editor de Recorte»): la escena entra como una toma y el titular, el texto,
+   la voz, la música y el cierre van en sus pistas, para que el usuario los cambie a mano. Si Recorte no responde, el
+   motor lo hace todo solo y lo dice. No uses \`--sin-editor\`.
 
 ### Sonido y lo que pide el usuario
 - **Música: solo si el usuario la pidió o la trajo.** Sin pedido, el video va solo con la voz.

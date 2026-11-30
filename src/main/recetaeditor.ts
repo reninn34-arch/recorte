@@ -19,7 +19,14 @@ import {
   type EntradaCapa,
   type PosicionTexto,
   type SonidoTL,
+  type SubtitulosHF,
   type TextoTL,
+  type AnimacionTexto,
+  type SalidaTexto,
+  ANIMACIONES_TEXTO,
+  FUENTES_TEXTO,
+  LIMITE_TRAZO,
+  SALIDAS_TEXTO,
   type CapaAjusteTL,
   type Timeline,
   type VozTL
@@ -30,8 +37,9 @@ import { ejecutar } from './crear'
 import { buscarPython, rutaScriptPython } from './transcribir'
 import { duracionMedio, probeVideo } from './ffmpeg'
 import { registrarLetra } from './letras'
+import { listarPiezas } from './piezas'
 import { normalizarGrafico } from '../shared/grafico'
-import { ajustesOscurecer, apiladas, camaraFoto, collage, comparar, encuadreDe, objeto, pngLiso, ultimoCuadro, zonasDeClip, type ContextoPiezas, type Momento } from './recetapiezas'
+import { ajustesOscurecer, apiladas, camaraFoto, collage, comparar, encuadreDe, marca, objeto, pngLiso, ultimoCuadro, zonasDeClip, type ContextoPiezas, type Momento } from './recetapiezas'
 import type { LetraTL } from '../shared/timeline'
 
 /**
@@ -222,6 +230,10 @@ export async function proyectoDesdeReceta(
     altoR,
     carpetaProyecto,
     foto: fotoSuelta,
+    medioReceta: async (relativa) => {
+      const ruta = dentro(trabajo, relativa)
+      return ruta ? medioDe(ruta) : null
+    },
     medio: medioDe,
     liso: medioLiso,
     fondoReceta,
@@ -244,7 +256,7 @@ export async function proyectoDesdeReceta(
     fijos += 1
   }
   /** Las piezas que el editor arma con un fondo y capas (recetapiezas.ts); devuelven false si les falta una foto. */
-  const ARMAR: Record<string, typeof collage> = { collage, comparar, objeto, apiladas }
+  const ARMAR: Record<string, typeof collage> = { collage, comparar, objeto, apiladas, marca }
 
   // Cada momento dura hasta que entra el siguiente (en el kit se funden; aquí van uno tras otro).
   // Antes del primer momento, el kit deja ver su fondo: un clip de ese color.
@@ -282,11 +294,13 @@ export async function proyectoDesdeReceta(
       })
       editables += 1
     } else if (medio && m.tipo === 'video' && medio.tipo === 'video' && medio.duracion > MIN) {
-      // En el kit los clips van sin su sonido; si el usuario lo quiere, lo activa en el editor.
+      // En el kit los clips van sin su sonido (si el usuario lo quiere, lo activa en el editor); con `sonido`, con él
+      // (la escena de un motor 3D trae el de sus clips).
       const inicio = pinza(num(m.inicio, 0), 0, Math.max(0, medio.duracion - MIN))
       const hasta = Math.min(medio.duracion, inicio + largo)
       const ajustes = camaraFoto({ acercar: false }, encuadre, lleno)
-      clips.push({ id: nuevoId('clip'), fuente: medio.id, entrada: inicio, salida: hasta, mudo: true, llenar: true, ajustes, ...fundido })
+      const conSonido = m.sonido === true && medio.conAudio
+      clips.push({ id: nuevoId('clip'), fuente: medio.id, entrada: inicio, salida: hasta, ...(conSonido ? {} : { mudo: true }), llenar: true, ajustes, ...fundido })
       // Si el tramo pide más de lo que dura el video, el kit se queda en su último cuadro: aquí, ese cuadro como foto.
       const falta = inicio + largo - hasta
       if (falta >= MIN) {
@@ -474,6 +488,16 @@ export async function proyectoDesdeReceta(
   // segundos de cada palabra (`palabras`, del video); sin ellos el editor las reparte parejo, como el kit.
   const animSub = subs.animacion === 'pintar' || subs.animacion === 'palabras' ? subs.animacion : undefined
   const pintadoSub = animSub === 'pintar' ? hex(subs.pintado) : undefined
+  // Subtítulos animados con una pieza de estilo (`pieza`, como «subtitulos-explicativo» de los motores 3D): sus
+  // valores van tal cual y el editor los anima (al exportar, o al abrirlos); las frases son su guion.
+  const piezaSub =
+    typeof subs.pieza === 'string' && listarPiezas().some((x) => x.id === subs.pieza && x.subtitulos) ? subs.pieza : undefined
+  const valoresSub: SubtitulosHF['valores'] = {}
+  if (piezaSub && subs.valores && typeof subs.valores === 'object') {
+    for (const [k, v] of Object.entries(subs.valores as Record<string, unknown>)) {
+      if (typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) valoresSub[k] = v
+    }
+  }
   for (const f of Array.isArray(subs.frases) ? subs.frases : []) {
     if (!f || typeof f !== 'object') continue
     const x = f as Record<string, unknown>
@@ -483,7 +507,7 @@ export async function proyectoDesdeReceta(
     if (!texto || b - a < 0.05) continue
     const segundos = Array.isArray(x.palabras) ? x.palabras.map((p) => Number(p)) : []
     const tiempos =
-      animSub && segundos.length && segundos.length === palabrasDe(texto).length && segundos.every(Number.isFinite)
+      (animSub || piezaSub) && segundos.length && segundos.length === palabrasDe(texto).length && segundos.every(Number.isFinite)
         ? segundos.map((p) => Math.round(pinza(p - a, 0, b - a) * 1000) / 1000)
         : undefined
     // A la altura exacta del kit (no a la de «abajo» del editor, que es otra y tapaba lo de debajo).
@@ -497,10 +521,52 @@ export async function proyectoDesdeReceta(
       x: 0.5,
       y: pinza(num(subs.pos, 0.78), 0.05, 0.95),
       ...estiloSub,
+      // Una frase con su color (la de un capítulo claro de un motor 3D, en letra oscura).
+      ...(hex(x.color) ? { color: hex(x.color) } : {}),
       ...(animSub ? { animacion: animSub } : {}),
       ...(pintadoSub ? { pintado: pintadoSub } : {}),
       ...(tiempos ? { tiempos } : {}),
       subtitulo: true
+    })
+  }
+  // Textos sueltos del editor (los pone un motor 3D: el titular del gancho), tal como van en la pista de texto.
+  for (const crudo of Array.isArray(receta.textos) ? receta.textos : []) {
+    if (!crudo || typeof crudo !== 'object') continue
+    const x = crudo as Record<string, unknown>
+    const texto = typeof x.texto === 'string' ? x.texto.trim() : ''
+    const a = pinza(num(x.desde, 0), 0, total)
+    const b = pinza(num(x.hasta, total), 0, total)
+    if (!texto || b - a < 0.05) continue
+    const fuente = letraPropia(x.fuente) ?? (typeof x.fuente === 'string' && x.fuente in FUENTES_TEXTO ? x.fuente : undefined)
+    const animacion = typeof x.animacion === 'string' && ANIMACIONES_TEXTO.some((z) => z.id === x.animacion) ? (x.animacion as AnimacionTexto) : undefined
+    const salida = typeof x.salida === 'string' && SALIDAS_TEXTO.some((z) => z.id === x.salida) ? (x.salida as SalidaTexto) : undefined
+    const segundos = Array.isArray(x.palabras) ? x.palabras.map((p) => Number(p)) : []
+    const tiempos =
+      segundos.length && segundos.length === palabrasDe(texto).length && segundos.every(Number.isFinite)
+        ? segundos.map((p) => Math.round(pinza(p - a, 0, b - a) * 1000) / 1000)
+        : undefined
+    const y = pinza(num(x.y, 0.5), 0.02, 0.98)
+    textos.push({
+      id: nuevoId('texto'),
+      inicio: a,
+      duracion: b - a,
+      texto,
+      posicion: y < 0.35 ? 'arriba' : y < 0.65 ? 'centro' : 'abajo',
+      x: pinza(num(x.x, 0.5), 0, 1),
+      y,
+      ...(typeof x.tam === 'number' ? { tamano: tamEditor(x.tam) } : {}),
+      ...(hex(x.color) ? { color: hex(x.color) } : {}),
+      ...(hex(x.color_clave) ? { colorClave: hex(x.color_clave) } : {}),
+      ...(hex(x.caja) ? { caja: hex(x.caja) } : { sinCaja: true }),
+      ...(fuente && fuente !== 'normal' ? { fuente } : {}),
+      ...(x.mayusculas === true ? { mayusculas: true } : {}),
+      ...(animacion ? { animacion } : {}),
+      ...(tiempos ? { tiempos } : {}),
+      ...(typeof x.contorno === 'number' ? { contorno: pinza(x.contorno, 0, LIMITE_TRAZO) } : {}),
+      ...(hex(x.color_contorno) ? { colorContorno: hex(x.color_contorno) } : {}),
+      ...(typeof x.sombra === 'number' ? { sombra: pinza(x.sombra, 0, LIMITE_TRAZO) } : {}),
+      ...(hex(x.color_sombra) ? { colorSombra: hex(x.color_sombra) } : {}),
+      ...(salida ? { salida, ...(typeof x.dur_salida === 'number' ? { durSalida: pinza(x.dur_salida, 0.1, 2) } : {}) } : {})
     })
   }
   if (!editables) return null
@@ -525,7 +591,7 @@ export async function proyectoDesdeReceta(
         inicio: Math.max(0, num(f.en, 0)),
         duracion: Math.round(duracion * 100) / 100,
         archivo: `media/${nombre}`,
-        texto: dicho?.texto ?? '',
+        texto: typeof f.texto === 'string' ? f.texto : (dicho?.texto ?? ''),
         ...(typeof f.volumen === 'number' ? { volumen: f.volumen } : {}),
         ...(dicho?.voz ? { voz: dicho.voz } : {})
       })
@@ -698,7 +764,8 @@ export async function proyectoDesdeReceta(
       ...(oscurecidos.length ? { ajustesCapa: oscurecidos } : {}),
       ...(letras.length ? { letras } : {}),
       // Los filtros del kit (grano, polvo, trama, viñeta, parpadeo) siguen siendo filtros en el editor.
-      ...(receta.filtros && typeof receta.filtros === 'object' ? { filtros: receta.filtros as Timeline['filtros'] } : {})
+      ...(receta.filtros && typeof receta.filtros === 'object' ? { filtros: receta.filtros as Timeline['filtros'] } : {}),
+      ...(piezaSub && textos.some((t) => t.subtitulo) ? { subtitulosHF: { pieza: piezaSub, valores: valoresSub } } : {})
     },
     duracionFinal,
     duracionesDeMedios(medios)

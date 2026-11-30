@@ -87,6 +87,9 @@ ${dura ? `- **El usuario pidió unos ${dura} s: el guion tiene unas ${Math.round
    se dice, que nada se tape ni se corte y que se entienda sin sonido. Corrige y repite, **dos vueltas como mucho**: solo
    lo que se tapa, se corta o queda vacío (lo que solo podría verse un poco mejor, no).
 7. \`node motor3d/explicativo/hacer.mjs explicativo --salida salida/video.mp4\` (en primer plano). Entrega ese archivo.
+   Dentro de Recorte lo arma su editor (dice «lo armó el editor de Recorte»): el mundo entra como una toma y el titular,
+   el texto, la voz, la música, los sonidos y el cierre van en sus pistas, para que el usuario los cambie a mano. Si
+   Recorte no responde, el motor lo hace todo solo y lo dice. No uses \`--sin-editor\`.
 
 ### Combinar (el mundo 3D no es lo único)
 Lo que pide el usuario manda: si quiere clips, música, sus fotos o su material, **úsalo dentro del explicativo**, no lo
