@@ -1,0 +1,103 @@
+import { pinza } from './base'
+import { sinOcultos } from './capas'
+import type { Timeline } from './documento'
+import { VOLUMEN_SONIDO } from './sonidos'
+import { conSubtitulosAnimados } from './subtitulosAnimados'
+
+// ===== Pistas: ocultar o silenciar, y bloquear =====
+
+export type PistaId = 'ajuste' | 'encima' | 'video' | 'texto' | 'voz' | 'sonidos' | 'musica'
+export interface PistaTL {
+  /** No se ve (Encima, Texto) o no suena (Video, Voz, Sonidos, Música): ni en el monitor ni en el MP4. */
+  oculta?: boolean
+  /** No se puede tocar en la línea de tiempo. */
+  bloqueada?: boolean
+  /** El volumen de toda la pista (el fader del mezclador), 0 a 2; 1 sin cambio. Solo en las pistas de audio. */
+  volumen?: number
+  /**
+   * Escuchar solo esta pista de audio (la «S» de los editores): las demás se callan en el editor mientras se
+   * escucha. Es para revisar: el MP4 lo suena todo igual.
+   */
+  solo?: boolean
+}
+
+/** Hasta dónde sube el fader de una pista (200 %, +6 dB). */
+export const MAX_VOLUMEN_PISTA = 2
+export const PISTAS: { id: PistaId; nombre: string; audio: boolean }[] = [
+  { id: 'ajuste', nombre: 'Color', audio: false },
+  { id: 'encima', nombre: 'Encima', audio: false },
+  { id: 'video', nombre: 'Video', audio: true },
+  { id: 'texto', nombre: 'Texto', audio: false },
+  { id: 'voz', nombre: 'Voz', audio: true },
+  { id: 'sonidos', nombre: 'Sonidos', audio: true },
+  { id: 'musica', nombre: 'Música', audio: true }
+]
+
+export function normalizarPistas(entrada: unknown): Timeline['pistas'] | undefined {
+  if (!entrada || typeof entrada !== 'object') return undefined
+  const pistas: NonNullable<Timeline['pistas']> = {}
+  for (const p of PISTAS) {
+    const x = (entrada as Record<string, PistaTL | undefined>)[p.id]
+    const volumen =
+      p.audio && typeof x?.volumen === 'number' && Number.isFinite(x.volumen) ? Math.round(pinza(x.volumen, 0, MAX_VOLUMEN_PISTA) * 100) / 100 : 1
+    const solo = p.audio && x?.solo === true
+    if (x?.oculta === true || x?.bloqueada === true || solo || Math.abs(volumen - 1) > 1e-3)
+      pistas[p.id] = {
+        ...(x?.oculta === true ? { oculta: true } : {}),
+        ...(x?.bloqueada === true ? { bloqueada: true } : {}),
+        ...(solo ? { solo: true } : {}),
+        ...(Math.abs(volumen - 1) > 1e-3 ? { volumen } : {})
+      }
+  }
+  return Object.keys(pistas).length ? pistas : undefined
+}
+
+export function cambiarPista(tl: Timeline, id: PistaId, cambio: PistaTL): Timeline {
+  const pistas = normalizarPistas({ ...(tl.pistas ?? {}), [id]: { ...(tl.pistas?.[id] ?? {}), ...cambio } })
+  const { pistas: _antes, ...resto } = tl
+  return pistas ? { ...resto, pistas } : resto
+}
+
+/**
+ * La timeline tal como se ve y suena: sin lo de las pistas ocultas o silenciadas. Es la que usan el monitor y el
+ * MP4; la que se edita conserva todo. Los clips no cambian de sitio (la pista de video solo pierde su sonido).
+ */
+export function timelineActiva(entrada: Timeline, opciones: { conSolo?: boolean } = {}): Timeline {
+  const tl = sinOcultos(conSubtitulosAnimados(entrada))
+  // Con alguna pista en «solo» (solo en el editor), las demás pistas de audio se callan.
+  const enSolo = opciones.conSolo && PISTAS.some((x) => x.audio && tl.pistas?.[x.id]?.solo)
+  const p = enSolo
+    ? (Object.fromEntries(
+        PISTAS.map((x) => [x.id, x.audio && !tl.pistas?.[x.id]?.solo ? { ...(tl.pistas?.[x.id] ?? {}), oculta: true } : tl.pistas?.[x.id]])
+      ) as NonNullable<Timeline['pistas']>)
+    : tl.pistas
+  if (!p || !PISTAS.some((x) => p[x.id]?.oculta || (p[x.id]?.volumen ?? 1) !== 1)) return tl
+  const { capas, voces, sonidos, musica, ajustesCapa, ...resto } = tl
+  // El fader de cada pista multiplica el volumen de todo lo suyo (así el monitor y el MP4 lo oyen igual).
+  const fader = (id: PistaId) => p[id]?.volumen ?? 1
+  const vVideo = fader('video')
+  const vVoz = fader('voz')
+  const vSonidos = fader('sonidos')
+  const vMusica = fader('musica')
+  const clips = p.video?.oculta
+    ? tl.clips.map((c) => ({ ...c, mudo: true }))
+    : vVideo !== 1
+      ? tl.clips.map((c) => ({
+          ...c,
+          sonido: { ...(c.sonido ?? {}), volumen: (c.sonido?.volumen ?? 1) * vVideo },
+          ...(c.clavesVolumen ? { clavesVolumen: c.clavesVolumen.map((x) => ({ ...x, v: x.v * vVideo })) } : {})
+        }))
+      : tl.clips
+  return {
+    ...resto,
+    clips,
+    textos: p.texto?.oculta ? [] : tl.textos,
+    ...(capas && !p.encima?.oculta ? { capas } : {}),
+    ...(ajustesCapa && !p.ajuste?.oculta ? { ajustesCapa } : {}),
+    ...(voces && !p.voz?.oculta ? { voces: vVoz !== 1 ? voces.map((v) => ({ ...v, volumen: (v.volumen ?? 1) * vVoz })) : voces } : {}),
+    ...(sonidos && !p.sonidos?.oculta
+      ? { sonidos: vSonidos !== 1 ? sonidos.map((x) => ({ ...x, volumen: (x.volumen ?? VOLUMEN_SONIDO) * vSonidos })) : sonidos }
+      : {}),
+    ...(musica && !p.musica?.oculta ? { musica: vMusica !== 1 ? { ...musica, volumen: musica.volumen * vMusica } : musica } : {})
+  }
+}
