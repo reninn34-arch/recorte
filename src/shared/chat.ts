@@ -13,6 +13,7 @@ import {
   cambiarVoz,
   anadirVoz,
   silenciarClip,
+  llenarClip,
   ajustarSonidoClip,
   sonidoDe,
   capaNueva,
@@ -211,6 +212,7 @@ export type OperacionTL =
   | { op: 'musica'; volumen?: number; ducking?: boolean }
   | { op: 'quitar_musica' }
   | { op: 'sonido_clip'; clip: number; sonido: boolean }
+  | { op: 'llenar'; clip: number; llenar: boolean }
   /**
    * La narración frase a frase. Si cambia lo que dice (o la voz), Recorte genera el audio nuevo
    * ANTES de aplicarla y le pone `audio` (el agente nunca lo da: se descarta si lo trae).
@@ -694,6 +696,11 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
       case 'sonido_clip': {
         const c = num(x.clip)
         if (c !== null && typeof x.sonido === 'boolean') ops.push({ op: 'sonido_clip', clip: c, sonido: x.sonido })
+        break
+      }
+      case 'llenar': {
+        const c = num(x.clip)
+        if (c !== null && typeof x.llenar === 'boolean') ops.push({ op: 'llenar', clip: c, llenar: x.llenar })
         break
       }
       case 'cambiar_voz': {
@@ -1334,6 +1341,15 @@ export function aplicarOperaciones(
         }
         break
       }
+      case 'llenar': {
+        const c = clipEn(o.clip)
+        if (!c) fallos.push(`No existe el clip ${o.clip}.`)
+        else {
+          tl = llenarClip(tl, c.id, o.llenar)
+          cambios.push(o.llenar ? `El clip ${o.clip} llena el cuadro` : `El clip ${o.clip} cabe entero en el cuadro`)
+        }
+        break
+      }
       case 'cambiar_voz': {
         const v = tl.voces?.[Math.round(o.voz_n) - 1]
         if (!v) {
@@ -1466,7 +1482,7 @@ export function describirTimelineParaAgente(
           ? 'negro (el usuario alargó el video para que lo de encima siga)'
           : (nombres[tr.clip.fuente] ?? 'otro medio')
     lineas.push(
-      `  ${tr.indice + 1}. timeline ${tr.inicio.toFixed(2)}–${tr.fin.toFixed(2)} ← ${origen} ${tr.clip.entrada.toFixed(2)}–${tr.clip.salida.toFixed(2)}${extra}${tr.clip.mudo ? ' (sin sonido)' : tr.clip.sonido ? ` (sonido: ${JSON.stringify(tr.clip.sonido)})` : ''}`
+      `  ${tr.indice + 1}. timeline ${tr.inicio.toFixed(2)}–${tr.fin.toFixed(2)} ← ${origen} ${tr.clip.entrada.toFixed(2)}–${tr.clip.salida.toFixed(2)}${extra}${tr.clip.llenar ? ' (llena el cuadro)' : ''}${tr.clip.mudo ? ' (sin sonido)' : tr.clip.sonido ? ` (sonido: ${JSON.stringify(tr.clip.sonido)})` : ''}`
     )
   }
   if (tl.clips.length === 0) lineas.push('  (vacía)')
@@ -1619,6 +1635,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
 - {"op":"musica","volumen":V,"ducking":true|false}  volumen 0 a 1 de la música ya puesta (bajo la voz suele ir bien 0.2–0.4); ducking hace que baje sola cuando hay voz.
 - {"op":"quitar_musica"}
 - {"op":"sonido_clip","clip":N,"sonido":true|false}  quita o devuelve el sonido propio del clip N.
+- {"op":"llenar","clip":N,"llenar":true|false}  la foto o el video del clip N llena el cuadro (se agranda y se recorta lo que sobra, sin franjas negras) o cabe entero.
 - {"op":"cambiar_texto","texto_n":N,"tamano":1.5,"color":"#ffcc00","sin_caja":true,"caja":"#0a2540","fuente":"gruesa"}  también cambia el estilo del rótulo: tamano 0.5–6 (1 normal; 4–6 para una palabra que llena la pantalla), color #rrggbb, sin_caja (solo la letra con borde), caja (el color de la caja, #rrggbb), fuente: normal, gruesa, titular (condensada muy gruesa, para palabras enormes), impacto, elegante (serif de revista), cursiva (serif cursiva de revista), maquina. Para varias líneas usa \\n en "texto". Palabras resaltadas: en "texto" pon entre asteriscos las palabras clave («No es *timidez*») y "color_clave":"#rrggbb" les da su color. "animacion": cómo aparece: "rotulo" (aparece fundiéndose y crece un poco: limpio y profesional), "palabras" (palabra a palabra), "pintar" (la frase entera y cada palabra se pinta de color cuando se dice, como un karaoke; "pintado":"#rrggbb" es ese color, amarillo si no), "maquina" (letra a letra), "pop" (rebota), "subir", "juntar" (las letras entran separadas y se juntan: un título que se arma) o "golpe" (de golpe). "tiempos": [s, s, …] dice cuándo se dice cada palabra (segundos desde que empieza el rótulo, uno por palabra): con ellos «palabras» y «pintar» van al ritmo exacto de la voz.
 - {"op":"cambiar_voz","voz_n":N,"texto":"…","voz":"Kore","inicio":T,"volumen":V}  cambia la frase de narración N. Con "texto" o "voz", Recorte vuelve a generar SOLO esa frase (con la voz que ya tenía si no das otra). "inicio" la mueve, "volumen" 0–1.5.
 - {"op":"anadir_voz","inicio":T,"texto":"…","voz":"Kore"}  añade una frase de narración nueva en el segundo T (sin "voz", la de las demás frases).

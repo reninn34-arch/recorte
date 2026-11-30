@@ -268,6 +268,8 @@ export function Monitor({
   const imagenRef = useRef<HTMLImageElement | null>(null)
   const estiloImagen: React.CSSProperties = {
     visibility: vacia ? 'hidden' : 'visible',
+    // Llenar el cuadro: cubre el lienzo y se recorta lo que sobra (el MP4 recorta la misma ventana).
+    ...(clipActual?.llenar ? { objectFit: 'cover' } : {}),
     transform: z !== 1 ? `scale(${z.toFixed(4)})` : undefined,
     transformOrigin: cam.cx !== 0.5 || cam.cy !== 0.5 ? `${(cam.cx * 100).toFixed(3)}% ${(cam.cy * 100).toFixed(3)}%` : undefined,
     // El color y los efectos del clip (los mismos filtros que salen en el MP4).
@@ -620,7 +622,16 @@ export function Monitor({
             {tr && (
               <div className="monitor-transicion-fondo" style={{ background: tr.fondo }}>
                 {previoUrl && tr.sale.visible && (
-                  <img className={`monitor-imagen ${claveSale && salidas.listas[claveSale] ? 'monitor-salida' : ''}`} src={previoUrl} alt="" style={estiloCapaTransicion(tr.sale, `${idTransicion}-sale`, cw, tr.saleEncima ? 2 : 0)} />
+                  <img
+                    className={`monitor-imagen ${claveSale && salidas.listas[claveSale] ? 'monitor-salida' : ''}`}
+                    src={previoUrl}
+                    alt=""
+                    style={{
+                      ...estiloCapaTransicion(tr.sale, `${idTransicion}-sale`, cw, tr.saleEncima ? 2 : 0),
+                      // La foto tal cual del clip anterior (aún sin su cuadro de salida), como él: cubriendo si llena.
+                      ...(clipPrevio?.llenar && !(claveSale && salidas.listas[claveSale]) ? { objectFit: 'cover' as const } : {})
+                    }}
+                  />
                 )}
               </div>
             )}

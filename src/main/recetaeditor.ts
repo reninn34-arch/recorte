@@ -255,15 +255,18 @@ export async function proyectoDesdeReceta(
     const tipoTr = typeof m.transicion === 'string' && TRANSICIONES.some((x) => x.id === m.transicion) ? (m.transicion as TransicionClip) : undefined
     const durTr = num(m.entra, tipoTr && tipoTr !== 'fundido' ? 0.45 : transicion)
     const fundido = clips.length > 0 && durTr >= 0.1 ? { fundido: durTr, ...(tipoTr && tipoTr !== 'fundido' ? { transicion: tipoTr } : {}) } : {}
+    // Las fotos y los videos del kit llenan el cuadro (lo que sobra se recorta), sin franjas negras.
+    const lleno = medio ? { foto: medio, W: anchoR, H: altoR } : undefined
     if (medio && m.tipo === 'foto' && medio.tipo === 'imagen') {
-      const ajustes = camaraFoto(m, encuadre)
+      const ajustes = camaraFoto(m, encuadre, lleno)
       // Las zonas tapadas de la foto (una cara, una placa) siguen tapadas en el editor, como zonas del clip.
-      const zonas = m.tapar ? zonasDeClip(m.tapar, medio, ajustes, largo, anchoR, altoR) : []
+      const zonas = m.tapar ? zonasDeClip(m.tapar, medio, ajustes, largo, anchoR, altoR, true) : []
       clips.push({
         id: nuevoId('clip'),
         fuente: medio.id,
         entrada: 0,
         salida: largo,
+        llenar: true,
         ajustes,
         ...(zonas.length ? { zonas } : {}),
         ...fundido
@@ -273,12 +276,13 @@ export async function proyectoDesdeReceta(
       // En el kit los clips van sin su sonido; si el usuario lo quiere, lo activa en el editor.
       const inicio = pinza(num(m.inicio, 0), 0, Math.max(0, medio.duracion - MIN))
       const hasta = Math.min(medio.duracion, inicio + largo)
-      clips.push({ id: nuevoId('clip'), fuente: medio.id, entrada: inicio, salida: hasta, mudo: true, ajustes: encuadre, ...fundido })
+      const ajustes = camaraFoto({ acercar: false }, encuadre, lleno)
+      clips.push({ id: nuevoId('clip'), fuente: medio.id, entrada: inicio, salida: hasta, mudo: true, llenar: true, ajustes, ...fundido })
       // Si el tramo pide más de lo que dura el video, el kit se queda en su último cuadro: aquí, ese cuadro como foto.
       const falta = inicio + largo - hasta
       if (falta >= MIN) {
         const quieto = await ultimoCuadro(piezas, medio)
-        if (quieto) clips.push({ id: nuevoId('clip'), fuente: quieto.id, entrada: 0, salida: falta, ajustes: { ...encuadre, acercar: 0 } })
+        if (quieto) clips.push({ id: nuevoId('clip'), fuente: quieto.id, entrada: 0, salida: falta, llenar: true, ajustes })
         else fijo(a + (hasta - inicio), b)
       }
       editables += 1
