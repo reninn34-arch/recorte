@@ -12,7 +12,8 @@ import { spawnSync } from 'node:child_process'
  * - Con cuentas o servicios de verdad: modo-agente, flow-real, flow-referencias, google-sesion, configcodex (Codex
  *   instalado), antigravity y antigravity-reserva.
  * - Con la app abierta y el modelo de transcripción: e2e.
- * - Solo en Windows y Mac (bajan FFmpeg y Python como la app; corren en mac.yml): herramientas.
+ * - Solo en Windows y Mac: herramientas (baja FFmpeg y Python como la app; corre en mac.yml) y navegador (abre Edge
+ *   o Chrome como en esos sistemas; en el Linux de GitHub, Chrome no contesta por su puerto de depuración).
  * - Bajan modelos de IA de cientos de MB: kit, persona, roto, cielo y borrar.
  * - Dibujan con HyperFrames y Chrome (bajan GSAP de internet) y tardan minutos: explicativo, director, vista y
  *   subtitulos.
@@ -56,7 +57,6 @@ const PRUEBAS = [
   // La app.
   'marca',
   'atajos',
-  'navegador',
   'navegador-predeterminado',
   'actualizar-mac'
 ]

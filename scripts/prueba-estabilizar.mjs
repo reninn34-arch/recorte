@@ -29,7 +29,10 @@ try {
   assert.ok(Math.abs(Number(info.format.duration) - 4) < 0.2, `el tramo estabilizado debía durar 4 s: ${info.format.duration}`)
   const antes = movimiento(tiembla)
   const despues = movimiento(salida)
-  assert.ok(despues < antes * 0.7, `debía temblar menos: ${antes.toFixed(1)} → ${despues.toFixed(1)}`)
+  // Con qué FFmpeg y qué estabilizador (vid.stab o deshake), para entender un fallo en otro equipo.
+  const version = spawnSync('ffmpeg', ['-hide_banner', '-version'], { encoding: 'utf8' }).stdout.split('\n')[0]
+  const conVidstab = /vidstabdetect/.test(spawnSync('ffmpeg', ['-hide_banner', '-filters'], { encoding: 'utf8' }).stdout)
+  assert.ok(despues < antes * 0.7, `debía temblar menos: ${antes.toFixed(1)} → ${despues.toFixed(1)} (${version}, ${conVidstab ? 'vid.stab' : 'deshake'})`)
   assert.ok(avance > 0.9, `el avance debía llegar al final: ${avance}`)
   console.log(`estabilizar: el temblor baja de ${antes.toFixed(1)} a ${despues.toFixed(1)} (cambio medio entre cuadros), 4 s ✓`)
   console.log('prueba estabilizar: ok')
