@@ -40,6 +40,38 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.6.3',
+    fecha: '2026-11-30',
+    resumen: 'Un editor más ordenado: un solo menú, el inspector por pestañas, «Modo Pro» para las herramientas avanzadas y un monitor más grande. Y estabilizar y exportar funcionan con el FFmpeg más nuevo.',
+    novedades: [
+      {
+        icono: 'pantalla',
+        titulo: 'Más espacio para editar',
+        texto: 'Un solo menú a la izquierda, angosto mientras editas. El chat se pliega cuando editas a mano y el monitor crece. Los nombres de las herramientas, sin jerga.'
+      },
+      {
+        icono: 'sliders',
+        titulo: 'Inspector por pestañas',
+        texto: 'Al elegir un clip, sus ajustes salen ordenados en Básico, Audio, Velocidad, Animación, Color e IA. Solo ves las pestañas que sirven para ese clip.'
+      },
+      {
+        icono: 'settings',
+        titulo: 'Modo Pro',
+        texto: 'Un interruptor arriba a la derecha muestra las herramientas avanzadas: marcas, entrada y salida, «Extraer», borrar a un lado del cabezal y el monitor de origen. Viene apagado.'
+      },
+      {
+        icono: 'trash',
+        titulo: 'Fuera lo que sobraba',
+        texto: 'Se quitaron el recortador de reels de las primeras versiones y el modo paso a paso (Guion, Voz, Video). Las creaciones viejas con video se abren directo en el editor.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Estabilizar y exportar, arreglados',
+        texto: 'Estabilizar vuelve a quitar bien el temblor y las capas con fundido se exportan sin error con el FFmpeg más nuevo, el que baja la app en Windows.'
+      }
+    ]
+  },
+  {
     version: '0.6.2',
     fecha: '2026-11-30',
     resumen: 'Filtros de película por clip, la transición Nube, letras que se juntan y subtítulos palabra por palabra en los videos del agente.',
