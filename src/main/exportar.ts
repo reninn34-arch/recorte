@@ -948,10 +948,13 @@ async function exportarTimelineAhora(
           .map((x) => `,${x}`)
           .join('')
       : ''
-    const despues = `${giro}${animados.opacidad}${animados.desenfoque ?? desenfoque(desenfoqueCapa(timeline, c), anchoC)}${fundido},setpts=PTS+${c.inicio.toFixed(3)}/TB[capa${i}]`
+    // El fundido va antes de escalar: con «pop» o fotogramas clave el tamaño cambia en cada cuadro, y desde FFmpeg 9
+    // `fade` no acepta cuadros que cambian de tamaño («Frame size or format changed without filter graph
+    // reinitialization»). Da lo mismo antes que después: solo multiplica la transparencia.
+    const despues = `${giro}${animados.opacidad}${animados.desenfoque ?? desenfoque(desenfoqueCapa(timeline, c), anchoC)},setpts=PTS+${c.inicio.toFixed(3)}/TB[capa${i}]`
     if (!marco) {
       partes.push(
-        `[${k}:v]setpts=PTS-STARTPTS,fps=${fps},format=rgba${animados.ordenes}${voltear},scale=w='max(2,trunc(${anchoC}*${en(ex.ancho, 't')}*${en(ex.escala, 't')}/2)*2)':h=-2:eval=frame:flags=bicubic${recorte}${despues}`
+        `[${k}:v]setpts=PTS-STARTPTS,fps=${fps},format=rgba${animados.ordenes}${voltear}${fundido},scale=w='max(2,trunc(${anchoC}*${en(ex.ancho, 't')}*${en(ex.escala, 't')}/2)*2)':h=-2:eval=frame:flags=bicubic${recorte}${despues}`
       )
     } else {
       // A su tamaño de trabajo, volteada y recortada; con sus esquinas, su borde y su sombra; y luego a su tamaño.
@@ -982,7 +985,7 @@ async function exportarTimelineAhora(
         partes.push(`[msh${i}][mq2_${i}]overlay=format=auto,format=rgba[msom${i}]`)
         etiqueta = `msom${i}`
       }
-      partes.push(`[${etiqueta}]format=rgba,scale=w='max(2,trunc(${anchoC}*${en(ex.ancho, 't')}*${en(ex.escala, 't')}*${n3(K)}/2)*2)':h=-2:eval=frame:flags=bicubic${despues}`)
+      partes.push(`[${etiqueta}]format=rgba${fundido},scale=w='max(2,trunc(${anchoC}*${en(ex.ancho, 't')}*${en(ex.escala, 't')}*${n3(K)}/2)*2)':h=-2:eval=frame:flags=bicubic${despues}`)
     }
     const salida = `[conCapa${i}]`
     const T = `(t-${c.inicio.toFixed(3)})`

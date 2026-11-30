@@ -45,6 +45,7 @@ export function Editor({
   puente,
   onAviso,
   carpetaVideos,
+  pro = false,
   onMedios,
   onPendienteAplicada
 }: {
@@ -60,6 +61,8 @@ export function Editor({
   puente: React.RefObject<PuenteEditor | null>
   onAviso: (texto: string) => void
   carpetaVideos?: string
+  /** «Modo Pro»: con las herramientas de Premiere a la vista (marcas, entrada y salida, monitor de origen…). */
+  pro?: boolean
   /** La biblioteca de medios cambió (el proceso principal la guarda). */
   onMedios: (medios: MedioProyecto[]) => void
 }) {
@@ -666,6 +669,7 @@ export function Editor({
       />
       <TimelineEditor
         key={proyecto.id}
+        pro={pro}
         vistaPrevia={vistaPrevia}
         fps={proyecto.source.fps > 0 && proyecto.source.fps <= 60 ? proyecto.source.fps : 30}
         paneles={{ biblioteca: panelBiblioteca, inspector: panelInspector, transporte: panelTransporte }}
@@ -678,7 +682,7 @@ export function Editor({
         }
         panelMedios={
           <>
-            {origen && fuentes[origen] && (
+            {pro && origen && fuentes[origen] && (
               <MonitorOrigen
                 key={origen}
                 url={fuentes[origen].url}
@@ -700,7 +704,7 @@ export function Editor({
             )}
             <MediosPanel
               proyecto={proyecto}
-              onVer={(fuente) => setOrigen(fuente)}
+              onVer={pro ? (fuente) => setOrigen(fuente) : undefined}
               agregando={agregando}
               onAgregar={() => void agregarMedios()}
               onPoner={(fuente, donde) => {

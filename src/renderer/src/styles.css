@@ -50,13 +50,6 @@ button { cursor: pointer; }
 
 /* Estructura */
 
-.app {
-  display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  height: 100%;
-}
-
 .main {
   display: flex;
   flex-direction: column;
@@ -74,8 +67,6 @@ button { cursor: pointer; }
   flex: 1;
   min-height: 0;
 }
-
-.content.is-wide { grid-template-columns: minmax(0, 1fr); }
 
 .workspace {
   padding: 22px 24px 28px;
@@ -95,22 +86,6 @@ button { cursor: pointer; }
 
 /* Barra lateral */
 
-.sidebar {
-  border-right: 1px solid var(--line);
-  background: #0d0f0b;
-  padding: 18px 14px;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 4px 8px 22px;
-}
-
 .brand-mark {
   width: 30px;
   height: 30px;
@@ -129,46 +104,6 @@ button { cursor: pointer; }
 
 .nav { display: flex; flex-direction: column; gap: 4px; }
 
-.nav-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 10px;
-  border-radius: 9px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  text-align: left;
-}
-
-.nav-item:hover { background: var(--panel-2); color: var(--text); }
-
-.nav-item.is-active {
-  background: var(--panel-2);
-  border-color: var(--line);
-  color: var(--text);
-}
-
-.sidebar-foot {
-  margin-top: auto;
-  padding: 14px 10px 4px;
-  border-top: 1px solid var(--line);
-  color: var(--dim);
-  font-size: 11px;
-  line-height: 1.45;
-}
-
-.sidebar-foot p { margin: 6px 0 0; }
-
-.local-badge {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--accent);
-  font-weight: 600;
-  font-size: 11px;
-}
-
 .dot {
   width: 6px;
   height: 6px;
@@ -180,8 +115,8 @@ button { cursor: pointer; }
 /* Barra superior */
 
 .topbar {
-  height: 62px;
-  flex: 0 0 62px;
+  height: 48px;
+  flex: 0 0 48px;
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
@@ -781,74 +716,6 @@ button { cursor: pointer; }
 
 /* Recientes */
 
-.recientes {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-  min-height: 0;
-  overflow: hidden;
-}
-
-.recientes-title {
-  padding: 0 8px 6px;
-  color: var(--dim);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-}
-
-.recientes-vacio {
-  margin: 2px 8px 0;
-  color: var(--dim);
-  font-size: 11px;
-  line-height: 1.45;
-}
-
-.reciente {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 11.5px;
-  text-align: left;
-}
-
-.reciente:hover { background: var(--panel-2); color: var(--text); }
-
-.reciente.is-active {
-  background: var(--panel-2);
-  border-color: var(--line);
-  color: var(--text);
-}
-
-.reciente > span:last-child {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.reciente-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex: none;
-  background: var(--dim);
-}
-
-.reciente-dot.lista { background: var(--accent); }
-.reciente-dot.transcribiendo { background: var(--accent-2); }
-.reciente-dot.error { background: var(--danger); }
-
 /* Carga */
 
 .cargando {
@@ -904,12 +771,6 @@ button { cursor: pointer; }
 }
 
 @media (max-width: 920px) {
-  .app { grid-template-columns: 72px minmax(0, 1fr); }
-  .sidebar { padding: 14px 8px; }
-  .brand { justify-content: center; padding: 4px 0 22px; }
-  .brand-name, .nav-item span, .sidebar-foot p, .sidebar-foot .local-badge { display: none; }
-  .recientes { display: none; }
-  .nav-item { justify-content: center; }
   .content { grid-template-columns: 1fr; }
   .inspector { display: none; }
   .source-card { grid-template-columns: 140px minmax(0, 1fr); }
@@ -933,11 +794,6 @@ button { cursor: pointer; }
 /* Pantalla de bienvenida (sin proyectos) y botón de la barra lateral */
 .bienvenida { gap: 14px; text-align: center; }
 .bienvenida p { max-width: 360px; color: var(--muted, #9a9a9a); }
-.sidebar-nuevo { margin: 0 0 14px; width: 100%; justify-content: center; }
-@media (max-width: 920px) {
-  .sidebar-nuevo span { display: none; }
-  .sidebar-nuevo { padding: 8px 0; }
-}
 
 /* ===== Cara de editor: monitor + timeline + herramientas + agente ===== */
 
@@ -949,7 +805,7 @@ button { cursor: pointer; }
   gap: 0;
   padding: 0;
   overflow: hidden;
-  height: calc(100vh - 57px);
+  height: calc(100vh - 48px);
 }
 
 .editor {
@@ -1357,7 +1213,6 @@ button { cursor: pointer; }
   padding: 18px 32px;
   border-bottom: 1px solid var(--line);
 }
-.inicio-cabeza .brand { padding: 0; }
 .inicio-cuerpo {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 380px;
@@ -1652,7 +1507,6 @@ button { cursor: pointer; }
 }
 .agente-falta-logos { display: flex; gap: 6px; }
 .agente-falta p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
-.brand[role="button"] { cursor: pointer; }
 .crumb-boton { background: none; border: none; padding: 0; font: inherit; }
 .crumb-boton:hover { color: var(--text); }
 
@@ -1908,7 +1762,6 @@ button { cursor: pointer; }
 
 /* ===== Ajustes (Opciones) y lista de agentes ===== */
 .opciones { height: 100%; overflow-y: auto; background: var(--bg); }
-.content.is-wide .opciones { height: auto; overflow: visible; background: transparent; }
 .op-columna { max-width: 760px; margin: 0 auto; padding: 28px 24px 60px; display: flex; flex-direction: column; gap: 26px; }
 .op-volver { align-self: flex-start; }
 .op-encabezado { margin: 0; font-size: 24px; letter-spacing: -.02em; }
@@ -2459,6 +2312,12 @@ button { cursor: pointer; }
 .ed-insp .tl-detalle > .btn { flex: 1 1 auto; width: auto; padding-left: 8px; padding-right: 8px; }
 .ed-insp .tl-detalle > .tl-check, .ed-insp .tl-detalle > .tl-color { flex: 0 1 auto; }
 .ed-insp .tl-ajustes > .btn { width: auto; align-self: flex-start; }
+/* Las pestañas del inspector de un clip (Básico, Audio, Velocidad, Animación, Color, IA), como en CapCut. */
+.ed-insp-pestanas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
+.ed-insp-pestana { min-width: 0; padding: 5px 4px; overflow: hidden; text-overflow: ellipsis; border: none; border-radius: 7px; background: none; color: var(--muted); font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+.ed-insp-pestana:hover { background: var(--panel-2); color: var(--text); }
+.ed-insp-pestana.is-on { background: var(--panel-3); color: var(--accent); }
+.ed-insp-nota { margin: 0; font-size: 11.5px; line-height: 1.45; }
 .ed-bib-cuerpo > *, .ed-insp .tl-detalle > * { flex-shrink: 0; }
 /* Las tarjetas de la pestaña IA, en la columna estrecha de la biblioteca. */
 .ed-bib-cuerpo .panel { padding: 10px; border-radius: 8px; }
@@ -2482,11 +2341,14 @@ button { cursor: pointer; }
 .ed-atajos dt { font-size: 10.5px; }
 /* El chat del agente se pliega para dejar más sitio al editor. */
 .content.is-editor { position: relative; }
-.content.is-editor.is-chat-plegado { grid-template-columns: minmax(0, 1fr) 0; }
+/* Plegado, el chat deja una franja angosta con su pestaña, sin tapar el inspector. */
+.content.is-editor.is-chat-plegado { grid-template-columns: minmax(0, 1fr) 34px; }
 .content.is-editor.is-chat-plegado > .agente-panel { display: none; }
 .chat-plegar { position: absolute; z-index: 5; top: 50%; right: 320px; transform: translate(50%, -50%); display: grid; place-items: center; width: 22px; height: 44px; padding: 0; border: 1px solid var(--line-2); border-radius: 11px; background: var(--panel-2); color: var(--muted); }
 .chat-plegar:hover { color: var(--text); background: var(--panel-3); }
-.is-chat-plegado > .chat-plegar { right: 0; transform: translate(-4px, -50%); color: var(--accent); }
+.content.is-editor:has(.chat-creacion):not(.is-chat-plegado) > .chat-plegar { right: 380px; }
+.is-chat-plegado > .chat-plegar { right: 3px; transform: translateY(-50%); width: 28px; height: auto; padding: 10px 0; gap: 6px; border-radius: 14px; color: var(--accent); }
+.chat-plegar span { writing-mode: vertical-rl; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; }
 .ed .tl-carril.video { height: 54px; }
 .ed .tl-nombre.p-video { height: 54px; }
 .ed .tl-voz:not(.tl-sonido) .tl-onda { color: #ffffff2e; }
@@ -2617,16 +2479,6 @@ button { cursor: pointer; }
 .tl-nombre { padding-left: 8px; padding-right: 4px; gap: 2px; font-weight: 600; }
 
 /* En el editor, la barra de la app queda en íconos: más sitio para el monitor y la línea de tiempo. */
-.app.is-editor { grid-template-columns: 64px minmax(0, 1fr); }
-.app.is-editor .sidebar { padding: 14px 8px; }
-.app.is-editor .brand { justify-content: center; padding: 4px 0 22px; }
-.app.is-editor .brand-name,
-.app.is-editor .nav-item span,
-.app.is-editor .sidebar-nuevo span,
-.app.is-editor .sidebar-foot p,
-.app.is-editor .sidebar-foot .local-badge,
-.app.is-editor .recientes { display: none; }
-.app.is-editor .nav-item, .app.is-editor .sidebar-nuevo { justify-content: center; padding-left: 0; padding-right: 0; }
 .tl-marca-editor .tl-texto-input { width: 120px; }
 /* La barra del monitor siempre cabe: el tiempo se achica y lo menos usado se esconde antes de cortarse. */
 .ed-transporte { min-width: 0; overflow: hidden; }
@@ -2861,6 +2713,25 @@ button { cursor: pointer; }
 .bc-uso-barra { height: 5px; border-radius: 99px; background: var(--line); overflow: hidden; }
 .bc-uso-barra i { display: block; height: 100%; background: #7dd069; }
 .bc-uso-barra i.is-alto { background: var(--accent-2); }
+
+/* La misma barra, angosta: en el editor, solo los íconos (con su nombre al pasar el mouse). */
+.bc.is-angosta { width: 60px; align-items: center; gap: 6px; padding: 12px 8px; }
+.bc-marca-boton { padding: 2px 0 10px; border: none; background: transparent; cursor: pointer; }
+.bc-icono { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--muted); }
+.bc-icono:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
+.bc-icono:disabled { opacity: .55; cursor: default; }
+.bc-icono.is-activa { background: var(--panel-3); color: var(--text); }
+.bc-icono-nueva { border-color: var(--line-2); background: var(--panel-2); color: var(--text); margin-bottom: 4px; }
+.bc-icono-nueva:hover { border-color: var(--accent); }
+.bc-hueco { flex: 1; }
+.bc-abrir { width: 32px; height: 28px; color: var(--dim); }
+.bc-cerrar { display: grid; place-items: center; width: 28px; height: 28px; margin-left: auto; padding: 0; border: none; border-radius: 8px; background: transparent; color: var(--dim); }
+.bc-cerrar svg { transform: rotate(180deg); }
+.bc-cerrar:hover { background: var(--panel-2); color: var(--text); }
+.bc-accion-texto { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.escritorio-cuerpo > .main { overflow: hidden; }
+.topbar-pro { color: var(--text); font-weight: 500; cursor: pointer; }
+.workspace > .boton-volver { align-self: flex-start; }
 
 /* El inicio: la pregunta y la caja al centro, los tipos de video en chips y tus últimos videos abajo. */
 .ini { height: 100%; overflow-y: auto; display: flex; flex-direction: column; align-items: center; padding: 0 40px 32px; box-sizing: border-box; }

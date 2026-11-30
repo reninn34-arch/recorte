@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react'
 import type { EstadoUso } from '../../../shared/api'
 import type { Creacion } from '../../../shared/creacion'
 import type { Project } from '../../../shared/types'
-import { Icon } from '../Icons'
+import { Icon, type IconName } from '../Icons'
 
 /**
- * La barra de la izquierda, como en un chat con un agente: empezar una conversación nueva, editar un video a mano y,
+ * La barra de la izquierda, la misma en toda la app: empezar una conversación nueva, editar un video a mano y,
  * debajo, cada conversación (cada creación) por fecha con cómo va, y los proyectos que editas a mano. Abajo, cuánto le
- * queda al agente y a la voz, y Ajustes.
+ * queda al agente y a la voz, y Ajustes. En el editor sale angosta (solo los íconos) para dejarle sitio al monitor.
  */
 
 const DIA = 86_400_000
@@ -62,7 +62,15 @@ export function BarraChats({
   viendoVideos,
   onMisVideos,
   viendoEstilos,
-  onEstilos
+  onEstilos,
+  nombreProyecto,
+  viendoEditor,
+  onEditor,
+  viendoMarca,
+  onMarca,
+  angosta,
+  onAngosta,
+  viendoAjustes
 }: {
   creaciones: Creacion[]
   proyectos: Project[]
@@ -85,6 +93,17 @@ export function BarraChats({
   /** Si se está viendo la sección «Estilos». */
   viendoEstilos?: boolean
   onEstilos?: () => void
+  /** El proyecto abierto en el editor, para volver a él desde cualquier vista. */
+  nombreProyecto?: string
+  viendoEditor?: boolean
+  onEditor?: () => void
+  /** La marca del proyecto abierto (colores, letra y logo). */
+  viendoMarca?: boolean
+  onMarca?: () => void
+  /** Solo los íconos (en el editor); con `onAngosta` se abre o se cierra. */
+  angosta?: boolean
+  onAngosta?: () => void
+  viendoAjustes?: boolean
 }) {
   const [borrando, setBorrando] = useState<{ tipo: 'proyecto' | 'creacion'; id: string; nombre: string; ids?: string[] } | null>(null)
   const [enCursoBorrar, setEnCursoBorrar] = useState(false)
@@ -131,6 +150,60 @@ export function BarraChats({
   const agente = uso?.servicios.find((s) => s.id === agenteActivo) ?? uso?.servicios.find((s) => s.ventanas.length && s.id !== 'voz' && s.id !== 'flow')
   const voz = uso?.servicios.find((s) => s.id === 'voz')
 
+  // Lo que se ve siempre, ancha o angosta: el mismo orden y los mismos íconos.
+  const acciones: { id: string; nombre: string; titulo?: string; icono: IconName; activa?: boolean; desactivada?: boolean; accion: () => void }[] = [
+    ...(onEditor && nombreProyecto
+      ? [{ id: 'editor', nombre: 'Editor', titulo: `Volver a editar «${nombreProyecto}»`, icono: 'film' as const, activa: viendoEditor, accion: onEditor }]
+      : []),
+    {
+      id: 'mano',
+      nombre: importando ? 'Importando…' : 'Editar un video a mano',
+      titulo: 'Elige un video de tu equipo y edítalo tú',
+      icono: 'upload',
+      desactivada: importando,
+      accion: onEditarAMano
+    },
+    { id: 'videos', nombre: 'Mis videos', icono: 'layers', activa: viendoVideos, accion: onMisVideos },
+    ...(onEstilos ? [{ id: 'estilos', nombre: 'Estilos', icono: 'sparkles' as const, activa: viendoEstilos, accion: onEstilos }] : []),
+    ...(onMarca
+      ? [{ id: 'marca', nombre: 'Marca', titulo: 'Los colores, la letra y el logo de este video', icono: 'palette' as const, activa: viendoMarca, accion: onMarca }]
+      : [])
+  ]
+
+  if (angosta)
+    return (
+      <nav className="bc is-angosta" aria-label="Menú">
+        <button className="bc-marca bc-marca-boton" onClick={onNueva} title="Inicio" aria-label="Inicio">
+          <span className="brand-mark"><Icon name="scissors" size={16} /></span>
+        </button>
+        <button className="bc-icono bc-icono-nueva" onClick={onNueva} title="Nueva conversación" aria-label="Nueva conversación">
+          <Icon name="plus" size={17} />
+        </button>
+        {acciones.map((a) => (
+          <button
+            key={a.id}
+            className={`bc-icono ${a.activa ? 'is-activa' : ''}`}
+            onClick={a.accion}
+            disabled={a.desactivada}
+            title={a.titulo ?? a.nombre}
+            aria-label={a.nombre}
+            aria-current={a.activa ? 'page' : undefined}
+          >
+            <Icon name={a.icono} size={17} />
+          </button>
+        ))}
+        <span className="bc-hueco" />
+        <button className={`bc-icono ${viendoAjustes ? 'is-activa' : ''}`} onClick={onAjustes} title="Ajustes" aria-label="Ajustes">
+          <Icon name="settings" size={17} />
+        </button>
+        {onAngosta && (
+          <button className="bc-icono bc-abrir" onClick={onAngosta} title="Mostrar tus conversaciones y videos" aria-label="Abrir la barra">
+            <Icon name="chevron" size={15} />
+          </button>
+        )}
+      </nav>
+    )
+
   return (
     <nav className="bc" aria-label="Conversaciones">
       {borrando && (
@@ -170,22 +243,28 @@ export function BarraChats({
       <div className="bc-marca">
         <span className="brand-mark"><Icon name="scissors" size={16} /></span>
         <span className="brand-name">recorte</span>
+        {onAngosta && (
+          <button className="bc-cerrar" onClick={onAngosta} title="Dejar solo los íconos: más sitio para editar" aria-label="Achicar la barra">
+            <Icon name="chevron" size={15} />
+          </button>
+        )}
       </div>
 
       <button className="bc-nueva" onClick={onNueva}>
         <Icon name="plus" size={16} /> Nueva conversación
       </button>
-      <button className="bc-accion" onClick={onEditarAMano} disabled={importando}>
-        <Icon name="film" size={16} /> {importando ? 'Importando…' : 'Editar un video a mano'}
-      </button>
-      <button className={`bc-accion ${viendoVideos ? 'is-activa' : ''}`} onClick={onMisVideos}>
-        <Icon name="layers" size={16} /> Mis videos
-      </button>
-      {onEstilos && (
-        <button className={`bc-accion ${viendoEstilos ? 'is-activa' : ''}`} onClick={onEstilos}>
-          <Icon name="sparkles" size={16} /> Estilos
+      {acciones.map((a) => (
+        <button
+          key={a.id}
+          className={`bc-accion ${a.activa ? 'is-activa' : ''}`}
+          onClick={a.accion}
+          disabled={a.desactivada}
+          title={a.titulo}
+          aria-current={a.activa ? 'page' : undefined}
+        >
+          <Icon name={a.icono} size={16} /> {a.id === 'editor' ? <span className="bc-accion-texto">Editor · {nombreProyecto}</span> : a.nombre}
         </button>
-      )}
+      ))}
 
       <div className="bc-lista">
         {grupos.map((g) => (
@@ -280,7 +359,7 @@ export function BarraChats({
         </button>
       )}
 
-      <button className="bc-accion" onClick={onAjustes}>
+      <button className={`bc-accion ${viendoAjustes ? 'is-activa' : ''}`} onClick={onAjustes}>
         <Icon name="settings" size={16} /> Ajustes
       </button>
     </nav>

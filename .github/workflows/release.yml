@@ -16,7 +16,12 @@ permissions:
   contents: write
 
 jobs:
+  # Primero, todas las pruebas que no necesitan cuentas (las mismas de cada pull request): si una falla, no se publica.
+  pruebas:
+    uses: ./.github/workflows/comprobar.yml
+
   windows:
+    needs: pruebas
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7

@@ -24,7 +24,7 @@ function queCambio(antes: Timeline, despues: Timeline, nombreDe: (fuente: string
   // Lo que el resumen no cuenta (marcas, capas de ajuste, multicámara, pistas…).
   if ((antes.marcadores?.length ?? 0) !== (despues.marcadores?.length ?? 0)) return (despues.marcadores?.length ?? 0) > (antes.marcadores?.length ?? 0) ? 'Puso una marca' : 'Quitó una marca'
   if (JSON.stringify(antes.marcadores) !== JSON.stringify(despues.marcadores)) return 'Cambió una marca'
-  if (JSON.stringify(antes.ajustesCapa) !== JSON.stringify(despues.ajustesCapa)) return 'Cambió una capa de ajuste'
+  if (JSON.stringify(antes.ajustesCapa) !== JSON.stringify(despues.ajustesCapa)) return 'Cambió una capa de color'
   if (JSON.stringify(antes.multicam) !== JSON.stringify(despues.multicam)) return 'Cambió la multicámara'
   if (JSON.stringify(antes.pistas) !== JSON.stringify(despues.pistas)) return 'Cambió una pista (mezclador, ocultar o bloquear)'
   const d = duracionTimeline(despues) - duracionTimeline(antes)

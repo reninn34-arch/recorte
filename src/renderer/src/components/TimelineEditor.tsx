@@ -234,7 +234,7 @@ const HERRAMIENTAS: { id: Herramienta; nombre: string; tecla: string; icono: Ico
     icono: 'seleccion',
     para: 'elegir, mover y recortar (en la pista de video, recortar un borde corre todo lo de después: es el recorte de onda)'
   },
-  { id: 'rodar', nombre: 'Recorte rodado', tecla: 'N', icono: 'rodar', para: 'arrastra un corte entre dos clips: uno se alarga lo que el otro se acorta' },
+  { id: 'rodar', nombre: 'Mover el corte', tecla: 'N', icono: 'rodar', para: 'arrastra el corte entre dos clips: uno se alarga lo que el otro se acorta' },
   { id: 'deslizar', nombre: 'Deslizar', tecla: 'Y', icono: 'deslizar', para: 'arrastra un clip para mostrar otro tramo de su video sin moverlo ni cambiar su duración' },
   { id: 'desplazar', nombre: 'Desplazar', tecla: 'U', icono: 'desplazar', para: 'arrastra un clip entre sus vecinos: él no cambia y los de los lados se ajustan' },
   { id: 'cuchilla', nombre: 'Cuchilla', tecla: 'C', icono: 'scissors', para: 'cortar un clip donde hagas clic' },
@@ -276,6 +276,7 @@ export function TimelineEditor({
   duraciones,
   ponerSonido,
   paneles,
+  pro = false,
   importarLut,
   panelMedios,
   panelSubtitulos,
@@ -359,11 +360,16 @@ export function TimelineEditor({
   importarLut?: () => Promise<LutClip | null>
   /** Dónde se dibuja cada parte del editor: la biblioteca (izquierda), el inspector (derecha) y el transporte (bajo el monitor). */
   paneles: { biblioteca: HTMLElement | null; inspector: HTMLElement | null; transporte: HTMLElement | null }
+  /**
+   * «Modo Pro»: las herramientas de Premiere a la vista (marcas, entrada y salida, «Extraer» y borrar a un lado del
+   * cabezal). Sin él no salen ni en los botones ni en los menús, y sus teclas no hacen nada.
+   */
+  pro?: boolean
   /** La pestaña «Medios» de la biblioteca (los archivos del proyecto). */
   panelMedios?: ReactNode
   /** Los subtítulos animados con HyperFrames (estilo, colores y volver a animarlos). */
   panelSubtitulos?: ReactNode
-  /** Más pestañas de la biblioteca (los clips que propone la IA, la cola de renders…). */
+  /** Más pestañas de la biblioteca (historial, cámaras, gráficos, IA…). */
   pestanasExtra?: { id: string; nombre: string; icono: IconName; contenido: ReactNode }[]
   timeline: Timeline
   duracionFuente: number
@@ -493,6 +499,8 @@ export function TimelineEditor({
   const [zoom, setZoom] = useState(1)
   const [escribiendoTc, setEscribiendoTc] = useState(false)
   const [muestraViva, setMuestraViva] = useState<TransicionClip | null>(null)
+  /** La pestaña del inspector de un clip (como en CapCut): se queda al elegir otro clip. */
+  const [pestanaClip, setPestanaClip] = useState<PestanaClip>('basico')
   const [portadaAbierta, setPortadaAbierta] = useState(false)
 
   /** Q y W: borra lo que queda a la izquierda o a la derecha del cabezal en el clip de debajo y cierra el hueco. */
@@ -517,6 +525,10 @@ export function TimelineEditor({
   const [herramienta, setHerramienta] = useState<Herramienta>('seleccion')
   const [conIman, setConIman] = useState(true)
   const [rango, setRango] = useState<{ entrada?: number; salida?: number }>({})
+  // Sin Modo Pro no hay entrada ni salida: al apagarlo, se olvidan (si no, «Repetir» y exportar seguirían usándolas).
+  useEffect(() => {
+    if (!pro) setRango({})
+  }, [pro])
   const [repetir, setRepetir] = useState(false)
   const [marcaElegida, setMarcaElegida] = useState<string | null>(null)
   const [cortePrevio, setCortePrevio] = useState<number | null>(null)
@@ -576,6 +588,15 @@ export function TimelineEditor({
   const voz = useMemo(() => vozEnTimeline(tl, transcript), [tl, transcript])
 
   const clipElegido = elegido?.tipo === 'clip' ? lista.find((t) => t.clip.id === elegido.id) : undefined
+  // Las pestañas que tienen algo para este clip: una foto no tiene sonido ni velocidad, ni herramientas de IA.
+  const pestanasClip = clipElegido ? PESTANAS_CLIP.filter((p) => {
+    const f = clipElegido.clip.fuente
+    if (p.id === 'audio') return esVideo(f) && conSonido(f)
+    if (p.id === 'velocidad') return esVideo(f)
+    if (p.id === 'ia') return esVideo(f) && Boolean(onEstabilizar || onSepararPersona || onCambiarCielo || onRecortarObjeto || onBorrarObjeto)
+    return true
+  }) : []
+  const pestanaVista: PestanaClip = pestanasClip.some((p) => p.id === pestanaClip) ? pestanaClip : 'basico'
   const textoElegido = elegido?.tipo === 'texto' ? tl.textos.find((x) => x.id === elegido.id) : undefined
   /** El texto elegido como está en el cabezal (con sus fotogramas clave). */
   const textoAhora = textoElegido ? textoEn(textoElegido, Math.min(textoElegido.duracion, Math.max(0, tiempo - textoElegido.inicio))) : undefined
@@ -1373,8 +1394,12 @@ export function TimelineEditor({
       const video = esVideo(c.fuente)
       abrirMenu(e, [
         { nombre: 'Dividir aquí', atajo: 'S', accion: () => historial.aplicar(dividir(timeline, t)) },
-        { nombre: 'Borrar a la izquierda del cabezal', atajo: 'Q', desactivada: borrarHastaCabezal(timeline, tiempo, 'izquierda') === timeline, accion: () => accionHastaCabezal('izquierda') },
-        { nombre: 'Borrar a la derecha del cabezal', atajo: 'W', desactivada: borrarHastaCabezal(timeline, tiempo, 'derecha') === timeline, accion: () => accionHastaCabezal('derecha') },
+        ...(pro
+          ? [
+              { nombre: 'Borrar a la izquierda del cabezal', atajo: 'Q', desactivada: borrarHastaCabezal(timeline, tiempo, 'izquierda') === timeline, accion: () => accionHastaCabezal('izquierda') },
+              { nombre: 'Borrar a la derecha del cabezal', atajo: 'W', desactivada: borrarHastaCabezal(timeline, tiempo, 'derecha') === timeline, accion: () => accionHastaCabezal('derecha') }
+            ]
+          : []),
         { nombre: 'Duplicar', atajo: 'Ctrl+D', accion: () => historial.aplicar(duplicarClip(timeline, c.id)) },
         ...copiarCortar,
         { nombre: 'Pegar en el cabezal', atajo: 'Ctrl+V', desactivada: !portapapeles.current, accion: () => acciones.current.accionPegar() },
@@ -1408,7 +1433,7 @@ export function TimelineEditor({
       ])
       return
     }
-    const nombres: Record<string, string> = { texto: 'Texto', capa: 'Capa', sonido: 'Sonido', voz: 'Frase de voz', ajuste: 'Capa de ajuste', musica: 'Música' }
+    const nombres: Record<string, string> = { texto: 'Texto', capa: 'Capa', sonido: 'Sonido', voz: 'Frase de voz', ajuste: 'Capa de color', musica: 'Música' }
     abrirMenu(e, [
       { tipo: 'titulo', nombre: nombres[cual.tipo] ?? '' },
       ...(cual.tipo === 'texto' || cual.tipo === 'capa' || cual.tipo === 'sonido' ? copiarCortar : []),
@@ -1525,26 +1550,30 @@ export function TimelineEditor({
         }
       },
       {
-        nombre: 'Añadir una capa de ajuste aquí',
+        nombre: 'Añadir una capa de color aquí',
         accion: () => {
           const r = anadirAjusteCapa(timeline, Math.min(t, Math.max(0, total - DURACION_MINIMA)))
           historial.aplicar(r.timeline)
           onElegir({ tipo: 'ajuste', id: r.id })
         }
       },
-      {
-        nombre: 'Poner una marca aquí',
-        atajo: 'M',
-        accion: () => {
-          const r = ponerMarcador(timeline, t)
-          if (r.timeline !== timeline) historial.aplicar(r.timeline)
-          setMarcaElegida(r.id)
-        }
-      },
-      { tipo: 'separador' },
-      { nombre: 'Marcar la entrada aquí', atajo: 'I', accion: () => setRango((r) => ({ entrada: t, ...(r.salida !== undefined && r.salida > t ? { salida: r.salida } : {}) })) },
-      { nombre: 'Marcar la salida aquí', atajo: 'O', accion: () => setRango((r) => ({ ...(r.entrada !== undefined && r.entrada < t ? { entrada: r.entrada } : {}), salida: t })) },
-      ...(hayRango ? [{ nombre: 'Extraer entre la entrada y la salida', atajo: "'", accion: accionExtraer }] : []),
+      ...(pro
+        ? [
+            {
+              nombre: 'Poner una marca aquí',
+              atajo: 'M',
+              accion: () => {
+                const r = ponerMarcador(timeline, t)
+                if (r.timeline !== timeline) historial.aplicar(r.timeline)
+                setMarcaElegida(r.id)
+              }
+            },
+            { tipo: 'separador' as const },
+            { nombre: 'Marcar la entrada aquí', atajo: 'I', accion: () => setRango((r) => ({ entrada: t, ...(r.salida !== undefined && r.salida > t ? { salida: r.salida } : {}) })) },
+            { nombre: 'Marcar la salida aquí', atajo: 'O', accion: () => setRango((r) => ({ ...(r.entrada !== undefined && r.entrada < t ? { entrada: r.entrada } : {}), salida: t })) },
+            ...(hayRango ? [{ nombre: 'Extraer entre la entrada y la salida', atajo: "'", accion: accionExtraer }] : [])
+          ]
+        : []),
       { tipo: 'separador' },
       { nombre: 'Ver toda la línea de tiempo', accion: ajustar }
     ])
@@ -1639,6 +1668,8 @@ export function TimelineEditor({
       const r = cambiarAngulo(timeline, tiempo, Number(e.key) - 1, limiteFuente)
       if (r !== timeline) historial.aplicar(r)
     }
+    // Las de Premiere (borrar a un lado del cabezal, marcas, entrada y salida, Extraer), solo en Modo Pro.
+    else if (!pro && (['q', 'w', 'm', 'i', 'o'].includes(tecla) || e.key === "'")) return
     else if (tecla === 'q' && !e.shiftKey) accionHastaCabezal('izquierda')
     else if (tecla === 'w' && !e.shiftKey) accionHastaCabezal('derecha')
     else if (tecla === 'n') setHerramienta('rodar')
@@ -1739,13 +1770,17 @@ export function TimelineEditor({
               {tcCuadros(tiempo, fps)}
             </span>
             <div className="tr-botones" role="toolbar" aria-label="Transporte">
-              <button className={`tr-boton tr-llave ${rango.entrada !== undefined ? 'is-on' : ''}`} onClick={marcarEntrada} disabled={total <= 0} title="Marcar la entrada en el cabezal (I) · Mayús+I: ir a la entrada" aria-label="Marcar entrada">
-                {'{'}
-              </button>
-              <button className={`tr-boton tr-llave ${rango.salida !== undefined ? 'is-on' : ''}`} onClick={marcarSalida} disabled={total <= 0} title="Marcar la salida en el cabezal (O) · Mayús+O: ir a la salida" aria-label="Marcar salida">
-                {'}'}
-              </button>
-              <span className="tr-separador" />
+              {pro && (
+                <>
+                  <button className={`tr-boton tr-llave ${rango.entrada !== undefined ? 'is-on' : ''}`} onClick={marcarEntrada} disabled={total <= 0} title="Marcar la entrada en el cabezal (I) · Mayús+I: ir a la entrada" aria-label="Marcar entrada">
+                    {'{'}
+                  </button>
+                  <button className={`tr-boton tr-llave ${rango.salida !== undefined ? 'is-on' : ''}`} onClick={marcarSalida} disabled={total <= 0} title="Marcar la salida en el cabezal (O) · Mayús+O: ir a la salida" aria-label="Marcar salida">
+                    {'}'}
+                  </button>
+                  <span className="tr-separador" />
+                </>
+              )}
               <button className="tr-boton" onClick={() => onBuscar(0)} title="Ir al principio (Inicio)" aria-label="Ir al principio">
                 <Icon name="inicio" size={15} />
               </button>
@@ -1765,9 +1800,11 @@ export function TimelineEditor({
               <button className={`tr-boton tr-extra ${repetir ? 'is-on' : ''}`} onClick={() => setRepetir((r) => !r)} aria-pressed={repetir} title={hayRango ? 'Repetir entre la entrada y la salida' : 'Repetir todo el video'} aria-label="Repetir">
                 <Icon name="repetir" size={15} />
               </button>
-              <button className="tr-boton tr-extra" onClick={accionExtraer} disabled={!hayRango} title="Extraer: quita lo que hay entre la entrada y la salida y cierra el hueco (tecla ')" aria-label="Extraer entre entrada y salida">
-                <Icon name="extraer" size={15} />
-              </button>
+              {pro && (
+                <button className="tr-boton tr-extra" onClick={accionExtraer} disabled={!hayRango} title="Extraer: quita lo que hay entre la entrada y la salida y cierra el hueco (tecla ')" aria-label="Extraer entre entrada y salida">
+                  <Icon name="extraer" size={15} />
+                </button>
+              )}
               {onExportarCuadro && (
                 <button
                   className={`tr-boton tr-extra ${sacandoCuadro ? 'is-on' : ''}`}
@@ -2230,9 +2267,11 @@ export function TimelineEditor({
           >
             <Icon name="iman" size={15} />
           </button>
-          <button className="tl-herr" onClick={accionMarcador} disabled={total <= 0} title="Añadir una marca en el cabezal (M) · Mayús+M: ir a la siguiente" aria-label="Añadir marca">
-            <Icon name="marcador" size={15} />
-          </button>
+          {pro && (
+            <button className="tl-herr" onClick={accionMarcador} disabled={total <= 0} title="Añadir una marca en el cabezal (M) · Mayús+M: ir a la siguiente" aria-label="Añadir marca">
+              <Icon name="marcador" size={15} />
+            </button>
+          )}
         </div>
         {(() => {
           const m = tl.marcadores?.find((x) => x.id === marcaElegida)
@@ -2283,7 +2322,7 @@ export function TimelineEditor({
         {/* Según lo elegido, como en CapCut: lo que más se usa con eso, a mano. */}
         {(() => {
           const bajoCabezal = tl.clips.length > 0 && borrarHastaCabezal(timeline, tiempo, 'izquierda') !== timeline
-          if (clipElegido || (!elegido && bajoCabezal))
+          if (pro && (clipElegido || (!elegido && bajoCabezal)))
             return (
               <span className="tl-segun" role="group" aria-label="Para el clip">
                 <span className="tl-separador" />
@@ -2508,7 +2547,7 @@ export function TimelineEditor({
                   }}
                   disabled={total <= 0}
                 >
-                  + Capa de ajuste (color o desenfoque para todo lo de abajo)
+                  + Capa de color (cambia el color o desenfoca todo lo de abajo)
                 </button>
               )}
               {(tl.ajustesCapa ?? []).map((x) => (
@@ -2516,12 +2555,12 @@ export function TimelineEditor({
                   key={x.id}
                   className={`tl-rotulo tl-ajuste-capa ${(elegido?.tipo === 'ajuste' && elegido.id === x.id) || enVarios(x.id) ? 'is-elegido' : ''}`}
                   style={{ left: x.inicio * pps, width: Math.max(6, x.duracion * pps - 1) }}
-                  title="Capa de ajuste: cambia el color o desenfoca todo lo de abajo en este tramo"
+                  title="Capa de color: cambia el color o desenfoca todo lo de abajo en este tramo"
                   onContextMenu={(e) => menuDe(e, { tipo: 'ajuste', id: x.id })}
                     onPointerDown={(e) => sumar(e, { tipo: 'ajuste', id: x.id }) || arrastrarAjuste(e, x.id, 'mover')}
                 >
                   <span className="tl-asa izquierda" onPointerDown={(e) => arrastrarAjuste(e, x.id, 'inicio')} />
-                  {x.duracion * pps > 50 && <span className="tl-clip-texto">Ajuste</span>}
+                  {x.duracion * pps > 50 && <span className="tl-clip-texto">Color</span>}
                   <span className="tl-asa derecha" onPointerDown={(e) => arrastrarAjuste(e, x.id, 'fin')} />
                 </div>
               ))}
@@ -2814,7 +2853,9 @@ export function TimelineEditor({
                     ? capaElegida.grafico
                       ? 'Gráfico'
                       : 'Capa encima'
-                    : sonidoElegido
+                    : ajusteElegido
+                      ? 'Capa de color'
+                      : sonidoElegido
                       ? 'Sonido'
                       : musicaElegida
                         ? 'Música'
@@ -2977,26 +3018,44 @@ export function TimelineEditor({
               {(clipElegido.fin - clipElegido.inicio).toFixed(1)} s
             </span>
             <span className="tl-flex" />
-            <label className="tl-check" title="Sin su sonido: solo aporta imagen">
+            <div className="ed-insp-pestanas" role="tablist" aria-label="Ajustes del clip">
+              {pestanasClip.map((p) => (
+                <button
+                  key={p.id}
+                  role="tab"
+                  aria-selected={pestanaVista === p.id}
+                  className={`ed-insp-pestana ${pestanaVista === p.id ? 'is-on' : ''}`}
+                  title={p.para}
+                  onClick={() => setPestanaClip(p.id)}
+                >
+                  {p.nombre}
+                </button>
+              ))}
+            </div>
+            {pestanaVista === 'audio' && <label className="tl-check" title="Sin su sonido: solo aporta imagen">
               <input
                 type="checkbox"
                 checked={Boolean(clipElegido.clip.mudo)}
                 onChange={(e) => historial.aplicar(silenciarClip(timeline, clipElegido.clip.id, e.target.checked))}
               />
               Sin sonido
-            </label>
-            {onCambiarArchivo && (
+            </label>}
+            {pestanaVista === 'basico' && onCambiarArchivo && (
               <button className="btn small ghost" onClick={() => onCambiarArchivo(clipElegido.clip.id)} title="Pone otra foto u otro video en este mismo lugar">
                 <Icon name="image" size={14} /> Cambiar archivo
               </button>
             )}
-            <button className="btn small ghost" onClick={accionDuplicar}>
-              <Icon name="copy" size={14} /> Duplicar
-            </button>
-            <button className="btn small ghost" onClick={accionBorrar}>
-              <Icon name="trash" size={14} /> Borrar
-            </button>
-            {onSepararAudio && conSonido(clipElegido.clip.fuente) && !clipElegido.clip.rampa && (() => {
+            {pestanaVista === 'basico' && (
+              <>
+                <button className="btn small ghost" onClick={accionDuplicar}>
+                  <Icon name="copy" size={14} /> Duplicar
+                </button>
+                <button className="btn small ghost" onClick={accionBorrar}>
+                  <Icon name="trash" size={14} /> Borrar
+                </button>
+              </>
+            )}
+            {pestanaVista === 'audio' && onSepararAudio && conSonido(clipElegido.clip.fuente) && !clipElegido.clip.rampa && (() => {
               const suelto = (tl.sonidos ?? []).find((x) => x.deClip === clipElegido.clip.id)
               return suelto ? (
                 <button className="btn small ghost" onClick={() => historial.aplicar(unirAudio(timeline, suelto.id))} title="El sonido separado vuelve al clip (el clip vuelve a sonar).">
@@ -3013,7 +3072,7 @@ export function TimelineEditor({
                 </button>
               )
             })()}
-            {clipElegido.clip.anidado && (
+            {pestanaVista === 'basico' && clipElegido.clip.anidado && (
               <button
                 className="btn small ghost"
                 onClick={() => historial.aplicar(desanidarClip(timeline, clipElegido.clip.id))}
@@ -3022,7 +3081,12 @@ export function TimelineEditor({
                 <Icon name="layers" size={14} /> Desanidar ({clipElegido.clip.anidado.length})
               </button>
             )}
-            {onEstabilizar && esVideo(clipElegido.clip.fuente) && (
+            {pestanaVista === 'ia' && (
+              <p className="tl-dim ed-insp-nota">
+                Se hacen en tu equipo, sin gastar créditos. Para recortar o borrar un objeto, primero márcalo en Básico › Tapar una zona, con «Recortar» o «Borrar».
+              </p>
+            )}
+            {pestanaVista === 'ia' && onEstabilizar && esVideo(clipElegido.clip.fuente) && (
               <button
                 className="btn small ghost"
                 disabled={Boolean(estabilizando)}
@@ -3032,7 +3096,7 @@ export function TimelineEditor({
                 <Icon name="velocidad" size={14} /> {estabilizando === clipElegido.clip.id ? 'Estabilizando…' : 'Estabilizar'}
               </button>
             )}
-            {onSepararPersona && esVideo(clipElegido.clip.fuente) && (
+            {pestanaVista === 'ia' && onSepararPersona && esVideo(clipElegido.clip.fuente) && (
               <button
                 className="btn small ghost"
                 disabled={Boolean(separandoPersona)}
@@ -3047,7 +3111,7 @@ export function TimelineEditor({
                     : 'Separar a la persona'}
               </button>
             )}
-            {onRecortarObjeto && esVideo(clipElegido.clip.fuente) && clipElegido.clip.zonas?.some((x) => x.modo === 'recortar') && (
+            {pestanaVista === 'ia' && onRecortarObjeto && esVideo(clipElegido.clip.fuente) && clipElegido.clip.zonas?.some((x) => x.modo === 'recortar') && (
               <button
                 className="btn small ghost"
                 disabled={Boolean(separandoPersona)}
@@ -3062,7 +3126,7 @@ export function TimelineEditor({
                     : 'Recortar lo marcado'}
               </button>
             )}
-            {onCambiarCielo && esVideo(clipElegido.clip.fuente) && (
+            {pestanaVista === 'ia' && onCambiarCielo && esVideo(clipElegido.clip.fuente) && (
               <div className="ed-fila">
                 <select value={cieloElegido} onChange={(e) => setCieloElegido(e.target.value)} aria-label="El cielo nuevo">
                   <option value="atardecer">Atardecer</option>
@@ -3086,7 +3150,7 @@ export function TimelineEditor({
                 </button>
               </div>
             )}
-            {onBorrarObjeto && esVideo(clipElegido.clip.fuente) && clipElegido.clip.zonas?.some((x) => x.modo === 'borrar') && (
+            {pestanaVista === 'ia' && onBorrarObjeto && esVideo(clipElegido.clip.fuente) && clipElegido.clip.zonas?.some((x) => x.modo === 'borrar') && (
               <button
                 className="btn small ghost"
                 disabled={Boolean(separandoPersona)}
@@ -3102,6 +3166,7 @@ export function TimelineEditor({
               </button>
             )}
             <div className="tl-ajustes">
+              {pestanaVista === 'basico' && (
               <details className="ed-grupo" open={Boolean(clipElegido.clip.zonas?.length)}>
                 <summary className="ed-seccion">
                   Tapar una zona
@@ -3216,7 +3281,8 @@ export function TimelineEditor({
                   )
                 })}
               </details>
-              {esVideo(clipElegido.clip.fuente) && (
+              )}
+              {pestanaVista === 'velocidad' && esVideo(clipElegido.clip.fuente) && (
                 <>
                   <span className="ed-seccion">
                     Velocidad
@@ -3314,7 +3380,7 @@ export function TimelineEditor({
                   </div>}
                 </>
               )}
-              {esVideo(clipElegido.clip.fuente) && !clipElegido.clip.mudo && (
+              {pestanaVista === 'audio' && esVideo(clipElegido.clip.fuente) && !clipElegido.clip.mudo && (
                 <>
                   <span className="ed-seccion">
                     Sonido
@@ -3488,8 +3554,8 @@ export function TimelineEditor({
                     ]
                   ]
                 ] as const
-              ).map(([grupo, filas]) => (
-                <details key={grupo} className="ed-grupo" open={grupo === 'Encuadre' || grupo === 'Color' || filas.some(([clave]) => clipElegido.clip.ajustes?.[clave] !== undefined || Boolean((clipElegido.clip.claves as Record<string, unknown> | undefined)?.[clave]))}>
+              ).filter(([grupo]) => (PESTANA_DE_GRUPO[grupo] ?? 'color') === pestanaVista).map(([grupo, filas]) => (
+                <details key={grupo} className="ed-grupo" open={grupo === 'Encuadre' || grupo === 'Color' || grupo === 'Cámara' || filas.some(([clave]) => clipElegido.clip.ajustes?.[clave] !== undefined || Boolean((clipElegido.clip.claves as Record<string, unknown> | undefined)?.[clave]))}>
                   <summary className="ed-seccion">
                     {grupo}
                     {grupo !== 'Encuadre' && grupo !== 'Cámara' && filas.some(([clave]) => clipElegido.clip.ajustes?.[clave] !== undefined) && (
@@ -3586,6 +3652,8 @@ export function TimelineEditor({
               })}
                 </details>
               ))}
+              {pestanaVista === 'color' && (
+              <>
               <span className="ed-seccion">
                 LUT
                 {clipElegido.clip.lut && (
@@ -3649,6 +3717,9 @@ export function TimelineEditor({
                 onEmpezar={empezarAjuste}
                 onCambio={(canal, puntos) => deslizar(cambiarCurva(timeline, clipElegido.clip.id, canal, puntos))}
               />
+              </>
+              )}
+              {pestanaVista === 'animacion' && (
               <select
                 value=""
                 title="Un movimiento de cámara para el clip; con capas con profundidad encima se ve en 3D"
@@ -3664,12 +3735,16 @@ export function TimelineEditor({
                   </option>
                 ))}
               </select>
+              )}
+              {pestanaVista === 'color' && (
               <button
                 className="btn small ghost"
                 onClick={() => historial.aplicar(ajustarClip(timeline, clipElegido.clip.id, { saturacion: 0, contraste: 1.15 }))}
               >
                 B/N
               </button>
+              )}
+              {pestanaVista === 'basico' && (
               <button
                 className="btn small ghost"
                 disabled={!clipElegido.clip.ajustes}
@@ -3679,7 +3754,8 @@ export function TimelineEditor({
               >
                 Restablecer
               </button>
-              {clipElegido.indice > 0 && (
+              )}
+              {pestanaVista === 'animacion' && clipElegido.indice > 0 && (
                 <details className="ed-grupo" open>
                   <summary className="ed-seccion">
                     Transición de entrada
@@ -3808,10 +3884,10 @@ export function TimelineEditor({
               />
             )}
             <label className="ed-campo">
-              <span>Fusión</span>
+              <span>Mezcla</span>
               <select
                 value={capaElegida.fusion ?? 'normal'}
-                title="Cómo se mezcla con lo de debajo, como los modos de fusión de Premiere"
+                title="Cómo se mezcla con lo de debajo (pasa el mouse por cada opción para ver para qué sirve)"
                 onChange={(e) => historial.aplicar(cambiarCapa(timeline, capaElegida.id, { fusion: e.target.value === 'normal' ? undefined : (e.target.value as ModoFusion) }, medidas))}
               >
                 <option value="normal">Normal</option>
@@ -4218,7 +4294,7 @@ export function TimelineEditor({
           </>
         ) : ajusteElegido ? (
           <>
-            <b>Capa de ajuste</b>
+            <b>Capa de color</b>
             <span className="tl-dim">
               {tc(ajusteElegido.inicio)} · {ajusteElegido.duracion.toFixed(1)} s · vale para el video y las capas de abajo, no para los textos
             </span>
@@ -4601,15 +4677,21 @@ export function TimelineEditor({
               <dt>V · C · H</dt>
               <dd>Selección, cuchilla (corta donde haces clic) y mano</dd>
               <dt>N · Y · U</dt>
-              <dd>Recorte rodado, deslizar el contenido y desplazar el clip</dd>
+              <dd>Mover el corte, deslizar el contenido y desplazar el clip</dd>
               <dt>J · K · L</dt>
               <dd>Atrás 5 s, pausa, reproducir (otra vez L: adelante 5 s)</dd>
-              <dt>I · O</dt>
-              <dd>Marcar entrada y salida (con Mayús, ir a ellas)</dd>
-              <dt>'</dt>
-              <dd>Extraer lo que hay entre la entrada y la salida</dd>
-              <dt>M</dt>
-              <dd>Poner una marca (Mayús+M, ir a la siguiente)</dd>
+              {pro && (
+                <>
+                  <dt>I · O</dt>
+                  <dd>Marcar entrada y salida (con Mayús, ir a ellas)</dd>
+                  <dt>'</dt>
+                  <dd>Extraer lo que hay entre la entrada y la salida</dd>
+                  <dt>M</dt>
+                  <dd>Poner una marca (Mayús+M, ir a la siguiente)</dd>
+                  <dt>Q · W</dt>
+                  <dd>Borrar lo que queda a la izquierda o a la derecha del cabezal</dd>
+                </>
+              )}
               <dt>↑ ↓</dt>
               <dd>Ir al corte anterior o al siguiente</dd>
             </dl>
@@ -4622,6 +4704,19 @@ export function TimelineEditor({
     </div>
   )
 }
+
+/** Las pestañas del inspector de un clip, como en CapCut. */
+type PestanaClip = 'basico' | 'audio' | 'velocidad' | 'animacion' | 'color' | 'ia'
+const PESTANAS_CLIP: { id: PestanaClip; nombre: string; para: string }[] = [
+  { id: 'basico', nombre: 'Básico', para: 'Encuadre, tamaño, posición, recorte y tapar una zona' },
+  { id: 'audio', nombre: 'Audio', para: 'Volumen, fundidos, limpiar la voz y separar el sonido' },
+  { id: 'velocidad', nombre: 'Velocidad', para: 'Más rápido, más lento o una rampa que cambia a lo largo del clip' },
+  { id: 'animacion', nombre: 'Animación', para: 'Movimientos de cámara y cómo entra el clip' },
+  { id: 'color', nombre: 'Color', para: 'Luz, color, efectos, LUT y curvas' },
+  { id: 'ia', nombre: 'IA', para: 'Estabilizar, separar a la persona, cambiar el cielo, recortar o borrar un objeto' }
+]
+/** En qué pestaña va cada grupo de ajustes del clip (los que no están aquí, en Color). */
+const PESTANA_DE_GRUPO: Record<string, PestanaClip> = { Encuadre: 'basico', Transformar: 'basico', Recortar: 'basico', Cámara: 'animacion' }
 
 /** Si un recorrido es el mismo que otro (para reconocer el movimiento elegido en el menú). */
 /** Alinear con el cuadro (una sola) o entre ellas (varias), y repartirlas. */

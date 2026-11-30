@@ -109,7 +109,7 @@ export function SubtitulosAnimados({
 
   return (
     <div className="pz sub-hf">
-      <span className="ed-seccion">Animarlos con HyperFrames</span>
+      <span className="ed-seccion">Animarlos</span>
       <p className="tl-dim">
         Un estilo animado dibuja tus subtítulos encima del video. Los textos siguen aquí: si corriges uno, se vuelven a animar con el cambio.
       </p>
