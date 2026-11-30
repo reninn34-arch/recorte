@@ -32,6 +32,7 @@ import {
   finReal,
   textoEn,
   letraDe,
+  anclaDe,
   type LetraTL,
   marcoCapa,
   SOMBRA_CAPA,
@@ -899,7 +900,9 @@ async function exportarTimelineAhora(
           ? `,fade=t=out:st=${n3(Math.max(0, finReal(c) - 0.08))}:d=0.08:alpha=1`
           : '')
     // Con giro, la capa va en un lienzo cuadrado fijo (lo que ocupa en su punto más grande y girada).
-    const gira = Boolean(c.giro) || Boolean(c.fin?.giro) || Boolean(c.claves?.giro)
+    // El punto de anclaje: la capa gira y crece alrededor de él, así que también va en el lienzo (aunque no gire).
+    const ancla = anclaDe(c)
+    const gira = Boolean(c.giro) || Boolean(c.fin?.giro) || Boolean(c.claves?.giro) || Boolean(ancla)
     // Lo más grande que llega a ser (también por sus fotogramas clave).
     const anchoMax = Math.max(c.ancho, c.fin?.ancho ?? 0, ...(c.claves?.ancho ?? []).map((x) => x.v))
     // Esquinas, borde y sombra: la capa se trabaja a un tamaño fijo (el más grande que llega a tener) y luego se escala.
@@ -908,8 +911,10 @@ async function exportarTimelineAhora(
     const indicesMarco = (marco?.imagenes ?? []).map(() => n++)
     const K = marco?.K ?? 1
     const lado = Math.ceil((anchoC * anchoMax * K * 1.17 * Math.hypot(1, aspectoDe(c.fuente)) + 4) / 2) * 2
+    // Con anclaje, el lienzo pone ese punto en su centro (por eso es el doble de grande: la capa puede quedar toda a un lado).
+    const ladoLienzo = ancla ? lado * 2 : lado
     const giro = gira
-      ? `,pad=w=${lado}:h=${lado}:x='(ow-iw)/2':y='(oh-ih)/2':color=black@0:eval=frame,rotate=a='(${en(ex.giro, 't')})*PI/180':c=none:ow=${lado}:oh=${lado}`
+      ? `,pad=w=${ladoLienzo}:h=${ladoLienzo}:x='${ancla ? `ow/2-${n3(ancla.x)}*iw` : '(ow-iw)/2'}':y='${ancla ? `oh/2-${n3(ancla.y)}*ih` : '(oh-ih)/2'}':color=black@0:eval=frame,rotate=a='(${en(ex.giro, 't')})*PI/180':c=none:ow=${ladoLienzo}:oh=${ladoLienzo}`
       : ''
     // La opacidad y el desenfoque animados: FFmpeg recibe su valor en cada cuadro (sendcmd), sin calcular píxel a píxel.
     const animados = ordenesCapa(carpeta, timeline, c, i, fps, anchoC)
@@ -965,7 +970,10 @@ async function exportarTimelineAhora(
     }
     const salida = `[conCapa${i}]`
     const T = `(t-${c.inicio.toFixed(3)})`
-    const donde = `x='${anchoC}*${en(ex.x, T)}-w/2':y='${altoC}*${en(ex.y, T)}-h/2':eval=frame:eof_action=pass:enable='between(t,${c.inicio.toFixed(3)},${(c.inicio + c.duracion).toFixed(3)})'`
+    // Con anclaje, el lienzo está centrado en ese punto: donde queda al medir la capa por su ancho (sin su escala, que crece desde él).
+    const dx = ancla ? `+${n3(ancla.x - 0.5)}*${anchoC}*${en(ex.ancho, T)}` : ''
+    const dy = ancla ? `+${n3(ancla.y - 0.5)}*${anchoC}*${en(ex.ancho, T)}*${n3(aspectoDe(c.fuente))}` : ''
+    const donde = `x='${anchoC}*${en(ex.x, T)}${dx}-w/2':y='${altoC}*${en(ex.y, T)}${dy}-h/2':eval=frame:eof_action=pass:enable='between(t,${c.inicio.toFixed(3)},${(c.inicio + c.duracion).toFixed(3)})'`
     const modo = c.fusion ? MODOS_FUSION.find((m) => m.id === c.fusion) : undefined
     if (!modo) partes.push(`${capaBase}[capa${i}]overlay=${donde}${salida}`)
     else {
@@ -1472,6 +1480,8 @@ export function filtrosFfmpeg(f: FiltrosTL, entrada: string, salida: string, anc
   const cola: string[] = []
   if (f.grano) cola.push(`noise=alls=${Math.max(1, Math.round(30 * f.grano))}:allf=t`)
   if (f.vineta) cola.push(`vignette=angle=${(0.2 + 0.6 * f.vineta).toFixed(3)}`)
+  // La viñeta es un degradado de 8 bits: sin tramado sale en anillos. Un grano fijo (el mismo en cada cuadro, no pesa en el MP4) los reparte.
+  if (f.vineta && !f.grano) cola.push('noise=alls=2:allf=u')
   if (f.parpadeo) cola.push(`eq=brightness='${(0.045 * f.parpadeo).toFixed(4)}*sin(t*31)*sin(t*7.3)':eval=frame`)
   // El color sale en BT.709 y así se etiqueta: el codificador de la tarjeta AMD siempre lo marca como 709, y sin
   // convertirlo los colores vivos salían cambiados (un rojo 200 pasaba a 213).

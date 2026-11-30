@@ -131,6 +131,12 @@ function normalizarElemento(e: unknown): ElementoGrafico | null {
   return t
 }
 
+/**
+ * Un grano casi invisible (±2 niveles de 255) sobre los degradados: un degradado de 8 bits suave sale en bandas, y el MP4
+ * (H.264) las marca más. Con este tramado el codificador reparte los niveles y la banda se pierde. Es una baldosa fija de 64×64.
+ */
+const GRANO_DEGRADADO = `url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAFl0lEQVR42qVbW3LkIAwExve/MvsTZ7HcL02mKrXJjo1BCKm7Jc8xxmf8fPbeY4wx5pxj7z3mnI//Pz/3d/VTx0DjoTHP69H96Dl1vDoGe/Z5z9p7j/un3lAnMOf8/bkHOB9431cfVq9BRjyfdc6hLqrOCS3YLf6c91VvRLuNdqEaqd7HrH5eyxZTvU8Z5NwctAHIK87vlrqI7eQ5QbVDaudOb0LfIfevC7+vu3/q38l6Fjtz50DIzU9XOieOHogmg847Ox4q5rhjhI7FwwPqhS74qGCF/q1uWY3JjIPGYl7HjI6uq5u8mKtUV2XXIQ9gHoF2AAUqFzuQx1YDo2AOY4BaoApKKEChXVRGqDudHAUWcNki3WfuvT/OeuhYKOsid3f5mO2QwwvqvgSLXCrYJEHJGQSlODWOA15uk5Sh0TUPD0AurhaZ7AYLTm4xCG+wZ3fS+Gsjxxgf5+YOwalrEsir7k2PY3Ik0N/LuT8DKYkX1BRY0RoydLJrafxAsLyOeTGr1sWqLJAeAUWIXMpK8n5Kyh6bw9ggs1oCUZN4wWC2iz/p0XTx48EGlQWTqM4wPCMwCtvTYAUMixAs4wII5o8x/kNhdE5TssPADFrENziAGdtxEoY6H0jQ7aTaUQV5lWu7uOFcXR09FqzZ51JWRIFJ4XalJDlqnKBGNicXYOXRuoMgi5osfaTylVJsuvDbeZWbN/KGhdzELSJhjY6LK1VHxQHHUBX4Qsdk7r0/Xdyd8nCF2rpxQ+F55ZGOVT5wgHP1jkaoaHKiAjsVuTsP9pwrZVLJxyE7pgylwqxil05PZF6wmLSVxAaWPRKMj2ICcn0kq7m5qOP0+r1mgQ6uT/N7Ip4kR0/R5ZTOv8aqQbBDOzt4XgWpVNzoaAFu0x50GFFH5UqMNqOJpmUtJ6Elx6Cm5SSuLIa31UBo0Wn1B+FztQGKe6TiC8Iq9++Xk6KRUdw5dItgKY/BbKdBJPcxyH51dL4ExKTKcaL+suORZCerBf4882Jkp6vNK3KUVG8TEUYZ7RuS9MIBKOCwc6c4vhNZlBG/rVSl1eHX9wgKu1JUp4bgUqFjfwlCTaV8iAdYXSAVP1mpLK3uJAtXJK3LX+p1Kzk3qsrqYoLL007ecuCJqdZMIXqNc3vAt3QyodIuVaa1vFQudx523rOSsrRLiapBogInFvg6ZMmpymrOFRus2l6SVlacwVgVyOX8BHG6vgBnkHO917fkJnE7JW46QOOM67JUIsW9jgBqmas6f9I4lfJ/5J7suChDdhBk/X4lZ70agkFTNXnG+BjTcylSFWgVWIKiaAI3UxEzFUM7EV5B2q5ga7lAgrpUd0eSjhTfd2iT9RV2ydj93aqROlGDXEla9QekHRyuHVdVm1BmY1nhIYklnWBJBUjVFRKa/FcQpDhEffZy5S9VcVVZw9ULaaUG0FyWHRLw44x7OZjbbXNHpfLkPpfzXUBLyBniBSvJuYp7qxSWSuCO7LBUitJzAo3PZ69Oo0LiLSgQdc65KqchL0hEFcY0X7XBRAZTmn0agNIA5mp+icfaXmHmOq65AXWEq9SoVBvUpe5a9ROG6JjmrwcksnNSrnbMy5Ekl2rVuKki/OoR+lZkcI0NCIwwoNMteKbEihVUznuXKm8nrqREh6Qt1i20Ywz3FgoyyNWhk85QSXem0/Tdq3uO97uSfPWCy2n5sL20IZEn8NTFmU4qZoyRekDCmFJW5gqZaf9AJwgqj0xabFZKONDraclLDihtJRWnTlxIWCY7Pgtxe0ZSXA9BUllOCp7qTc/OM1HbTR17KSDBVFpHVJj3UFmq6BHqWsZHXBElSoNpmnPEyLm1Y5Kuvu94BjIaQ5FLoatOsQJlCnWsmGrj4lAS6dNmrN8OEddakvQCuP58xRXcy5NpgZUFV2Wkfx0tDkVDi/6GAAAAAElFTkSuQmCC)`
+
 /** Un gráfico limpio (lo que no se entiende se queda en lo de siempre). Null si no lleva nada que se vea. */
 export function normalizarGrafico(g: unknown): Grafico | null {
   if (!g || typeof g !== 'object') return null
@@ -219,7 +225,7 @@ export function htmlDeGrafico(g: Grafico, recursos: RecursosGrafico, escala = 1)
     const op = f.opacidad ?? 1
     caja.push(
       f.color2
-        ? `background:linear-gradient(${f.angulo ?? 90}deg, ${conAlfa(f.color, op)}, ${conAlfa(f.color2, op)})`
+        ? `background:${GRANO_DEGRADADO}, linear-gradient(${f.angulo ?? 90}deg, ${conAlfa(f.color, op)}, ${conAlfa(f.color2, op)})`
         : `background:${conAlfa(f.color, op)}`
     )
     caja.push(`border-radius:${px(f.radio)}`)

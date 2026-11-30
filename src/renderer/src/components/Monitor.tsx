@@ -61,6 +61,7 @@ import {
   SOMBRA_CAPA,
   porPalabras,
   letraDe,
+  anclaDe,
   salidaTexto,
   bucleTexto,
   textoEn,
@@ -798,6 +799,8 @@ export function Monitor({
                   top: `${y * 100}%`,
                   width: `${ancho * 100}%`,
                   transform: `translate(-50%, -50%) rotate(${b && !b.fin && b.giro !== undefined ? b.giro : e.giro}deg) scale(${e.escala})`,
+                  // El punto de anclaje: la capa gira y crece alrededor de él (sin él, de su centro).
+                  ...(anclaDe(c) ? { transformOrigin: `${anclaDe(c)!.x * 100}% ${anclaDe(c)!.y * 100}%` } : {}),
                   opacity: e.opacidad,
                   mixBlendMode: (MODOS_FUSION.find((m) => m.id === c.fusion)?.css ?? undefined) as React.CSSProperties['mixBlendMode'],
                   filter: `${sombra}${borrosa > 0.005 ? ` blur(${(borrosa * DESENFOQUE_MAX * cw).toFixed(2)}px)` : ''}`.trim() || undefined
@@ -825,6 +828,19 @@ export function Monitor({
                       borderWidth: `${marco.borde.toFixed(2)}px`,
                       borderColor: c.colorBorde ?? '#ffffff',
                       borderRadius: `${marco.radio.toFixed(2)}px`
+                    }}
+                  />
+                )}
+                {/* El punto de anclaje (con la capa elegida): arrástralo y la capa gira y crece desde ahí. */}
+                {elegida && !reproductor.reproduciendo && !c.bloqueado && !(c.redondeo || c.borde || c.sombraCapa) && (
+                  <PuntoAncla
+                    ancla={anclaDe(c) ?? { x: 0.5, y: 0.5 }}
+                    giro={b && !b.fin && b.giro !== undefined ? b.giro : e.giro}
+                    escala={e.escala}
+                    onCambio={(a, primero) => {
+                      const nueva = cambiarCapa(timeline, c.id, { ancla: a }, medios)
+                      if (primero) historial.aplicar(nueva)
+                      else historial.reemplazar(nueva)
                     }}
                   />
                 )}
@@ -1202,6 +1218,55 @@ function TextoAnimado({ texto, dt }: { texto: TextoTL; dt: number }) {
  * Los tiradores de la capa elegida: las cuatro esquinas cambian su tamaño (sobre su centro), el de arriba la gira y
  * los de los lados la recortan (como en Canva). Van sobre lo que se ve de ella (lo recortado no cuenta).
  */
+function PuntoAncla({
+  ancla,
+  giro,
+  escala,
+  onCambio
+}: {
+  ancla: { x: number; y: number }
+  giro: number
+  escala: number
+  /** `primero`: el primer movimiento abre un paso de deshacer; los demás lo amplían. */
+  onCambio: (a: { x: number; y: number }, primero: boolean) => void
+}) {
+  function empezar(e: React.PointerEvent<HTMLSpanElement>) {
+    e.stopPropagation()
+    e.preventDefault()
+    const caja = e.currentTarget.closest('.monitor-capa') as HTMLElement | null
+    if (!caja) return
+    const [w, h] = [Math.max(1, caja.offsetWidth), Math.max(1, caja.offsetHeight)]
+    const [x0, y0] = [e.clientX, e.clientY]
+    const rad = (giro * Math.PI) / 180
+    let primero = true
+    const mover = (ev: PointerEvent) => {
+      // El movimiento en la pantalla, deshecho el giro y la escala de la capa, es el que hay sobre la capa misma.
+      const dx = ev.clientX - x0
+      const dy = ev.clientY - y0
+      const lx = (dx * Math.cos(rad) + dy * Math.sin(rad)) / Math.max(0.05, escala)
+      const ly = (-dx * Math.sin(rad) + dy * Math.cos(rad)) / Math.max(0.05, escala)
+      const a = { x: Math.min(1, Math.max(0, ancla.x + lx / w)), y: Math.min(1, Math.max(0, ancla.y + ly / h)) }
+      onCambio({ x: Math.round(a.x * 1000) / 1000, y: Math.round(a.y * 1000) / 1000 }, primero)
+      primero = false
+    }
+    const soltar = () => {
+      window.removeEventListener('pointermove', mover)
+      window.removeEventListener('pointerup', soltar)
+    }
+    window.addEventListener('pointermove', mover)
+    window.addEventListener('pointerup', soltar)
+  }
+  return (
+    <span
+      className="monitor-ancla"
+      style={{ left: `${ancla.x * 100}%`, top: `${ancla.y * 100}%` }}
+      title="Punto de anclaje: la capa gira y crece desde aquí. Arrástralo para cambiarlo."
+      onPointerDown={empezar}
+      onClick={(e) => e.stopPropagation()}
+    />
+  )
+}
+
 function TiradoresCapa({
   recorte,
   elegida,

@@ -142,9 +142,11 @@ import { InspectorVoz, type GenerarVoz, type GrabarVoz } from './InspectorVoz'
 import { EstiloTexto, RomboTexto } from './EstiloTexto'
 import { alinearPiezas, cajaDePieza, moverPiezas, type Alineacion, type Pieza } from '../grupo'
 import type { Caja } from '../guias'
+import { traducirTecla } from '../../../shared/atajos'
 import { duplicarCapa, duplicarTexto, estiloDeCapa, estiloDeTexto, ordenarCapa, pegarEstiloCapa, pegarEstiloTexto, type EstiloCapa, type TextoTL } from '../../../shared/timeline'
 import { cambiarTextoEn, textoEn } from '../../../shared/timeline'
-import { LIMITE_BORDE_CAPA, CURVAS_CLAVE, curvaClaveCapa, type CurvaClave } from '../../../shared/timeline'
+import { LIMITE_BORDE_CAPA, CURVAS_CLAVE, bezierClaveCapa, curvaClaveCapa, type CurvaClave } from '../../../shared/timeline'
+import { CurvaLibre } from './CurvaLibre'
 import { DURACIONES_ANIMACION, durEntradaCapa, durSalidaCapa, durSalidaTexto, porPalabras, type SalidaCapa } from '../../../shared/timeline'
 import { reanclarTexto, rotuloEnMonitor } from '../rotulos'
 import { resumenGrafico } from '../../../shared/grafico'
@@ -1096,6 +1098,9 @@ export function TimelineEditor({
   }
   const empezarAjuste = () => (ajustando.current = false)
 
+  // La curva libre abierta (capa:ajuste:clave): vive aquí porque el rombo se vuelve a crear en cada dibujo.
+  const [curvaLibre, setCurvaLibre] = useState<string | null>(null)
+
   /** El rombo de fotograma clave de un ajuste de la capa elegida, con sus flechas a la clave anterior y la siguiente. */
   function RomboCapa({ clave, nombre, dt, valor }: { clave: ParametroClaveCapa; nombre: string; dt: number; valor: number }) {
     if (!capaElegida) return null
@@ -1129,18 +1134,35 @@ export function TimelineEditor({
         {aqui && siguiente && (
           <select
             className="ed-curva"
-            value={aqui.curva ?? 'suave'}
+            value={aqui.bezier ? 'libre' : (aqui.curva ?? 'suave')}
             title={`Cómo va ${nombre.toLowerCase()} de esta clave a la siguiente`}
             aria-label={`Curva de ${nombre} hasta la clave siguiente`}
             onClick={(e) => e.stopPropagation()}
-            onChange={(e) => historial.aplicar(curvaClaveCapa(timeline, c.id, clave, aqui.f, e.target.value as CurvaClave, medidas))}
+            onChange={(e) => {
+              if (e.target.value === 'libre') setCurvaLibre(`${c.id}:${clave}:${aqui.f}`)
+              else historial.aplicar(curvaClaveCapa(timeline, c.id, clave, aqui.f, e.target.value as CurvaClave, medidas))
+            }}
           >
             {CURVAS_CLAVE.map((x) => (
               <option key={x.id} value={x.id} title={x.para}>
                 {x.nombre}
               </option>
             ))}
+            <option value="libre" title="Dibuja la curva con dos tiradores">
+              Libre…
+            </option>
           </select>
+        )}
+        {aqui && siguiente && curvaLibre === `${c.id}:${clave}:${aqui.f}` && (
+          <CurvaLibre
+            key={`${c.id}:${clave}:${aqui.f}`}
+            bezier={aqui.bezier}
+            curva={aqui.curva}
+            onCambio={(b) => {
+              historial.aplicar(bezierClaveCapa(timeline, c.id, clave, aqui.f, b, medidas))
+              if (!b) setCurvaLibre(null)
+            }}
+          />
         )}
       </span>
     )
@@ -1565,11 +1587,22 @@ export function TimelineEditor({
     else historial.aplicar(nueva)
   }
 
+  // Los atajos que la persona cambió en Ajustes (la tecla de siempre → la nueva); se recargan al guardarlos.
+  const atajos = useRef<Record<string, string>>({})
+  useEffect(() => {
+    const cargar = () => void window.recorte.preferenciasCargar().then((p) => (atajos.current = p.atajos ?? {})).catch(() => {})
+    cargar()
+    window.addEventListener('recorte:atajos', cargar)
+    return () => window.removeEventListener('recorte:atajos', cargar)
+  }, [])
+
   const teclas = useRef<(e: KeyboardEvent) => void>(() => {})
   teclas.current = (e: KeyboardEvent) => {
     if (esCampoDeTexto(e.target)) return
     const ctrl = e.ctrlKey || e.metaKey
-    const tecla = e.key.toLowerCase()
+    // Sin Ctrl ni Alt, una letra cambiada vale como la de siempre (y la de siempre, si se fue a otra, no hace nada).
+    const tecla = ctrl || e.altKey ? e.key.toLowerCase() : traducirTecla(e.key.toLowerCase(), atajos.current)
+    if (tecla === '') return
     if (ctrl && tecla === 'z' && !e.shiftKey) historial.deshacer()
     else if (ctrl && (tecla === 'y' || (tecla === 'z' && e.shiftKey))) historial.rehacer()
     else if (ctrl && tecla === 'd') accionDuplicar()
@@ -3930,6 +3963,35 @@ export function TimelineEditor({
                 </span>
               </div>
             ))}
+            {!(capaElegida.redondeo || capaElegida.borde || capaElegida.sombraCapa) && (
+              <>
+                {(
+                  [
+                    ['x', 'Ancla ←→'],
+                    ['y', 'Ancla ↑↓']
+                  ] as const
+                ).map(([eje, nombre]) => (
+                  <div key={eje} className="tl-ajuste aj en-linea" title="El punto de la capa desde el que gira y crece (un brazo, desde el hombro). 50 % es el centro.">
+                    <span>
+                      <span className="tl-ajuste-nombre">{nombre}</span>
+                      <ValorArrastrable
+                        nombre={nombre}
+                        valor={Math.round((capaElegida.ancla?.[eje] ?? 0.5) * 100)}
+                        min={0}
+                        max={100}
+                        paso={1}
+                        formato={(v) => `${Math.round(v)} %`}
+                        porDefecto={50}
+                        onEmpezar={empezarAjuste}
+                        onCambio={(v) =>
+                          deslizar(cambiarCapa(timeline, capaElegida.id, { ancla: { x: capaElegida.ancla?.x ?? 0.5, y: capaElegida.ancla?.y ?? 0.5, [eje]: v / 100 } }, medidas))
+                        }
+                      />
+                    </span>
+                  </div>
+                ))}
+              </>
+            )}
             <div className="ed-opciones" role="group" aria-label="Voltear y recortar">
               <button className="chip" onClick={() => historial.aplicar(cambiarCapa(timeline, capaElegida.id, { x: 0.5, y: 0.5 }, medidas))}>
                 Centrar

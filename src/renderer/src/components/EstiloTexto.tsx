@@ -1,8 +1,11 @@
+import { useState } from 'react'
 import { ColorBoton, coloresDelProyecto } from './ControlesTexto'
+import { CurvaLibre } from './CurvaLibre'
 import {
   COLOR_BRILLO,
   LIMITE_BRILLO,
   cambiarTexto,
+  bezierClaveTexto,
   cambiarTextoEn,
   CURVAS_CLAVE,
   curvaClaveTexto,
@@ -45,6 +48,7 @@ export function RomboTexto({
   historial: Historial
   onBuscar: (t: number) => void
 }) {
+  const [libre, setLibre] = useState(false)
   const lista = t.claves?.[params[0]] ?? []
   const aqui = lista.find((x) => Math.abs(x.f - dt) < 0.034)
   const anterior = [...lista].reverse().find((x) => x.f < dt - 0.02)
@@ -82,11 +86,12 @@ export function RomboTexto({
       {aqui && siguiente && (
         <select
           className="ed-curva"
-          value={aqui.curva ?? 'suave'}
+          value={aqui.bezier ? 'libre' : (aqui.curva ?? 'suave')}
           title={`Cómo va ${n} de esta clave a la siguiente`}
           aria-label={`Curva de ${nombre} hasta la clave siguiente`}
           onClick={(e) => e.stopPropagation()}
           onChange={(e) => {
+            if (e.target.value === 'libre') return setLibre(true)
             let nueva = timeline
             for (const p of params) nueva = curvaClaveTexto(nueva, t.id, p, aqui.f, e.target.value as CurvaClave)
             historial.aplicar(nueva)
@@ -97,7 +102,22 @@ export function RomboTexto({
               {x.nombre}
             </option>
           ))}
+          <option value="libre" title="Dibuja la curva con dos tiradores">
+            Libre…
+          </option>
         </select>
+      )}
+      {aqui && siguiente && libre && (
+        <CurvaLibre
+          bezier={aqui.bezier}
+          curva={aqui.curva}
+          onCambio={(b) => {
+            let nueva = timeline
+            for (const p of params) nueva = bezierClaveTexto(nueva, t.id, p, aqui.f, b)
+            historial.aplicar(nueva)
+            if (!b) setLibre(false)
+          }}
+        />
       )}
     </span>
   )

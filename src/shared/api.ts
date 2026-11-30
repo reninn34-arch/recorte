@@ -96,12 +96,30 @@ export interface MedidaRender {
   memoria_libre_gb: number
 }
 
+/** Tu marca, para todos los proyectos: los nuevos empiezan con ella, y un proyecto puede tomarla o guardarla. */
+export interface MarcaGlobal {
+  name: string
+  primary: string
+  secondary: string
+  font: string
+  /** Un PNG, JPG o WebP copiado a la carpeta de datos de la app (así no se pierde si mueves el original). */
+  logo?: string
+}
+
 export interface Preferencias {
   avisoNotificacion: boolean
   avisoSonido: boolean
   novedadesVistas?: string
   /** Crear con IA: tras el plan, empezar sin esperar el «Hazlo» si el agente no tiene preguntas. */
   crearDirecto?: boolean
+  /** Equipo lento: el monitor usa copias de 720p de todo lo que pase de ese tamaño (el MP4 sale del original). */
+  equipoLento?: boolean
+  /** Atajos de teclado cambiados: la tecla de siempre de una acción → la nueva (ver shared/atajos.ts). */
+  atajos?: Record<string, string>
+  /** La guía de primer uso ya se vio (o se cerró). */
+  guiaVista?: boolean
+  /** Tu marca para todos los proyectos (null la borra al guardar). */
+  marca?: MarcaGlobal | null
 }
 
 /** Un proveedor que trabaja solo con su llave de API (endpoint compatible con OpenAI). */
@@ -384,6 +402,8 @@ export interface RecorteApi {
   flowLeerSaldos: () => Promise<EstadoFlow>
   /** Genera una imagen o un video en Flow; lo deja en la carpeta del proyecto o la creación. */
   flowGenerar: (destino: { creacion?: string; proyecto?: string }, pedido: PedidoFlow) => Promise<ResultadoFlow & { relativo: string }>
+  /** Elige un logo (PNG, JPG o WebP) y lo copia a la carpeta de datos de la app; devuelve su ruta, o null si se cancela. */
+  marcaElegirLogo: () => Promise<string | null>
   preferenciasCargar: () => Promise<Preferencias>
   preferenciasGuardar: (cambio: Partial<Preferencias>) => Promise<Preferencias>
   renderizarClip: (id: string, clipId: string) => Promise<RenderResultado>

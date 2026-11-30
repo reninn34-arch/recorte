@@ -1480,6 +1480,8 @@ button { cursor: pointer; }
   border-radius: 0.3em;
   background: #000000b0;
   color: #fff;
+  /* Arial, como el MP4 (libass): sin esto heredaba la letra de la interfaz (Segoe UI / Inter) y el rótulo se veía distinto. */
+  font-family: Arial, 'Liberation Sans', Helvetica, sans-serif;
   font-weight: 700;
   font-size: var(--rotulo, clamp(12px, 3.4cqw, 44px));
   line-height: 1.2;
@@ -2767,9 +2769,11 @@ button { cursor: pointer; }
 .tl-voz-panel select { max-width: 170px; }
 .tl-color { width: 28px; height: 24px; padding: 0; border: 1px solid var(--line-2); border-radius: 6px; background: none; cursor: pointer; }
 .monitor-rotulo { white-space: pre-line; }
-.monitor-rotulo.sin-caja { background: none !important; box-shadow: none !important; text-shadow: 0 0 4px #000, 0 2px 6px rgba(0, 0, 0, 0.9), 0 0 2px #000; }
-/* Letra oscura sin caja (tinta sobre papel): limpia, sin el halo negro que la emborrona. Igual que el MP4. */
-.monitor-rotulo.sin-caja.tinta { text-shadow: none; }
+/* El borde de siempre, como el del MP4 (ASS: contorno de 1/14 del tamaño y sombra de 2 px al 50 %): en `em`, para que mida lo mismo
+   a cualquier tamaño del monitor. Antes era un halo difuso en píxeles fijos: en un monitor chico se veía mucho más grueso que el MP4. */
+.monitor-rotulo.sin-caja { background: none !important; box-shadow: none !important; paint-order: stroke fill; -webkit-text-stroke: 0.143em #101010; text-shadow: 0.031em 0.031em 0 rgba(0, 0, 0, 0.5); }
+/* Letra oscura sin caja (tinta sobre papel): limpia, sin el borde negro que la emborrona. Igual que el MP4. */
+.monitor-rotulo.sin-caja.tinta { text-shadow: none; -webkit-text-stroke: 0; }
 
 /* Rótulo de varias líneas en el panel */
 .tl-texto-area { resize: vertical; min-height: 30px; line-height: 1.35; font-family: inherit; padding-top: 6px; padding-bottom: 6px; }
@@ -4164,3 +4168,6 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .tl-anim.sale { right: 0; }
 .tl-voz-nombre { margin-right: 5px; padding: 0 4px; border-radius: 3px; background: #0006; font-weight: 600; }
 .tl-segun { display: contents; }
+.ed-curva-libre { display: flex; flex-direction: column; gap: 4px; padding: 6px; margin-top: 4px; border-radius: 8px; background: var(--panel-2); width: max-content; }
+/* El punto de anclaje de una capa en el monitor: una mira que se arrastra. */
+.monitor-ancla { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid #fff; background: radial-gradient(circle, #ff3b6b 0 3px, transparent 3.5px); box-shadow: 0 0 0 1px #000a; cursor: crosshair; z-index: 6; touch-action: none; }

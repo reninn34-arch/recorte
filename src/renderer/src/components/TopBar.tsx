@@ -40,9 +40,11 @@ export function TopBar({
             <Icon name="play" size={16} /> {renderizando ? 'Renderizando…' : 'Render receta'}
           </button>
         )}
-        <button className="btn primary" onClick={onBatch} disabled={!puedeGenerar || generando}>
-          <Icon name="sparkles" size={16} /> {generando ? 'Buscando momentos…' : 'Generar lote'}
-        </button>
+        {(puedeGenerar || generando) && (
+          <button className="btn primary" onClick={onBatch} disabled={!puedeGenerar || generando}>
+            <Icon name="sparkles" size={16} /> {generando ? 'Buscando momentos…' : 'Generar lote'}
+          </button>
+        )}
       </div>
     </header>
   )

@@ -7,6 +7,7 @@ import { Editor } from './components/Editor'
 import { AvisoActualizacion } from './components/AvisoActualizacion'
 import { Novedades } from './components/Novedades'
 import { Inicio } from './components/Inicio'
+import { GuiaInicio } from './components/GuiaInicio'
 import { BarraChats, Escritorio } from './components/BarraChats'
 import { MisVideos } from './components/MisVideos'
 import { TiendaEstilos } from './components/TiendaEstilos'
@@ -82,6 +83,20 @@ export default function App() {
   const [progreso, setProgreso] = useState<Progreso | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [verNovedades, setVerNovedades] = useState(false)
+  // La guía de primer uso: sale sola una vez (hasta que se cierra) y se puede volver a ver desde Ajustes.
+  const [verGuia, setVerGuia] = useState(false)
+  const [tieneMarca, setTieneMarca] = useState(false)
+  useEffect(() => {
+    void window.recorte.preferenciasCargar().then((p) => {
+      setTieneMarca(Boolean(p.marca))
+      // Solo en el primer uso de verdad: quien ya vio novedades de una versión no la necesita.
+      if (!p.guiaVista && !p.novedadesVistas) setVerGuia(true)
+    }).catch(() => {})
+  }, [])
+  function cerrarGuia() {
+    setVerGuia(false)
+    void window.recorte.preferenciasGuardar({ guiaVista: true }).catch(() => {})
+  }
   const [cargando, setCargando] = useState(true)
   const [importando, setImportando] = useState(false)
   const [generando, setGenerando] = useState(false)
@@ -974,7 +989,7 @@ export default function App() {
     return (
       <>
         <Escritorio barra={barra}>
-          <Opciones agentes={agentes} onAviso={setAviso} onVolver={() => setVista('inicio')} onNovedades={() => setVerNovedades(true)} />
+          <Opciones agentes={agentes} onAviso={setAviso} onVolver={() => setVista('inicio')} onNovedades={() => setVerNovedades(true)} onGuia={() => setVerGuia(true)} />
         </Escritorio>
         {avisos}
       </>
@@ -1247,7 +1262,7 @@ export default function App() {
               {vista === 'marca' && (
                 <BrandView project={proyecto} onChange={cambiarMarca} onSave={guardarMarca} />
               )}
-              {vista === 'ajustes' && <Opciones agentes={agentes} onAviso={setAviso} onNovedades={() => setVerNovedades(true)} />}
+              {vista === 'ajustes' && <Opciones agentes={agentes} onAviso={setAviso} onNovedades={() => setVerNovedades(true)} onGuia={() => setVerGuia(true)} />}
             </div>
           )}
         </div>
@@ -1255,6 +1270,7 @@ export default function App() {
 
       {aviso && <Toast text={aviso} />}
         <AvisoActualizacion />
+        {verGuia && <GuiaInicio agentes={agentes} tieneMarca={tieneMarca} onAjustes={() => setVista('ajustes')} onCerrar={cerrarGuia} />}
         <Novedades forzar={verNovedades} onCerrar={() => setVerNovedades(false)} onEstilos={() => setVista('estilos')} />
     </div>
   )

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ACCIONES_ATAJO, normalizarAtajos } from '../../../shared/atajos'
 import type { EstadoSistema, Herramienta, MedidaRender, Preferencias } from '../../../shared/api'
 import type { AjustesIA } from '../../../shared/types'
 import type { Agentes } from '../hooks/agentes'
@@ -63,6 +64,54 @@ function TamanoInterfaz() {
         <button className={`btn small ${e.automatica ? 'primary' : 'ghost'}`} onClick={() => fijar(null)} title="Según el tamaño de la ventana (Ctrl 0)">
           Automático
         </button>
+      </div>
+    </div>
+  )
+}
+
+/** Los atajos de una sola letra de la línea de tiempo: se elige una acción, se pulsa la letra nueva. */
+function EditorAtajos({ atajos, onCambiar }: { atajos: Record<string, string>; onCambiar: (a: Record<string, string>) => void }) {
+  const [esperando, setEsperando] = useState<string | null>(null)
+  const [aviso, setAviso] = useState('')
+  useEffect(() => {
+    if (!esperando) return
+    const tecla = (e: KeyboardEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.key === 'Escape') return setEsperando(null)
+      const letra = e.key.toLowerCase()
+      if (!/^[a-z]$/.test(letra) || e.ctrlKey || e.metaKey || e.altKey) return setAviso('Pulsa una letra sola, de la A a la Z.')
+      const siguiente = { ...atajos }
+      if (letra === esperando) delete siguiente[esperando]
+      else siguiente[esperando] = letra
+      const limpio = normalizarAtajos(siguiente)
+      if (letra !== esperando && limpio[esperando] !== letra) setAviso(`La ${letra.toUpperCase()} ya la usa otra acción.`)
+      else setAviso('')
+      onCambiar(limpio)
+      setEsperando(null)
+    }
+    window.addEventListener('keydown', tecla, true)
+    return () => window.removeEventListener('keydown', tecla, true)
+  }, [esperando, atajos, onCambiar])
+  return (
+    <div className="op-fila" style={{ display: 'block' }}>
+      <div className="op-fila-texto">
+        <strong>Atajos de la línea de tiempo</strong>
+        <span>Cambia la letra de cada acción. Con Ctrl y las flechas todo sigue igual.</span>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 6, marginTop: 10 }}>
+        {ACCIONES_ATAJO.map((a) => (
+          <div key={a.tecla} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <span>{a.nombre}</span>
+            <button className={`btn small ${esperando === a.tecla ? 'primary' : 'ghost'}`} onClick={() => { setAviso(''); setEsperando(esperando === a.tecla ? null : a.tecla) }} title="Cambiar la letra">
+              {esperando === a.tecla ? 'Pulsa una letra…' : (atajos[a.tecla] ?? a.tecla).toUpperCase()}
+            </button>
+          </div>
+        ))}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10 }}>
+        <button className="btn small ghost" disabled={Object.keys(atajos).length === 0} onClick={() => onCambiar({})}>Restablecer</button>
+        {aviso && <span className="op-fila-texto" role="status">{aviso}</span>}
       </div>
     </div>
   )
@@ -216,12 +265,15 @@ export function Opciones({
   agentes,
   onAviso,
   onVolver,
-  onNovedades
+  onNovedades,
+  onGuia
 }: {
   agentes: Agentes
   onAviso: (t: string) => void
   onVolver?: () => void
   onNovedades?: () => void
+  /** Vuelve a mostrar la guía de primer uso. */
+  onGuia?: () => void
 }) {
   const [sistema, setSistema] = useState<EstadoSistema | null>(null)
   const [midiendo, setMidiendo] = useState(false)
@@ -533,6 +585,28 @@ export function Opciones({
 
         {ver('general', 'avisos notificacion sonido') && (
           <>
+        <Seccion titulo="Rendimiento">
+          <div className="op-fila">
+            <span className="op-icono"><Icon name="sliders" size={16} /></span>
+            <div className="op-fila-texto">
+              <strong>Mi equipo es lento</strong>
+              <span>El monitor usa copias livianas (720p) de tus videos grandes para que la reproducción no se trabe. El video que exportas sale siempre del original. Se aplica al abrir un proyecto.</span>
+            </div>
+            <div className="op-fila-lado">
+              {prefs && <Interruptor etiqueta="Activado" activo={Boolean(prefs.equipoLento)} onCambiar={(v) => void prefsCambio({ equipoLento: v })} />}
+            </div>
+          </div>
+        </Seccion>
+        <Seccion titulo="Atajos">
+          {prefs && (
+            <EditorAtajos
+              atajos={prefs.atajos ?? {}}
+              onCambiar={(a) => {
+                void prefsCambio({ atajos: a }).then(() => window.dispatchEvent(new Event('recorte:atajos')))
+              }}
+            />
+          )}
+        </Seccion>
         <Seccion titulo="Avisos">
           <div className="op-fila">
             <span className="op-icono"><Icon name="clock" size={16} /></span>
@@ -611,6 +685,18 @@ export function Opciones({
           <>
         <Seccion titulo="Versión">
           <FilaVersion onNovedades={onNovedades} />
+          {onGuia && (
+            <div className="op-fila">
+              <span className="op-icono"><Icon name="gift" size={16} /></span>
+              <div className="op-fila-texto">
+                <strong>Guía de inicio</strong>
+                <span>Los pasos para empezar: agente, herramientas de video, tu marca y tu primer video.</span>
+              </div>
+              <div className="op-fila-lado">
+                <button className="btn small ghost" onClick={onGuia}>Ver la guía</button>
+              </div>
+            </div>
+          )}
         </Seccion>
           </>
         )}

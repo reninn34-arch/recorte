@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { avanceCurva, type ClaveTL } from '../../../shared/timeline'
+import { avanceClave, type ClaveTL } from '../../../shared/timeline'
 
 /**
  * La mini línea de tiempo de un ajuste animado, debajo de su fila (como en «Controles de efectos»):
@@ -53,7 +53,7 @@ export function CarrilClaves({
     const i = claves.findIndex((x) => x.f > f)
     const a = claves[i - 1]
     const b = claves[i]
-    return a.v + (b.v - a.v) * avanceCurva(a.curva, (f - a.f) / Math.max(1e-6, b.f - a.f))
+    return a.v + (b.v - a.v) * avanceClave(a, (f - a.f) / Math.max(1e-6, b.f - a.f))
   }
   const puntos = Array.from({ length: 61 }, (_, i) => {
     const f = desde + (largo * i) / 60

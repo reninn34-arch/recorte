@@ -1024,6 +1024,12 @@ export interface CapaTL {
   desde?: number
   /** Giro al empezar, en grados (positivo = a favor del reloj). */
   giro?: number
+  /**
+   * El punto de anclaje: el punto de la capa (en fracción de ella: 0,0 su esquina de arriba a la izquierda, 1,1 la de abajo a la
+   * derecha) alrededor del cual gira y crece. Sin él, el centro. Sirve para armar un personaje con piezas (un brazo gira desde el
+   * hombro). x e y siguen siendo donde va el centro de la capa sin girar. No vale con esquinas redondeadas, borde o sombra (ver anclaDe).
+   */
+  ancla?: { x: number; y: number }
   /** Si se mueve: dónde, de qué tamaño y con qué giro termina (si no, se queda quieta). */
   fin?: FinCapa
   /**
@@ -2402,6 +2408,7 @@ export function normalizarCapas(entrada: unknown, total: number, medios: Record<
       ...(c.fusion && MODOS_FUSION.some((m) => m.id === c.fusion) ? { fusion: c.fusion } : {}),
       ...(normalizarSigue(c.sigue) ? { sigue: normalizarSigue(c.sigue) } : {}),
       ...(normalizarRecorte(c.recorte) ? { recorte: normalizarRecorte(c.recorte) } : {}),
+      ...(normalizarAncla(c.ancla) ? { ancla: normalizarAncla(c.ancla) } : {}),
       ...(c.voltearH === true ? { voltearH: true } : {}),
       ...(c.voltearV === true ? { voltearV: true } : {}),
       ...(typeof c.orden === 'number' && Number.isFinite(c.orden) && Math.round(c.orden) !== 0 ? { orden: Math.max(-999, Math.min(999, Math.round(c.orden))) } : {}),
@@ -2914,7 +2921,38 @@ export interface ClaveTL {
   v: number
   /** Cómo va de esta clave a la siguiente (sin ella, suave: arranca y llega despacio). */
   curva?: CurvaClave
+  /** Una curva libre (cubic-bezier como en CSS: x1, y1, x2, y2): manda sobre `curva`. Solo en las claves de capas y textos. */
+  bezier?: Bezier
 }
+
+/** Una curva cubic-bezier de suavizado: los dos puntos de control (x entre 0 y 1; y puede pasarse, de -1 a 2). */
+export type Bezier = [number, number, number, number]
+/** La curva libre limpia, o undefined si no es válida. */
+export function normalizarBezier(b: unknown): Bezier | undefined {
+  if (!Array.isArray(b) || b.length !== 4 || b.some((v) => typeof v !== 'number' || !Number.isFinite(v))) return undefined
+  const r = (v: number) => Math.round(v * 1000) / 1000
+  return [r(pinza(b[0], 0, 1)), r(pinza(b[1], -1, 2)), r(pinza(b[2], 0, 1)), r(pinza(b[3], -1, 2))]
+}
+/** Cuánto ha avanzado (0 a 1, o más si se pasa) a la fracción `k` del tramo con una curva libre. */
+export function avanceBezier(b: Bezier, k: number): number {
+  if (k <= 0) return 0
+  if (k >= 1) return 1
+  const eje = (t: number, a: number, c: number) => 3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t ** 2 * c + t ** 3
+  let lo = 0
+  let hi = 1
+  for (let i = 0; i < 40; i++) {
+    const m = (lo + hi) / 2
+    if (eje(m, b[0], b[2]) < k) lo = m
+    else hi = m
+  }
+  return eje((lo + hi) / 2, b[1], b[3])
+}
+/** El avance de una clave a la siguiente: su curva libre si la tiene; si no, la de siempre. */
+export function avanceClave(c: Pick<ClaveTL, 'curva' | 'bezier'>, k: number): number {
+  return c.bezier ? avanceBezier(c.bezier, k) : avanceCurva(c.curva, k)
+}
+/** Lo que define cómo va una clave (curva o curva libre), para conservarlo al cambiar su valor. */
+const formaDe = (x: Pick<ClaveTL, 'curva' | 'bezier'> | undefined): Pick<ClaveTL, 'curva' | 'bezier'> => (x?.bezier ? { bezier: x.bezier } : x?.curva ? { curva: x.curva } : {})
 
 /** Las curvas de suavizado de un fotograma clave a otro (como en After Effects o HyperFrames). */
 export type CurvaClave = 'lineal' | 'suave' | 'acelera' | 'frena' | 'rebote'
@@ -2941,6 +2979,16 @@ function exprCurva(curva: CurvaClave | undefined, k: string): string {
   if (curva === 'rebote') return `(1+2.70158*pow(${k}-1,3)+1.70158*pow(${k}-1,2))`
   return `${k}*${k}*(3-2*${k})`
 }
+/** La curva libre como expresión de FFmpeg: 16 tramos rectos de la curva (más que de sobra para verse igual). */
+function exprBezier(b: Bezier, k: string): string {
+  const N = 16
+  const y = Array.from({ length: N + 1 }, (_, i) => avanceBezier(b, i / N))
+  const r = (v: number) => (Math.round(v * 10000) / 10000).toString()
+  return `(${r(y[0])}${y
+    .slice(1)
+    .map((v, i) => `+${r(v - y[i])}*clip(${k}*${N}-${i},0,1)`)
+    .join('')})`
+}
 const esCurva = (c: unknown): c is CurvaClave => typeof c === 'string' && c !== 'suave' && CURVAS_CLAVE.some((x) => x.id === c)
 export type ClavesClip = Partial<Record<ParametroClave, ClaveTL[]>>
 export const MAX_CLAVES = 12
@@ -2957,7 +3005,7 @@ function normalizarClaves(entrada: unknown): ClavesClip | undefined {
     const puntos: ClaveTL[] = []
     for (const x of [...lista].sort((a, b) => (a?.f ?? 0) - (b?.f ?? 0))) {
       if (!x || typeof x.f !== 'number' || typeof x.v !== 'number' || !Number.isFinite(x.f) || !Number.isFinite(x.v)) continue
-      const punto: ClaveTL = { f: Math.round(Math.max(0, x.f) * 1000) / 1000, v: Math.round(pinza(x.v, min, max) * 1000) / 1000, ...(esCurva(x.curva) ? { curva: x.curva } : {}) }
+      const punto: ClaveTL = { f: Math.round(Math.max(0, x.f) * 1000) / 1000, v: Math.round(pinza(x.v, min, max) * 1000) / 1000, ...(normalizarBezier(x.bezier) ? { bezier: normalizarBezier(x.bezier)! } : esCurva(x.curva) ? { curva: x.curva } : {}) }
       // Dos en el mismo cuadro: vale la última.
       if (puntos.length && punto.f - puntos[puntos.length - 1].f < MISMA_CLAVE) puntos[puntos.length - 1] = punto
       else puntos.push(punto)
@@ -2975,7 +3023,7 @@ export function valorClave(lista: ClaveTL[], f: number): number {
     const b = lista[i + 1]
     if (f < b.f) {
       const k = (f - a.f) / (b.f - a.f)
-      return a.v + (b.v - a.v) * avanceCurva(a.curva, k)
+      return a.v + (b.v - a.v) * avanceClave(a, k)
     }
   }
   return lista[lista.length - 1].v
@@ -2999,7 +3047,7 @@ export function exprClave(lista: ClaveTL[], F: string): string {
     const a = lista[i]
     const b = lista[i + 1]
     const k = `((${F}-${n(a.f)})/${n(b.f - a.f)})`
-    e = `if(lt(${F},${n(b.f)}),${n(a.v)}+(${n(b.v - a.v)})*${exprCurva(a.curva, k)},${e})`
+    e = `if(lt(${F},${n(b.f)}),${n(a.v)}+(${n(b.v - a.v)})*${a.bezier ? exprBezier(a.bezier, k) : exprCurva(a.curva, k)},${e})`
   }
   return `if(lt(${F},${n(lista[0].f)}),${n(lista[0].v)},${e})`
 }
@@ -3062,7 +3110,7 @@ export function normalizarClavesCapa(entrada: unknown, duracion: number): Claves
     const puntos: ClaveTL[] = []
     for (const x of [...lista].sort((a, b) => (a?.f ?? 0) - (b?.f ?? 0))) {
       if (!x || typeof x.f !== 'number' || typeof x.v !== 'number' || !Number.isFinite(x.f) || !Number.isFinite(x.v)) continue
-      const punto: ClaveTL = { f: Math.round(pinza(x.f, 0, duracion) * 1000) / 1000, v: Math.round(pinza(x.v, min, max) * 1000) / 1000, ...(esCurva(x.curva) ? { curva: x.curva } : {}) }
+      const punto: ClaveTL = { f: Math.round(pinza(x.f, 0, duracion) * 1000) / 1000, v: Math.round(pinza(x.v, min, max) * 1000) / 1000, ...(normalizarBezier(x.bezier) ? { bezier: normalizarBezier(x.bezier)! } : esCurva(x.curva) ? { curva: x.curva } : {}) }
       if (puntos.length && punto.f - puntos[puntos.length - 1].f < MISMA_CLAVE) puntos[puntos.length - 1] = punto
       else puntos.push(punto)
     }
@@ -3086,13 +3134,13 @@ export function ponerClaveCapa(tl: Timeline, id: string, parametro: ParametroCla
   const otras = (c.claves?.[parametro] ?? []).filter((x) => Math.abs(x.f - donde) >= MISMA_CLAVE)
   if (otras.length >= MAX_CLAVES) return tl
   // Si ya había una ahí, conserva su curva.
-  const curva = (c.claves?.[parametro] ?? []).find((x) => Math.abs(x.f - donde) < MISMA_CLAVE)?.curva
+  const forma = formaDe((c.claves?.[parametro] ?? []).find((x) => Math.abs(x.f - donde) < MISMA_CLAVE))
   // La primera clave de un ajuste que se movía con `fin`: se deja una clave al empezar y otra al acabar, para no perder el recorrido.
   const recorrido =
     !otras.length && c.fin && parametro !== 'opacidad' && parametro !== 'desenfoque'
       ? [{ f: 0, v: valorCapaSinClave(c, parametro, 0) }, { f: c.duracion, v: valorCapaSinClave(c, parametro, c.duracion) }].filter((x) => Math.abs(x.f - donde) >= MISMA_CLAVE)
       : []
-  return cambiarCapa(tl, id, { claves: { ...(c.claves ?? {}), [parametro]: [...recorrido, ...otras, { f: donde, v, ...(curva ? { curva } : {}) }] } }, medios)
+  return cambiarCapa(tl, id, { claves: { ...(c.claves ?? {}), [parametro]: [...recorrido, ...otras, { f: donde, v, ...forma }] } }, medios)
 }
 
 /** Cambia la curva con que una capa va de su clave en `dt` a la siguiente (de ese ajuste o, con `todas`, de todos). */
@@ -3108,6 +3156,14 @@ export function curvaClaveCapa(tl: Timeline, id: string, parametro: ParametroCla
     ])
   ) as ClavesCapa
   return cambiarCapa(tl, id, { claves }, medios)
+}
+
+/** Pone (o, con null, quita) la curva libre con que una capa va de su clave en `dt` a la siguiente. */
+export function bezierClaveCapa(tl: Timeline, id: string, parametro: ParametroClaveCapa, dt: number, bezier: Bezier | null, medios: Record<string, number>): Timeline {
+  const c = tl.capas?.find((x) => x.id === id)
+  if (!c?.claves?.[parametro]) return tl
+  const lista = c.claves[parametro]!.map((x) => (Math.abs(x.f - dt) < MISMA_CLAVE ? { f: x.f, v: x.v, ...(bezier ? { bezier } : {}) } : x))
+  return cambiarCapa(tl, id, { claves: { ...c.claves, [parametro]: lista } }, medios)
 }
 
 /** Quita la clave de un ajuste de una capa en el segundo `dt` (o todas las de ese ajuste, sin `dt`). */
@@ -3171,7 +3227,7 @@ export function normalizarClavesTexto(entrada: unknown, duracion: number): Clave
     for (const x of [...lista].sort((a, b) => (a?.f ?? 0) - (b?.f ?? 0))) {
       if (!x || typeof x.f !== 'number' || typeof x.v !== 'number' || !Number.isFinite(x.f) || !Number.isFinite(x.v)) continue
       // Antes del principio (un texto cortado) se conserva: es de donde viene.
-      const punto: ClaveTL = { f: Math.round(Math.min(x.f, duracion) * 1000) / 1000, v: Math.round(pinza(x.v, min, max) * 1000) / 1000, ...(esCurva(x.curva) ? { curva: x.curva } : {}) }
+      const punto: ClaveTL = { f: Math.round(Math.min(x.f, duracion) * 1000) / 1000, v: Math.round(pinza(x.v, min, max) * 1000) / 1000, ...(normalizarBezier(x.bezier) ? { bezier: normalizarBezier(x.bezier)! } : esCurva(x.curva) ? { curva: x.curva } : {}) }
       if (puntos.length && punto.f - puntos[puntos.length - 1].f < MISMA_CLAVE) puntos[puntos.length - 1] = punto
       else puntos.push(punto)
     }
@@ -3223,9 +3279,9 @@ export function ponerClaveTexto(tl: Timeline, id: string, p: ParametroClaveTexto
   const lista = t.claves?.[p] ?? []
   const otras = lista.filter((x) => Math.abs(x.f - donde) >= MISMA_CLAVE)
   if (otras.length >= MAX_CLAVES) return tl
-  const curva = lista.find((x) => Math.abs(x.f - donde) < MISMA_CLAVE)?.curva
+  const forma = formaDe(lista.find((x) => Math.abs(x.f - donde) < MISMA_CLAVE))
   const sitio = (p === 'x' || p === 'y' || p === 'giro') && typeof t.x !== 'number' ? sitioDeTexto(t) : {}
-  return cambiarTexto(tl, id, { ...sitio, claves: { ...(t.claves ?? {}), [p]: [...otras, { f: donde, v, ...(curva ? { curva } : {}) }] } })
+  return cambiarTexto(tl, id, { ...sitio, claves: { ...(t.claves ?? {}), [p]: [...otras, { f: donde, v, ...forma }] } })
 }
 
 /** Quita la clave de un parámetro de un texto en `dt` (o todas, sin `dt`); sin ninguna, se queda fijo en lo que valía. */
@@ -3236,6 +3292,13 @@ export function quitarClaveTexto(tl: Timeline, id: string, p: ParametroClaveText
   const quedan = dt === undefined ? [] : lista.filter((x) => Math.abs(x.f - dt) >= MISMA_CLAVE)
   const fijo = quedan.length ? {} : { [p]: valorClave(lista, dt ?? 0) }
   return cambiarTexto(tl, id, { ...fijo, claves: { ...t.claves, [p]: quedan } })
+}
+
+/** Pone (o, con null, quita) la curva libre con que un texto va de su clave en `dt` a la siguiente. */
+export function bezierClaveTexto(tl: Timeline, id: string, p: ParametroClaveTexto, dt: number, bezier: Bezier | null): Timeline {
+  const t = tl.textos.find((x) => x.id === id)
+  if (!t?.claves?.[p]) return tl
+  return cambiarTexto(tl, id, { claves: { ...t.claves, [p]: t.claves[p]!.map((x) => (Math.abs(x.f - dt) < MISMA_CLAVE ? { f: x.f, v: x.v, ...(bezier ? { bezier } : {}) } : x)) } })
 }
 
 /** La curva con que un texto va de su clave en `dt` a la siguiente. */
@@ -4333,6 +4396,23 @@ export function capaNueva(
   )
 }
 
+/** El punto de anclaje limpio: dentro de la capa (0 a 1); el centro no se guarda. */
+function normalizarAncla(a: unknown): { x: number; y: number } | undefined {
+  if (!a || typeof a !== 'object') return undefined
+  const { x, y } = a as { x?: unknown; y?: unknown }
+  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return undefined
+  const p = { x: Math.round(pinza(x, 0, 1) * 1000) / 1000, y: Math.round(pinza(y, 0, 1) * 1000) / 1000 }
+  return Math.abs(p.x - 0.5) < 0.0005 && Math.abs(p.y - 0.5) < 0.0005 ? undefined : p
+}
+
+/**
+ * El punto de anclaje que vale: el de la capa, salvo que lleve esquinas redondeadas, borde o sombra (esas se dibujan en un marco
+ * aparte y el MP4 no sabría dónde queda el punto). El monitor y el MP4 usan esta misma función.
+ */
+export function anclaDe(c: Pick<CapaTL, 'ancla' | 'redondeo' | 'borde' | 'sombraCapa'>): { x: number; y: number } | undefined {
+  return c.ancla && !c.redondeo && !c.borde && !c.sombraCapa ? c.ancla : undefined
+}
+
 export function cambiarCapa(tl: Timeline, id: string, cambio: Partial<Omit<CapaTL, 'id'>>, medios: Record<string, number>): Timeline {
   if (!tl.capas?.some((c) => c.id === id)) return tl
   const capas = normalizarCapas(
@@ -4346,6 +4426,7 @@ export function cambiarCapa(tl: Timeline, id: string, cambio: Partial<Omit<CapaT
       if ('animada' in cambio && !cambio.animada) delete nueva.animada
       if ('profundidad' in cambio && cambio.profundidad == null) delete nueva.profundidad
       if ('claves' in cambio && !cambio.claves) delete nueva.claves
+      if ('ancla' in cambio && !cambio.ancla) delete nueva.ancla
       if ('fusion' in cambio && !cambio.fusion) delete nueva.fusion
       if ('sigue' in cambio && !cambio.sigue) delete nueva.sigue
       return nueva

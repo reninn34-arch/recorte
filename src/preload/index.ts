@@ -62,6 +62,7 @@ const api: RecorteApi = {
   flowAbrir: (correo) => ipcRenderer.invoke('flow:abrir', correo),
   flowLeerSaldos: () => ipcRenderer.invoke('flow:saldos'),
   flowGenerar: (destino, pedido) => ipcRenderer.invoke('flow:generar', destino, pedido),
+  marcaElegirLogo: () => ipcRenderer.invoke('marca:elegir-logo'),
   preferenciasCargar: () => ipcRenderer.invoke('preferencias:cargar'),
   preferenciasGuardar: (cambio) => ipcRenderer.invoke('preferencias:guardar', cambio),
   renderizarClip: (id, clipId) => ipcRenderer.invoke('proyecto:renderizar', id, clipId),

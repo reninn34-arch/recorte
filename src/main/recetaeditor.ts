@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { deflateSync } from 'node:zlib'
 import { basename, extname, join, resolve, sep } from 'node:path'
 import {
   duracionesDeMedios,
@@ -70,6 +71,43 @@ export function ajustesOscurecer(o: number): CapaAjusteTL['ajustes'] {
   const contraste = Math.max(0.5, Math.min(1, queda / porExposicion))
   const r = (x: number) => Math.round(x * 1000) / 1000
   return { exposicion: r(exposicion), ...(contraste < 0.999 ? { contraste: r(contraste), brillo: r(-(1 - contraste) / 2), saturacion: r(contraste) } : {}) }
+}
+
+
+/** El CRC de 32 bits que pide cada trozo de un PNG. */
+function crc32(b: Buffer): number {
+  let c = 0xffffffff
+  for (let i = 0; i < b.length; i++) {
+    c ^= b[i]
+    for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1
+  }
+  return (c ^ 0xffffffff) >>> 0
+}
+
+/** Un PNG de un solo color (chico: el editor lo estira a pantalla completa), sin depender de ffmpeg ni de Python. */
+export function pngLiso(ancho: number, alto: number, color: [number, number, number]): Buffer {
+  const trozo = (tipo: string, datos: Buffer) => {
+    const cuerpo = Buffer.concat([Buffer.from(tipo, 'ascii'), datos])
+    const largo = Buffer.alloc(4)
+    largo.writeUInt32BE(datos.length)
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(crc32(cuerpo))
+    return Buffer.concat([largo, cuerpo, crc])
+  }
+  const cabecera = Buffer.alloc(13)
+  cabecera.writeUInt32BE(ancho, 0)
+  cabecera.writeUInt32BE(alto, 4)
+  cabecera[8] = 8 // 8 bits por canal
+  cabecera[9] = 2 // RGB
+  const fila = Buffer.alloc(1 + ancho * 3)
+  for (let x = 0; x < ancho; x++) fila.set(color, 1 + x * 3)
+  const crudo = Buffer.concat(Array.from({ length: alto }, () => fila))
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    trozo('IHDR', cabecera),
+    trozo('IDAT', deflateSync(crudo)),
+    trozo('IEND', Buffer.alloc(0))
+  ])
 }
 
 const num = (x: unknown, defecto: number): number => (typeof x === 'number' && Number.isFinite(x) ? x : defecto)
@@ -191,6 +229,158 @@ export async function proyectoDesdeReceta(
   }
   const fuenteTexto = letraPropia(receta.fuente) ?? LETRA_EDITOR[String(receta.fuente ?? 'fina')] ?? 'fina'
   const estiloRotulo = { sinCaja: true, ...(colorTexto ? { color: colorTexto } : {}), ...(fuenteTexto !== 'normal' ? { fuente: fuenteTexto } : {}) }
+  // El fondo liso del kit (`fondo`, por defecto casi negro) como una imagen de un solo color en la biblioteca.
+  const fondoReceta: [number, number, number] = (() => {
+    const h = typeof receta.fondo === 'string' && /^#[0-9a-f]{6}$/i.test(receta.fondo) ? receta.fondo : '#0e1210'
+    return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
+  })()
+  const lisos = new Map<string, MedioProyecto>()
+  const medioLiso = async (c: [number, number, number]): Promise<MedioProyecto> => {
+    const clave = c.join(',')
+    const ya = lisos.get(clave)
+    if (ya) return ya
+    const w = Math.max(2, Math.round(num(receta.ancho, 1080) / 20))
+    const h = Math.max(2, Math.round(num(receta.alto, 1920) / 20))
+    const dir = join(carpetaProyecto, 'media')
+    mkdirSync(dir, { recursive: true })
+    const archivo = join(dir, `fondo-${clave.replace(/,/g, '-')}.png`)
+    writeFileSync(archivo, pngLiso(w, h, c))
+    const m: MedioProyecto = { id: `m-${randomUUID().slice(0, 8)}`, ruta: archivo, nombre: `Fondo liso ${clave}`, tipo: 'imagen', duracion: 0, ancho: w, alto: h, conAudio: false }
+    medios.push(m)
+    lisos.set(clave, m)
+    return m
+  }
+  const lineasDe = (m: Momento): string[] => (Array.isArray(m.lineas) ? m.lineas : []).filter((l): l is string => typeof l === 'string' && Boolean(l.trim())).map((l) => l.trim())
+  /** Las fotos de un collage o de un antes/después, ya como capas «Encima» sobre su fondo liso. */
+  const capasMomento: CapaTL[] = []
+  /** Lo que necesita `tamEditor` (que se define más abajo) se deja para después. */
+  const textosPendientes: (() => void)[] = []
+  const frasesSueltas: { inicio: number; duracion: number; lineas: string[]; destacar: number; y: number }[] = []
+  const fotoSuelta = async (relativa: unknown) => {
+    const ruta = dentro(trabajo, relativa)
+    const medio = ruta ? await medioDe(ruta) : null
+    return medio && medio.tipo === 'imagen' && medio.ancho > 0 && medio.alto > 0 ? medio : null
+  }
+  const anchoR = num(receta.ancho, 1080)
+  const altoR = num(receta.alto, 1920)
+  /**
+   * Un collage del kit: fotos enteras en rejilla con su rótulo debajo, entrando escalonadas. Cada foto es una capa
+   * (con su entrada) y cada rótulo un texto; el fondo, un clip liso. Devuelve false si no se puede (queda como tramo hecho).
+   */
+  const collageSuelto = async (m: Momento, a: number, largo: number, fundido: object, clips: ClipTL[]): Promise<boolean> => {
+    const lista = (Array.isArray(m.fotos) ? m.fotos : []).slice(0, 24)
+    const fotos = []
+    for (const f of lista) {
+      const medio = await fotoSuelta(f)
+      if (!medio) return false
+      fotos.push(medio)
+    }
+    if (!fotos.length) return false
+    const rotulos = Array.isArray(m.rotulos) ? m.rotulos.map((r) => (typeof r === 'string' ? r.trim() : '')) : []
+    const cols = Math.max(1, Math.round(num(m.columnas, 3)))
+    const filas = Math.ceil(fotos.length / cols)
+    const hueco = Math.floor(anchoR * 0.025)
+    const cw = Math.floor((anchoR - hueco * (cols + 1)) / cols)
+    const altoRotulo = rotulos.some(Boolean) || m.rotulos ? Math.floor(anchoR * 0.06) : 0
+    const ch = Math.min(Math.floor(cw * 1.4), Math.floor((Math.floor(altoR * 0.8) - filas * altoRotulo) / filas) - hueco)
+    if (cw < 8 || ch < 8) return false
+    const y0 = Math.floor((altoR - filas * (ch + altoRotulo + hueco)) / 2)
+    const fondo = await medioLiso(fondoReceta)
+    clips.push({ id: nuevoId('clip'), fuente: fondo.id, entrada: 0, salida: largo, ...fundido })
+    for (const [i, medio] of fotos.entries()) {
+      const fila = Math.floor(i / cols)
+      const col = i % cols
+      // La foto cabe entera en su celda (sin recortar), pegada al borde de abajo.
+      const k = Math.min(cw / medio.ancho, ch / medio.alto)
+      const w = medio.ancho * k
+      const h = medio.alto * k
+      const cx = hueco + col * (cw + hueco) + cw / 2
+      const arriba = y0 + fila * (ch + altoRotulo + hueco) + (ch - h)
+      const inicio = a + i * 0.07
+      if (a + largo - inicio < MIN) continue
+      capasMomento.push({
+        id: nuevoId('capa'),
+        fuente: medio.id,
+        inicio,
+        duracion: a + largo - inicio,
+        x: pinza(cx / anchoR, 0, 1),
+        y: pinza((arriba + h / 2) / altoR, 0, 1),
+        ancho: pinza(w / anchoR, 0.05, 1),
+        entrada: 'fundido',
+        durEntrada: 0.45
+      })
+      const rotulo = rotulos[i]
+      if (rotulo) {
+        textosPendientes.push(() =>
+          textos.push({
+            id: nuevoId('texto'),
+            inicio,
+            duracion: a + largo - inicio,
+            texto: rotulo,
+            posicion: 'centro',
+            x: pinza(cx / anchoR, 0, 1),
+            y: pinza((arriba + h + 8 + anchoR * 0.02) / altoR, 0, 1),
+            sinCaja: true,
+            tamano: tamEditor(0.04),
+            ...(colorTexto ? { color: colorTexto } : {}),
+            fuente: fuenteTexto
+          })
+        )
+      }
+    }
+    return true
+  }
+  /** Un antes/después «lado» o «arriba»: cada foto llena su mitad (recortada como en el kit) y su rótulo va encima. */
+  const compararSuelto = async (m: Momento, a: number, largo: number, fundido: object, clips: ClipTL[]): Promise<boolean> => {
+    const antes = await fotoSuelta(m.antes)
+    const despues = await fotoSuelta(m.despues)
+    if (!antes || !despues) return false
+    const lado = m.modo === 'lado'
+    const mitades = lado
+      ? [{ x: 0, y: 0, w: Math.floor(anchoR / 2), h: altoR }, { x: Math.floor(anchoR / 2), y: 0, w: anchoR - Math.floor(anchoR / 2), h: altoR }]
+      : [{ x: 0, y: 0, w: anchoR, h: Math.floor(altoR / 2) }, { x: 0, y: Math.floor(altoR / 2), w: anchoR, h: altoR - Math.floor(altoR / 2) }]
+    const rotulos = Array.isArray(m.rotulos) ? m.rotulos : ['Antes', 'Después']
+    const fondo = await medioLiso(fondoReceta)
+    clips.push({ id: nuevoId('clip'), fuente: fondo.id, entrada: 0, salida: largo, ...fundido })
+    for (const [i, medio] of [antes, despues].entries()) {
+      const celda = mitades[i]
+      // Como `encuadrar` del kit: la foto cubre la celda y lo que sobra se recorta (centrado).
+      const k = Math.max(celda.w / medio.ancho, celda.h / medio.alto)
+      const w = medio.ancho * k
+      const h = medio.alto * k
+      const sobraX = Math.max(0, (w - celda.w) / 2 / w)
+      const sobraY = Math.max(0, (h - celda.h) / 2 / h)
+      capasMomento.push({
+        id: nuevoId('capa'),
+        fuente: medio.id,
+        inicio: a,
+        duracion: largo,
+        x: (celda.x + celda.w / 2) / anchoR,
+        y: (celda.y + celda.h / 2) / altoR,
+        ancho: pinza(w / anchoR, 0.05, 4),
+        ...(sobraX > 0.001 || sobraY > 0.001 ? { recorte: { izq: sobraX, der: sobraX, arriba: sobraY, abajo: sobraY } } : {})
+      })
+      const rotulo = typeof rotulos[i] === 'string' ? String(rotulos[i]).trim() : ''
+      if (rotulo) {
+        textosPendientes.push(() =>
+          textos.push({
+            id: nuevoId('texto'),
+            inicio: a,
+            duracion: largo,
+            texto: rotulo,
+            posicion: 'centro',
+            x: (celda.x + celda.w / 2) / anchoR,
+            y: lado ? 0.05 + 0.03 : i === 0 ? 0.04 + 0.03 : 0.54 + 0.03,
+            sinCaja: true,
+            tamano: tamEditor(lado ? 0.06 : 0.07),
+            ...(colorTexto ? { color: colorTexto } : {}),
+            fuente: fuenteTexto
+          })
+        )
+      }
+    }
+    return true
+  }
   let editables = 0
   let fijos = 0
   /** Un tramo del video ya hecho (lo que no se puede dejar suelto). */
@@ -235,6 +425,20 @@ export async function proyectoDesdeReceta(
       // En el kit los clips van sin su sonido; si el usuario lo quiere, lo activa en el editor.
       clips.push({ id: nuevoId('clip'), fuente: medio.id, entrada: inicio, salida: Math.min(medio.duracion, inicio + largo), mudo: true, ajustes: encuadre, ...fundido })
       editables += 1
+    } else if (m.tipo === 'collage' && !m.tapar && (await collageSuelto(m, a, largo, fundido, clips))) {
+      editables += 1
+      continue
+    } else if (m.tipo === 'comparar' && (m.modo === 'lado' || m.modo === 'arriba') && (await compararSuelto(m, a, largo, fundido, clips))) {
+      editables += 1
+      continue
+    } else if (m.tipo === 'texto' && lineasDe(m).length) {
+      // Una frase sobre el fondo liso de la receta: el fondo es un clip de un solo color y cada línea, un rótulo suelto
+      // (la destacada, más grande y en el color de acento). Así se cambian las palabras sin volver a pedirlo.
+      const fondo = await medioLiso(fondoReceta)
+      clips.push({ id: nuevoId('clip'), fuente: fondo.id, entrada: 0, salida: largo, ...fundido })
+      editables += 1
+      frasesSueltas.push({ inicio: a, duracion: largo, lineas: lineasDe(m), destacar: typeof m.destacar === 'number' ? m.destacar : -1, y: num(m.y, 0.5) })
+      continue
     } else {
       fijo(a, b)
       continue
@@ -250,6 +454,31 @@ export async function proyectoDesdeReceta(
   const tamEditor = (fraccion: number) => Math.round(pinza((fraccion * anchoK) / (Math.min(anchoK, altoK) * 0.06 * 0.93), 0.5, 6) * 100) / 100
   const hexDe = (v: unknown) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : undefined)
   const letra = (v: unknown, defecto: string) => letraPropia(v ?? defecto) ?? LETRA_EDITOR[String(v ?? defecto)] ?? LETRA_EDITOR[defecto] ?? 'normal'
+  for (const hacer of textosPendientes) hacer()
+  // Las frases sobre fondo liso: una línea por rótulo, apiladas como en el kit (la destacada al 12 % del ancho, las demás al 5,4 %).
+  const colorAcento = hexDe(receta.color_acento) ?? '#d4af5a'
+  for (const f of frasesSueltas) {
+    const tams = f.lineas.map((_, i) => (i === f.destacar ? 0.12 : 0.054))
+    const altos = tams.map((t) => t * anchoK * 1.45)
+    let y = f.y * altoK - altos.reduce((x, z) => x + z, 0) / 2
+    for (const [i, linea] of f.lineas.entries()) {
+      textos.push({
+        id: nuevoId('texto'),
+        inicio: f.inicio,
+        duracion: f.duracion,
+        texto: linea,
+        posicion: 'centro',
+        x: 0.5,
+        y: pinza((y + altos[i] / 2) / altoK, 0, 1),
+        sinCaja: true,
+        tamano: tamEditor(tams[i]),
+        color: i === f.destacar ? colorAcento : (colorTexto ?? '#f5f2ec'),
+        fuente: i === f.destacar ? (LETRA_EDITOR.normal ?? 'fina') : fuenteTexto,
+        animacion: 'subir'
+      })
+      y += altos[i]
+    }
+  }
   // Lo que el kit oscurece debajo de un título o una frase («oscurecer» 0 a 1): en el editor, una capa de ajuste en su
   // tramo (oscurece el video y las capas, no los textos). Si no, el título quedaba sobre la imagen clara.
   const oscurecidos: CapaAjusteTL[] = []
@@ -430,7 +659,7 @@ export async function proyectoDesdeReceta(
   }
 
   // Las capas encima (logos, íconos): cada imagen a la biblioteca y a la pista «Encima», con su sitio y su entrada.
-  const capas: CapaTL[] = []
+  const capas: CapaTL[] = [...capasMomento]
   // La misma imagen con el mismo movimiento en varias capas (un personaje que sale en varias escenas) se anima UNA vez.
   const animadas = new Map<string, Promise<{ ruta: string; escala: number } | null>>()
   for (const c of Array.isArray(receta.capas) ? receta.capas : []) {

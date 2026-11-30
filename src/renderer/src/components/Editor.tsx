@@ -857,25 +857,38 @@ export function Editor({
               <>
                 {!proyecto.demo && <PanelLimpieza timeline={timeline} historial={historial} transcript={proyecto.transcript} onAviso={onAviso} />}
                 {!proyecto.demo && <PanelAudio proyecto={proyecto} timeline={timeline} historial={historial} onBuscar={reproductor.buscar} onAviso={onAviso} />}
-                <span className="ed-seccion">Edición del agente</span>
-                {proyecto.receta && (
-                  <button className="ed-fila" onClick={() => proyecto.receta && llevarATimeline(timelineDesdeReceta(proyecto.receta))}>
-                    <Icon name="layers" size={14} />
-                    <span>Llevar la edición del agente a la línea de tiempo</span>
-                  </button>
+                {/* Lo del flujo viejo de reels (receta del agente, clips sugeridos, cola de renders) solo sale si el proyecto lo usa. */}
+                {(proyecto.receta || editando) && (
+                  <>
+                  <span className="ed-seccion">Edición del agente</span>
+                  {proyecto.receta && (
+                    <button className="ed-fila" onClick={() => proyecto.receta && llevarATimeline(timelineDesdeReceta(proyecto.receta))}>
+                      <Icon name="layers" size={14} />
+                      <span>Llevar la edición del agente a la línea de tiempo</span>
+                    </button>
+                  )}
+                  <EdicionCard proyecto={proyecto} editando={editando} renderizando={renderizando} onEditar={onEditar} onRenderizar={onRenderizarEdicion} onAbrir={onAbrirEdicion} />
+                  </>
                 )}
-                <EdicionCard proyecto={proyecto} editando={editando} renderizando={renderizando} onEditar={onEditar} onRenderizar={onRenderizarEdicion} onAbrir={onAbrirEdicion} />
-                <span className="ed-seccion">Clips que propone la IA ({proyecto.clips.length})</span>
-                {clip && (
-                  <button className="ed-fila" onClick={() => llevarATimeline(timelineDesdeCortes([{ start: clip.start, end: clip.end }], clip.title))}>
-                    <Icon name="layers" size={14} />
-                    <span>Abrir «{clip.title}» en la línea de tiempo</span>
-                  </button>
+                {(proyecto.clips.length > 0 || proyecto.transcription === 'lista') && (
+                  <>
+                  <span className="ed-seccion">Clips que propone la IA ({proyecto.clips.length})</span>
+                  {clip && (
+                    <button className="ed-fila" onClick={() => llevarATimeline(timelineDesdeCortes([{ start: clip.start, end: clip.end }], clip.title))}>
+                      <Icon name="layers" size={14} />
+                      <span>Abrir «{clip.title}» en la línea de tiempo</span>
+                    </button>
+                  )}
+                  <ClipList clips={proyecto.clips} proyectoId={proyecto.demo ? undefined : proyecto.id} selected={seleccion} onSelect={onSelect} vacio={textoVacio} />
+                  {clip && <Inspector clip={clip} project={proyecto} onChange={onCambiarClip} onRender={onRenderClip} rendering={renderizando || lote !== null} />}
+                  </>
                 )}
-                <ClipList clips={proyecto.clips} proyectoId={proyecto.demo ? undefined : proyecto.id} selected={seleccion} onSelect={onSelect} vacio={textoVacio} />
-                {clip && <Inspector clip={clip} project={proyecto} onChange={onCambiarClip} onRender={onRenderClip} rendering={renderizando || lote !== null} />}
-                <span className="ed-seccion">Cola de renders ({cola.length})</span>
-                <RenderQueue jobs={cola} pendientes={pendientesLote} lote={lote} onRenderLote={onRenderLote} onOpen={onAbrirSalida} />
+                {(cola.length > 0 || lote !== null) && (
+                  <>
+                  <span className="ed-seccion">Cola de renders ({cola.length})</span>
+                  <RenderQueue jobs={cola} pendientes={pendientesLote} lote={lote} onRenderLote={onRenderLote} onOpen={onAbrirSalida} />
+                  </>
+                )}
               </>
             )
           }
