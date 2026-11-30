@@ -104,6 +104,8 @@ export interface Preferencias {
   crearDirecto?: boolean
   /** Equipo lento: el monitor usa copias de 720p de todo lo que pase de ese tamaño (el MP4 sale del original). */
   equipoLento?: boolean
+  /** Atajos de teclado cambiados: la tecla de siempre de una acción → la nueva (ver shared/atajos.ts). */
+  atajos?: Record<string, string>
 }
 
 /** Un proveedor que trabaja solo con su llave de API (endpoint compatible con OpenAI). */

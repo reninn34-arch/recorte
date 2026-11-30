@@ -142,6 +142,7 @@ import { InspectorVoz, type GenerarVoz, type GrabarVoz } from './InspectorVoz'
 import { EstiloTexto, RomboTexto } from './EstiloTexto'
 import { alinearPiezas, cajaDePieza, moverPiezas, type Alineacion, type Pieza } from '../grupo'
 import type { Caja } from '../guias'
+import { traducirTecla } from '../../../shared/atajos'
 import { duplicarCapa, duplicarTexto, estiloDeCapa, estiloDeTexto, ordenarCapa, pegarEstiloCapa, pegarEstiloTexto, type EstiloCapa, type TextoTL } from '../../../shared/timeline'
 import { cambiarTextoEn, textoEn } from '../../../shared/timeline'
 import { LIMITE_BORDE_CAPA, CURVAS_CLAVE, curvaClaveCapa, type CurvaClave } from '../../../shared/timeline'
@@ -1565,11 +1566,22 @@ export function TimelineEditor({
     else historial.aplicar(nueva)
   }
 
+  // Los atajos que la persona cambió en Ajustes (la tecla de siempre → la nueva); se recargan al guardarlos.
+  const atajos = useRef<Record<string, string>>({})
+  useEffect(() => {
+    const cargar = () => void window.recorte.preferenciasCargar().then((p) => (atajos.current = p.atajos ?? {})).catch(() => {})
+    cargar()
+    window.addEventListener('recorte:atajos', cargar)
+    return () => window.removeEventListener('recorte:atajos', cargar)
+  }, [])
+
   const teclas = useRef<(e: KeyboardEvent) => void>(() => {})
   teclas.current = (e: KeyboardEvent) => {
     if (esCampoDeTexto(e.target)) return
     const ctrl = e.ctrlKey || e.metaKey
-    const tecla = e.key.toLowerCase()
+    // Sin Ctrl ni Alt, una letra cambiada vale como la de siempre (y la de siempre, si se fue a otra, no hace nada).
+    const tecla = ctrl || e.altKey ? e.key.toLowerCase() : traducirTecla(e.key.toLowerCase(), atajos.current)
+    if (tecla === '') return
     if (ctrl && tecla === 'z' && !e.shiftKey) historial.deshacer()
     else if (ctrl && (tecla === 'y' || (tecla === 'z' && e.shiftKey))) historial.rehacer()
     else if (ctrl && tecla === 'd') accionDuplicar()

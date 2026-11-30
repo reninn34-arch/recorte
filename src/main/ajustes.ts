@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AjustesIA } from '../shared/types'
 import { guardar } from './disco'
+import { normalizarAtajos } from '../shared/atajos'
 
 const POR_DEFECTO: AjustesIA = {
   activa: false,
@@ -47,6 +48,8 @@ export interface Preferencias {
   crearDirecto?: boolean
   /** Equipo lento: el monitor usa copias de 720p de todo lo que pase de ese tamaño (el MP4 sale del original). */
   equipoLento?: boolean
+  /** Atajos de teclado cambiados: la tecla de siempre de una acción → la nueva. */
+  atajos?: Record<string, string>
 }
 
 const PREFERENCIAS: Preferencias = { avisoNotificacion: true, avisoSonido: true }
@@ -244,6 +247,7 @@ export class Ajustes {
     if (typeof cambio.novedadesVistas === 'string') limpio.novedadesVistas = cambio.novedadesVistas.slice(0, 20)
     if (typeof cambio.crearDirecto === 'boolean') limpio.crearDirecto = cambio.crearDirecto
     if (typeof cambio.equipoLento === 'boolean') limpio.equipoLento = cambio.equipoLento
+    if (cambio.atajos !== undefined) limpio.atajos = normalizarAtajos(cambio.atajos)
     const siguiente: AjustesEnDisco = { ...actual, preferencias: { ...PREFERENCIAS, ...actual.preferencias, ...limpio } }
     this.cache = siguiente
     guardar(rutaAjustes(), JSON.stringify(siguiente, null, 2))
