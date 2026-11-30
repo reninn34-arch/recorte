@@ -56,6 +56,11 @@ export interface ClipTL {
   curvas?: CurvasTL
   /** Un LUT 3D (.cube) que el usuario cargó (un look de cine, el de su cámara): antes del resto del color. */
   lut?: LutClip
+  /**
+   * Los filtros de película propios del clip (grano, polvo, trama, viñeta, parpadeo): en su tramo mandan sobre los de
+   * todo el video. Vacío ({}) = este clip sin filtros aunque el video los tenga; sin él, los de todo el video.
+   */
+  filtros?: FiltrosTL
 }
 
 export const MAX_FUNDIDO = 1.5
@@ -2244,6 +2249,7 @@ export function normalizarTimeline(entrada: unknown, duracionFuente: number, otr
       ...(normalizarClaves(c.claves) ? { claves: normalizarClaves(c.claves) } : {}),
       ...(normalizarCurvas(c.curvas) ? { curvas: normalizarCurvas(c.curvas) } : {}),
       ...(normalizarLut(c.lut) ? { lut: normalizarLut(c.lut) } : {}),
+      ...(c.filtros && typeof c.filtros === 'object' ? { filtros: normalizarFiltros(c.filtros) ?? {} } : {}),
       ...(normalizarClavesVolumen(c.clavesVolumen) ? { clavesVolumen: normalizarClavesVolumen(c.clavesVolumen) } : {}),
       ...(normalizarRampa(c.rampa) ? { rampa: normalizarRampa(c.rampa) } : {}),
       // Los clips de dentro de un anidado se guardan tal cual (se validan al desanidar).
@@ -2349,6 +2355,48 @@ export function cambiarFiltros(tl: Timeline, cambio: FiltrosTL): Timeline {
   const filtros = normalizarFiltros({ ...(tl.filtros ?? {}), ...cambio })
   const { filtros: _antes, ...resto } = tl
   return filtros ? { ...resto, filtros } : resto
+}
+
+/**
+ * Cambia los filtros propios de un clip (un valor 0 quita ese filtro). Si el clip aún no tenía, parte de los de todo el
+ * video. Con `null`, el clip vuelve a usar los de todo el video.
+ */
+export function cambiarFiltrosClip(tl: Timeline, clipId: string, cambio: FiltrosTL | null): Timeline {
+  if (!tl.clips.some((c) => c.id === clipId)) return tl
+  return {
+    ...tl,
+    clips: tl.clips.map((c) => {
+      if (c.id !== clipId) return c
+      const { filtros: antes, ...resto } = c
+      return cambio === null ? resto : { ...resto, filtros: normalizarFiltros({ ...(antes ?? tl.filtros ?? {}), ...cambio }) ?? {} }
+    })
+  }
+}
+
+const mismosFiltros = (a: FiltrosTL, b: FiltrosTL): boolean => FILTROS.every(({ id }) => (a[id] ?? 0) === (b[id] ?? 0))
+const hayFiltros = (f: FiltrosTL | undefined): f is FiltrosTL => Boolean(f && FILTROS.some(({ id }) => (f[id] ?? 0) > 0))
+
+/**
+ * Los tramos de la timeline con filtros: en cada clip, los suyos o los de todo el video; los vecinos iguales se juntan.
+ * Lo mismo usan el monitor (filtrosEn) y el MP4.
+ */
+export function tramosFiltros(tl: Timeline): { inicio: number; fin: number; filtros: FiltrosTL }[] {
+  const salida: { inicio: number; fin: number; filtros: FiltrosTL }[] = []
+  for (const t of tramos(tl)) {
+    const f = t.clip.filtros ?? tl.filtros
+    if (!hayFiltros(f)) continue
+    const ultimo = salida[salida.length - 1]
+    if (ultimo && Math.abs(ultimo.fin - t.inicio) < EPSILON && mismosFiltros(ultimo.filtros, f)) ultimo.fin = t.fin
+    else salida.push({ inicio: t.inicio, fin: t.fin, filtros: f })
+  }
+  return salida
+}
+
+/** Los filtros que se ven en el segundo `t`: los del clip que está ahí o, si no tiene, los de todo el video. */
+export function filtrosEn(tl: Timeline, t: number): FiltrosTL | undefined {
+  const aqui = ubicar(tl, t)
+  const f = aqui ? (aqui.clip.filtros ?? tl.filtros) : tl.filtros
+  return hayFiltros(f) ? f : undefined
 }
 
 /** La posición libre de un rótulo, si la tiene y es válida. */

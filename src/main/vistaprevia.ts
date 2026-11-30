@@ -75,7 +75,9 @@ export class VistaPrevia {
     const final = join(this.proyectos.carpeta(id), archivo)
     if (existsSync(final)) return { clave, archivo }
     this.cuadrosEnCurso++
-    const base: Timeline = { ...timelineActiva(timeline), textos: [], capas: [], ajustesCapa: [] }
+    const activaCuadro = timelineActiva(timeline)
+    // Sin filtros (ni los de todo el video ni los de cada clip): el monitor los dibuja encima.
+    const base: Timeline = { ...activaCuadro, clips: activaCuadro.clips.map(({ filtros: _f, ...c }) => c), textos: [], capas: [], ajustesCapa: [] }
     delete base.filtros
     delete base.subtitulosHF
     const tmp = mkdtempSync(join(tmpdir(), 'recorte-cuadro-'))
@@ -113,7 +115,7 @@ export class VistaPrevia {
     if (existsSync(final)) return { clave, archivo }
     // Solo el clip que sale (y el de antes, por si entraba con transición): su último cuadro es el del final.
     const activa = timelineActiva(timeline)
-    const clips = activa.clips.slice(Math.max(0, indice - 2), indice)
+    const clips = activa.clips.slice(Math.max(0, indice - 2), indice).map(({ filtros: _f, ...c }) => c)
     const base: Timeline = { ...activa, clips, textos: [], capas: [], ajustesCapa: [], voces: [], sonidos: [] }
     delete base.musica
     delete base.filtros

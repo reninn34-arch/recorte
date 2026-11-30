@@ -41,6 +41,7 @@ import {
   origenLado,
   vozEnTimeline,
   tramos,
+  tramosFiltros,
   VOLUMEN_SONIDO,
   tramosDeVoces,
   TRANSICIONES,
@@ -551,8 +552,9 @@ async function exportarTimelineAhora(
   let assDetras: string | null
   let assBajoFiltros: string | null = null
   try {
-    // Con filtros (grano, polvo…), los rótulos van debajo de ellos y los subtítulos encima, limpios: como el kit.
-    if (timeline.filtros) {
+    // Con filtros (grano, polvo…, de todo el video o de algún clip), los rótulos van debajo de ellos y los subtítulos
+    // encima, limpios: como el kit.
+    if (tramosFiltros(timeline).length) {
       ass = escribirAss(carpeta, proyecto, timeline, voz, ancho, alto, 'subtitulos')
       assBajoFiltros = escribirAss(carpeta, proyecto, timeline, [], ancho, alto, 'rotulos')
     } else ass = escribirAss(carpeta, proyecto, timeline, voz, ancho, alto)
@@ -1029,15 +1031,24 @@ async function exportarTimelineAhora(
     partes.push(`${capaBase}${cadena}format=yuv420p[ajuste${k}]`)
     capaBase = `[ajuste${k}]`
   }
-  // Los filtros de todo el video (grano, polvo, trama, viñeta, parpadeo): por encima de los rótulos (también los
-  // gastan, como en el kit) y por debajo de los subtítulos, que se siguen leyendo nítidos.
-  if (timeline.filtros) {
+  // Los filtros (grano, polvo, trama, viñeta, parpadeo), de todo el video o los propios de cada clip en su tramo: por
+  // encima de los rótulos (también los gastan, como en el kit) y por debajo de los subtítulos, que se leen nítidos.
+  const conFiltros = tramosFiltros(timeline)
+  if (conFiltros.length) {
     if (assBajoFiltros) {
       partes.push(`${capaBase}subtitles=${assBajoFiltros}${letrasEn(carpeta) ? ':fontsdir=fuentes' : ''}[conRotulos]`)
       capaBase = '[conRotulos]'
     }
-    partes.push(...filtrosFfmpeg(timeline.filtros, capaBase, '[filtrado]', ancho, alto, fps, duracion))
-    capaBase = '[filtrado]'
+    // Un solo juego para todo lo exportado: sin ventanas de tiempo. Si no, cada tramo con su `enable` (la timeline de un
+    // tramo exportado ya empieza en 0: soloTramo).
+    const todo = conFiltros.length === 1 && conFiltros[0].inicio <= 0.001 && conFiltros[0].fin >= duracion - 0.001
+    for (const [k, f] of conFiltros.entries()) {
+      const a = Math.max(0, f.inicio)
+      const b = Math.min(duracion, f.fin)
+      if (!todo && b - a < 0.001) continue
+      partes.push(...filtrosFfmpeg(f.filtros, capaBase, `[filtrado${k}]`, ancho, alto, fps, duracion, todo ? undefined : { desde: a, hasta: b, sufijo: String(k) }))
+      capaBase = `[filtrado${k}]`
+    }
   }
   // La portada también en el primer cuadro (las redes lo toman de miniatura): encima, un solo cuadro.
   const portada = portadaDe(timeline, carpeta)
@@ -1467,36 +1478,51 @@ export function expresionesCapa(
  * texturas generadas (sin archivos): la trama, una rejilla de puntos fija; el polvo, motas y rayas que
  * cambian en cada cuadro. Lo mismo que dibuja el monitor.
  */
-export function filtrosFfmpeg(f: FiltrosTL, entrada: string, salida: string, ancho: number, alto: number, fps: number, duracion: number): string[] {
+export function filtrosFfmpeg(
+  f: FiltrosTL,
+  entrada: string,
+  salida: string,
+  ancho: number,
+  alto: number,
+  fps: number,
+  duracion: number,
+  /** Solo en un tramo (los filtros propios de un clip): de `desde` a `hasta` segundos del video exportado. */
+  tramo?: { desde: number; hasta: number; sufijo: string }
+): string[] {
   const partes: string[] = []
   let base = entrada
   const paso = (cadena: string, nombre: string) => {
     partes.push(`${base}${cadena}${nombre}`)
     base = nombre
   }
+  const x = tramo?.sufijo ?? ''
+  const en = tramo ? `:enable='between(t,${tramo.desde.toFixed(3)},${tramo.hasta.toFixed(3)})'` : ''
   const d = duracion.toFixed(3)
   if (f.trama) {
     // Puntos cada ~1/180 del ancho (6 px en 1080), mezclados en «overlay»: se ven en los medios tonos.
     const k = ((2 * Math.PI) / Math.max(3, ancho / 180)).toFixed(4)
-    partes.push(`nullsrc=s=${ancho}x${alto}:r=${fps}:d=0.1,format=gray,geq=lum='128+127*sin(X*${k})*sin(Y*${k})',loop=loop=-1:size=1,trim=duration=${d},setpts=N/(${fps}*TB),format=gbrp[trama]`)
-    paso(`format=gbrp[conTrama0];[conTrama0][trama]blend=all_mode=overlay:all_opacity=${(0.45 * f.trama).toFixed(3)}`, '[conTrama]')
+    partes.push(`nullsrc=s=${ancho}x${alto}:r=${fps}:d=0.1,format=gray,geq=lum='128+127*sin(X*${k})*sin(Y*${k})',loop=loop=-1:size=1,trim=duration=${d},setpts=N/(${fps}*TB),format=gbrp[trama${x}]`)
+    paso(`format=gbrp[conTrama0${x}];[conTrama0${x}][trama${x}]blend=all_mode=overlay:all_opacity=${(0.45 * f.trama).toFixed(3)}${en}`, `[conTrama${x}]`)
   }
   if (f.polvo) {
-    // Motas (algunos puntos al azar en cada cuadro) y una raya vertical que salta de sitio.
+    // Motas (algunos puntos al azar en cada cuadro) y una raya vertical que salta de sitio. En un tramo, la textura
+    // solo se genera lo que dura y se corre a su sitio (lo de antes, quieto: ahí la mezcla está apagada).
     const motas = (1 - 0.0016 * f.polvo).toFixed(5)
     const w3 = Math.max(16, Math.round(ancho / 3))
     const h3 = Math.max(16, Math.round(alto / 3))
+    const dura = tramo ? Math.max(0.05, tramo.hasta - tramo.desde).toFixed(3) : d
+    const correr = tramo && tramo.desde > 0 ? `,tpad=start_duration=${tramo.desde.toFixed(3)}:start_mode=clone` : ''
     partes.push(
-      `nullsrc=s=${w3}x${h3}:r=${fps}:d=${d},format=gray,geq=lum='if(gt(random(1),${motas}),255,if(lt(abs(X-mod(N*97\,W)),0.6)*gt(mod(N\,7),4),170,0))',scale=${ancho}:${alto}:flags=bilinear,format=gbrp[polvo]`
+      `nullsrc=s=${w3}x${h3}:r=${fps}:d=${dura},format=gray,geq=lum='if(gt(random(1),${motas}),255,if(lt(abs(X-mod(N*97\,W)),0.6)*gt(mod(N\,7),4),170,0))',scale=${ancho}:${alto}:flags=bilinear${correr},format=gbrp[polvo${x}]`
     )
-    paso(`format=gbrp[conPolvo0];[conPolvo0][polvo]blend=all_mode=screen:all_opacity=${(0.7 * f.polvo).toFixed(3)}`, '[conPolvo]')
+    paso(`format=gbrp[conPolvo0${x}];[conPolvo0${x}][polvo${x}]blend=all_mode=screen:all_opacity=${(0.7 * f.polvo).toFixed(3)}${en}`, `[conPolvo${x}]`)
   }
   const cola: string[] = []
-  if (f.grano) cola.push(`noise=alls=${Math.max(1, Math.round(30 * f.grano))}:allf=t`)
-  if (f.vineta) cola.push(`vignette=angle=${(0.2 + 0.6 * f.vineta).toFixed(3)}`)
+  if (f.grano) cola.push(`noise=alls=${Math.max(1, Math.round(30 * f.grano))}:allf=t${en}`)
+  if (f.vineta) cola.push(`vignette=angle=${(0.2 + 0.6 * f.vineta).toFixed(3)}${en}`)
   // La viñeta es un degradado de 8 bits: sin tramado sale en anillos. Un grano fijo (el mismo en cada cuadro, no pesa en el MP4) los reparte.
-  if (f.vineta && !f.grano) cola.push('noise=alls=2:allf=u')
-  if (f.parpadeo) cola.push(`eq=brightness='${(0.045 * f.parpadeo).toFixed(4)}*sin(t*31)*sin(t*7.3)':eval=frame`)
+  if (f.vineta && !f.grano) cola.push(`noise=alls=2:allf=u${en}`)
+  if (f.parpadeo) cola.push(`eq=brightness='${(0.045 * f.parpadeo).toFixed(4)}*sin(t*31)*sin(t*7.3)':eval=frame${en}`)
   // El color sale en BT.709 y así se etiqueta: el codificador de la tarjeta AMD siempre lo marca como 709, y sin
   // convertirlo los colores vivos salían cambiados (un rojo 200 pasaba a 213).
   partes.push(`${base}${cola.length ? cola.join(',') + ',' : ''}${A_BT709},format=yuv420p${salida}`)

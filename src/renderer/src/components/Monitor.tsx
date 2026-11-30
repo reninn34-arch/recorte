@@ -15,6 +15,7 @@ import {
   pasoAnimacion,
   tiemposPalabras,
   juntarExtra,
+  filtrosEn,
   COLOR_PINTADO,
   partesClave,
   sinMarcas,
@@ -189,6 +190,8 @@ export function Monitor({
   const iTramo = reproductor.reproduciendo && vistaPrevia ? vistaPrevia.tramos.findIndex((t) => reproductor.tiempo >= t.desde && reproductor.tiempo < t.hasta) : -1
   const vistaAhora = iTramo >= 0 ? listo(vistaPrevia!.tramos[iTramo]) : undefined
   const vistaLuego = iTramo >= 0 ? listo(vistaPrevia!.tramos[iTramo + 1]) : undefined
+  // Los filtros de película bajo el cabezal: los del clip que está ahí o los de todo el video.
+  const filtrosAhora = filtrosEn(timeline, reproductor.tiempo)
   const src = proyecto.demo ? undefined : mediaUrl(proyecto.id, proyecto.proxy ?? 'fuente')
   const enImagen = Boolean(reproductor.imagen)
   // Lo que se ve y suena: sin las pistas ocultas o silenciadas (lo que se edita es `timeline`, entera).
@@ -865,7 +868,7 @@ export function Monitor({
               subtítulos, encima y limpios. Igual que el MP4. */}
           {[...rotulos.filter((r) => !r.subtitulo), 'filtros' as const, ...rotulos.filter((r) => r.subtitulo)].map((r) => {
             if (r === 'filtros')
-              return timeline.filtros && !vistaAhora ? <FiltrosVista key="filtros" filtros={timeline.filtros} tiempo={reproductor.tiempo} reproduciendo={reproductor.reproduciendo} ancho={cw} alto={ch} /> : null
+              return filtrosAhora && !vistaAhora ? <FiltrosVista key="filtros" filtros={filtrosAhora} tiempo={reproductor.tiempo} reproduciendo={reproductor.reproduciendo} ancho={cw} alto={ch} /> : null
             const b = borrador?.tipo === 'texto' && borrador.id === r.id ? borrador : null
             const propia = typeof r.x === 'number' && typeof r.y === 'number' ? { x: r.x, y: r.y } : null
             // Agrandándolo, se queda donde estaba (arriba, al centro o abajo si no tiene sitio propio).

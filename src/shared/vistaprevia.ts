@@ -66,7 +66,7 @@ export function tramosVista(timeline: Timeline, firma: string): TramoVista[] {
     const textos = enTramo(tl.textos, desde, hasta)
     const capas = enTramo(tl.capas, desde, hasta)
     const ajustes = enTramo(tl.ajustesCapa, desde, hasta)
-    const pesado = Boolean(capas.length || ajustes.length || tl.filtros || textos.some((t) => t.animacion) || lista.some((t) => t.inicio < hasta && t.fin > desde && (t.clip.zonas?.length || zonaColorActiva(ajustesDe(t.clip)))))
+    const pesado = Boolean(capas.length || ajustes.length || tl.filtros || lista.some((t) => t.inicio < hasta && t.fin > desde && t.clip.filtros) || textos.some((t) => t.animacion) || lista.some((t) => t.inicio < hasta && t.fin > desde && (t.clip.zonas?.length || zonaColorActiva(ajustesDe(t.clip)))))
     salida.push({ desde, hasta, pesado, clave: huella(JSON.stringify([firma, hasta - desde, global, clips, textos, capas, ajustes])) })
   }
   return salida

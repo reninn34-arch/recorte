@@ -167,6 +167,21 @@ function filtros(antes: Timeline, ahora: Timeline): string[] {
   return [`Puso los filtros del video así (0 a 1): ${Object.entries(ahora.filtros).map(([k, v]) => `${k} ${v}`).join(', ')}.`]
 }
 
+/** Los filtros propios de cada clip (por su número de ahora): los que se pusieron, cambiaron o quitaron. */
+function filtrosClips(antes: Timeline, ahora: Timeline): string[] {
+  const previos = new Map(antes.clips.map((c) => [c.id, JSON.stringify(c.filtros ?? null)]))
+  const salida: string[] = []
+  for (const [i, c] of ahora.clips.entries()) {
+    const ya = previos.get(c.id)
+    const hoy = JSON.stringify(c.filtros ?? null)
+    if (ya === undefined || ya === hoy) continue
+    if (!c.filtros) salida.push(`El clip ${i + 1} volvió a los filtros de todo el video.`)
+    else if (!Object.keys(c.filtros).length) salida.push(`El clip ${i + 1} va sin filtros.`)
+    else salida.push(`Puso filtros propios al clip ${i + 1} (0 a 1): ${Object.entries(c.filtros).map(([k, v]) => `${k} ${v}`).join(', ')}.`)
+  }
+  return salida
+}
+
 /** Los retoques a mano, en frases; vacío si no tocó nada. */
 export function describirRetoques(entregada: Timeline, actual: Timeline, ctx: ContextoRetoques): string[] {
   const todo = [
@@ -176,7 +191,8 @@ export function describirRetoques(entregada: Timeline, actual: Timeline, ctx: Co
     ...capas(entregada.capas, actual.capas, ctx),
     ...sonidos(entregada.sonidos, actual.sonidos, ctx),
     ...musica(entregada, actual, ctx),
-    ...filtros(entregada, actual)
+    ...filtros(entregada, actual),
+    ...filtrosClips(entregada, actual)
   ]
   return todo.length > MAX_RETOQUES ? [...todo.slice(0, MAX_RETOQUES), `…y ${todo.length - MAX_RETOQUES} retoques más del mismo estilo.`] : todo
 }

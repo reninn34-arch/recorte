@@ -27,6 +27,7 @@ import {
   type CapaTL,
   type FinCapa,
   cambiarFiltros,
+  cambiarFiltrosClip,
   ENTRADAS_CAPA,
   SALIDAS_CAPA,
   ordenarCapa,
@@ -189,7 +190,7 @@ export type OperacionTL =
   | { op: 'borrar_objeto'; clip: number; x: number; y: number; ancho: number; alto: number; hasta_x?: number; hasta_y?: number; medio?: string; clipId?: string; duracionReal?: number }
   | { op: 'subtitulos_animados'; estilo: string; valores?: Record<string, string | number | boolean>; render?: SubtitulosHF }
   | ({ op: 'cambiar_capa'; capa_n: number; inicio?: number } & CamposCapa)
-  | { op: 'filtros'; grano?: number; polvo?: number; trama?: number; vineta?: number; parpadeo?: number }
+  | { op: 'filtros'; grano?: number; polvo?: number; trama?: number; vineta?: number; parpadeo?: number; clip?: number; propios?: boolean }
   | { op: 'transicion'; clip?: number; tipo: TransicionClip | 'corte'; duracion?: number }
   | { op: 'borrar_capa'; capa_n: number }
   /** Un efecto de sonido incluido. Recorte copia su audio ANTES de aplicarla y le pone `audio`. */
@@ -479,7 +480,10 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
       case 'filtros': {
         const f: Record<string, number> = {}
         for (const id of ['grano', 'polvo', 'trama', 'vineta', 'parpadeo']) if (num(x[id]) !== null) f[id] = num(x[id])!
-        if (Object.keys(f).length) ops.push({ op: 'filtros', ...f })
+        // Con "clip": los filtros propios de ese clip; "propios": false le quita los suyos (vuelve a los de todo el video).
+        const clip = num(x.clip) !== null ? { clip: num(x.clip)! } : {}
+        if (Object.keys(f).length || ('clip' in clip && typeof x.propios === 'boolean'))
+          ops.push({ op: 'filtros', ...f, ...clip, ...(typeof x.propios === 'boolean' ? { propios: x.propios } : {}) })
         break
       }
       case 'anadir_capa': {
@@ -1099,7 +1103,19 @@ export function aplicarOperaciones(
         break
       }
       case 'filtros': {
-        const { op: _op, ...f } = o
+        const { op: _op, clip: n, propios, ...f } = o
+        if (n !== undefined) {
+          const c = tl.clips[Math.round(n) - 1]
+          if (!c) {
+            fallos.push(`No existe el clip ${n}.`)
+            break
+          }
+          tl = cambiarFiltrosClip(tl, c.id, propios === false ? null : f)
+          const delClip = tl.clips[Math.round(n) - 1].filtros
+          const suyos = FILTROS.filter((x) => (delClip?.[x.id] ?? 0) > 0).map((x) => `${x.nombre.toLowerCase()} ${Math.round((delClip?.[x.id] ?? 0) * 100)} %`)
+          cambios.push(!delClip ? `El clip ${n} vuelve a los filtros de todo el video` : suyos.length ? `Filtros del clip ${n}: ${suyos.join(', ')}` : `El clip ${n} va sin filtros`)
+          break
+        }
         tl = cambiarFiltros(tl, f)
         const puestos = FILTROS.filter((x) => (tl.filtros?.[x.id] ?? 0) > 0).map((x) => `${x.nombre.toLowerCase()} ${Math.round((tl.filtros?.[x.id] ?? 0) * 100)} %`)
         cambios.push(puestos.length ? `Filtros: ${puestos.join(', ')}` : 'Quité los filtros')
@@ -1515,6 +1531,11 @@ export function describirTimelineParaAgente(
     )
   }
   if (tl.filtros) lineas.push(`Filtros de todo el video: ${FILTROS.filter((f) => tl.filtros?.[f.id]).map((f) => `${f.id} ${tl.filtros![f.id]}`).join(', ')}.`)
+  for (const [i, c] of tl.clips.entries()) {
+    if (!c.filtros) continue
+    const suyos = FILTROS.filter((f) => c.filtros?.[f.id]).map((f) => `${f.id} ${c.filtros![f.id]}`)
+    lineas.push(`Filtros propios del clip ${i + 1}: ${suyos.length ? suyos.join(', ') : 'ninguno (va limpio)'}.`)
+  }
   if (tl.sonidos?.length) {
     lineas.push('Efectos de sonido:')
     tl.sonidos.forEach((s, i) => lineas.push(`  ${i + 1}. ${s.inicio.toFixed(2)} «${s.nombre}»${s.volumen !== undefined ? ` volumen ${s.volumen}` : ''}`))
@@ -1637,7 +1658,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
 - {"op":"crear_pieza","peticion":"…","inicio":T,"duracion":S}  (solo en el chat de Recorte) una animación NUEVA a medida cuando ninguna de las de arriba sirve o el usuario pide algo distinto: describe con detalle cómo debe verse y moverse (estilo, ritmo, colores, qué textos lleva). La crea tu agente con HyperFrames en unos minutos, queda puesta en el segundo T y guardada para reusarla.
 - {"op":"cambiar_capa","capa_n":N, …los mismos campos…}  y {"op":"borrar_capa","capa_n":N}. "ancla_x" y "ancla_y" (0 a 1 dentro de la capa; 0.5 es el centro) ponen el PUNTO DE ANCLAJE: la capa gira y crece desde él, no desde su centro (un brazo gira desde el hombro: ancla_x 0.5, ancla_y 0; una puerta, desde su bisagra). x e y siguen siendo donde va el centro; no vale con redondeo, borde o sombra. También "recorte":{"izq":0.1,"der":0,"arriba":0.2,"abajo":0} (lo que se oculta de cada lado del medio, en fracción; la capa no se mueve ni cambia de tamaño; null lo quita), "voltear_h":true (espejo) y "voltear_v":true. "salida":"fundido|encoger|izquierda|derecha|arriba|abajo|corte" es cómo se va al terminar (corte: de golpe), y "dur_entrada" / "dur_salida" lo que duran la entrada y la salida (0.1–2 s). "orden":"frente|atras|subir|bajar" la pone encima o debajo de las demás de su pista. "redondeo" 0–1 (esquinas redondeadas; 1 = un círculo o una píldora: ideal para una foto de perfil), "borde" 0–0.2 (grosor por dentro, en fracción de su ancho) con "color_borde", y "sombra" 0–1 con "color_sombra". "oculto":true la esconde sin borrarla y "bloqueado":true evita que el usuario la mueva sin querer (también en cambiar_texto). Respeta lo que el usuario dejó bloqueado: no lo cambies salvo que te lo pida.
 - {"op":"transicion","clip":N,"tipo":"${TRANSICIONES.map((x) => x.id).join('|')}|corte","duracion":0.45}  cómo entra el clip N sobre el anterior (sin "clip": en todos los cortes). Por familias: ${GRUPOS_TRANSICION.map((g) => `${g.toLowerCase()} (${TRANSICIONES.filter((x) => x.grupo === g).map((x) => `${x.id}: ${x.para}`).join('; ')})`).join('. ')}. corte = sin transición. Con medida: un documental rápido usa cortes secos y alguna transición en los cambios de tema.
-- {"op":"filtros","grano":0.3,"polvo":0.2,"trama":0.4,"vineta":0.5,"parpadeo":0.1}  filtros para TODO el video, de 0 (nada) a 1 (fuerte): grano de película, polvo y rayas, trama de puntos de imprenta, viñeta (bordes oscuros) y parpadeo de proyector. Un 0 quita ese filtro. Para un aire de documental o de archivo: grano 0.3, polvo 0.2, viñeta 0.5; trama 0.4 para un aire de revista.
+- {"op":"filtros","grano":0.3,"polvo":0.2,"trama":0.4,"vineta":0.5,"parpadeo":0.1}  filtros para TODO el video, de 0 (nada) a 1 (fuerte): grano de película, polvo y rayas, trama de puntos de imprenta, viñeta (bordes oscuros) y parpadeo de proyector. Un 0 quita ese filtro. Para un aire de documental o de archivo: grano 0.3, polvo 0.2, viñeta 0.5; trama 0.4 para un aire de revista. Con "clip":N son los filtros SOLO de ese clip (mandan en su tramo sobre los de todo el video; todos en 0 = ese clip limpio): un recuerdo en blanco y negro con grano, un archivo viejo entre tomas nuevas. "clip":N con "propios":false le quita los suyos.
 - {"op":"anadir_sonido","sonido":"ID","inicio":T,"volumen":0.6}  un efecto de sonido de los que trae Recorte, por su id:
 ${SONIDOS_INCLUIDOS.map((s) => `  ${s.id} (${s.para})`).join(String.fromCharCode(10))}
   Úsalos con medida: en lo que aparece o cambia, no en cada corte. Los ambientes (lluvia, trafico, obra, maquinas, multitud) van de fondo, más bajos (volumen 0.3). La subida y la reversa terminan en seco: ponlas para que acaben justo en el corte (inicio = corte − su duración).
