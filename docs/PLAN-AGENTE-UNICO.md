@@ -5,6 +5,29 @@
 > van marcando dentro del chat, y al terminar entras al editor con cada recurso suelto para tocarlo
 > a mano. El objetivo de fondo: hacer y editar videos rápido, sin gastar créditos en retoques.
 
+## Estado al 2026-11-30 (versión 0.6.1)
+
+Lo de abajo es la historia del plan, con lo que faltaba en cada fecha. Casi todo ya está hecho. Repaso de cada «Falta»:
+
+- **Hecho antes de la 0.6.1:** muestra de cada voz en el menú, posición libre de los rótulos, pistas «Encima» y
+  «Sonidos», arrastrar de la biblioteca, narrar con tu voz frase por frase, los retoques a mano que viajan al agente,
+  el cambio rápido con la narración transcrita, la receta con capas (también WebM con transparencia) y sonidos,
+  recortar a la persona de cualquier video (`recortar-persona`, rotoscopia por clic) y las pruebas con agentes reales
+  (Claude Code, Codex y OpenCode hacen un video completo).
+- **Hecho después de la 0.6.1 (pendiente de publicar):**
+  - «Copiar un estilo» ya no dice que faltan el recorte de persona y la música: los dos existen y cuentan en el porcentaje.
+  - Subtítulos palabra por palabra en la receta (`"animacion": "pintar"` o `"palabras"`, con los segundos de cada
+    palabra): el kit los dibuja y el editor los recibe como rótulos animados.
+  - `generar_con_flow` con `para_recortar` también pide clips (Fase 8): sobre verde, en el formato del video y sin fondo.
+  - La transición «Nube» (Fase 7.4): manchas suaves con la misma fórmula en el monitor y en el MP4 (xfade custom).
+  - La entrada «Letras que se juntan» (lo que la Fase 7.4 llamaba «palabras que se juntan en una frase»).
+  - Filtros por clip (Fase 7.2): cada clip puede llevar su grano, polvo, trama, viñeta y parpadeo, que mandan en su tramo.
+- **Sigue pendiente:**
+  - Destellos o partículas de luz como filtro (hoy se logran con una capa en modo «Trama» sobre negro).
+  - La nube del kit: el kit (el render del agente) no la tiene; el agente la pone después en el editor.
+  - Firmar el instalador (Windows y Apple): necesita los certificados, ver `docs/FIRMA-INSTALADOR.md`.
+  - El motor propio de composición (ver `docs/VISION.md`): HyperFrames sigue siendo el que diseña los motion graphics.
+
 ## Lo que hay hoy y por qué no alcanza
 
 - **Dos modos.** «Guiado» (guion → voz → video, una pantalla por paso) y «Agente» (plan → hacer).
