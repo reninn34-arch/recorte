@@ -43,6 +43,10 @@ jobs:
           "$RUNNER_TEMP/py/bin/pip" install --disable-pip-version-check -q numpy pillow opencv-python-headless
           echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
 
+      # TEMPORAL: variantes del estabilizador con este FFmpeg (se borra al arreglarlo).
+      - run: node scripts/diagnostico-estabilizar.mjs
+        continue-on-error: true
+
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm run pruebas
