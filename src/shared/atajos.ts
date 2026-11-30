@@ -5,7 +5,7 @@
 export const ACCIONES_ATAJO: { tecla: string; nombre: string }[] = [
   { tecla: 'v', nombre: 'Herramienta selección' },
   { tecla: 'c', nombre: 'Herramienta cuchilla' },
-  { tecla: 'n', nombre: 'Recorte rodado' },
+  { tecla: 'n', nombre: 'Mover el corte' },
   { tecla: 'y', nombre: 'Deslizar el contenido' },
   { tecla: 'u', nombre: 'Desplazar el clip' },
   { tecla: 'h', nombre: 'Herramienta mano' },

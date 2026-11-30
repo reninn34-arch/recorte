@@ -1163,7 +1163,7 @@ export function normalizarRecorte(entrada: unknown): RecorteCapa | undefined {
 export type ModoFusion = 'multiplicar' | 'pantalla' | 'superponer' | 'aclarar' | 'oscurecer' | 'diferencia' | 'sumar'
 export const MODOS_FUSION: { id: ModoFusion; nombre: string; para: string; css: string; ffmpeg: string }[] = [
   { id: 'multiplicar', nombre: 'Multiplicar', para: 'oscurece: lo blanco desaparece (una textura de papel, una sombra)', css: 'multiply', ffmpeg: 'multiply' },
-  { id: 'pantalla', nombre: 'Trama', para: 'aclara: lo negro desaparece (luz, fuego, destellos, polvo sobre negro)', css: 'screen', ffmpeg: 'screen' },
+  { id: 'pantalla', nombre: 'Pantalla', para: 'aclara: lo negro desaparece (luz, fuego, destellos, polvo sobre negro)', css: 'screen', ffmpeg: 'screen' },
   { id: 'superponer', nombre: 'Superponer', para: 'más contraste: una textura que se funde con la imagen', css: 'overlay', ffmpeg: 'overlay' },
   { id: 'aclarar', nombre: 'Aclarar', para: 'se queda lo más claro de las dos', css: 'lighten', ffmpeg: 'lighten' },
   { id: 'oscurecer', nombre: 'Oscurecer', para: 'se queda lo más oscuro de las dos', css: 'darken', ffmpeg: 'darken' },
@@ -1388,7 +1388,7 @@ export interface FiltrosTL {
 export const FILTROS: { id: keyof FiltrosTL; nombre: string; para: string }[] = [
   { id: 'grano', nombre: 'Grano', para: 'el grano de película' },
   { id: 'polvo', nombre: 'Polvo', para: 'motas y rayas de película vieja' },
-  { id: 'trama', nombre: 'Trama', para: 'los puntos de imprenta de una revista' },
+  { id: 'trama', nombre: 'Puntos de revista', para: 'los puntos de imprenta de una revista' },
   { id: 'vineta', nombre: 'Viñeta', para: 'los bordes oscuros' },
   { id: 'parpadeo', nombre: 'Parpadeo', para: 'la luz que tiembla, como un proyector' }
 ]
@@ -2016,7 +2016,7 @@ export interface PistaTL {
 /** Hasta dónde sube el fader de una pista (200 %, +6 dB). */
 export const MAX_VOLUMEN_PISTA = 2
 export const PISTAS: { id: PistaId; nombre: string; audio: boolean }[] = [
-  { id: 'ajuste', nombre: 'Ajuste', audio: false },
+  { id: 'ajuste', nombre: 'Color', audio: false },
   { id: 'encima', nombre: 'Encima', audio: false },
   { id: 'video', nombre: 'Video', audio: true },
   { id: 'texto', nombre: 'Texto', audio: false },

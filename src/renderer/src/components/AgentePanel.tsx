@@ -51,15 +51,13 @@ export function AgentePanel({
             </span>
           </button>
         ) : (
-          <div className="agente-falta">
+          // Sin agente: solo los que sirven. El botón para conectar uno está una sola vez, en el chat de abajo.
+          <div className="agente-falta" title="Los agentes que puedes conectar">
             <div className="agente-falta-logos">
               {agentes.lista.map((a) => (
                 <LogoAgente key={a.id} id={a.id} size={24} />
               ))}
             </div>
-            <button className="btn primary small" onClick={onCambiarAgente}>
-              Conectar mi agente
-            </button>
           </div>
         )}
         <button className="btn small ghost" onClick={onAbrirAjustes} title="Ajustes avanzados (API propia)">

@@ -19,7 +19,6 @@ import type { PuenteEditor } from './components/ChatAgente'
 import type { MensajeChat } from '../../shared/chat'
 import { useAgentes } from './hooks/agentes'
 import { Opciones } from './components/Opciones'
-import { Sidebar } from './components/Sidebar'
 import { Toast } from './components/Toast'
 import { TopBar } from './components/TopBar'
 import { Icon } from './Icons'
@@ -29,6 +28,23 @@ import { timelineInicial, type Timeline } from '../../shared/timeline'
 function huella(proyecto: Project): string {
   const { transcript: _transcript, ...meta } = proyecto
   return JSON.stringify(meta)
+}
+
+/** Lo guardado en este equipo (sin almacenamiento, nada). */
+function leerLocal(clave: string): string | null {
+  try {
+    return localStorage.getItem(clave)
+  } catch {
+    return null
+  }
+}
+
+function guardarLocal(clave: string, valor: string) {
+  try {
+    localStorage.setItem(clave, valor)
+  } catch {
+    // Sin almacenamiento: no se recuerda.
+  }
 }
 
 /** Dos notas cortas: el aviso de que algo terminó. */
@@ -85,26 +101,27 @@ export default function App() {
   const [creando, setCreando] = useState(false)
   const [creaciones, setCreaciones] = useState<Creacion[]>([])
   const [creacion, setCreacion] = useState<Creacion | null>(null)
-  // El chat del agente, plegado para dejar más sitio al editor (se recuerda).
-  const [chatPlegado, setChatPlegado] = useState(() => {
-    try {
-      return localStorage.getItem('recorte.chatPlegado') === '1'
-    } catch {
-      return false
-    }
-  })
-  useEffect(() => {
-    try {
-      localStorage.setItem('recorte.chatPlegado', chatPlegado ? '1' : '0')
-    } catch {
-      // Sin almacenamiento: no se recuerda.
-    }
-  }, [chatPlegado])
+  // El chat del agente, plegado para dejar más sitio al editor. Cada proyecto abre como le toca: plegado si lo
+  // editas a mano y todavía no le pediste nada al agente, abierto si viene de una conversación o ya tiene chat.
+  const [chatPlegado, setChatPlegado] = useState(false)
+  // «Modo Pro»: las herramientas de Premiere (marcas, entrada y salida, Extraer…) se ven solo si lo pides (se recuerda).
+  const [modoPro, setModoPro] = useState(() => leerLocal('recorte.modoPro') === '1')
+  useEffect(() => guardarLocal('recorte.modoPro', modoPro ? '1' : '0'), [modoPro])
+  // La barra de la izquierda en el editor: angosta (solo íconos) salvo que la abras (se recuerda).
+  const [barraAncha, setBarraAncha] = useState(() => leerLocal('recorte.barraAncha') === '1')
+  useEffect(() => guardarLocal('recorte.barraAncha', barraAncha ? '1' : '0'), [barraAncha])
   /** Las creaciones en las que trabaja el agente, con cuándo empezó cada una (puede haber varias a la vez). */
   const [enCurso, setEnCurso] = useState<Record<string, number>>({})
   /** El último aviso de progreso de cada creación (uno por creación: no se pisan entre ellas). */
   const [progresoCreacion, setProgresoCreacion] = useState<Record<string, Progreso>>({})
   const trabajandoCreacion = Boolean(creacion && enCurso[creacion.id])
+  // El proyecto abierto salió de una conversación: su chat es el de esa conversación.
+  const chatVinculado = Boolean(proyecto && creacion?.modo === 'agente' && creacion.proyectoEditor === proyecto.id)
+  useEffect(() => {
+    if (proyecto) setChatPlegado(!chatVinculado && !proyecto.chat?.length)
+    // Solo al abrir otro proyecto o al cambiar de chat: después lo pliega o despliega quien edita.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [proyecto?.id, chatVinculado])
   // Lo último de enCurso para los avisos de progreso, y las creaciones que el agente sigue solo
   // (tras renovarse el uso del plan) sin que la interfaz lo haya pedido.
   const enCursoRef = useRef(enCurso)
@@ -663,13 +680,16 @@ export default function App() {
     }
   }
 
-  // La barra de conversaciones de la izquierda (en el inicio, las conversaciones y Ajustes).
+  // La barra de la izquierda, la misma en toda la app: las conversaciones, tus videos, Estilos, la marca del
+  // proyecto abierto y Ajustes. En el editor sale angosta (solo íconos) salvo que la abras.
+  const enEditor = Boolean(proyecto && vista === 'proyectos')
   const barra = (
     <BarraChats
       creaciones={creaciones}
       proyectos={proyectos}
       enCurso={enCurso}
-      activa={vista === 'estudio' && creacion ? hiloDe(creacion) : undefined}
+      activa={vista === 'estudio' && creacion ? hiloDe(creacion) : enEditor && chatVinculado && creacion ? hiloDe(creacion) : undefined}
+      proyectoAbierto={enEditor ? proyecto?.id : undefined}
       viendoVideos={vista === 'videos'}
       onMisVideos={() => setVista('videos')}
       viendoEstilos={vista === 'estilos'}
@@ -681,22 +701,58 @@ export default function App() {
       onAbrirProyecto={abrirDesdeLista}
       onBorrar={borrarDeLista}
       onAjustes={() => setVista('ajustes')}
+      viendoAjustes={vista === 'ajustes'}
       agenteActivo={agentes.activo?.id}
+      nombreProyecto={proyecto?.name}
+      viendoEditor={enEditor}
+      onEditor={proyecto ? () => setVista('proyectos') : undefined}
+      viendoMarca={vista === 'marca'}
+      onMarca={proyecto ? () => setVista('marca') : undefined}
+      angosta={enEditor && !barraAncha}
+      onAngosta={enEditor ? () => setBarraAncha((v) => !v) : undefined}
     />
   )
   const avisos = (
     <>
       {aviso && <Toast text={aviso} />}
       <AvisoActualizacion />
-      <Novedades forzar={verNovedades} onCerrar={() => setVerNovedades(false)} onEstilos={() => setVista('estilos')} />
+      {/* La guía de primer uso, en cualquier pantalla; las novedades, después de cerrarla (no una encima de otra). */}
+      {verGuia ? (
+        <GuiaInicio agentes={agentes} tieneMarca={tieneMarca} onAjustes={() => setVista('ajustes')} onCerrar={cerrarGuia} />
+      ) : (
+        <Novedades forzar={verNovedades} onCerrar={() => setVerNovedades(false)} onEstilos={() => setVista('estilos')} />
+      )}
     </>
   )
 
-  if (vista === 'ajustes' && !proyecto) {
+  if (vista === 'ajustes') {
     return (
       <>
         <Escritorio barra={barra}>
-          <Opciones agentes={agentes} onAviso={setAviso} onVolver={() => setVista('inicio')} onNovedades={() => setVerNovedades(true)} onGuia={() => setVerGuia(true)} />
+          <Opciones
+            agentes={agentes}
+            onAviso={setAviso}
+            onVolver={() => setVista(proyecto ? 'proyectos' : 'inicio')}
+            textoVolver={proyecto ? 'Editor' : 'Inicio'}
+            onNovedades={() => setVerNovedades(true)}
+            onGuia={() => setVerGuia(true)}
+          />
+        </Escritorio>
+        {avisos}
+      </>
+    )
+  }
+
+  if (vista === 'marca' && proyecto) {
+    return (
+      <>
+        <Escritorio barra={barra}>
+          <div className="workspace">
+            <button className="btn small ghost boton-volver" onClick={() => setVista('proyectos')}>
+              <Icon name="chevron" size={14} /> Editor
+            </button>
+            <BrandView project={proyecto} onChange={cambiarMarca} onSave={guardarMarca} />
+          </div>
         </Escritorio>
         {avisos}
       </>
@@ -786,48 +842,40 @@ export default function App() {
   }
 
   return (
-    <div className={`app ${vista === 'proyectos' ? 'is-editor' : ''}`}>
-      <Sidebar
-        active={vista}
-        onChange={setVista}
-        proyectos={proyectos}
-        activo={proyecto.id}
-        onAbrir={abrirDesdeLista}
-        onNuevo={importar}
-      />
+    <>
+      <Escritorio barra={barra}>
+        <main className="main">
+          <TopBar name={proyecto.name} onInicio={() => setVista('inicio')} pro={modoPro} onPro={setModoPro} />
 
-      <main className="main">
-        <TopBar name={proyecto.name} onImport={importar} importando={importando} onInicio={() => setVista('inicio')} />
-
-        <div className={`content ${vista === 'proyectos' ? `is-editor ${chatPlegado ? 'is-chat-plegado' : ''}` : 'is-wide'}`}>
-          {vista === 'proyectos' ? (
-            <>
-              <button
-                className="chat-plegar"
-                onClick={() => setChatPlegado((v) => !v)}
-                title={chatPlegado ? 'Mostrar el chat del agente' : 'Ocultar el chat del agente: más sitio para editar'}
-                aria-label={chatPlegado ? 'Mostrar el chat del agente' : 'Ocultar el chat del agente'}
-                aria-expanded={!chatPlegado}
-              >
-                <Icon name={chatPlegado ? 'sparkles' : 'chevron'} size={14} />
-              </button>
-              <Editor
-                proyecto={proyecto}
-                progreso={progresoActual}
-                onTranscribir={transcribir}
-                onCambiarTimeline={cambiarTimeline}
-                exportando={exportando}
-                onExportar={exportarTimeline}
-                onAbrirExportacion={abrirExportacion}
-                puente={puente}
-                onAviso={setAviso}
-                carpetaVideos={carpetaVideos}
-                onMedios={(medios) => setProyecto((p) => (p ? { ...p, medios } : p))}
-                onPendienteAplicada={() => setProyecto((p) => (p ? { ...p, timelinePendiente: undefined } : p))}
-              />
-              {creacion?.modo === 'agente' && creacion.proyectoEditor === proyecto.id ? (
-                chatDeCreacion(creacion, { proyecto, puente })
-              ) : (
+          <div className={`content is-editor ${chatPlegado ? 'is-chat-plegado' : ''}`}>
+            <button
+              className="chat-plegar"
+              onClick={() => setChatPlegado((v) => !v)}
+              title={chatPlegado ? 'Pedirle cambios al agente con tus palabras' : 'Ocultar el chat del agente: más sitio para editar'}
+              aria-label={chatPlegado ? 'Mostrar el chat del agente' : 'Ocultar el chat del agente'}
+              aria-expanded={!chatPlegado}
+            >
+              <Icon name={chatPlegado ? 'sparkles' : 'chevron'} size={14} />
+              {chatPlegado && <span>Chat</span>}
+            </button>
+            <Editor
+              proyecto={proyecto}
+              progreso={progresoActual}
+              onTranscribir={transcribir}
+              onCambiarTimeline={cambiarTimeline}
+              exportando={exportando}
+              onExportar={exportarTimeline}
+              onAbrirExportacion={abrirExportacion}
+              puente={puente}
+              onAviso={setAviso}
+              carpetaVideos={carpetaVideos}
+              pro={modoPro}
+              onMedios={(medios) => setProyecto((p) => (p ? { ...p, medios } : p))}
+              onPendienteAplicada={() => setProyecto((p) => (p ? { ...p, timelinePendiente: undefined } : p))}
+            />
+            {chatVinculado && creacion ? (
+              chatDeCreacion(creacion, { proyecto, puente })
+            ) : (
               <AgentePanel
                 proyecto={proyecto}
                 agentes={agentes}
@@ -837,23 +885,11 @@ export default function App() {
                 onCambiarAgente={() => setVista('inicio')}
                 onAbrirAjustes={() => setVista('ajustes')}
               />
-              )}
-            </>
-          ) : (
-            <div className="workspace">
-              {vista === 'marca' && (
-                <BrandView project={proyecto} onChange={cambiarMarca} onSave={guardarMarca} />
-              )}
-              {vista === 'ajustes' && <Opciones agentes={agentes} onAviso={setAviso} onNovedades={() => setVerNovedades(true)} onGuia={() => setVerGuia(true)} />}
-            </div>
-          )}
-        </div>
-      </main>
-
-      {aviso && <Toast text={aviso} />}
-        <AvisoActualizacion />
-        {verGuia && <GuiaInicio agentes={agentes} tieneMarca={tieneMarca} onAjustes={() => setVista('ajustes')} onCerrar={cerrarGuia} />}
-        <Novedades forzar={verNovedades} onCerrar={() => setVerNovedades(false)} onEstilos={() => setVista('estilos')} />
-    </div>
+            )}
+          </div>
+        </main>
+      </Escritorio>
+      {avisos}
+    </>
   )
 }

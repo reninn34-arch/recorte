@@ -265,12 +265,15 @@ export function Opciones({
   agentes,
   onAviso,
   onVolver,
+  textoVolver = 'Inicio',
   onNovedades,
   onGuia
 }: {
   agentes: Agentes
   onAviso: (t: string) => void
   onVolver?: () => void
+  /** A dónde lleva «volver» (Inicio, o el editor si hay un proyecto abierto). */
+  textoVolver?: string
   onNovedades?: () => void
   /** Vuelve a mostrar la guía de primer uso. */
   onGuia?: () => void
@@ -392,7 +395,7 @@ export function Opciones({
       <nav className="op-menu" aria-label="Secciones de ajustes">
         {onVolver && (
           <button className="btn small ghost boton-volver op-volver" onClick={onVolver}>
-            <Icon name="chevron" size={14} /> Inicio
+            <Icon name="chevron" size={14} /> {textoVolver}
           </button>
         )}
         <h2 className="op-encabezado">Ajustes</h2>
@@ -657,8 +660,8 @@ export function Opciones({
           <div className="op-fila">
             <span className="op-icono"><Icon name="play" size={16} /></span>
             <div className="op-fila-texto">
-              <strong>El render</strong>
-              <span>FFmpeg exporta la timeline en H.264; HyperFrames renderiza lo que crea la IA.</span>
+              <strong>Cómo se hace el video</strong>
+              <span>FFmpeg guarda tu línea de tiempo como MP4; las animaciones que crea la IA se dibujan con HyperFrames.</span>
             </div>
           </div>
           <div className="op-fila">
