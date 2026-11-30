@@ -47,6 +47,8 @@ import {
   APARECER_S,
   pasoAnimacion,
   tiemposPalabras,
+  JUNTAR_EM,
+  JUNTAR_S,
   letraOscura,
   escalaLetraAss,
   COLOR_PINTADO,
@@ -84,6 +86,7 @@ import {
   FUNDIDO_SALIDA_MUSICA,
   type TramoMusica
 } from '../shared/timeline'
+import { EXPR_NUBE } from '../shared/transiciones'
 import type { OpcionesExport } from '../shared/api'
 
 /**
@@ -370,7 +373,16 @@ function escribirAss(
       const posCaja = entradaCaja.includes('\\move(') ? '' : `\\pos(${bx},${by})`
       const giro = libre && t.giro ? `\\org(${ax},${ay})\\frz${Math.round(-t.giro * 10) / 10}` : ''
       const dibujo = rectanguloRedondeado(caja.w, caja.h, caja.radio)
-      return `Dialogue: 0,${tiempoAss(a)},${tiempoAss(b)},${nombreEstilo[t.posicion]}Libre,,0,0,0,,{\\an${an}${posCaja}${giro}\\bord0\\shad0\\1c${color}&\\1a&H${alfas.borde}&${entradaCaja}\\p1}${dibujo}{\\p0}\n${texto}`
+      // Letras que se juntan: el espaciado no ensancha un dibujo, así que la caja se estira lo que crece la línea más
+      // larga (JUNTAR_EM por letra, como letter-spacing en el monitor) y vuelve a su ancho al mismo ritmo.
+      let juntarCaja = ''
+      if (anima.animacion === 'juntar' && caja.w > 0) {
+        const letras = Math.max(...textoVisible(t).split(/\r?\n/).map((l) => Array.from(l.replace(/\*/g, '')).length))
+        const escala = Math.round(((caja.w + letras * JUNTAR_EM * eme) / caja.w) * 1000) / 10
+        juntarCaja = `\\fscx${escala}\\t(0,${Math.round(JUNTAR_S * 1000)},0.5,\\fscx100)`
+        if (troceado) juntarCaja = correrTiemposAss(juntarCaja, s, completo.duracion)
+      }
+      return `Dialogue: 0,${tiempoAss(a)},${tiempoAss(b)},${nombreEstilo[t.posicion]}Libre,,0,0,0,,{\\an${an}${posCaja}${giro}\\bord0\\shad0\\1c${color}&\\1a&H${alfas.borde}&${entradaCaja}${juntarCaja}\\p1}${dibujo}{\\p0}\n${texto}`
   }
 
   const contenido = `[Script Info]
@@ -830,7 +842,9 @@ async function exportarTimelineAhora(
         const pedida = TRANSICIONES.find((x) => x.id === (t.clip.transicion ?? 'fundido'))?.xfade ?? 'fade'
         // Un FFmpeg viejo sin esa transición: tapar y destapar se hacen empujando, y las demás con un fundido.
         const xf = hayTransicionXfade(pedida) ? pedida : /^(cover|reveal)/.test(pedida) ? pedida.replace(/^(cover|reveal)/, 'slide') : 'fade'
-        partes.push(`[vp${i}][v${i}]xfade=transition=${xf}:duration=${d.toFixed(3)}:offset=${acumulado.toFixed(3)}${salida}`)
+        // La nube no es de FFmpeg: es una fórmula propia (EXPR_NUBE, la misma del monitor) con la transición «custom».
+        const tipo = xf === 'custom' ? `custom:expr='${EXPR_NUBE}'` : xf
+        partes.push(`[vp${i}][v${i}]xfade=transition=${tipo}:duration=${d.toFixed(3)}:offset=${acumulado.toFixed(3)}${salida}`)
       } else {
         partes.push(`${previo}[v${i}]concat=n=2:v=1:a=0${salida}`)
       }
@@ -1697,6 +1711,12 @@ export function animarAss(t: TextoTL, lineas: string, libre: { x: number; y: num
   }
   if (t.animacion === 'zoom') {
     return { inicio: '\\fscx160\\fscy160\\fad(200,0)\\t(0,300,\\fscx100\\fscy100)', cuerpo: lineas }
+  }
+  if (t.animacion === 'juntar') {
+    // Las letras se juntan: entran separadas JUNTAR_EM y llegan a su espaciado con aceleración 0,5 (juntarExtra, el monitor).
+    const fsp = (em: number) => Math.round(em * eme * 10) / 10
+    const base = t.espaciado ?? 0
+    return { inicio: `\\fsp${fsp(base + JUNTAR_EM)}\\fad(250,0)\\t(0,${ms(JUNTAR_S)},0.5,\\fsp${fsp(base)})`, cuerpo: lineas }
   }
   if (t.animacion === 'izquierda' || t.animacion === 'derecha') {
     const lado = t.animacion === 'izquierda' ? -1 : 1

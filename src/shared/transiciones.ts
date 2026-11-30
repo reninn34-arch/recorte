@@ -26,6 +26,8 @@ export interface CapaTransicion {
   visible: boolean
   /** Desde dónde escala (fracciones del cuadro); sin él, el centro. */
   origen?: [number, number]
+  /** La nube: cuánto entró (q). La máscara la pinta el monitor con nubeAlfa (en un lienzo), la misma fórmula del MP4. */
+  nube?: number
 }
 
 export interface VistaTransicion {
@@ -242,9 +244,43 @@ export function vistaTransicion(tipo: TransicionClip | undefined, q0: number, an
     case 'circulo':
       entra.mascara = `radial-gradient(circle farthest-corner at 50% 50%, ${paradas((r) => 1 - smoothstep(0, 1, r + 3 * P - 1.5))})`
       return v
+    case 'nube':
+      entra.nube = q
+      return v
     default:
       // Fundido: B encima con opacidad q.
       entra.opacidad = q
       return v
   }
 }
+
+// ===== La nube: el siguiente entra a manchas suaves =====
+// Una textura de nubes hecha con senos (la misma en el monitor y en FFmpeg, sin archivos): donde es más baja, el que
+// entra aparece antes. El borde de cada mancha es suave (BORDE_NUBE) y a q = 1 ya se ve entero.
+
+const BORDE_NUBE = 0.15
+
+/** La textura de nubes en (u, v), fracciones del cuadro: de 0 a 1. */
+export function texturaNube(u: number, v: number): number {
+  return (
+    0.5 +
+    0.18 *
+      (Math.sin(7.1 * u + 2 * Math.sin(5.3 * v)) +
+        Math.sin(6.7 * v + 2 * Math.sin(4.9 * u + 1.3)) +
+        0.5 * Math.sin(11.3 * (u + v) + 0.7) +
+        0.25 * Math.sin(23.7 * u - 17.9 * v + 2.1))
+  )
+}
+
+/** Cuánto se ve del que entra en (u, v) cuando la nube va por q (0 empieza, 1 ya entró): una rampa del ancho del borde. */
+export function nubeAlfa(u: number, v: number, q: number): number {
+  return pinza((q * (1 + BORDE_NUBE) - texturaNube(u, v)) / BORDE_NUBE, 0, 1)
+}
+
+/**
+ * La nube para `xfade=transition=custom`: la misma fórmula, con X/W e Y/H (cada plano con su tamaño) y q = 1 − P. Sin
+ * st()/ld(): xfade reparte el cuadro en hilos que comparten esas variables y el borde salía con puntos. Va entre
+ * comillas simples en el grafo de filtros (lleva comas).
+ */
+export const EXPR_NUBE =
+  `A+(B-A)*clip(((1-P)*${1 + BORDE_NUBE}-(0.5+0.18*(sin(7.1*X/W+2*sin(5.3*Y/H))+sin(6.7*Y/H+2*sin(4.9*X/W+1.3))+0.5*sin(11.3*(X/W+Y/H)+0.7)+0.25*sin(23.7*X/W-17.9*Y/H+2.1))))/${BORDE_NUBE},0,1)`

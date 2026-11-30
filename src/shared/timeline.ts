@@ -130,6 +130,7 @@ export type TransicionClip =
   | 'zoom'
   | 'aplastar-vertical'
   | 'aplastar-horizontal'
+  | 'nube'
 
 /** Las familias de transiciones (las carpetas del panel, como las de Premiere). */
 export type GrupoTransicion = 'Disolver' | 'Deslizar' | 'Barrer' | 'Formas' | 'Movimiento'
@@ -145,6 +146,7 @@ export const TRANSICIONES: { id: TransicionClip; nombre: string; grupo: GrupoTra
   { id: 'destello', nombre: 'Pasar por blanco', grupo: 'Disolver', xfade: 'fadewhite', para: 'un flash, un recuerdo' },
   { id: 'gris', nombre: 'Por blanco y negro', grupo: 'Disolver', xfade: 'fadegrays', para: 'pierde el color y entra el siguiente' },
   { id: 'desenfoque', nombre: 'Desenfoque', grupo: 'Disolver', xfade: 'hblur', para: 'un salto de tiempo suave' },
+  { id: 'nube', nombre: 'Nube', grupo: 'Disolver', xfade: 'custom', para: 'entra a manchas suaves, como humo o un recuerdo (tarda más en exportar)' },
   { id: 'barrido-izquierda', nombre: 'Empujar ←', grupo: 'Deslizar', xfade: 'slideleft', para: 'el siguiente empuja al anterior' },
   { id: 'barrido-derecha', nombre: 'Empujar →', grupo: 'Deslizar', xfade: 'slideright', para: 'el siguiente empuja al anterior' },
   { id: 'barrido-arriba', nombre: 'Empujar ↑', grupo: 'Deslizar', xfade: 'slideup', para: 'el siguiente empuja al anterior' },
@@ -596,7 +598,7 @@ export function palabrasMarcadas(texto: string): { w: string; k: boolean; c: boo
   return res
 }
 
-export type AnimacionTexto = 'palabras' | 'maquina' | 'pop' | 'subir' | 'pintar' | 'rotulo' | 'desenfoque' | 'palabras-desenfoque' | 'zoom' | 'izquierda' | 'derecha'
+export type AnimacionTexto = 'palabras' | 'maquina' | 'pop' | 'subir' | 'pintar' | 'rotulo' | 'desenfoque' | 'palabras-desenfoque' | 'zoom' | 'izquierda' | 'derecha' | 'juntar'
 export const ANIMACIONES_TEXTO: { id: AnimacionTexto; nombre: string }[] = [
   { id: 'rotulo', nombre: 'Rótulo (aparece y crece un poco)' },
   { id: 'palabras', nombre: 'Palabra a palabra' },
@@ -608,8 +610,18 @@ export const ANIMACIONES_TEXTO: { id: AnimacionTexto; nombre: string }[] = [
   { id: 'subir', nombre: 'Subiendo' },
   { id: 'zoom', nombre: 'Desde grande' },
   { id: 'izquierda', nombre: 'Desde la izquierda' },
-  { id: 'derecha', nombre: 'Desde la derecha' }
+  { id: 'derecha', nombre: 'Desde la derecha' },
+  { id: 'juntar', nombre: 'Letras que se juntan' }
 ]
+
+/**
+ * «Letras que se juntan»: el rótulo aparece con las letras muy separadas (JUNTAR_EM de más entre letra y letra) y se
+ * juntan hasta su espaciado en JUNTAR_S, rápido al principio y suave al final (el \t de libass con aceleración 0,5).
+ */
+export const JUNTAR_EM = 0.8
+export const JUNTAR_S = 0.5
+/** El espacio de más entre letras (en em) `dt` segundos después de aparecer: lo mismo en el monitor y en el MP4. */
+export const juntarExtra = (dt: number): number => JUNTAR_EM * (1 - Math.sqrt(Math.min(1, Math.max(0, dt) / JUNTAR_S)))
 
 /** Lo que dura la entrada de un rótulo que se anima entero (pop, subir…), en segundos; 0 si no se anima entero. */
 export function durEntradaTexto(a: AnimacionTexto | undefined): number {
@@ -620,6 +632,8 @@ export function durEntradaTexto(a: AnimacionTexto | undefined): number {
       return 0.2
     case 'zoom':
       return 0.3
+    case 'juntar':
+      return JUNTAR_S
     case 'subir':
     case 'desenfoque':
     case 'izquierda':

@@ -16,6 +16,7 @@ const CORTOS: Record<string, string> = {
   zoom: 'Desde grande',
   izquierda: 'Desde la izquierda',
   derecha: 'Desde la derecha',
+  juntar: 'Se juntan',
   fundido: 'Fundido',
   encoger: 'Encoger',
   agrandar: 'Agrandar'
