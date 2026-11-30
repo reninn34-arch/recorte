@@ -235,81 +235,26 @@ Pendiente: biblioteca con varias fuentes, transiciones, velocidad, y que el agen
 
 ## Crear con IA
 
-Inicio tiene dos puertas: **Editar un video** (importar → editor) y **Crear con IA** (sin material).
+Inicio tiene dos puertas: **Editar un video** (importar → editor) y **Crear con IA**: una caja de
+chat (`CajaCrear.tsx`) con el pedido, tus fotos, videos, audios o una carpeta, y en una fila quién lo
+hace (agente y modelo), el formato, las imágenes y clips de Flow, la voz y «Pregúntame antes / Hazlo
+directo».
 
-- **Pantalla Crear** (`CrearIA.tsx`): la petición primero, como en un chat; adjuntos (fotos o clips),
-  formato (9:16 o 16:9) y duración. Los tipos de video (`src/shared/estilos.ts`) se agrupan por
-  objetivo: Enseñar, Vender, Contar, Inspirar. Sin elegir ninguno, decide el agente.
 - **Creación** (`src/shared/creacion.ts`, `src/main/creaciones.ts`): carpeta
-  `<userData>/creaciones/<id>/` con `creacion.json`, la composición en `composicion/` (adjuntos en
-  `composicion/media/`) y los MP4 en `salidas/`. El protocolo de medios la sirve como
-  `recorte-media://c-<id>/…`.
-- **Fases** (`EstudioCreacion.tsx`): Idea → Guion → Video → Editor.
-  - `creacion:guion`: el agente propone el guion por escenas (JSON validado con `validarGuion`);
-    cada mensaje del chat lo cambia.
-  - `creacion:video`: el agente compone el HTML de HyperFrames a partir del guion y Recorte lo
-    renderiza (`video-vN.mp4` + portada). Con el video hecho, cada mensaje edita esa composición y
-    se vuelve a renderizar.
-  - `creacion:editor`: el MP4 se importa como un proyecto normal (misma ingesta que «Nuevo
-    proyecto») y se sigue en la timeline: cortes, rótulos, música, zoom, chat. Si ya se abrió, se
-    vuelve al mismo proyecto.
-- El editor ya no tiene la pestaña «Crear»; el chat del panel es la IA sobre lo que ya hay.
-
-### Voz de las creaciones
-
-Fase **Voz** entre Guion y Video (`PasoVoz.tsx`, `src/main/voz.ts`):
-
-- Cada escena del guion trae `texto` (lo que se lee en pantalla) y `narracion` (lo que se dice).
-- **Voz de Gemini**: API oficial de AI Studio (`POST /v1beta/interactions`, modelo
-  `gemini-3.8-flash-tts` y, si falla o no hay cuota, `gemini-3.8-flash-lite-tts`) con la clave del
-  usuario, guardada cifrada (`Ajustes.guardarVoz`); la interfaz solo sabe si hay clave. Una petición
-  por voz.
-- **Mi voz**: se graba en la app (MediaRecorder, WebM) o se sube un audio; FFmpeg lo pasa a WAV.
-- Todas acaban en `composicion/media/voz.wav`. Whisper la transcribe en local y `alinearEscenas`
-  reparte las palabras por escena: la voz manda los tiempos del video.
-- El agente compone sin audio con esos tiempos; tras el render, FFmpeg mezcla la voz en el MP4.
-- Cambiar el guion quita la voz (ya no le corresponde) y lo avisa en el chat.
-
-### Copiar un estilo (video de referencia)
-
-En la caja de Crear hay un segundo botón redondo (icono de película) para subir **un video de
-referencia**: se copia su estilo de edición; el video no entra en la pieza final. Con referencia,
-la creación gana la fase **Estilo** (la primera) y `Creacion` guarda `referencia`, `ficha` y
-`viabilidad`. La referencia se convierte a `analisis/referencia.mp4` (H.264, ≤1080p).
-Tus videos entran **completos** a `media/` (hasta 30 min, antes se cortaban a 20 s) y la composición
-usa trozos con `data-media-start`.
-
-- **Análisis local, sin gastar créditos** (`src/main/estilo/`):
-  - `material.ts`: los videos del usuario se analizan una vez —también sin referencia, antes de
-    escribir el guion— (caché por tamaño y fecha en
-    `analisis/material.json`): planos por detección de escena de FFmpeg, miniaturas y una hoja de
-    contacto. Respeta «Parar» (mata el FFmpeg en marcha).
-  - `referencia.ts`: la referencia se mide igual y además loudness, silencios, 8 colores medios,
-    hasta 24 fotogramas (`ref-NN.jpg`) y 3 hojas de contacto, y transcripción Whisper. Resultado en
-    `analisis/estilo-medido.json`.
-  - `ficha.ts`: el agente de la tarea «guion» estudia los fotogramas y lo medido, y devuelve la
-    **ficha de estilo** (JSON validado con `validarFicha`, en `analisis/estilo.json`). Los agentes
-    CLI reciben las rutas absolutas de las imágenes en el prompt; por API van en base64 (máx. 8).
-    Si el agente no ve imágenes o falla, la ficha se arma solo con lo medido (`aproximada: true`).
-    Modo opcional `gemini`: con la clave de AI Studio, el «flash» más nuevo que liste la API ve el
-    video completo junto con lo medido (Files API: subida resumable, espera a ACTIVE,
-    `generateContent`, borrado). Sin probar con una llave real. Ver imágenes por ruta: comprobado
-    con Kimi; con Claude Code, Codex y Gemini CLI, sin comprobar. Si no se da ritmo, la ficha lleva
-    el medido.
-  - `viabilidad.ts`: cruza la ficha con lo conectado hoy (Flow, ChatGPT, voz, HyperFrames) y con la
-    creación (¿hay material?) y da un porcentaje por recurso (material 30, motion 15, subtítulos 15,
-    recorte 10, imagen 10, clip 10, voz 5, música 5). Solo marca «sí» lo que Recorte hace hoy:
-    subtítulos palabra por palabra cuentan como «parcial» (salen por frase) y los recortes de
-    persona se sustituyen (aún no se quita el fondo).
-- **Interfaz** (`PasoEstilo.tsx`): ficha editable a mano en ritmo y subtítulos
-  (`estilo:ficha-guardar`), informe de viabilidad con «Conectar en Ajustes», «Ya lo conecté»
-  (`estilo:viabilidad` recalcula sin volver a analizar) y «Continuar así» (`estilo:continuar` pasa
-  al guion).
-- **El guion y la composición reciben el estilo**: `promptGuion` y `promptComposicion` insertan
-  `bloqueEstiloGuion(ficha, medido)` y `resumenMaterial(videos)` — el agente puede pedir trozos
-  concretos del material por archivo y segundos.
-- IPC: `dialog:open-referencia`, `creacion:nueva` (acepta `referencia`), `estilo:analizar`,
-  `estilo:continuar`, `estilo:viabilidad`, `estilo:ficha-guardar`.
+  `<userData>/creaciones/<id>/` con `creacion.json`, la carpeta del agente en `trabajo/` (tus archivos
+  tal cual en `trabajo/entrada/`) y los videos entregados en `salidas/`. El protocolo de medios la
+  sirve como `recorte-media://c-<id>/…`.
+- Toda creación es del **agente** (ver «Modo agente» más abajo): plan → «Hazlo» → video, todo dentro
+  del chat (`EstudioAgente.tsx` + `ChatCreacion.tsx`). Hace falta un agente que trabaje con
+  herramientas (Claude Code, Codex, Gemini CLI, Kimi, OpenCode o Antigravity). Con solo una llave de
+  API, la caja lo explica y lleva a conectarlo; la llave sigue sirviendo para el chat del editor.
+- `creacion:editor`: el video entra al editor como un proyecto, con cada recurso de la receta del
+  agente en su pista. Si ya se abrió, se vuelve al mismo proyecto.
+- **El modo guiado se quitó** (después de la 0.6.2): guion → voz → video con HyperFrames, una
+  pantalla por paso, la fase «Estilo» (copiar un video de referencia) y poner la voz con FFmpeg.
+  Las creaciones viejas siguen en la lista: abrir una que tiene video la lleva directo al editor.
+  Sus campos (`guion`, `voz`, `ficha`) quedan en el tipo para poder leerlas, y «Mis estilos» guarda
+  su `ficha` si la tienen.
 
 ## Ajustes
 
@@ -347,20 +292,15 @@ Flow no tiene API: Recorte maneja su página como lo haría la persona.
 - «Ayudar a mejorar Flow» solo se toca si el usuario lo eligió en Ajustes; sin «Tengo los derechos»
   no se mandan imágenes de referencia. Aceptar el aviso de Flow la primera vez lo hace la persona
   («Abrir Flow»).
-- En **Crear con IA**, «Imágenes con Flow» y «Clips con Veo» hacen que el guion pida `imagen` o
-  `clip` por escena; antes de componer, Recorte los genera (`generarMedioFlow`), los guarda en
-  `media/flow-escena-N.*` y el diseñador los usa. Rehacer el video no vuelve a gastar.
+- En **Crear con IA**, si en la caja eliges imágenes o clips, el agente los pide mientras trabaja
+  (`python kit/kit.py imagen|clip`) y Recorte los atiende con Flow o ChatGPT (`mediosagente.ts`),
+  con un máximo de clips por ronda y un tope de costo por clip.
 
 Pendiente: generar B-roll desde el editor (necesita varias fuentes en la timeline).
 
-## Voz montada, carpeta de videos, medios y borrar
+## Carpeta de videos, medios y borrar
 
-- **Poner la voz en un video hecho** (`src/main/montajevoz.ts`): sin agente ni tokens. La voz manda:
-  cada escena dura lo que su frase (hasta ×1,25 más lenta y luego quieta en su último cuadro), cada
-  frase entra con su escena, y la voz se limpia (paso alto, compresión, −16 LUFS). Cada escena y cada
-  frase entran como su propia entrada de FFmpeg: sacar varios trozos de una sola entrada lo bloquea.
-  Se hace solo al terminar una voz si ya hay video, con el botón «Poner la voz en el video» o si el
-  chat lo pide (`pideMontarVoz`). Una creación que quedó en «video» al cerrar la app se destraba sola.
+- Una creación que quedó trabajando al cerrar la app se destraba sola al abrirla (`destrabar`).
 - **Carpeta de tus videos** (`src/main/carpetas.ts`): por defecto `Videos\Recorte`, se elige en
   Inicio la primera vez o en Ajustes. Exportar escribe ahí (una subcarpeta por proyecto) y cada video
   creado con IA se copia ahí.
@@ -369,8 +309,8 @@ Pendiente: generar B-roll desde el editor (necesita varias fuentes en la timelin
   reloj en las imágenes; la exportación lee cada clip de su archivo, las imágenes como cuadro fijo y
   con silencio donde no hay sonido. Quitar un medio quita sus clips; la × del clip elegido lo quita.
 - **Borrar** proyectos y creaciones desde Inicio: van a la Papelera (`shell.trashItem`).
-- **Caja de Crear con IA** (`CajaCrear.tsx`): quién lo hace (optimizado o agente y modelo por paso),
-  formato, duración, imágenes y clips de Flow con su modelo y costo, y confirmar derechos.
+- **Caja de Crear con IA** (`CajaCrear.tsx`): quién lo hace (agente y modelo), formato, imágenes y
+  clips de Flow con su modelo y costo, confirmar derechos, la voz y si pregunta antes de hacerlo.
 - **Parar al agente** (`ia.ts`: `empezarTrabajo`/`pararTrabajo`): cada trabajo largo tiene su clave
   (`chat:<proyecto>`, `creacion:<id>`) y una señal. Parar mata el proceso del agente con todo lo que
   lanzó (`taskkill /T` en Windows), corta la petición a la API, saca de la fila de Flow lo que aún no
@@ -430,8 +370,8 @@ Pendiente: generar B-roll desde el editor (necesita varias fuentes en la timelin
 
 ## Modo agente (Crear con IA)
 
-En la caja de Crear, **Agente | Guiado**. Guiado es el flujo de siempre (guion → voz → video con
-HyperFrames). En **Agente**, el agente conectado trabaja como un editor con herramientas:
+Es la única forma de crear (el modo guiado se quitó después de la 0.6.2). El agente conectado
+trabaja como un editor con herramientas:
 
 - `main/modoagente.ts`: cada creación tiene `trabajo/` con los archivos del usuario **tal cual** en
   `entrada/` (sin convertir), un manual (`AGENTS.md` y `CLAUDE.md`, mismo texto: lo leen Claude Code,
@@ -475,21 +415,21 @@ HyperFrames). En **Agente**, el agente conectado trabaja como un editor con herr
 los conocidos. `EleccionTarea` guarda `modelo` y `esfuerzo` (solo ids seguros, `ID_SEGURO`) y
 `comandoConEleccion` (modelos.ts) los pone en el comando: `--model/--effort` (Claude), `-m/--variant`
 (OpenCode), `-m` (Kimi, Gemini, Codex); Antigravity los lleva en su marca
-(`antigravity:acp --model x --effort y`). En la interfaz: `ElegirModelo.tsx` dentro de «Por paso».
+(`antigravity:acp --model x --effort y`). En la interfaz: `ElegirModelo.tsx`, en el menú de quién lo hace.
 - Pasos (IPC `agente:plan`, `agente:hacer`): primero un **plan corto** (JSON `entendi/pasos/
   preguntas/herramienta`, sin producir nada) con el botón «Hazlo»; luego **hacer**. Recorte revisa la
   entrega por su cuenta (`revisarYPublicar`: que abra, cuánto dura y mide, 5 fotogramas) y, si falla,
   el agente corrige una vez. El final va a `salidas/agente-vN` y a la carpeta de videos. Un mensaje
   en el chat después del resultado es un **cambio**: el agente parte de sus archivos y toca solo eso.
 - Los fallos de sesión o límite del plan se traducen (`explicarFallo` en `ia.ts`) para el usuario.
-- `PanelAgente.tsx`: plan, registro en vivo de lo que hace, y la revisión (fotogramas y
-  comprobaciones). Prueba: `npm run prueba:modo-agente` (con un «Claude» de prueba en el PATH).
+- `ChatCreacion.tsx`: plan con sus pasos marcándose, registro en vivo de lo que hace, y la entrega
+  con su revisión. Prueba: `npm run prueba:modo-agente` (con un «Claude» de prueba en el PATH).
 - Probado de punta a punta con el agente de prueba. Con agentes reales: pendiente (la sesión de
   Claude Code de la máquina de desarrollo estaba caducada).
 
 ## Archivos que sube el usuario: zip y HEIC
 
-`main/archivos.ts` (`prepararArchivos`) prepara los adjuntos de Crear con IA (guiado y agente):
+`main/archivos.ts` (`prepararArchivos`) prepara los adjuntos de Crear con IA:
 los `.zip` se leen en la propia app (stored/deflate, sin ZIP64; el `tar` de Windows falla con
 carpetas que terminan en espacio, como las de Google Drive) y se sacan solo fotos y videos con los
 nombres limpios; las fotos HEIC/HEIF se pasan a JPG con FFmpeg. Lo que no sirve se avisa en el

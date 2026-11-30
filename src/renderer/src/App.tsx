@@ -11,7 +11,6 @@ import { GuiaInicio } from './components/GuiaInicio'
 import { BarraChats, Escritorio } from './components/BarraChats'
 import { MisVideos } from './components/MisVideos'
 import { TiendaEstilos } from './components/TiendaEstilos'
-import { EstudioCreacion } from './components/EstudioCreacion'
 import { EstudioAgente, type ExtrasChat } from './components/EstudioAgente'
 import { ChatCreacion } from './components/ChatCreacion'
 import type { AjustesCreacion, Creacion, MensajeCreacion, PeticionCreacion } from '../../shared/creacion'
@@ -112,7 +111,6 @@ export default function App() {
   enCursoRef.current = enCurso
   const solos = useRef(new Set<string>())
   const terminoSoloRef = useRef<(id: string) => void>(() => {})
-  const [estadoVoz, setEstadoVoz] = useState<Awaited<ReturnType<typeof window.recorte.vozEstado>>>({ tieneClave: false })
   const [exportando, setExportando] = useState(false)
   const guardado = useRef('')
   const agentes = useAgentes(setAviso)
@@ -388,32 +386,13 @@ export default function App() {
       setCreacion(nueva)
       setVista('estudio')
       setCreando(false)
-      // Modo agente: primero el plan. Con referencia: la fase Estilo espera al usuario
-      // (antes se saltaba directo al guion). Si no, el guion, como siempre.
-      if (nueva.modo === 'agente') await pasoCreacion(nueva.id, () => window.recorte.agentePlan(nueva.id))
-      else if (nueva.fase !== 'estilo') await pasoCreacion(nueva.id, () => window.recorte.creacionGuion(nueva.id))
+      // Primero el plan; con «Hazlo directo», el agente sigue solo si no tiene dudas.
+      await pasoCreacion(nueva.id, () => window.recorte.agentePlan(nueva.id))
     } catch (error) {
       setAviso(`No pude empezar: ${mensajeDe(error)}`)
     } finally {
       setCreando(false)
     }
-  }
-
-  useEffect(() => {
-    if (vista === 'estudio') void window.recorte.vozEstado().then(setEstadoVoz).catch(() => {})
-  }, [vista])
-
-  // Mientras el login de Google sigue abierto en Edge, preguntamos hasta que termine.
-  useEffect(() => {
-    if (!estadoVoz.google?.conectando) return
-    const reloj = setInterval(() => void window.recorte.vozEstado().then(setEstadoVoz).catch(() => {}), 2000)
-    return () => clearInterval(reloj)
-  }, [estadoVoz.google?.conectando])
-
-  function vozCreacion(paso: (id: string) => Promise<Creacion | null>) {
-    if (!creacion || trabajandoCreacion) return
-    const id = creacion.id
-    void pasoCreacion(id, async () => (await paso(id)) ?? creacion)
   }
 
   async function abrirCreacionIA(id: string) {
@@ -422,6 +401,13 @@ export default function App() {
     if (trabajos[id] !== undefined) setEnCurso((e) => ({ ...e, [id]: trabajos[id] }))
     if (!c) {
       setAviso('No encontré esa creación.')
+      return
+    }
+    // Una creación del modo paso a paso (guion → voz → video), que ya no existe: su video va directo al editor.
+    if (c.modo !== 'agente') {
+      if (!c.salida) return setAviso('Esa creación es del modo paso a paso, que ya no está, y no llegó a tener video.')
+      setCreacion(c)
+      await abrirEnEditor(id)
       return
     }
     // Siempre la conversación (como en un chat): sus videos están en ella, cada uno con «Abrir en el editor».
@@ -555,20 +541,6 @@ export default function App() {
   function conPedido(c: Creacion, pedido?: string): Creacion {
     // El mensaje del usuario aparece al instante en el chat del estudio.
     return pedido ? { ...c, mensajes: [...c.mensajes, { id: crypto.randomUUID(), rol: 'usuario', texto: pedido, fecha: Date.now() }] } : c
-  }
-
-  function guionCreacion(pedido?: string) {
-    if (!creacion || trabajandoCreacion) return
-    const id = creacion.id
-    setCreacion(conPedido(creacion, pedido))
-    void pasoCreacion(id, () => window.recorte.creacionGuion(id, pedido))
-  }
-
-  function videoCreacion(pedido?: string) {
-    if (!creacion || trabajandoCreacion) return
-    const id = creacion.id
-    setCreacion({ ...conPedido(creacion, pedido), fase: 'video' })
-    void pasoCreacion(id, () => window.recorte.creacionVideo(id, pedido))
   }
 
   async function creacionAlEditor() {
@@ -783,84 +755,6 @@ export default function App() {
             onAbrirVideo={(id) => void abrirVideoDeConversacion(id)}
             chat={(extras) => chatDeCreacion(creacion, undefined, extras)}
           />
-        </Escritorio>
-        {avisos}
-      </>
-    )
-  }
-
-  if (vista === 'estudio' && creacion) {
-    return (
-      <>
-        <Escritorio barra={barra}>
-        <EstudioCreacion
-          creacion={creacion}
-          trabajando={trabajandoCreacion}
-          desde={enCurso[creacion.id]}
-          progreso={progresoCreacion[creacion.id] ?? null}
-          onGuion={guionCreacion}
-          onVideo={videoCreacion}
-          onEditor={() => void creacionAlEditor()}
-          onMostrar={() => void window.recorte.creacionMostrar(creacion.id)}
-          onVolver={() => setVista('inicio')}
-          onParar={() => void window.recorte.creacionParar(creacion.id)}
-          voz={{
-            ...estadoVoz,
-            conectarGoogle: async () => {
-              // La cuenta se conecta en Edge: se mira cada 2 s hasta que aparece (o 5 min).
-              await window.recorte.vozGoogleConectar()
-              const desde = Date.now()
-              while (Date.now() - desde < 5 * 60_000) {
-                await new Promise((r) => setTimeout(r, 2000))
-                const e = await window.recorte.vozEstado().catch(() => null)
-                if (!e) continue
-                setEstadoVoz(e)
-                if (e.google?.correo || !e.google?.conectando) break
-              }
-            },
-            desconectarGoogle: async () => {
-              await window.recorte.vozGoogleDesconectar()
-              setEstadoVoz(await window.recorte.vozEstado())
-            },
-            guardarClave: async (clave) => {
-              try {
-                setEstadoVoz(await window.recorte.vozGuardar({ clave }))
-                setAviso('Clave de AI Studio guardada.')
-              } catch (error) {
-                setAviso(`No pude guardar la clave: ${mensajeDe(error)}`)
-              }
-            },
-            generar: (voz) => {
-              setEstadoVoz((e) => ({ ...e, vozGemini: voz }))
-              vozCreacion((id) => window.recorte.creacionVozGemini(id, voz))
-            },
-            usarGrabacion: (datos) => vozCreacion((id) => window.recorte.creacionVozPropia(id, datos)),
-            subir: () => vozCreacion((id) => window.recorte.creacionVozPropia(id)),
-            quitar: () => vozCreacion((id) => window.recorte.creacionQuitarVoz(id)),
-            montar: () => vozCreacion((id) => window.recorte.creacionMontarVoz(id))
-          }}
-          agente={{
-            plan: (pedido) => vozCreacion((id) => window.recorte.agentePlan(id, pedido)),
-            hacer: (pedido) => vozCreacion((id) => window.recorte.agenteHacer(id, pedido))
-          }}
-          versiones={{
-            cambio: (nueva) => setCreacion((c) => (c && c.id === nueva.id ? nueva : c)),
-            nueva: (nueva) => {
-              // «Otro video así»: se abre la creación nueva y empieza su plan (con el estilo de la otra).
-              setCreacion(nueva)
-              setVista('estudio')
-              void pasoCreacion(nueva.id, () => window.recorte.agentePlan(nueva.id))
-            }
-          }}
-          estilo={{
-            geminiDisponible: Boolean(estadoVoz.tieneClave),
-            analizar: (modo) => vozCreacion((id) => window.recorte.estiloAnalizar(id, modo)),
-            continuar: () => vozCreacion((id) => window.recorte.estiloContinuar(id)),
-            recalcular: () => vozCreacion((id) => window.recorte.estiloViabilidad(id)),
-            guardarFicha: (ficha) => vozCreacion((id) => window.recorte.estiloFichaGuardar(id, ficha)),
-            irAAjustes: () => setVista('ajustes')
-          }}
-        />
         </Escritorio>
         {avisos}
       </>

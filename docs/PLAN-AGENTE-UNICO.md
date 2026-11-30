@@ -22,6 +22,9 @@ Lo de abajo es la historia del plan, con lo que faltaba en cada fecha. Casi todo
   - La transición «Nube» (Fase 7.4): manchas suaves con la misma fórmula en el monitor y en el MP4 (xfade custom).
   - La entrada «Letras que se juntan» (lo que la Fase 7.4 llamaba «palabras que se juntan en una frase»).
   - Filtros por clip (Fase 7.2): cada clip puede llevar su grano, polvo, trama, viñeta y parpadeo, que mandan en su tramo.
+- **Después de la 0.6.2:** se quitó el modo guiado (las pantallas Guion, Voz y Estilo, `montajevoz.ts` y
+  `main/estilo/`). Toda creación nace en modo agente y hace falta un agente con herramientas; las creaciones
+  guiadas viejas que tienen video se abren directo en el editor.
 - **Sigue pendiente:**
   - Destellos o partículas de luz como filtro (hoy se logran con una capa en modo «Trama» sobre negro).
   - La nube del kit: el kit (el render del agente) no la tiene; el agente la pone después en el editor.
@@ -134,7 +137,7 @@ Cada fase se puede publicar sola y deja la app funcionando.
 - Sesión que sigue viva entre plan, «Hazlo» y cada cambio (Claude Code y Codex).
 - El kit (`python/kit`) ya describe un video como receta con momentos: es el punto de partida de la
   timeline v2.
-- La voz con Gemini por frases y sus tiempos (`voz.ts`, `montajevoz.ts`).
+- La voz con Gemini por frases y sus tiempos (`voz.ts`; `montajevoz.ts` se quitó con el modo guiado).
 
 ## Repaso de pendientes (2026-11-10)
 

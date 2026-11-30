@@ -898,7 +898,7 @@ export async function pasoPlan(
 ): Promise<{ charla: CharlaPlan; sesion?: SesionAgente }> {
   const trabajo = carpetaTrabajo(carpeta)
   const cmd = config.activa && config.proveedor === 'cli' ? comandoAgentico(config.comandoCli) : null
-  if (!cmd) throw new Error('El modo agente necesita un agente que trabaje con herramientas (Claude Code, Antigravity, Kimi, Codex u OpenCode). Conéctalo en Inicio.')
+  if (!cmd) throw new Error('Crear con IA necesita un agente que trabaje con herramientas (Claude Code, Codex, Gemini CLI, Kimi, OpenCode o Antigravity). Conéctalo en Inicio.')
   onLinea('Recorte prepara un vistazo de tus archivos')
   // Antes que el manual: el manual dice qué es cada audio subido (narración o música) según su transcripción.
   await prepararVistazo(c, carpeta)
@@ -949,7 +949,7 @@ export async function pasoHacer(
 ): Promise<TurnoModoAgente> {
   const trabajo = carpetaTrabajo(carpeta)
   const cmd = config.activa && config.proveedor === 'cli' ? comandoAgentico(config.comandoCli) : null
-  if (!cmd) throw new Error('El modo agente necesita un agente que trabaje con herramientas (Claude Code, Antigravity, Kimi, Codex u OpenCode). Conéctalo en Inicio.')
+  if (!cmd) throw new Error('Crear con IA necesita un agente que trabaje con herramientas (Claude Code, Codex, Gemini CLI, Kimi, OpenCode o Antigravity). Conéctalo en Inicio.')
   await prepararVistazo(c, carpeta)
   await escribirManual(carpeta, c, cmd.agente)
   const resultadoJson = join(trabajo, 'resultado.json')
