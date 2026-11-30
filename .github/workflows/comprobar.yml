@@ -23,3 +23,4 @@ jobs:
       - run: npm run prueba:proxys
       - run: npm run prueba:atajos
       - run: npm run prueba:curvas
+      - run: npm run prueba:marca

@@ -1,7 +1,9 @@
 import { app, safeStorage } from 'electron'
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import type { AjustesIA } from '../shared/types'
+import { limpiarMarca } from '../shared/marca'
+import type { MarcaGlobal } from '../shared/api'
 import { guardar } from './disco'
 import { normalizarAtajos } from '../shared/atajos'
 
@@ -50,6 +52,8 @@ export interface Preferencias {
   equipoLento?: boolean
   /** Atajos de teclado cambiados: la tecla de siempre de una acción → la nueva. */
   atajos?: Record<string, string>
+  /** Tu marca para todos los proyectos. */
+  marca?: MarcaGlobal
 }
 
 const PREFERENCIAS: Preferencias = { avisoNotificacion: true, avisoSonido: true }
@@ -248,7 +252,13 @@ export class Ajustes {
     if (typeof cambio.crearDirecto === 'boolean') limpio.crearDirecto = cambio.crearDirecto
     if (typeof cambio.equipoLento === 'boolean') limpio.equipoLento = cambio.equipoLento
     if (cambio.atajos !== undefined) limpio.atajos = normalizarAtajos(cambio.atajos)
+    const aBorrar = (cambio as { marca?: unknown }).marca === null
+    const marca = limpiarMarca((cambio as { marca?: unknown }).marca)
+    // El logo solo vale si está en la carpeta de marca de la app (lo copia «Elegir logo»), no en cualquier ruta.
+    if (marca?.logo && !resolve(marca.logo).startsWith(join(app.getPath('userData'), 'marca') + sep)) delete marca.logo
+    if (marca) limpio.marca = marca
     const siguiente: AjustesEnDisco = { ...actual, preferencias: { ...PREFERENCIAS, ...actual.preferencias, ...limpio } }
+    if (aBorrar) delete siguiente.preferencias!.marca
     this.cache = siguiente
     guardar(rutaAjustes(), JSON.stringify(siguiente, null, 2))
     return siguiente.preferencias!

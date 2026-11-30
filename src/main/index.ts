@@ -210,6 +210,7 @@ app.whenReady().then(() => {
     const id = randomUUID()
     const nombre = nombreDado?.trim() || basename(ruta, extname(ruta)).replace(/[_-]+/g, ' ').trim() || 'Clase'
     const carpeta = proyectos.carpeta(id)
+    const marcaGuardada = (await ajustes.preferencias()).marca
 
     const proyecto: Project = {
       id,
@@ -223,12 +224,10 @@ app.whenReady().then(() => {
         fps: info.fps
       },
       clips: [],
-      brand: {
-        name: nombre,
-        primary: '#c9f26a',
-        secondary: '#ff8a5c',
-        font: 'Inter'
-      },
+      // Tu marca (Ajustes de marca) si la guardaste; si no, la de siempre.
+      brand: marcaGuardada
+        ? { name: marcaGuardada.name || nombre, primary: marcaGuardada.primary, secondary: marcaGuardada.secondary, font: marcaGuardada.font, ...(marcaGuardada.logo && existsSync(marcaGuardada.logo) ? { logo: marcaGuardada.logo } : {}) }
+        : { name: nombre, primary: '#c9f26a', secondary: '#ff8a5c', font: 'Inter' },
       createdAt: Date.now(),
       updatedAt: Date.now(),
       transcription: 'pendiente'
@@ -945,6 +944,16 @@ app.whenReady().then(() => {
     })
   )
 
+  // El logo de tu marca: se copia a la carpeta de datos de la app para que no dependa de dónde estaba el original.
+  ipcMain.handle('marca:elegir-logo', async () => {
+    const r = await dialog.showOpenDialog({ title: 'El logo de tu marca', properties: ['openFile'], filters: [{ name: 'Imagen', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] })
+    if (r.canceled || !r.filePaths[0]) return null
+    const carpeta = join(app.getPath('userData'), 'marca')
+    mkdirSync(carpeta, { recursive: true })
+    const destino = join(carpeta, `logo-${Date.now()}${extname(r.filePaths[0]).toLowerCase()}`)
+    copyFileSync(r.filePaths[0], destino)
+    return destino
+  })
   ipcMain.handle('dialog:open-adjuntos', async () => {
     const r = await dialog.showOpenDialog({
       title: 'Fotos o clips para tu video',
