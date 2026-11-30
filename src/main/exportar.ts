@@ -1472,6 +1472,8 @@ export function filtrosFfmpeg(f: FiltrosTL, entrada: string, salida: string, anc
   const cola: string[] = []
   if (f.grano) cola.push(`noise=alls=${Math.max(1, Math.round(30 * f.grano))}:allf=t`)
   if (f.vineta) cola.push(`vignette=angle=${(0.2 + 0.6 * f.vineta).toFixed(3)}`)
+  // La viñeta es un degradado de 8 bits: sin tramado sale en anillos. Un grano fijo (el mismo en cada cuadro, no pesa en el MP4) los reparte.
+  if (f.vineta && !f.grano) cola.push('noise=alls=2:allf=u')
   if (f.parpadeo) cola.push(`eq=brightness='${(0.045 * f.parpadeo).toFixed(4)}*sin(t*31)*sin(t*7.3)':eval=frame`)
   // El color sale en BT.709 y así se etiqueta: el codificador de la tarjeta AMD siempre lo marca como 709, y sin
   // convertirlo los colores vivos salían cambiados (un rojo 200 pasaba a 213).

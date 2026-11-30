@@ -306,7 +306,7 @@ export async function hacerMuestra(pieza: PiezaAnimada, marca: { primary: string
     const fondo = `gradients=s=${ancho}x${alto}:c0=0x3a4256:c1=0x1f2430:x0=0:y0=0:x1=${ancho}:y1=${alto}:d=${r.duracion}:speed=0.01:r=30`
     const f = spawnSync(rutaFfmpeg(), [
       '-v', 'error', '-y', '-f', 'lavfi', '-i', fondo, '-c:v', 'libvpx-vp9', '-i', join(trabajo, r.archivo),
-      '-filter_complex', `[0][1]overlay=shortest=1,scale=${w}:${h},format=yuv420p`, '-an', '-c:v', 'libx264', '-crf', '27', '-movflags', '+faststart',
+      '-filter_complex', `[0]noise=alls=2:allf=u[fd];[fd][1]overlay=shortest=1,scale=${w}:${h},format=yuv420p`, '-an', '-c:v', 'libx264', '-crf', '27', '-movflags', '+faststart',
       join(carpeta, 'muestra.mp4')
     ])
     if (f.status !== 0) throw new Error('No pude hacer la muestra.')
