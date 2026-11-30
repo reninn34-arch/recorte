@@ -18,6 +18,9 @@ try {
   assert.equal(necesitaProxy({ width: 1280, height: 720, codec: 'hevc' }), true, 'HEVC: sí (el monitor no lo lee bien)')
   assert.equal(necesitaProxy({ width: 1088, height: 1920, codec: 'vp9' }), false, 'pieza vertical de 1088: no es pesada')
   assert.equal(necesitaProxy({ width: 3840, height: 2160, codec: 'vp9', alfa: true }), false, 'con transparencia: nunca (la copia la perdería)')
+  assert.equal(necesitaProxy({ width: 1920, height: 1080, codec: 'h264' }, true), true, 'equipo lento: 1080p ya lleva copia')
+  assert.equal(necesitaProxy({ width: 1280, height: 720, codec: 'h264' }, true), false, 'equipo lento: 720p no la necesita')
+  assert.equal(necesitaProxy({ width: 1920, height: 1080, codec: 'h264', alfa: true }, true), false, 'equipo lento: con transparencia, nunca')
 
   const grande = join(dir, 'grande.mp4')
   const chico = join(dir, 'chico.mp4')

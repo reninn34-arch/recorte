@@ -533,6 +533,18 @@ export function Opciones({
 
         {ver('general', 'avisos notificacion sonido') && (
           <>
+        <Seccion titulo="Rendimiento">
+          <div className="op-fila">
+            <span className="op-icono"><Icon name="sliders" size={16} /></span>
+            <div className="op-fila-texto">
+              <strong>Mi equipo es lento</strong>
+              <span>El monitor usa copias livianas (720p) de tus videos grandes para que la reproducción no se trabe. El video que exportas sale siempre del original. Se aplica al abrir un proyecto.</span>
+            </div>
+            <div className="op-fila-lado">
+              {prefs && <Interruptor etiqueta="Activado" activo={Boolean(prefs.equipoLento)} onCambiar={(v) => void prefsCambio({ equipoLento: v })} />}
+            </div>
+          </div>
+        </Seccion>
         <Seccion titulo="Avisos">
           <div className="op-fila">
             <span className="op-icono"><Icon name="clock" size={16} /></span>

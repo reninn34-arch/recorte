@@ -102,6 +102,8 @@ export interface Preferencias {
   novedadesVistas?: string
   /** Crear con IA: tras el plan, empezar sin esperar el «Hazlo» si el agente no tiene preguntas. */
   crearDirecto?: boolean
+  /** Equipo lento: el monitor usa copias de 720p de todo lo que pase de ese tamaño (el MP4 sale del original). */
+  equipoLento?: boolean
 }
 
 /** Un proveedor que trabaja solo con su llave de API (endpoint compatible con OpenAI). */

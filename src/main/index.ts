@@ -1651,7 +1651,8 @@ app.whenReady().then(() => {
   })
   /** Agrega archivos a la biblioteca del proyecto (los copia no: se usan desde su ruta). */
   /** La copia liviana de los videos de la biblioteca (para el monitor): se hace en segundo plano y el editor la usa al estar lista. */
-  function avisarProxysDeMedios(id: string) {
+  async function avisarProxysDeMedios(id: string) {
+    const ligero = Boolean((await ajustes.preferencias()).equipoLento)
     prepararProxysDeMedios(
       proyectos,
       id,
@@ -1659,7 +1660,8 @@ app.whenReady().then(() => {
         const { transcript: _t, ...ligero } = p
         for (const w of BrowserWindow.getAllWindows()) w.webContents.send('proyecto:externo', { proyecto: ligero, quien: 'recorte', conTimeline: false })
       },
-      (pct, texto) => enviarProgreso({ id, fase: 'ingesta', pct, texto })
+      (pct, texto) => enviarProgreso({ id, fase: 'ingesta', pct, texto }),
+      ligero
     )
   }
   async function agregarRutas(id: string, rutas: string[]): Promise<{ project: Project; agregados: string[]; fallos: string[] }> {
