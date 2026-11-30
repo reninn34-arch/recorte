@@ -82,8 +82,11 @@ Cada fase se puede publicar sola y deja la app funcionando.
 
 > **Estado (2026-11-09): hecha y probada sin agente** (un video armado con el kit, convertido y
 > exportado; visto en la app). `recetaeditor.ts` convierte la receta en timeline: fotos y clips
-> sueltos, rótulos, la voz frase a frase (`voces`) y la música; lo que no cabe (antes/después,
-> collage, frase sobre fondo) entra como tramo mudo del video ya hecho. La entrega guarda su
+> sueltos, rótulos, la voz frase a frase (`voces`) y la música; lo que no cabe entra como tramo
+> mudo del video ya hecho. Desde 2026-11-30 (`recetapiezas.ts`) el antes/después (también el que
+> se desliza), el collage, el objeto de museo, las fotos apiladas, la frase sobre fondo y las
+> zonas tapadas llegan sueltos: fondo, capas con fotogramas clave, rótulos y zonas del clip; solo
+> una pieza que el editor no conoce sigue como tramo. La entrega guarda su
 > receta (`salidas/agente-vN.receta.json`) y al terminar se abre el editor solo.
 > Falta: probarlo con un agente real; el acercamiento lento, los fundidos y la tipografía del
 > kit (lo exportado desde el editor se ve más simple que el video del agente); el punto de
