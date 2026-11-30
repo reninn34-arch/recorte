@@ -7,6 +7,7 @@ import {
   FUENTE_PRINCIPAL,
   normalizarTimeline,
   nuevoId,
+  palabrasDe,
   ANIMAR_CAPA,
   ENTRADAS_CAPA,
   MARGEN_ANIMAR,
@@ -590,6 +591,10 @@ export async function proyectoDesdeReceta(
     ...(Math.abs(tamSub - 1) > 0.05 ? { tamano: pinza(tamSub, 0.5, 2.5) } : {})
   }
   const posSub: PosicionTexto = num(subs.pos, 0.78) < 0.35 ? 'arriba' : num(subs.pos, 0.78) < 0.65 ? 'centro' : 'abajo'
+  // Palabra por palabra: «pintar» (karaoke) o «palabras» (salen una a una), al ritmo de la voz si la frase trae los
+  // segundos de cada palabra (`palabras`, del video); sin ellos el editor las reparte parejo, como el kit.
+  const animSub = subs.animacion === 'pintar' || subs.animacion === 'palabras' ? subs.animacion : undefined
+  const pintadoSub = animSub === 'pintar' ? hex(subs.pintado) : undefined
   for (const f of Array.isArray(subs.frases) ? subs.frases : []) {
     if (!f || typeof f !== 'object') continue
     const x = f as Record<string, unknown>
@@ -597,9 +602,27 @@ export async function proyectoDesdeReceta(
     const a = pinza(num(x.desde, -1), 0, total)
     const b = pinza(num(x.hasta, -1), 0, total)
     if (!texto || b - a < 0.05) continue
+    const segundos = Array.isArray(x.palabras) ? x.palabras.map((p) => Number(p)) : []
+    const tiempos =
+      animSub && segundos.length && segundos.length === palabrasDe(texto).length && segundos.every(Number.isFinite)
+        ? segundos.map((p) => Math.round(pinza(p - a, 0, b - a) * 1000) / 1000)
+        : undefined
     // A la altura exacta del kit (no a la de «abajo» del editor, que es otra y tapaba lo de debajo).
     // Marcados como subtítulos: van encima de los filtros, limpios (los demás rótulos, debajo, como en el kit).
-    textos.push({ id: nuevoId('texto'), inicio: a, duracion: b - a, texto, posicion: posSub, x: 0.5, y: pinza(num(subs.pos, 0.78), 0.05, 0.95), ...estiloSub, subtitulo: true })
+    textos.push({
+      id: nuevoId('texto'),
+      inicio: a,
+      duracion: b - a,
+      texto,
+      posicion: posSub,
+      x: 0.5,
+      y: pinza(num(subs.pos, 0.78), 0.05, 0.95),
+      ...estiloSub,
+      ...(animSub ? { animacion: animSub } : {}),
+      ...(pintadoSub ? { pintado: pintadoSub } : {}),
+      ...(tiempos ? { tiempos } : {}),
+      subtitulo: true
+    })
   }
   if (!editables) return null
 

@@ -218,6 +218,7 @@ def leer_subtitulos(s, L):
     """
     if not isinstance(s, dict):
         return None
+    anim = s.get('animacion') if s.get('animacion') in ('pintar', 'palabras') else None
     frases = []
     for f in s.get('frases') or []:
         try:
@@ -226,7 +227,10 @@ def leer_subtitulos(s, L):
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
         if texto and hasta > desde:
-            frases.append({'texto': texto, 'desde': desde, 'hasta': hasta})
+            fr = {'texto': texto, 'desde': desde, 'hasta': hasta}
+            if anim:
+                fr['inicios'] = inicios_palabras(texto, desde, hasta, f.get('palabras'), anim)
+            frases.append(fr)
     if not frases:
         return None
     caja = s.get('caja', '#000000')
@@ -237,7 +241,24 @@ def leer_subtitulos(s, L):
         'color': color(s.get('color'), (255, 255, 255)),
         'caja': color(caja) if caja else None,
         'pos': min(0.95, max(0.05, float(s.get('pos', 0.78)))),
+        'animacion': anim,
+        'pintado': color(s.get('pintado'), (255, 225, 77)),
     }
+
+
+def inicios_palabras(texto, desde, hasta, segundos, anim):
+    """Cuándo empieza cada palabra de un subtítulo (segundos desde que empieza la frase), igual que el editor
+    (`tiemposPalabras`): con los segundos de la voz (`palabras`, uno por palabra, del video), esos; sin ellos, «palabras»
+    con su paso de siempre y «pintar» repartiendo las palabras en el 85 % de lo que dura."""
+    n = len(texto.replace('*', '').split())
+    dur = hasta - desde
+    if isinstance(segundos, list) and len(segundos) == n:
+        try:
+            return [min(dur, max(0.0, float(x) - desde)) for x in segundos]
+        except (TypeError, ValueError):
+            pass
+    paso = min(0.22, 1.4 / max(1, n)) if anim == 'palabras' else min(0.5, dur * 0.85 / max(1, n))
+    return [k * paso for k in range(n)]
 
 
 def subtitulo(lienzo, L, t):
@@ -265,15 +286,30 @@ def subtitulo(lienzo, L, t):
     pad = s['tam'] * 0.32
     alto = int(sube + baja + pad * 0.9)
     y0 = L.H * s['pos'] - alto * len(lineas) / 2
+    inicios = fr.get('inicios')
+    dicho = t - fr['desde']
+    k = 0  # la palabra por la que va, contando todas las líneas
     for i, ln in enumerate(lineas):
         ancho = d.textlength(ln, font=f)
         x = (L.W - ancho) / 2
         y = y0 + i * alto
+        borde = {} if s['caja'] else {'stroke_width': max(2, s['tam'] // 14), 'stroke_fill': (0, 0, 0)}
         if s['caja']:
             d.rounded_rectangle((x - pad, y - pad * 0.35, x + ancho + pad, y + sube + baja + pad * 0.35), radius=pad * 0.6, fill=s['caja'] + (235,))
-            d.text((x, y), ln, font=f, fill=s['color'])
-        else:
-            d.text((x, y), ln, font=f, fill=s['color'], stroke_width=max(2, s['tam'] // 14), stroke_fill=(0, 0, 0))
+        if not inicios:
+            d.text((x, y), ln, font=f, fill=s['color'], **borde)
+            continue
+        # Palabra por palabra: «pintar» deja la frase entera y pinta cada palabra cuando se dice; «palabras» solo
+        # deja ver las que ya se dijeron (en su sitio final, así la línea no baila).
+        espacio = d.textlength(' ', font=f)
+        for w in ln.split():
+            dicha = k >= len(inicios) or inicios[k] <= dicho
+            if s['animacion'] == 'pintar':
+                d.text((x, y), w, font=f, fill=s['pintado'] if dicha else s['color'], **borde)
+            elif dicha:
+                d.text((x, y), w, font=f, fill=s['color'], **borde)
+            x += d.textlength(w, font=f) + espacio
+            k += 1
     lienzo.alpha_composite(capa)
     return lienzo
 

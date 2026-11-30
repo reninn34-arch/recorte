@@ -36,7 +36,14 @@ try {
         { tipo: 'comparar', desde: 7, hasta: 8, antes: 'entrada/foto.jpg', despues: 'entrada/foto.jpg', modo: 'lado', rotulos: ['Antes', 'Después'] },
         { tipo: 'comparar', desde: 8, hasta: 9, antes: 'entrada/foto.jpg', despues: 'entrada/foto.jpg', modo: 'deslizar' },
         { tipo: 'collage', desde: 9, hasta: 10, fotos: ['entrada/foto.jpg'], tapar: { 0: [[0, 0, 1, 0.2]] } }
-      ]
+      ],
+      subtitulos: {
+        animacion: 'pintar', pintado: '#FFD400', caja: null,
+        frases: [
+          { texto: 'Si en las fotos', desde: 0.4, hasta: 1.9, palabras: [0.4, 0.6, 0.9, 1.2] },
+          { texto: 'sonríes con la boca cerrada', desde: 1.9, hasta: 3.1, palabras: [1.9, 2.4] }
+        ]
+      }
     })
   )
   const r = await proyectoDesdeReceta(join(trabajo, 'receta.json'), trabajo, proyecto, 10)
@@ -64,6 +71,12 @@ try {
   assert.equal(lado.length, 2)
   assert.ok(Math.abs(lado[0].x - 0.25) < 0.01 && Math.abs(lado[1].x - 0.75) < 0.01 && lado[0].recorte, 'cada una en su mitad, con recorte')
   assert.deepEqual(tl.textos.filter((t) => t.inicio === 7).map((t) => t.texto), ['Antes', 'Después'])
+  // Subtítulos palabra por palabra: «pintar» con su color y, si cuadran, los segundos de cada palabra desde la frase.
+  const subs = tl.textos.filter((t) => t.subtitulo)
+  assert.equal(subs.length, 2)
+  assert.ok(subs.every((t) => t.animacion === 'pintar' && t.pintado === '#ffd400'), 'los subtítulos se pintan palabra por palabra')
+  assert.deepEqual(subs[0].tiempos, [0, 0.2, 0.5, 0.8], 'al ritmo de la voz')
+  assert.equal(subs[1].tiempos, undefined, 'si no cuadran con las palabras, se reparten')
   console.log('receta → editor: frase sobre fondo liso editable ✓')
 } finally {
   rmSync(dir, { recursive: true, force: true })

@@ -96,26 +96,26 @@ process.stdin.on('end', () => {
   ]
   const base = { flow: false, chatgpt: false, vozGemini: false, hyperframes: true }
   const sin = calcularViabilidad(recursos, base)
-  // Sin nada: material+motion+subtítulos (60 de 90) → 67 %; imagen, clip, voz y música se sustituyen.
-  if (sin.porcentaje !== 67) throw new Error(`Viabilidad sin conexiones: esperaba 67, salió ${sin.porcentaje}`)
+  // Sin nada: material+motion+subtítulos+música de la biblioteca (65 de 90) → 72 %; imagen, clip y voz se sustituyen.
+  if (sin.porcentaje !== 72) throw new Error(`Viabilidad sin conexiones: esperaba 72, salió ${sin.porcentaje}`)
   if (sin.items.find((i) => i.tipo === 'clip_generado')?.estado !== 'sustituir') throw new Error('Sin Flow, los clips deben sustituirse.')
   const con = calcularViabilidad(recursos, { flow: true, chatgpt: true, vozGemini: true, hyperframes: true })
-  // Con todo: solo la música se sustituye (la sube el usuario) → 85/90 = 94 %.
-  if (con.porcentaje !== 94) throw new Error(`Viabilidad con todo conectado: esperaba 94, salió ${con.porcentaje}`)
-  if (con.items.find((i) => i.tipo === 'musica')?.estado !== 'sustituir') throw new Error('La música siempre la sube el usuario.')
+  // Con todo: nada se sustituye (la música sale de la biblioteca de Recorte) → 90/90 = 100 %.
+  if (con.porcentaje !== 100) throw new Error(`Viabilidad con todo conectado: esperaba 100, salió ${con.porcentaje}`)
+  if (con.items.find((i) => i.tipo === 'musica')?.estado !== 'si') throw new Error('La música sale de la biblioteca de Recorte.')
   if (!sin.paraConectar.length) throw new Error('Sin conexiones debió proponer qué conectar.')
-  // Sin HyperFrames, los motion graphics no salen: 45/90 = 50 %.
+  // Sin HyperFrames, los motion graphics no salen: 50/90 = 56 %.
   const sinHf = calcularViabilidad(recursos, { ...base, hyperframes: false })
-  if (sinHf.porcentaje !== 50 || sinHf.items.find((i) => i.tipo === 'motion')?.estado !== 'sustituir') throw new Error(`Sin HyperFrames: esperaba 50, salió ${sinHf.porcentaje}`)
-  // Subtítulos palabra por palabra: hoy salen por frase → parcial (cuenta la mitad): 52,5/90 = 58 %.
+  if (sinHf.porcentaje !== 56 || sinHf.items.find((i) => i.tipo === 'motion')?.estado !== 'sustituir') throw new Error(`Sin HyperFrames: esperaba 56, salió ${sinHf.porcentaje}`)
+  // Subtítulos palabra por palabra: la receta los pinta al ritmo de la voz → igual que por frase: 72 %.
   const palabra = calcularViabilidad(recursos, base, { conMaterial: true, subtitulosPalabra: true })
-  if (palabra.porcentaje !== 58 || palabra.items.find((i) => i.tipo === 'subtitulos')?.estado !== 'parcial') throw new Error(`Palabra por palabra: esperaba 58 (parcial), salió ${palabra.porcentaje}`)
-  // Sin material del usuario: esa parte se diseña: 30/90 = 33 %.
+  if (palabra.porcentaje !== 72 || palabra.items.find((i) => i.tipo === 'subtitulos')?.estado !== 'si') throw new Error(`Palabra por palabra: esperaba 72 (sí), salió ${palabra.porcentaje}`)
+  // Sin material del usuario: esa parte se diseña: 35/90 = 39 %.
   const sinMaterial = calcularViabilidad(recursos, base, { conMaterial: false, subtitulosPalabra: false })
-  if (sinMaterial.porcentaje !== 33) throw new Error(`Sin material: esperaba 33, salió ${sinMaterial.porcentaje}`)
-  // Recortar a la persona aún no existe: nunca se promete.
-  const recorte = calcularViabilidad([{ tipo: 'recorte', cuantos: 2, descripcion: '' }], { flow: true, chatgpt: true, vozGemini: true, hyperframes: true })
-  if (recorte.porcentaje !== 0 || recorte.items[0].estado !== 'sustituir') throw new Error('Los recortes de persona no se pueden prometer todavía.')
+  if (sinMaterial.porcentaje !== 39) throw new Error(`Sin material: esperaba 39, salió ${sinMaterial.porcentaje}`)
+  // Recortar a la persona: el kit la separa del fondo con el modelo, sin conectar nada.
+  const recorte = calcularViabilidad([{ tipo: 'recorte', cuantos: 2, descripcion: '' }], { flow: false, chatgpt: false, vozGemini: false, hyperframes: false })
+  if (recorte.porcentaje !== 100 || recorte.items[0].estado !== 'si') throw new Error('Los recortes de persona ya se hacen.')
   console.log('viabilidad: con y sin Flow/ChatGPT (simulados) ✓')
 }
 

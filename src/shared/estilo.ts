@@ -155,7 +155,7 @@ export interface ConexionesViabilidad {
 export interface ContextoViabilidad {
   /** El usuario subió videos o fotos. */
   conMaterial: boolean
-  /** La ficha pide subtítulos palabra por palabra (hoy salen por frase). */
+  /** La ficha pide subtítulos palabra por palabra (la receta los pinta al ritmo de la voz). */
   subtitulosPalabra: boolean
 }
 
@@ -240,12 +240,12 @@ export function calcularViabilidad(
         break
       case 'subtitulos':
         item = ctx.subtitulosPalabra
-          ? { tipo, estado: 'parcial', detalle: 'Salen por frase, con el estilo de la ficha; palabra por palabra todavía no.' }
+          ? { tipo, estado: 'si', detalle: 'Palabra por palabra al ritmo de la voz, con el estilo de la ficha.' }
           : { tipo, estado: 'si', detalle: 'Por frase, con el estilo de la ficha.' }
         break
       case 'recorte':
-        // Recortar a la persona (quitar el fondo) aún no está en Recorte.
-        item = { tipo, estado: 'sustituir', detalle: 'Todavía no: Recorte aún no quita el fondo; se usa el plano completo.' }
+        // El kit separa a la persona de cualquier video o foto con un modelo (178 MB que se bajan la primera vez).
+        item = { tipo, estado: 'si', detalle: 'Recorte separa a la persona del fondo cuadro a cuadro (la primera vez baja el modelo, unos minutos).' }
         break
       case 'imagen_generada':
         if (con.flow || con.chatgpt) {
@@ -269,7 +269,7 @@ export function calcularViabilidad(
           : { tipo, estado: 'sustituir', detalle: 'Sin Gemini: grabas o subes tu voz.', conexion: 'Voz de Gemini (Ajustes → Voz)' }
         break
       case 'musica':
-        item = { tipo, estado: 'sustituir', detalle: 'No hay generador de música: la subes tú en el editor.' }
+        item = { tipo, estado: 'si', detalle: 'De la biblioteca de música libre de Recorte, por ánimo (o la tuya, si la subes).' }
         break
       default:
         item = { tipo, estado: 'sustituir', detalle: 'Se sustituye por lo más parecido.' }

@@ -104,6 +104,10 @@ editor de Recorte (texto, letra, color y caja). Lo mismo con los rótulos: usa `
 - Una frase cada 3–6 palabras, partiendo en la puntuación; cada una dura lo que se dice (sin huecos ni solapes).
 - Con narración, saca los tiempos de las palabras (el .json de la transcripción o lo que devuelve `kit.py voz`).
 - `caja`: el color de la caja (`null` = sin caja, solo la letra con borde). `pos`: la altura (0 arriba, 1 abajo).
+- **Palabra por palabra** (si lo pide el estilo o el usuario): `"animacion": "pintar"` deja la frase entera y pinta cada
+  palabra cuando se dice, como un karaoke (`"pintado": "#FFD400"` es ese color; amarillo si no); `"animacion": "palabras"`
+  las saca una a una. Pon en cada frase `"palabras": [0.4, 0.62, 0.9, …]`: el segundo DEL VIDEO en que empieza cada
+  palabra, uno por palabra (de la transcripción o de lo que devuelve `kit.py voz`); sin ellos se reparten parejo.
 - Cubre TODO lo que se dice, de principio a fin: si cambias escenas, revisa que ninguna frase quede sin subtítulo.
 
 ## Capas encima y efectos de sonido (también editables)
@@ -376,6 +380,10 @@ Si el usuario eligió generar imágenes o clips (lo dice AGENTS.md), Recorte los
   (`"capas": [{"archivo": "medios/clip-…-recorte.webm", …}]`, con su recorrido y su entrada); si la capa dura más, el clip
   vuelve a empezar. GASTA créditos (como cualquier clip): solo para el personaje principal o un momento clave.
 - `python kit/kit.py recortar-video <clip>` quita el verde de un clip que ya tengas sobre croma.
+- `python kit/kit.py recortar-persona <video> [--desde 3 --hasta 8]` separa del fondo a la persona de un video cualquiera
+  (el del usuario, sin croma), cuadro a cuadro con el modelo (la primera vez se baja, 178 MB): devuelve un WebM con
+  transparencia del mismo tamaño. Puesto como capa encima del MISMO tramo del video (`x` 0.5, `y` 0.5, `ancho` 1), lo que
+  pongas entre los dos (un título, un logo) queda DETRÁS de la persona. Tarda: úsalo solo en los planos que lo piden.
 - `python kit/kit.py recortar <imagen>` quita el fondo de una imagen que ya tengas: si es liso (verde, blanco, un color), al
   momento; si no (una sala, la calle), con un modelo que encuentra al sujeto principal (la primera vez se baja, 178 MB).
   Mira el resultado antes de usarlo: si se coló algo del fondo, pide la pieza con `--recorte`.
