@@ -35,6 +35,10 @@ import {
   ponerClaveTexto,
   quitarClaveTexto,
   curvaClaveTexto,
+  bezierClaveTexto,
+  bezierClaveCapa,
+  normalizarBezier,
+  type Bezier,
   type ParametroClaveTexto,
   CURVAS_CLAVE,
   curvaClaveCapa,
@@ -200,8 +204,8 @@ export type OperacionTL =
   | { op: 'curva'; clip?: number; canal: CanalCurva; puntos: PuntoCurva[] }
   | { op: 'audio_clip'; clip: number; volumen?: number; entra?: number; sale?: number; limpio?: number }
   | { op: 'clave'; clip: number; parametro: ParametroClave; en: number; valor?: number; quitar?: boolean }
-  | { op: 'clave_capa'; capa_n: number; parametro: ParametroClaveCapa; en: number; valor?: number; quitar?: boolean; curva?: CurvaClave }
-  | { op: 'clave_texto'; texto_n: number; parametro: ParametroClaveTexto; en: number; valor?: number; quitar?: boolean; curva?: CurvaClave }
+  | { op: 'clave_capa'; capa_n: number; parametro: ParametroClaveCapa; en: number; valor?: number; quitar?: boolean; curva?: CurvaClave; bezier?: Bezier }
+  | { op: 'clave_texto'; texto_n: number; parametro: ParametroClaveTexto; en: number; valor?: number; quitar?: boolean; curva?: CurvaClave; bezier?: Bezier }
   | { op: 'pista'; pista: PistaId; oculta?: boolean; bloqueada?: boolean }
   | { op: 'musica'; volumen?: number; ducking?: boolean }
   | { op: 'quitar_musica' }
@@ -613,7 +617,7 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
             en,
             ...(valor !== null ? { valor } : {}),
             ...(x.quitar === true ? { quitar: true } : {}),
-            ...(typeof x.curva === 'string' && CURVAS_CLAVE.some((k) => k.id === x.curva) ? { curva: x.curva as CurvaClave } : {})
+            ...(normalizarBezier(x.bezier) ? { bezier: normalizarBezier(x.bezier)! } : typeof x.curva === 'string' && CURVAS_CLAVE.some((k) => k.id === x.curva) ? { curva: x.curva as CurvaClave } : {})
           })
         break
       }
@@ -630,7 +634,7 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
             en,
             ...(valor !== null ? { valor } : {}),
             ...(x.quitar === true ? { quitar: true } : {}),
-            ...(typeof x.curva === 'string' && CURVAS_CLAVE.some((k) => k.id === x.curva) ? { curva: x.curva as CurvaClave } : {})
+            ...(normalizarBezier(x.bezier) ? { bezier: normalizarBezier(x.bezier)! } : typeof x.curva === 'string' && CURVAS_CLAVE.some((k) => k.id === x.curva) ? { curva: x.curva as CurvaClave } : {})
           })
         break
       }
@@ -1149,9 +1153,11 @@ export function aplicarOperaciones(
         const nueva =
           o.quitar || o.valor === undefined
             ? quitarClaveCapa(tl, capa.id, o.parametro, o.en, medios)
-            : o.curva
-              ? curvaClaveCapa(ponerClaveCapa(tl, capa.id, o.parametro, o.en, o.valor, medios), capa.id, o.parametro, o.en, o.curva, medios)
-              : ponerClaveCapa(tl, capa.id, o.parametro, o.en, o.valor, medios)
+            : o.bezier
+              ? bezierClaveCapa(ponerClaveCapa(tl, capa.id, o.parametro, o.en, o.valor, medios), capa.id, o.parametro, o.en, o.bezier, medios)
+              : o.curva
+                ? curvaClaveCapa(ponerClaveCapa(tl, capa.id, o.parametro, o.en, o.valor, medios), capa.id, o.parametro, o.en, o.curva, medios)
+                : ponerClaveCapa(tl, capa.id, o.parametro, o.en, o.valor, medios)
         if (nueva === tl) fallos.push(`No pude ${o.quitar ? 'quitar' : 'poner'} esa clave en la capa ${o.capa_n}.`)
         else {
           tl = nueva
@@ -1166,7 +1172,8 @@ export function aplicarOperaciones(
           break
         }
         let nueva = o.quitar || o.valor === undefined ? quitarClaveTexto(tl, t.id, o.parametro, o.en) : ponerClaveTexto(tl, t.id, o.parametro, o.en, o.valor)
-        if (o.curva && !o.quitar) nueva = curvaClaveTexto(nueva, t.id, o.parametro, o.en, o.curva)
+        if (o.bezier && !o.quitar) nueva = bezierClaveTexto(nueva, t.id, o.parametro, o.en, o.bezier)
+        else if (o.curva && !o.quitar) nueva = curvaClaveTexto(nueva, t.id, o.parametro, o.en, o.curva)
         if (nueva === tl) fallos.push(`No pude ${o.quitar ? 'quitar' : 'poner'} esa clave en el texto ${o.texto_n}.`)
         else {
           tl = nueva
@@ -1581,7 +1588,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
   La misma op pone EFECTOS al clip: "desenfoque" 0 a 1 (0.35 para un fondo bajo un texto), "sepia" 0 a 1 (foto antigua), "tono" -180 a 180 (gira los colores), "invertir" 1 (negativo; 0 lo quita).
   Y un LOOK de color completo con "look" (sustituye al color y los efectos que tuviera): ${LOOKS.map((l) => `${l.id} (${l.para})`).join(', ')}. Para un flash en negativo: divide medio segundo y ponle "invertir":1.
 - {"op":"clave","clip":N,"parametro":"zoom|cx|cy|brillo|contraste|saturacion|escala|posx|posy|giro|exposicion|altas|sombras|blancos|negros|temperatura|tinte|desenfoque|sepia|tono","en":S,"valor":V}  FOTOGRAMA CLAVE: ese ajuste del clip N vale V en el segundo S (contado desde que empieza el clip) y cambia suave hasta la siguiente clave. Con dos o más claves animas a mano: un zoom que entra y vuelve a salir (zoom 1 en 0, 1.4 en 1.5, 1 en 3), el encuadre que va de una cara a otra (cx, cy), un fundido a oscuro (brillo 0 → -0.3), el color que se apaga (saturacion 1 → 0), la imagen que se achica a una esquina (escala 1 → 0.4 con posx/posy) o que gira (giro). Hasta 12 claves por ajuste. "quitar":true en vez de "valor" borra la de ese segundo.
-- {"op":"clave_capa","capa_n":N,"parametro":"x|y|ancho|giro|opacidad","en":S,"valor":V}  FOTOGRAMA CLAVE de una capa encima: en el segundo S (desde que aparece la capa) vale V, y cambia suave hasta la siguiente. x, y de -0.5 a 1.5 (fuera del cuadro para entrar o salir volando), ancho 0.05 a 2, giro en grados, opacidad 0 a 1. Así se hace un recorrido con curvas (varias claves de x e y), algo que crece y se encoge, un logo que aparece y se desvanece (opacidad 0 → 1 → 0). Mandan sobre "fin_x"… de anadir_capa. "quitar":true borra la de ese segundo. "curva" dice cómo va de esa clave a la siguiente: "suave" (la de siempre), "lineal", "acelera" (para salir), "frena" (para entrar) o "rebote" (llega, se pasa un poco y vuelve).
+- {"op":"clave_capa","capa_n":N,"parametro":"x|y|ancho|giro|opacidad","en":S,"valor":V}  FOTOGRAMA CLAVE de una capa encima: en el segundo S (desde que aparece la capa) vale V, y cambia suave hasta la siguiente. x, y de -0.5 a 1.5 (fuera del cuadro para entrar o salir volando), ancho 0.05 a 2, giro en grados, opacidad 0 a 1. Así se hace un recorrido con curvas (varias claves de x e y), algo que crece y se encoge, un logo que aparece y se desvanece (opacidad 0 → 1 → 0). Mandan sobre "fin_x"… de anadir_capa. "quitar":true borra la de ese segundo. "curva" dice cómo va de esa clave a la siguiente: "suave" (la de siempre), "lineal", "acelera" (para salir), "frena" (para entrar) o "rebote" (llega, se pasa un poco y vuelve). O una curva libre con "bezier":[x1,y1,x2,y2] (como cubic-bezier de CSS: x de 0 a 1, y de -1 a 2; [0.34,1.56,0.64,1] se pasa y vuelve, [0.1,0.9,0.2,1] frena fuerte al final).
 - {"op":"clave_texto","texto_n":N,"parametro":"x|y|tamano|giro|opacidad","en":S,"valor":V,"curva":"…"}  FOTOGRAMA CLAVE de un texto: en el segundo S (desde que aparece el texto) vale V. x, y su sitio (-0.5 a 1.5: puede entrar o salir volando), tamano 0.5 a 6, giro en grados, opacidad 0 a 1. Así un título cruza la pantalla, crece mientras se lee o gira y se desvanece. Con la misma "curva" que las capas. "quitar":true borra la de ese segundo.
 - {"op":"audio_clip","clip":N,"volumen":V,"entra":S,"sale":S,"limpio":L}  el sonido de un clip de VIDEO: «volumen» 0 a 1.5 (1 como viene), «entra» y «sale» segundos de fundido de entrada y de salida (0 a 5), «limpio» 0 a 1 para quitar el ruido de fondo (zumbido, aire, siseo; 0.5 suele bastar). Solo los campos que cambian.
 - {"op":"lut","clip":N,"intensidad":0.6}  el LUT (.cube) que el usuario cargó en un clip: "intensidad" 0 a 1, "quitar":true lo quita, "de_clip":M copia el LUT del clip M a este (sin "clip", a todos). No puedes cargar un LUT nuevo: si lo pide, dile que lo cargue en el inspector del clip («Cargar un LUT»).

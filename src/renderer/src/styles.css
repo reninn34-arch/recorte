@@ -4168,3 +4168,6 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .tl-anim.sale { right: 0; }
 .tl-voz-nombre { margin-right: 5px; padding: 0 4px; border-radius: 3px; background: #0006; font-weight: 600; }
 .tl-segun { display: contents; }
+.ed-curva-libre { display: flex; flex-direction: column; gap: 4px; padding: 6px; margin-top: 4px; border-radius: 8px; background: var(--panel-2); width: max-content; }
+/* El punto de anclaje de una capa en el monitor: una mira que se arrastra. */
+.monitor-ancla { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid #fff; background: radial-gradient(circle, #ff3b6b 0 3px, transparent 3.5px); box-shadow: 0 0 0 1px #000a; cursor: crosshair; z-index: 6; touch-action: none; }

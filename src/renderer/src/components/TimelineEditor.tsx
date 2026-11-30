@@ -145,7 +145,8 @@ import type { Caja } from '../guias'
 import { traducirTecla } from '../../../shared/atajos'
 import { duplicarCapa, duplicarTexto, estiloDeCapa, estiloDeTexto, ordenarCapa, pegarEstiloCapa, pegarEstiloTexto, type EstiloCapa, type TextoTL } from '../../../shared/timeline'
 import { cambiarTextoEn, textoEn } from '../../../shared/timeline'
-import { LIMITE_BORDE_CAPA, CURVAS_CLAVE, curvaClaveCapa, type CurvaClave } from '../../../shared/timeline'
+import { LIMITE_BORDE_CAPA, CURVAS_CLAVE, bezierClaveCapa, curvaClaveCapa, type CurvaClave } from '../../../shared/timeline'
+import { CurvaLibre } from './CurvaLibre'
 import { DURACIONES_ANIMACION, durEntradaCapa, durSalidaCapa, durSalidaTexto, porPalabras, type SalidaCapa } from '../../../shared/timeline'
 import { reanclarTexto, rotuloEnMonitor } from '../rotulos'
 import { resumenGrafico } from '../../../shared/grafico'
@@ -1097,6 +1098,9 @@ export function TimelineEditor({
   }
   const empezarAjuste = () => (ajustando.current = false)
 
+  // La curva libre abierta (capa:ajuste:clave): vive aquí porque el rombo se vuelve a crear en cada dibujo.
+  const [curvaLibre, setCurvaLibre] = useState<string | null>(null)
+
   /** El rombo de fotograma clave de un ajuste de la capa elegida, con sus flechas a la clave anterior y la siguiente. */
   function RomboCapa({ clave, nombre, dt, valor }: { clave: ParametroClaveCapa; nombre: string; dt: number; valor: number }) {
     if (!capaElegida) return null
@@ -1130,18 +1134,35 @@ export function TimelineEditor({
         {aqui && siguiente && (
           <select
             className="ed-curva"
-            value={aqui.curva ?? 'suave'}
+            value={aqui.bezier ? 'libre' : (aqui.curva ?? 'suave')}
             title={`Cómo va ${nombre.toLowerCase()} de esta clave a la siguiente`}
             aria-label={`Curva de ${nombre} hasta la clave siguiente`}
             onClick={(e) => e.stopPropagation()}
-            onChange={(e) => historial.aplicar(curvaClaveCapa(timeline, c.id, clave, aqui.f, e.target.value as CurvaClave, medidas))}
+            onChange={(e) => {
+              if (e.target.value === 'libre') setCurvaLibre(`${c.id}:${clave}:${aqui.f}`)
+              else historial.aplicar(curvaClaveCapa(timeline, c.id, clave, aqui.f, e.target.value as CurvaClave, medidas))
+            }}
           >
             {CURVAS_CLAVE.map((x) => (
               <option key={x.id} value={x.id} title={x.para}>
                 {x.nombre}
               </option>
             ))}
+            <option value="libre" title="Dibuja la curva con dos tiradores">
+              Libre…
+            </option>
           </select>
+        )}
+        {aqui && siguiente && curvaLibre === `${c.id}:${clave}:${aqui.f}` && (
+          <CurvaLibre
+            key={`${c.id}:${clave}:${aqui.f}`}
+            bezier={aqui.bezier}
+            curva={aqui.curva}
+            onCambio={(b) => {
+              historial.aplicar(bezierClaveCapa(timeline, c.id, clave, aqui.f, b, medidas))
+              if (!b) setCurvaLibre(null)
+            }}
+          />
         )}
       </span>
     )
