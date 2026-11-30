@@ -8,8 +8,9 @@
 //
 // DATOS: __frases (las de subtitulos.txt con su segundo), __palabras, __iconos, titular, luz (el color de la última
 // palabra del titular), texto: { tema: 'oscuro' | 'claro', tramos: [{ desde, tema }], banda: true }, __cierre.
+// Con `soloBanda` (dentro de Recorte, que pone el texto en las pistas de su editor), solo la banda de detrás.
 
-export async function crearTexto({ U, DATOS }) {
+export async function crearTexto({ U, DATOS, soloBanda = false }) {
   const letra = new FontFace('FigtreeSubs', 'url(./figtree.ttf)', { weight: '300 900' })
   await letra.load().then((f) => document.fonts.add(f)).catch(() => {})
   const frases = DATOS.__frases || []
@@ -66,6 +67,7 @@ export async function crearTexto({ U, DATOS }) {
       ctx.fillStyle = g
       ctx.fillRect(0, 0, W, H)
     }
+    if (soloBanda) return
     // el titular (mientras se ve, el texto de abajo no)
     if (TITULAR && t <= TITULAR.hasta + 0.2) {
       const sale = 1 - U.limitar((t - TITULAR.hasta) / 0.2)

@@ -1,4 +1,4 @@
-import { datosServidorGraficos } from './servidorgraficos'
+import { datosServidorArmar, datosServidorGraficos } from './servidorgraficos'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { COSTO_CLIP, MAX_CLIPS_VEO, VOCES_GEMINI, type Creacion } from '../shared/creacion'
@@ -24,7 +24,7 @@ import { extraerJson, falloDeAgente, Parado, rechazoPorPolitica } from './ia'
 import { agenteConHerramientas, SesionPerdida, turnoAgente } from './turnoagente'
 import { mediosDisponibles } from './mediosagente'
 import { buscarPython, rutaScriptPython, transcribirArchivo } from './transcribir'
-import { PIEZAS_ENCIMA } from './recetaeditor'
+import { marcaArmado, pintarConKit, recetaConTextos, recetaSinTextos } from './armareditor'
 import { traerModelos } from './modelos3d'
 import { seccionDirector } from './directorestilo'
 import { seccionExplicativo } from './explicativo'
@@ -118,7 +118,11 @@ function copiarKit(trabajo: string): boolean {
   // El FFmpeg de Recorte, aunque no esté en el PATH del agente.
   // Y dónde pedirle a Recorte el dibujo de un gráfico editable (`kit.py grafico`): el kit no tiene Chromium.
   const grafico = datosServidorGraficos()
-  writeFileSync(join(destino, 'rutas.json'), JSON.stringify({ ffmpeg: resolverBinario('ffmpeg'), ffprobe: resolverBinario('ffprobe'), ...(grafico ? { grafico } : {}) }))
+  const armar = datosServidorArmar()
+  writeFileSync(
+    join(destino, 'rutas.json'),
+    JSON.stringify({ ffmpeg: resolverBinario('ffmpeg'), ffprobe: resolverBinario('ffprobe'), ...(grafico ? { grafico } : {}), ...(armar ? { armar } : {}) })
+  )
   return true
 }
 
@@ -166,7 +170,7 @@ function pasoRevisar(c: Pick<Creacion, 'estilo'>): string {
      imágenes de \`revision/\`, \`revisar.md\`, la referencia y el pedido del usuario (sin la receta ni tus notas), y que te
      devuelva la lista de defectos concretos con su segundo. Quien hizo el video ve lo que quiso hacer; el revisor ve lo
      que hay. Si no puedes lanzarlo, haz tú la revisión punto por punto de \`revisar.md\` como si fuera el video de otro.
-   - Corrige cada defecto, vuelve a armar (solo se rehacen los segundos que cambian) y vuelve a revisar lo corregido.
+   - Corrige cada defecto, vuelve a armar y vuelve a revisar lo corregido.
      No entregues con un defecto que viste.
 `
 }
@@ -214,6 +218,9 @@ ${
       ? `## El kit: úsalo primero
 Con \`kit/\` no programas el video: escribes \`receta.json\` (qué foto o video, cuándo, con qué rótulo y efecto) y
 \`python kit/kit.py armar receta.json\` lo hace en UNA pasada, con la música, y deja \`revision/hoja-final.jpg\`.
+Quien lo arma es el editor de Recorte: convierte tu receta en su proyecto (cada foto, texto, capa y sonido en su pista)
+y lo exporta con su motor. Así lo que revisas es justo lo que el usuario abre, retoca y exporta. Responde con
+\`"motor": "editor de Recorte"\`; si Recorte no responde, el kit lo pinta él y lo dice. No uses \`--pintar\` (es de Recorte).
 Trae fotos a pantalla completa con encuadre y acercamiento, video, antes/después (deslizar, lado, arriba), collage,
 frases con brillo, rótulos, desenfocar zonas, fundidos, la música recortada, capas encima (logos, íconos con su «pop»)
 y efectos de sonido (34: transiciones, golpes, tensión, objetos y ambientes; \`kit.py sonidos\`). Para mini documentales trae además títulos de revista (serif cursiva, sans
@@ -251,7 +258,8 @@ de museo bajo un foco que entra girando en 3D y fotos de archivo que caen apilad
   la biblioteca libre de Recorte (\`python kit/kit.py musica --animo tensa\`, luego \`--usar <archivo>\`). No la sintetices tú.
 - \`python kit/kit.py golpes <audio-o-video>\`: los golpes de la música y el tempo, para poner cada momento en su golpe.
 - \`python kit/kit.py encuadre <foto> --zoom 1.3 --cx .5 --cy .5\`: cómo queda una foto a pantalla completa.
-- \`python kit/kit.py armar receta.json --prueba 0.5,3,8\`: solo esos fotogramas, en segundos, para corregir antes.
+- \`python kit/kit.py armar receta.json --prueba 0.5,3,8\`: solo esos fotogramas, en segundos, para corregir antes
+  (también los dibuja el editor).
 Escribe código propio solo para lo que el kit no tenga, y aun así usa el kit para el resto.
 
 `
@@ -975,8 +983,8 @@ export async function pasoHacer(
    mirar vistazo/ ni entrada/ ni a medir lo que ya mediste (está en notas.md), y no rehagas el plan.
 4. No regeneres lo que no se pide cambiar: imágenes, clips y frases de voz que ya existen se reutilizan (el kit
    devuelve lo ya generado si pides lo mismo; una frase de voz solo se vuelve a pedir si cambia su texto).
-5. Arma a un archivo NUEVO en salida/ (otro nombre, p. ej. con -v2): \`armar\` aprovecha el render anterior y solo
-   vuelve a dibujar los segundos que cambiaron (minutos, no media hora).
+5. Arma a un archivo NUEVO en salida/ (otro nombre, p. ej. con -v2), para poder comparar con el anterior. Lo arma el
+   editor de Recorte con tu receta cambiada: no reprogramas nada, y el usuario abre el proyecto ya con el cambio.
 6. Comprueba cada punto: saca el cuadro de esos segundos ANTES y DESPUÉS, míralos lado a lado y comprueba también que
    lo de alrededor sigue igual. \`python kit/kit.py revisar\` sobre el nuevo si el cambio fue grande.
 7. Escribe resultado.json contestando punto por punto («Pediste X → hice Y, en el segundo Z») y termina sin dejar
@@ -1002,7 +1010,7 @@ Cuando termines y lo hayas comprobado mirando los fotogramas, escribe resultado.
   // Retomando la conversación, el agente ya sabe qué vio, qué planeó y qué hizo: solo lo nuevo.
   const corto = esCorreccion && pedido
     ? `${pedido}
-Corrige solo eso partiendo de lo que acabas de hacer (ubícalo con \`kit/kit.py donde\`, cambia solo esas piezas y vuelve a armar: solo se rehacen esos segundos), compara el antes y el después de esos segundos y vuelve a escribir resultado.json contestando punto por punto. Termina sin dejar procesos abiertos.`
+Corrige solo eso partiendo de lo que acabas de hacer (ubícalo con \`kit/kit.py donde\`, cambia solo esas piezas y vuelve a armar a un archivo nuevo), compara el antes y el después de esos segundos y vuelve a escribir resultado.json contestando punto por punto. Termina sin dejar procesos abiertos.`
     : hay && pedido
       ? `Cambio sobre la versión que entregaste (${versionAnterior}): ${pedido}
 
@@ -1181,7 +1189,11 @@ export async function revisarYPublicar(
   // La receta de esta versión se guarda con ella: la siguiente ronda puede cambiar la de trabajo.
   let receta: string | undefined
   let limpio: string | undefined
-  const rutaReceta = tipo === 'video' ? recetaEntregada(carpeta, hallado.entrega.receta) : null
+  let subtitulos: ResultadoAgente['subtitulos']
+  // Lo que armó el editor de Recorte trae su marca: con qué receta (la de un video 3D no es receta.json).
+  const marca = tipo === 'video' ? marcaArmado(hallado.ruta) : null
+  const recetaDeMarca = marca?.receta && dentroDe(carpetaTrabajo(carpeta), marca.receta) && esArchivo(marca.receta) ? marca.receta : null
+  const rutaReceta = tipo === 'video' ? (recetaDeMarca ?? recetaEntregada(carpeta, hallado.entrega.receta)) : null
   if (rutaReceta) {
     // Si lleva subtítulos, van en la receta (editables) y de principio a fin de lo que se dice.
     const faltan = subtitulosQueFaltan(rutaReceta, c, info.duracion, audiosSubidos(carpeta))
@@ -1193,8 +1205,27 @@ export async function revisarYPublicar(
       // Sin receta, el editor abre el video entero.
     }
     if (receta) {
-      onLinea('Recorte prepara la versión editable (sin textos pegados al video)')
-      limpio = (await renderLimpio(rutaReceta, carpeta, version)) ?? undefined
+      if (marca) {
+        // Ya lo armó el editor: lo único sin textos que hace falta son los tramos que pintó el kit (si los hubo).
+        if (marca.piezas && existsSync(marca.piezas)) {
+          limpio = `salidas/agente-v${version}-limpio.mp4`
+          copyFileSync(marca.piezas, join(carpeta, limpio))
+        }
+        // Y los subtítulos animados al armar: el editor los pone tal cual.
+        if (marca.subtitulos && existsSync(marca.subtitulos.ruta)) {
+          const archivo = `salidas/agente-v${version}-subtitulos${extname(marca.subtitulos.ruta) || '.webm'}`
+          try {
+            copyFileSync(marca.subtitulos.ruta, join(carpeta, archivo))
+            subtitulos = { archivo, huella: marca.subtitulos.huella, inicio: marca.subtitulos.inicio, duracion: marca.subtitulos.duracion }
+          } catch {
+            // Sin ellos, el editor los vuelve a animar.
+          }
+        }
+      } else {
+        // Lo pintó el kit (Recorte no respondió): la versión sin textos, para los tramos que el editor no separa.
+        onLinea('Recorte prepara la versión editable (sin textos pegados al video)')
+        limpio = (await renderLimpio(rutaReceta, carpeta, version)) ?? undefined
+      }
     }
   }
   // Lo que aprendió con sus habilidades (solo de una entrega que vale: con problemas, la rehace).
@@ -1214,6 +1245,7 @@ export async function revisarYPublicar(
     resultado: {
       ...(receta ? { receta } : {}),
       ...(limpio ? { limpio } : {}),
+      ...(subtitulos ? { subtitulos } : {}),
       archivo: `salidas/${nombre}`,
       tipo,
       resumen: hallado.entrega.resumen || 'Listo.',
@@ -1225,44 +1257,15 @@ export async function revisarYPublicar(
 }
 
 /**
- * La receta renderizada sin subtítulos ni rótulos, para los tramos fijos del editor (los textos van
- * en su pista). Si algo falla, null: el editor usa el video entregado, como antes.
+ * La receta renderizada por el kit sin subtítulos ni rótulos, para los tramos fijos del editor (los textos van en su
+ * pista). Solo hace falta si el video lo pintó el kit; si algo falla, null: el editor usa el video entregado.
  */
 async function renderLimpio(rutaReceta: string, carpeta: string, version: number): Promise<string | null> {
   try {
-    const r = JSON.parse(readFileSync(rutaReceta, 'utf8').replace(/^\uFEFF/, '')) as Record<string, unknown> & { momentos?: Record<string, unknown>[] }
-    const momentos = Array.isArray(r.momentos) ? r.momentos : []
-    const conTextos =
-      Boolean((r.subtitulos as { frases?: unknown[] } | undefined)?.frases?.length) ||
-      momentos.some((m) => m.rotulo || (m.tipo === 'texto' && Number(m.oscurecer ?? 0) > 0) || PIEZAS_ENCIMA.includes(String(m.tipo))) ||
-      (Array.isArray(r.capas) && r.capas.length > 0) ||
-      Boolean(r.filtros)
-    if (!conTextos) return null
-    const trabajo = carpetaTrabajo(carpeta)
-    const kit = join(trabajo, 'kit', 'kit.py')
-    const py = await buscarPython()
-    if (!py || !existsSync(kit)) return null
-    // Las capas y los sonidos también tienen su pista en el editor.
-    delete r.subtitulos
-    delete r.capas
-    delete r.sonidos
-    delete r.filtros
-    r.momentos = momentos
-      // Los rótulos que van encima de otra cosa son textos del editor: fuera.
-      .filter((m) => !(m.tipo === 'texto' && Number(m.oscurecer ?? 0) > 0) && !PIEZAS_ENCIMA.includes(String(m.tipo)))
-      .map((m) => ({ ...m, rotulo: null }))
-    const nombre = `.limpio-v${version}.mp4`
-    r.salida = `salida/${nombre}`
-    // Junto a la receta original: sus rutas relativas siguen valiendo.
-    const limpia = join(dirname(rutaReceta), '.receta-limpia.json')
-    writeFileSync(limpia, JSON.stringify(r), 'utf8')
-    const res = await ejecutar(
-      [[py.cmd, ...py.args].map((x) => (x.includes(' ') ? `"${x}"` : x)).join(' '), `"${kit}"`, 'armar', `"${limpia}"`],
-      trabajo,
-      30 * 60_000
-    )
-    const hecho = join(dirname(rutaReceta), 'salida', nombre)
-    if (res.codigo !== 0 || !existsSync(hecho)) return null
+    const r = JSON.parse(readFileSync(rutaReceta, 'utf8').replace(/^\uFEFF/, '')) as Record<string, unknown>
+    if (!recetaConTextos(r)) return null
+    const hecho = join(dirname(rutaReceta), 'salida', `.limpio-v${version}.mp4`)
+    if (!(await pintarConKit(rutaReceta, carpetaTrabajo(carpeta), recetaSinTextos(r), hecho))) return null
     const destino = `salidas/agente-v${version}-limpio.mp4`
     copyFileSync(hecho, join(carpeta, destino))
     rmSync(hecho, { force: true })

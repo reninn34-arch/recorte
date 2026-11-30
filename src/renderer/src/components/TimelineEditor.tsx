@@ -67,6 +67,7 @@ import {
   borrarVoz,
   cambiarVoz,
   silenciarClip,
+  llenarClip,
   capaNueva,
   cambiarCapa,
   borrarCapa,
@@ -1405,6 +1406,7 @@ export function TimelineEditor({
         { nombre: 'Pegar en el cabezal', atajo: 'Ctrl+V', desactivada: !portapapeles.current, accion: () => acciones.current.accionPegar() },
         { tipo: 'separador' },
         ...(video ? [{ nombre: c.mudo ? 'Volver a oír' : 'Silenciar', accion: () => historial.aplicar(silenciarClip(timeline, c.id, !c.mudo)) }] : []),
+        { nombre: c.llenar ? 'Que quepa entero' : 'Llenar el cuadro', accion: () => historial.aplicar(llenarClip(timeline, c.id, !c.llenar)) },
         ...(() => {
           if (!video || !conSonido(c.fuente) || !onSepararAudio) return []
           // Si ya se separó: volver a unirlo (como «Vincular» en Premiere).
@@ -3040,6 +3042,16 @@ export function TimelineEditor({
               />
               Sin sonido
             </label>}
+            {pestanaVista === 'basico' && (
+              <label className="tl-check" title="La foto o el video se agranda hasta cubrir todo el cuadro y se recorta lo que sobra (sin franjas negras)">
+                <input
+                  type="checkbox"
+                  checked={Boolean(clipElegido.clip.llenar)}
+                  onChange={(e) => historial.aplicar(llenarClip(timeline, clipElegido.clip.id, e.target.checked))}
+                />
+                Llenar el cuadro
+              </label>
+            )}
             {pestanaVista === 'basico' && onCambiarArchivo && (
               <button className="btn small ghost" onClick={() => onCambiarArchivo(clipElegido.clip.id)} title="Pone otra foto u otro video en este mismo lugar">
                 <Icon name="image" size={14} /> Cambiar archivo

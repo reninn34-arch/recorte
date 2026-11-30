@@ -4,9 +4,11 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from 'node:os'
 import { app } from 'electron'
 import { extname, join } from 'node:path'
-import type { PiezaAnimada, ValoresPieza } from '../shared/piezas'
+import { valoresConMarca, type PiezaAnimada, type ValoresPieza } from '../shared/piezas'
+import { frasesSubtitulos, huellaSubtitulos, type Timeline } from '../shared/timeline'
 import { pathAmpliado, resolverBinario } from './binarios'
 import { duracionMedio } from './ffmpeg'
+import { iconosDeFrases } from './iconos'
 import { matarArbol } from './ia'
 import { rutaScriptPython } from './transcribir'
 
@@ -192,4 +194,29 @@ export async function renderizarPieza(
       // No importa.
     }
   }
+}
+
+/**
+ * Los subtítulos de una timeline animados con su pieza de estilo (`subtitulosHF`): las frases salen de los textos de
+ * subtítulo y el render (WebM con transparencia) queda en `media/` del proyecto. Devuelve su ruta, dónde empieza, lo que
+ * dura y la huella con que se animó (si los textos cambian, hay que volver a animarlos). Lanza un error si no se puede.
+ */
+export async function renderizarSubtitulos(
+  carpetaProyecto: string,
+  tl: Timeline,
+  ancho: number,
+  alto: number,
+  marca: { primary: string; secondary: string; logo?: string },
+  onProgreso?: (pct: number, texto?: string) => void
+): Promise<{ ruta: string; inicio: number; duracion: number; huella: string }> {
+  const s = tl.subtitulosHF
+  if (!s) throw new Error('Elige primero un estilo de subtítulos animados.')
+  const pieza = listarPiezas().find((x) => x.id === s.pieza && x.subtitulos)
+  if (!pieza) throw new Error(`No existe el estilo de subtítulos «${s.pieza}».`)
+  const { inicio, duracion, frases } = frasesSubtitulos(tl)
+  if (!frases.length) throw new Error('No hay subtítulos: créalos desde la voz primero.')
+  // con los íconos que piden (`{Icono}palabra`), dibujados: la pieza no baja nada
+  const valores = { ...valoresConMarca(pieza, s.valores, marca), frases: JSON.stringify(frases), iconos: JSON.stringify(iconosDeFrases(frases)) }
+  const r = await renderizarPieza(carpetaProyecto, pieza.id, valores, {}, ancho || 1080, alto || 1920, duracion, onProgreso)
+  return { ruta: join(carpetaProyecto, r.archivo), inicio, duracion: r.duracion, huella: huellaSubtitulos(tl) }
 }

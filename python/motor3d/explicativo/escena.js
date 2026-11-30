@@ -16,6 +16,8 @@ import { normal } from './director-linea.js'
 const L = resolver(DATOS, DATOS.__palabras || [], { duracion: DATOS.__duracion })
 export const DURACION = L.duracion
 const VERTICAL = (DATOS.formato || '9:16') === '9:16'
+// dentro de Recorte, el titular y el texto palabra por palabra van en las pistas de su editor: aquí, solo el mundo
+const SIN_TEXTO = Boolean(DATOS.__sinTexto)
 const ASPECTO = VERTICAL ? 9 / 16 : 16 / 9
 // Sin acabado de cine (ni curva de tono, ni viñeta, ni grano), como Sloth: el fondo del 3D sale del color exacto del
 // fondo, y el degradado de arriba y abajo se funde sin que se note la unión. Con viñeta y curva, el fondo cambiaba un
@@ -527,7 +529,7 @@ export async function construir(E) {
       }
     }
     // el titular (mientras se ve, el texto de abajo no)
-    if (TITULAR && t <= TITULAR.hasta + 0.2) {
+    if (TITULAR && !SIN_TEXTO && t <= TITULAR.hasta + 0.2) {
       const sale = 1 - U.limitar((t - TITULAR.hasta) / 0.2)
       let T = 132 * E1
       ctx.font = `800 ${T}px FigtreeSubs, sans-serif`
@@ -611,6 +613,7 @@ export async function construir(E) {
         ctx.restore()
       }
     }
+    if (SIN_TEXTO) return
     const n = frases.findLastIndex((f) => f.p[0].a - 1 / 30 <= t)
     if (n < 0) return
     const f = frases[n]

@@ -20,7 +20,9 @@ va en `escena.json` y manda sobre el estilo. Lo que no pida, no lo pongas: el es
    `previas/hoja.jpg` (unos segundos). **Míralas**: ¿se entiende cada momento?, ¿algo tapa a otra cosa?, ¿hay algo
    demasiado chico? Corrige `escena.json` (lugares, tamaños, planos) y vuelve a sacarlas.
 5. `node motor3d/director/hacer.mjs escena.json --salida salida/video.mp4`: el video con su sonido (y la voz, si la
-   pusiste). Tarda de 1 a 2 minutos por cada 10 s. Con `--rapido` sale antes y con menos calidad, para probar.
+   pusiste). Tarda de 1 a 2 minutos por cada 10 s. Con `--rapido` sale antes y con menos calidad, para probar. Dentro
+   de Recorte lo arma su editor: la escena entra como una toma con su sonido y la voz va en su pista. Si Recorte no
+   responde (o con `--sin-editor`), el motor lo mezcla solo.
 
 ## El formato
 

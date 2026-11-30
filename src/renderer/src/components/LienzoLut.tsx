@@ -55,6 +55,9 @@ export function LienzoLut({
   fuenteRef.current = fuente
   const intensidadRef = useRef(intensidad)
   intensidadRef.current = intensidad
+  // Llenar el cuadro (object-fit: cover en el estilo): la imagen lo cubre y se recorta lo que sobra.
+  const cubrirRef = useRef(false)
+  cubrirRef.current = estilo.objectFit === 'cover'
 
   useEffect(() => {
     const c = lienzo.current
@@ -126,7 +129,8 @@ export function LienzoLut({
       const w = el instanceof HTMLVideoElement ? el.videoWidth : el.naturalWidth
       const h = el instanceof HTMLVideoElement ? el.videoHeight : el.naturalHeight
       if (!w || !h || (el instanceof HTMLVideoElement && el.readyState < 2)) return
-      // El lienzo mide lo que mide en pantalla; la imagen va dentro sin deformarse (como object-fit: contain).
+      // El lienzo mide lo que mide en pantalla; la imagen va dentro sin deformarse (como object-fit: contain), o lo
+      // cubre si el clip llena el cuadro (como object-fit: cover).
       const dpr = Math.min(2, window.devicePixelRatio || 1)
       const cw = Math.max(2, Math.round(c.clientWidth * dpr))
       const ch = Math.max(2, Math.round(c.clientHeight * dpr))
@@ -134,7 +138,7 @@ export function LienzoLut({
         c.width = cw
         c.height = ch
       }
-      const k = Math.min(cw / w, ch / h)
+      const k = cubrirRef.current ? Math.max(cw / w, ch / h) : Math.min(cw / w, ch / h)
       const vw = Math.round(w * k)
       const vh = Math.round(h * k)
       gl.viewport(0, 0, cw, ch)

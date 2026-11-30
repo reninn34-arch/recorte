@@ -5,8 +5,9 @@ import { ANCHO_DISENO, normalizarGrafico, type Grafico } from '../shared/grafico
 
 /**
  * El kit del agente (Python) no tiene Chromium: para sus gráficos editables (`python kit/kit.py grafico …`) le pide el
- * dibujo a Recorte por aquí. Escucha solo en 127.0.0.1, con una contraseña propia (no la del servidor MCP) que Recorte
- * deja en `kit/rutas.json` de cada creación, y solo dibuja dentro de la carpeta de creaciones. No hace nada más.
+ * dibujo a Recorte por aquí. Y para su video (`kit.py armar`), que lo arme el editor (`POST /armar`, armareditor.ts).
+ * Escucha solo en 127.0.0.1, con una contraseña propia (no la del servidor MCP) que Recorte deja en `kit/rutas.json` de
+ * cada creación, y solo lee y escribe dentro de la carpeta de creaciones. No hace nada más.
  */
 
 let datos: { url: string; token: string } | null = null
@@ -18,6 +19,13 @@ export function datosServidorGraficos(): { url: string; token: string } | null {
 }
 
 type Dibujar = (g: Grafico, opciones: { base: string; salida: string; escala: number }) => Promise<{ ancho: number; alto: number }>
+/** Arma una receta con el editor; va diciendo cómo va. */
+type Armar = (pedido: { receta: string; trabajo: string; prueba?: number[] }, onProgreso: (pct: number, texto?: string) => void) => Promise<unknown>
+
+/** Dónde pedir que el editor arme una receta (para `rutas.json` del kit), o null si no está andando. */
+export function datosServidorArmar(): { url: string; token: string } | null {
+  return datos ? { url: datos.url.replace(/\/grafico$/, '/armar'), token: datos.token } : null
+}
 
 const dentroDe = (raiz: string, ruta: string): boolean => {
   const r = resolve(raiz)
@@ -40,8 +48,10 @@ function leer(req: IncomingMessage): Promise<string> {
   })
 }
 
-export function servirGraficos(raiz: string, dibujar: Dibujar): Promise<void> {
+export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar): Promise<void> {
   if (servidor) return Promise.resolve()
+  // Un armado cada vez: dos a la vez se quitarían el equipo el uno al otro.
+  let cola: Promise<unknown> = Promise.resolve()
   const token = randomBytes(24).toString('hex')
   const responder = (res: import('node:http').ServerResponse, codigo: number, cuerpo: unknown) => {
     res.writeHead(codigo, { 'content-type': 'application/json; charset=utf-8' })
@@ -51,10 +61,40 @@ export function servirGraficos(raiz: string, dibujar: Dibujar): Promise<void> {
     try {
       const host = (req.headers.host ?? '').replace(/:\d+$/, '')
       if (!['127.0.0.1', 'localhost'].includes(host) || req.headers.origin) return responder(res, 403, { error: 'No permitido' })
-      if (req.method !== 'POST' || (req.url ?? '').split('?')[0] !== '/grafico') return responder(res, 404, { error: 'Usa POST /grafico' })
+      const ruta = (req.url ?? '').split('?')[0]
+      if (req.method !== 'POST' || (ruta !== '/grafico' && !(ruta === '/armar' && armar))) return responder(res, 404, { error: 'Usa POST /grafico o POST /armar' })
       const dado = Buffer.from(/^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1]?.trim() ?? '')
       const esperado = Buffer.from(token)
       if (dado.length !== esperado.length || !timingSafeEqual(dado, esperado)) return responder(res, 401, { error: 'Contraseña incorrecta' })
+      if (ruta === '/armar' && armar) {
+        const pedido = JSON.parse(await leer(req)) as { receta?: unknown; base?: unknown; prueba?: unknown }
+        const base = typeof pedido.base === 'string' && isAbsolute(pedido.base) ? pedido.base : ''
+        const receta = typeof pedido.receta === 'string' && isAbsolute(pedido.receta) ? pedido.receta : ''
+        if (!base || !receta || !dentroDe(raiz, base) || !dentroDe(base, receta) || !/\.json$/i.test(receta)) {
+          return responder(res, 400, { error: 'La receta tiene que ser un .json dentro de la carpeta de trabajo de la creación.' })
+        }
+        const prueba = Array.isArray(pedido.prueba) ? pedido.prueba.filter((t): t is number => typeof t === 'number' && Number.isFinite(t) && t >= 0).slice(0, 40) : []
+        // La respuesta va por partes: una línea JSON por paso ({"progreso"}) y al final {"fin": resultado}.
+        res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8' })
+        const linea = (x: unknown) => {
+          if (!res.writableEnded) res.write(`${JSON.stringify(x)}\n`)
+        }
+        let ultimo = -1
+        const turno = cola.then(() =>
+          armar({ receta, trabajo: base, ...(prueba.length ? { prueba } : {}) }, (pct, texto) => {
+            // Como mucho un aviso por cada 2 %, para no inundar al kit.
+            const p = Math.round(pct * 50)
+            if (p === ultimo) return
+            ultimo = p
+            linea({ progreso: Math.round(pct * 1000) / 1000, ...(texto ? { texto } : {}) })
+          })
+        )
+        cola = turno.catch(() => {})
+        const fin = await turno.catch((e) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }))
+        linea({ fin })
+        res.end()
+        return
+      }
       const pedido = JSON.parse(await leer(req)) as { grafico?: unknown; salida?: unknown; base?: unknown; ancho_video?: unknown }
       const grafico = normalizarGrafico(pedido.grafico)
       if (!grafico) return responder(res, 400, { error: 'El gráfico no lleva nada que se vea (ni un texto ni una imagen).' })
@@ -70,6 +110,9 @@ export function servirGraficos(raiz: string, dibujar: Dibujar): Promise<void> {
       return responder(res, 500, { error: e instanceof Error ? e.message : String(e) })
     }
   })
+  // Un armado largo (minutos) contesta por partes: que Node no corte la conexión mientras tanto.
+  s.requestTimeout = 0
+  s.timeout = 0
   return new Promise((ok, mal) => {
     s.once('error', mal)
     s.listen(0, '127.0.0.1', () => {

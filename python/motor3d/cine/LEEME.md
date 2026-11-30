@@ -11,6 +11,10 @@ node motor3d/cine/hacer.mjs cine --previa                    cine/previas/hoja.j
 node motor3d/cine/hacer.mjs cine --salida salida/video.mp4   el video con su sonido
 ```
 
+Dentro de Recorte, el video lo arma su editor: aquí se renderiza solo la escena, que entra como una toma, y el titular,
+el texto, la voz, la música, los sonidos y el cierre van en sus pistas, para que el usuario los cambie a mano. Si Recorte
+no responde (o con `--sin-editor`), el motor lo hace todo solo, como antes.
+
 Ejemplo completo (un termo con corte técnico): `motor3d/cine/ejemplo/`.
 
 ## La carpeta

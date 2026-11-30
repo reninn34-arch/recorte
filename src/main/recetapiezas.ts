@@ -31,6 +31,8 @@ export interface ContextoPiezas {
   carpetaProyecto: string
   /** Una foto de la receta como medio del proyecto (null si no existe o no es una imagen). */
   foto: (relativa: unknown) => Promise<MedioProyecto | null>
+  /** Una foto o un video de la receta como medio del proyecto (null si no existe). */
+  medioReceta: (relativa: unknown) => Promise<MedioProyecto | null>
   /** Un archivo ya en el disco (una imagen derivada) como medio del proyecto. */
   medio: (ruta: string) => Promise<MedioProyecto | null>
   /** Una imagen de un solo color, del tamaño del video. */
@@ -110,15 +112,32 @@ function png(ancho: number, alto: number, canales: 1 | 3, pixeles: Uint8Array): 
   ])
 }
 
+/** Dónde cae en el cuadro (fracciones) un punto de la foto (fracciones) si el clip la llena: la cubre, centrada. */
+export function enCuadroLleno(u: number, v: number, foto: { ancho: number; alto: number }, W: number, H: number): { x: number; y: number } {
+  const s = Math.max(W / foto.ancho, H / foto.alto)
+  const cw = foto.ancho * s
+  const ch = foto.alto * s
+  return { x: (u * cw - (cw - W) / 2) / W, y: (v * ch - (ch - H) / 2) / H }
+}
+
 /**
  * La cámara de una foto del kit como la de un clip del editor. En el kit, cx/cy es el punto de la foto que
  * queda al centro; en el editor, hacia dónde se recorta el zoom (0 = borde izquierdo, 1 = derecho). Con
  * «camara» (de un encuadre a otro): el zoom crece con «acercar» y el centro se desplaza con el paneo.
+ *
+ * Con `lleno` (el clip llena el cuadro, como la foto del kit), el zoom del editor va sobre el cuadro lleno: ese punto
+ * de la foto se pasa al cuadro antes. La ventana del kit es la del cuadro entre el zoom, igual que la del editor.
  */
-export function camaraFoto(m: Record<string, unknown>, encuadre: { zoom: number; cx: number; cy: number }): Record<string, number> {
+export function camaraFoto(
+  m: Record<string, unknown>,
+  encuadre: { zoom: number; cx: number; cy: number },
+  lleno?: { foto: { ancho: number; alto: number }; W: number; H: number }
+): Record<string, number> {
+  const enCuadro = (cx: number, cy: number) => (lleno ? enCuadroLleno(cx, cy, lleno.foto, lleno.W, lleno.H) : { x: cx, y: cy })
   const haciaEditor = (c: number, z: number) => (z > 1.001 ? pinza((c - 1 / (2 * z)) / (1 - 1 / z), 0, 1) : 0.5)
   const z0 = encuadre.zoom
-  const inicio = { zoom: z0, cx: haciaEditor(encuadre.cx, z0), cy: haciaEditor(encuadre.cy, z0) }
+  const c0 = enCuadro(encuadre.cx, encuadre.cy)
+  const inicio = { zoom: z0, cx: haciaEditor(c0.x, z0), cy: haciaEditor(c0.y, z0) }
   // Cámara en mano y profundidad de campo, tal cual.
   const extra = {
     ...(num(m.temblor, 0) > 0 ? { temblor: pinza(num(m.temblor, 0), 0, 1) } : {}),
@@ -130,12 +149,13 @@ export function camaraFoto(m: Record<string, unknown>, encuadre: { zoom: number;
   // Alejarse también (acercar negativo): la cámara retrocede desde el zoom del encuadre.
   const acercar = pinza(z1 / z0 - 1, -0.3, 0.3)
   const zFin = z0 * (1 + acercar)
+  const c1 = enCuadro(num(cam.cx, encuadre.cx), num(cam.cy, encuadre.cy))
   return {
     ...inicio,
     ...extra,
     acercar,
-    panx: pinza(haciaEditor(num(cam.cx, encuadre.cx), zFin) - inicio.cx, -0.5, 0.5),
-    pany: pinza(haciaEditor(num(cam.cy, encuadre.cy), zFin) - inicio.cy, -0.5, 0.5)
+    panx: pinza(haciaEditor(c1.x, zFin) - inicio.cx, -0.5, 0.5),
+    pany: pinza(haciaEditor(c1.y, zFin) - inicio.cy, -0.5, 0.5)
   }
 }
 
@@ -162,9 +182,10 @@ function zonasFoto(crudo: unknown): [number, number, number, number][] {
 /**
  * Dónde cae en el cuadro un punto de la foto (fracciones) con la cámara de un clip del editor, a la fracción `q` de su
  * recorrido: el mismo camino que la exportación (el zoom fijo recorta la foto, la foto cabe entera en el cuadro, como
- * en el monitor y en el MP4 del tamaño del proyecto, y el acercamiento o el paneo recortan el cuadro).
+ * en el monitor y en el MP4 del tamaño del proyecto, y el acercamiento o el paneo recortan el cuadro). Con `lleno`, la
+ * foto cubre el cuadro y el zoom fijo recorta el cuadro (como «Llenar el cuadro» del clip).
  */
-function enCuadro(px: number, py: number, foto: MedioProyecto, a: Record<string, number>, q: number, W: number, H: number): { x: number; y: number } {
+function enCuadro(px: number, py: number, foto: MedioProyecto, a: Record<string, number>, q: number, W: number, H: number, lleno: boolean): { x: number; y: number } {
   const zoom = Math.max(1, a.zoom ?? 1)
   const cx = a.cx ?? 0.5
   const cy = a.cy ?? 0.5
@@ -176,19 +197,30 @@ function enCuadro(px: number, py: number, foto: MedioProyecto, a: Record<string,
   let ih = foto.alto
   let u = px
   let v = py
-  if (!paneo && zoom > 1.001) {
-    // El zoom fijo recorta la foto hacia (cx, cy) antes de encuadrarla.
-    const cw = iw / zoom
-    const ch = ih / zoom
-    u = (px * iw - (iw - cw) * cx) / cw
-    v = (py * ih - (ih - ch) * cy) / ch
-    iw = cw
-    ih = ch
+  let x: number
+  let y: number
+  if (lleno) {
+    // La foto cubre el cuadro y el zoom fijo recorta el cuadro hacia (cx, cy).
+    ;({ x, y } = enCuadroLleno(px, py, foto, W, H))
+    if (!paneo && zoom > 1.001) {
+      x = (x - cx * (1 - 1 / zoom)) * zoom
+      y = (y - cy * (1 - 1 / zoom)) * zoom
+    }
+  } else {
+    if (!paneo && zoom > 1.001) {
+      // El zoom fijo recorta la foto hacia (cx, cy) antes de encuadrarla.
+      const cw = iw / zoom
+      const ch = ih / zoom
+      u = (px * iw - (iw - cw) * cx) / cw
+      v = (py * ih - (ih - ch) * cy) / ch
+      iw = cw
+      ih = ch
+    }
+    // La foto cabe en el cuadro, centrada (con franjas si no tiene su forma).
+    const s = Math.min(W / iw, H / ih)
+    x = (u * iw * s - (iw * s - W) / 2) / W
+    y = (v * ih * s - (ih * s - H) / 2) / H
   }
-  // La foto cabe en el cuadro, centrada (con franjas si no tiene su forma).
-  const s = Math.min(W / iw, H / ih)
-  let x = (u * iw * s - (iw * s - W) / 2) / W
-  let y = (v * ih * s - (ih * s - H) / 2) / H
   // El acercamiento lento o el paneo: un recorte del cuadro que va hacia su centro.
   const e = 3 * q * q - 2 * q * q * q
   const z = paneo ? Math.max(1, zoom * (1 + acercar * q)) : acercar > 0.001 ? 1 + acercar * q : 1
@@ -206,12 +238,12 @@ function enCuadro(px: number, py: number, foto: MedioProyecto, a: Record<string,
  * editor las pone en el cuadro (no en la foto): con la cámara en movimiento, la zona la sigue con su recorrido y mide
  * lo más grande que llega a verse.
  */
-export function zonasDeClip(crudo: unknown, foto: MedioProyecto, ajustes: Record<string, number>, largo: number, W: number, H: number): ZonaTL[] {
+export function zonasDeClip(crudo: unknown, foto: MedioProyecto, ajustes: Record<string, number>, largo: number, W: number, H: number, lleno = false): ZonaTL[] {
   const zonas: ZonaTL[] = []
   for (const [x0, y0, x1, y1] of zonasFoto(crudo).slice(0, MAX_ZONAS)) {
     const pasos = [0, 0.25, 0.5, 0.75, 1].map((q) => {
-      const a = enCuadro(x0, y0, foto, ajustes, q, W, H)
-      const b = enCuadro(x1, y1, foto, ajustes, q, W, H)
+      const a = enCuadro(x0, y0, foto, ajustes, q, W, H, lleno)
+      const b = enCuadro(x1, y1, foto, ajustes, q, W, H, lleno)
       return { q, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, ancho: b.x - a.x, alto: b.y - a.y }
     })
     const ancho = Math.max(...pasos.map((p) => p.ancho))
@@ -435,13 +467,14 @@ export async function comparar(ctx: ContextoPiezas, m: Momento, a: number, largo
   if (m.modo !== 'lado' && m.modo !== 'arriba') {
     // Deslizar: la línea empieza a moverse a los 0,3 s y cruza en el 55 % del momento (en el editor, como mucho la
     // mitad del clip de después y lo que deja una transición).
-    const ajustes = camaraFoto({ acercar: false }, encuadreDe(m))
+    // Las dos fotos llenan el cuadro, como en el kit, con el mismo encuadre.
+    const ajustesDe = (foto: MedioProyecto) => camaraFoto({ acercar: false }, encuadreDe(m), { foto, W: anchoR, H: altoR })
     const t0 = Math.min(0.3, largo / 3)
     const resto = largo - t0
     if (t0 < MIN || resto < 2 * MIN) return false
     const cortina = r3(pinza(largo * 0.55, MIN, Math.min(MAX_FUNDIDO, resto / 2)))
-    clips.push({ id: nuevoId('clip'), fuente: antes.id, entrada: 0, salida: t0, ajustes, ...fundido })
-    clips.push({ id: nuevoId('clip'), fuente: despues.id, entrada: 0, salida: resto, ajustes, fundido: cortina, transicion: 'cortina-derecha' })
+    clips.push({ id: nuevoId('clip'), fuente: antes.id, entrada: 0, salida: t0, llenar: true, ajustes: ajustesDe(antes), ...fundido })
+    clips.push({ id: nuevoId('clip'), fuente: despues.id, entrada: 0, salida: resto, llenar: true, ajustes: ajustesDe(despues), fundido: cortina, transicion: 'cortina-derecha' })
     // «Antes» arriba a la derecha hasta que la línea casi llega; «Después» arriba a la izquierda en cuanto pasa.
     const y = pinza(0.06 + (0.035 * anchoR) / altoR, 0, 1)
     const corre = a + t0
@@ -601,5 +634,50 @@ export async function apiladas(ctx: ContextoPiezas, m: Momento, a: number, largo
       }
     })
   }
+  return true
+}
+
+/**
+ * El cierre de la marca (lo ponen los motores 3D: Cine 3D, Explicativo 3D): el logo del usuario, en video o en imagen,
+ * después de la voz y sin texto. Si tiene la forma del cuadro, lo llena como un clip; si no (un logo cuadrado), va
+ * entero en una capa sobre su fondo liso (`fondo`), sin cortarse. `inicio`: desde qué segundo del video del logo;
+ * `sonido`: con su sonido (`volumen`).
+ */
+export async function marca(ctx: ContextoPiezas, m: Momento, a: number, largo: number, fundido: { fundido?: number }, clips: ClipTL[]): Promise<boolean> {
+  const { anchoR, altoR } = ctx
+  const medio = await ctx.medioReceta(m.archivo)
+  if (!medio || !(medio.ancho > 0 && medio.alto > 0)) return false
+  const video = medio.tipo === 'video'
+  const inicio = video ? pinza(num(m.inicio, 0), 0, Math.max(0, medio.duracion - MIN)) : 0
+  const sonido = video && m.sonido === true && medio.conAudio
+  const volumen = sonido && typeof m.volumen === 'number' ? { sonido: { volumen: pinza(m.volumen, 0, 2) } } : {}
+  const aspecto = medio.ancho / medio.alto
+  const cuadro = anchoR / altoR
+  if (Math.abs(aspecto - cuadro) / cuadro < 0.2) {
+    // Del mismo formato: llena el cuadro, como en el motor.
+    clips.push({
+      id: nuevoId('clip'),
+      fuente: medio.id,
+      entrada: inicio,
+      salida: video ? Math.min(medio.duracion, inicio + largo) : largo,
+      llenar: true,
+      ...(sonido ? volumen : { mudo: true }),
+      ...fundido
+    })
+    return true
+  }
+  const fondo = await fondoDe(ctx, m.fondo)
+  clips.push({ id: nuevoId('clip'), fuente: fondo.id, entrada: 0, salida: largo, ...fundido })
+  // Entero sobre el fondo: a todo el ancho si es más ancho que el cuadro; si no, a todo el alto.
+  ctx.capas.push({
+    id: nuevoId('capa'),
+    fuente: medio.id,
+    inicio: a,
+    duracion: largo,
+    x: 0.5,
+    y: 0.5,
+    ancho: r3(aspecto > cuadro ? 1 : (altoR * aspecto) / anchoR),
+    ...entradaDe(fundido)
+  })
   return true
 }

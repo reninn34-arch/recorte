@@ -5,6 +5,9 @@
 //   node motor3d/director/hacer.mjs escena.json --revisa          solo revisa (un segundo)
 //   node motor3d/director/hacer.mjs escena.json --previa          una imagen por momento en previas/ (un minuto)
 //   node motor3d/director/hacer.mjs escena.json [--salida salida/video.mp4] [--rapido]   el video con sonido
+//
+// Dentro de Recorte, el video lo arma su editor (../recorte.mjs): la escena entra como una toma con su sonido (los
+// efectos y la música) y la voz va en su pista, editable. --sin-editor (o si Recorte no responde) lo mezcla todo aquí.
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -13,6 +16,7 @@ import { createRequire } from 'node:module'
 import { createServer } from 'node:http'
 import { leerPalabras, resolver } from './linea.js'
 import { imprimir, revisar } from './revisar.mjs'
+import { armarEnRecorte, escribirReceta, recorteArmar, recorteVivo, rutaEscena } from '../recorte.mjs'
 
 const DIRECTOR = import.meta.dirname
 const MOTOR = resolve(DIRECTOR, '..')
@@ -233,6 +237,13 @@ export async function hacer(ruta, op = {}) {
   const { sonidoReal } = await import(pathToFileURL(join(MOTOR, 'sonido-real.mjs')).href)
   const efectos = join(carpeta, 'efectos.wav')
   await sonidoReal(G, { conVoz: Boolean(G.VOZ), salida: efectos, desde: p.base })
+  // Dentro de Recorte, el video lo arma su editor: la escena (con sus efectos y su música) es una toma y la voz va en su pista.
+  const recorte = op.sinEditor ? null : recorteArmar(p.base, process.cwd())
+  if (recorte && (await recorteVivo(recorte))) {
+    const r = await conEditor(p, { W, H, mudo, efectos, G, salida, recorte, paso })
+    if (r) return r
+    paso('Recorte no responde: la voz la mezclo aquí…')
+  }
   let ok
   if (G.VOZ) {
     const ms = Math.round((G.VOZ.desde ?? 0) * 1000)
@@ -244,6 +255,34 @@ export async function hacer(ruta, op = {}) {
   ffmpeg(['-ss', String(G.POSTER), '-i', salida, '-frames:v', '1', '-q:v', '3', salida.replace(/\.mp4$/i, '') + '-poster.jpg'])
   paso(`✓ listo: ${salida}`)
   return { ok: true, salida }
+}
+
+/**
+ * La escena con su sonido (los efectos y la música, sin la voz) como una toma, y la receta con la voz en su pista, que
+ * arma el editor de Recorte. Devuelve null si Recorte dejó de responder (entonces se mezcla aquí, como antes).
+ */
+async function conEditor(p, { W, H, mudo, efectos, G, salida, recorte, paso }) {
+  const escena = rutaEscena(salida)
+  mkdirSync(dirname(escena), { recursive: true })
+  if (!ffmpeg(['-i', mudo, '-i', efectos, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', escena])) { console.log('✗ no se pudo poner el sonido de la escena (¿está ffmpeg?)'); return { ok: false } }
+  const receta = escribirReceta({
+    trabajo: recorte.trabajo, salida, W, H, duracion: G.DURACION, escena, finEscena: G.DURACION, escenaConSonido: true,
+    voz: G.VOZ ? { ruta: p.rel(p.datos.voz.archivo), en: G.VOZ.desde } : null,
+    textoVoz: p.ctx.palabras.map((w) => w.texto).join(' ')
+  })
+  paso('el editor de Recorte arma el video…')
+  let ultimo = -10
+  const r = await armarEnRecorte(recorte, receta, (pct, texto) => {
+    if (pct - ultimo < 10 && pct < 100) return
+    ultimo = pct
+    console.log(`  armando con el editor: ${pct} %${texto ? ` · ${texto}` : ''}`)
+  })
+  if (r.sinConexion) return null
+  if (!r.ok) { console.log(`✗ el editor de Recorte no pudo armarlo: ${r.error}`); return { ok: false } }
+  for (const a of r.avisos || []) console.log(`  aviso: ${a}`)
+  ffmpeg(['-ss', String(G.POSTER), '-i', salida, '-frames:v', '1', '-q:v', '3', salida.replace(/\.mp4$/i, '') + '-poster.jpg'])
+  paso(`✓ listo: ${salida} (lo armó el editor de Recorte: la escena es una toma${G.VOZ ? ' y la voz va en su pista' : ''})`)
+  return { ok: true, salida, editor: true, receta }
 }
 
 if (/hacer\.mjs$/.test(process.argv[1] || '') && /director/.test(process.argv[1] || '')) {
@@ -259,10 +298,10 @@ if (/hacer\.mjs$/.test(process.argv[1] || '') && /director/.test(process.argv[1]
   }
   const ruta = args.find((a) => !a.startsWith('--') && args[args.indexOf(a) - 1] !== '--salida')
   if (!ruta) {
-    console.log('uso: node motor3d/director/hacer.mjs escena.json [--revisa | --previa | --salida salida/video.mp4] [--rapido]')
+    console.log('uso: node motor3d/director/hacer.mjs escena.json [--revisa | --previa | --salida salida/video.mp4] [--rapido] [--sin-editor]')
     process.exit(1)
   }
   const i = args.indexOf('--salida')
-  const r = await hacer(ruta, { revisa: args.includes('--revisa'), previa: args.includes('--previa'), rapido: args.includes('--rapido'), salida: i >= 0 ? args[i + 1] : undefined })
+  const r = await hacer(ruta, { revisa: args.includes('--revisa'), previa: args.includes('--previa'), rapido: args.includes('--rapido'), sinEditor: args.includes('--sin-editor'), salida: i >= 0 ? args[i + 1] : undefined })
   process.exit(r.ok ? 0 : 1)
 }

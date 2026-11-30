@@ -58,6 +58,7 @@ try {
   assert.ok(r.medios.find((m) => m.id === antes.fuente)?.ruta.endsWith('foto.jpg') && r.medios.find((m) => m.id === despues.fuente)?.ruta.endsWith('foto.jpg'), 'deslizar: la foto de antes y la de después')
   assert.equal(despues.transicion, 'cortina-derecha', 'el después entra con una cortina de izquierda a derecha')
   assert.ok(despues.fundido >= 0.3 && Math.abs(antes.salida - 0.3) < 0.01, 'la cortina empieza a los 0,3 s y tarda')
+  assert.ok(antes.llenar && despues.llenar && tl.clips[0].llenar, 'las fotos llenan el cuadro, como en el kit')
   // El collage con una zona tapada: la foto es una copia con esa zona difuminada.
   const tapada = r.medios.find((m) => m.id === tl.capas.find((c) => c.inicio === 9)?.fuente)
   assert.ok(tapada && /-tapada-/.test(tapada.ruta), 'la foto tapada es una copia difuminada')
@@ -140,11 +141,15 @@ try {
   const z = tapadaClip.zonas[0]
   assert.equal(z.modo, 'desenfoque')
   assert.ok(z.x > 0 && z.x < 0.5 && z.y > 0 && z.y < 0.5 && z.recorrido?.length > 1, 'en su sitio y siguiendo a la cámara')
+  // La foto (600×800) llena el cuadro de 540×960 (×1,2, sobran 90 px por lado): la zona de x 0,1–0,4 de la foto cae en
+  // −0,03–0,37 del cuadro (su centro, 0,167) y la de y 0,1–0,3, igual.
+  assert.ok(tapadaClip.llenar && Math.abs(z.x - 0.167) < 0.01 && Math.abs(z.y - 0.2) < 0.01, `donde cae en la foto que llena el cuadro: ${z.x} ${z.y}`)
   // El video corto: su tramo hasta el final y su último cuadro quieto para lo que falta.
   const corto = pt.clips.findIndex((c) => medio(c.fuente)?.ruta.endsWith('corto.mp4'))
   assert.ok(corto >= 0 && Math.abs(pt.clips[corto].salida - 1.5) < 0.05, 'el video, hasta donde dura')
   const quieto = pt.clips[corto + 1]
   assert.ok(medio(quieto.fuente).tipo === 'imagen' && Math.abs(quieto.salida - quieto.entrada - 1) < 0.06, 'y su último cuadro quieto el resto')
+  assert.ok(pt.clips[corto].llenar && quieto.llenar, 'el video horizontal llena el cuadro vertical, como en el kit')
   // Una pieza que el editor no conoce sigue entrando como tramo del video hecho.
   assert.equal(p.fijos, 1)
   assert.equal(pt.clips[pt.clips.length - 1].fuente, FUENTE_PRINCIPAL)

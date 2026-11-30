@@ -31,6 +31,11 @@ export interface ClipTL {
   ajustes?: AjustesClip
   /** Sin su sonido: un tramo que solo aporta imagen (la voz y la música van en sus pistas). */
   mudo?: boolean
+  /**
+   * Llenar el cuadro: la imagen se agranda hasta cubrirlo entero y se recorta lo que sobra (sin franjas negras). Sin
+   * él, cabe entera. El zoom y su centro van sobre el cuadro ya lleno.
+   */
+  llenar?: boolean
   /** El sonido del clip: su volumen, que entre y salga fundiéndose, y quitarle el ruido de fondo. */
   sonido?: SonidoClip
   /** A qué velocidad va (0.25 a 4; sin ella, normal). En la timeline dura su tramo de la fuente entre la velocidad. */
@@ -2108,6 +2113,8 @@ export interface FraseSubtitulo {
    * cada una (segundos desde que empieza la capa).
    */
   p: { w: string; k: boolean; c?: boolean; i?: string; a: number }[]
+  /** El color de la letra de esta frase (solo con el valor `colorFrases` de la pieza: la de un capítulo claro). */
+  col?: string
 }
 
 /** Los subtítulos de la timeline en orden, y el tramo que cubre la capa que los dibuja. */
@@ -2117,6 +2124,8 @@ export function frasesSubtitulos(tl: Timeline): { inicio: number; duracion: numb
   const inicio = Math.max(0, subs[0].inicio - 0.3)
   const fin = Math.max(...subs.map((t) => t.inicio + t.duracion))
   const r = (n: number) => Math.round(n * 1000) / 1000
+  // Cada frase con su color, si la pieza lo pide (los motores 3D: letra oscura en los capítulos claros).
+  const porFrase = tl.subtitulosHF?.valores?.colorFrases === true
   const frases = subs.map((t) => {
     const tiempos = tiemposPalabras(t)
     const palabras = palabrasMarcadas(t.texto).map((x) => ({ w: x.w, k: x.k, ...(x.c ? { c: true } : {}), ...(x.i ? { i: x.i } : {}) }))
@@ -2124,7 +2133,8 @@ export function frasesSubtitulos(tl: Timeline): { inicio: number; duracion: numb
       t: t.texto,
       a: r(t.inicio - inicio),
       b: r(t.inicio + t.duracion - inicio),
-      p: palabras.map((x, k) => ({ ...x, a: r(t.inicio - inicio + (tiempos[k]?.inicio ?? 0)) }))
+      p: palabras.map((x, k) => ({ ...x, a: r(t.inicio - inicio + (tiempos[k]?.inicio ?? 0)) })),
+      ...(porFrase && t.color ? { col: t.color } : {})
     }
   })
   return { inicio: r(inicio), duracion: r(fin - inicio + 0.4), frases }
@@ -2240,6 +2250,7 @@ export function normalizarTimeline(entrada: unknown, duracionFuente: number, otr
       salida: s,
       ...(ajustes ? { ajustes } : {}),
       ...(c.mudo === true ? { mudo: true } : {}),
+      ...(c.llenar === true ? { llenar: true } : {}),
       ...(normalizarSonidoClip(c.sonido, (s - e) / (typeof c.velocidad === 'number' && c.velocidad > 0 ? c.velocidad : 1)) ? { sonido: normalizarSonidoClip(c.sonido, (s - e) / (typeof c.velocidad === 'number' && c.velocidad > 0 ? c.velocidad : 1)) } : {}),
       ...(normalizarClaves(c.claves) ? { claves: normalizarClaves(c.claves) } : {}),
       ...(normalizarCurvas(c.curvas) ? { curvas: normalizarCurvas(c.curvas) } : {}),
@@ -4231,6 +4242,18 @@ export function silenciarClip(tl: Timeline, id: string, mudo: boolean): Timeline
       if (c.id !== id) return c
       const { mudo: _antes, ...resto } = c
       return mudo ? { ...resto, mudo: true } : resto
+    })
+  }
+}
+
+/** Que un clip llene el cuadro (sin franjas negras, recortando lo que sobra) o quepa entero. */
+export function llenarClip(tl: Timeline, id: string, llenar: boolean): Timeline {
+  return {
+    ...tl,
+    clips: tl.clips.map((c) => {
+      if (c.id !== id) return c
+      const { llenar: _antes, ...resto } = c
+      return llenar ? { ...resto, llenar: true } : resto
     })
   }
 }

@@ -39,7 +39,11 @@ try {
   const armado = await proyectoDesdeReceta(join(trabajo, 'receta.json'), trabajo, proyecto, 4)
   assert.ok(armado, 'la receta se convierte')
   const tl = armado.timeline
-  assert.equal(tl.capas?.length, 2, 'las capas entran en «Encima»')
+  // Las dos de la receta y el fundido a negro del final del kit (medio segundo), encima de todo.
+  assert.equal(tl.capas?.length, 3, 'las capas entran en «Encima»')
+  const aNegro = tl.capas.find((x) => x.inicio === 3.5)
+  assert.ok(aNegro && aNegro.duracion === 0.5 && aNegro.entrada === 'fundido' && aNegro.ancho === 1 && aNegro.pista === 3, `el fundido a negro del final: ${JSON.stringify(aNegro)}`)
+  tl.capas = tl.capas.filter((x) => x !== aNegro)
   const animadaTl = tl.capas.find((x) => x.animada)
   assert.ok(animadaTl, 'la capa con «animar» llega animada')
   assert.equal(animadaTl.animada.tipo, 'balanceo')

@@ -677,6 +677,43 @@ assert.ok(Math.abs(centro6(1.7) - centro6(1.4)) > 40, 'en el corte la capa salta
   console.log(`zonas tapadas en el MP4: el detalle baja de ${antes.toFixed(1)} a ${despues.toFixed(1)} y la zona negra queda negra; una zona sigue su recorrido ✓`)
 }
 
+// Llenar el cuadro: una foto ancha en un video vertical lo cubre entero (sin franjas), y el zoom va sobre el cuadro
+// lleno hacia su centro (cx), como en el monitor (object-fit: cover y la escala desde ese punto).
+{
+  const vertical = join(dir, 'vertical.mp4')
+  ff(['-f', 'lavfi', '-i', 'color=c=black:s=360x640:d=1:r=30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', vertical])
+  // 1200×400: rojo hasta 560, blanco hasta 640 y azul el resto. Cubriendo 360×640 (×1,6) se ve de 487,5 a 712,5:
+  // en el cuadro, rojo hasta ~116, blanco hasta ~244 y azul hasta 360.
+  const ancha = join(dir, 'media', 'ancha.png')
+  ff(['-f', 'lavfi', '-i', 'color=c=red:s=560x400', '-f', 'lavfi', '-i', 'color=c=white:s=80x400', '-f', 'lavfi', '-i', 'color=c=blue:s=560x400', '-filter_complex', 'hstack=3', '-frames:v', '1', ancha])
+  const pl = { ...proyecto, source: { path: vertical, width: 360, height: 640, fps: 30, duration: 1 }, medios: [{ id: 'mf', ruta: ancha, tipo: 'imagen', conAudio: false, nombre: 'ancha.png', duracion: 0 }] }
+  const exportarL = async (clip, carpeta) => {
+    const tll = normalizarTimeline({ clips: [{ id: 'c1', fuente: 'mf', entrada: 0, salida: 1, ...clip }], textos: [] }, 1, { mf: 5 })
+    const r = await exportarTimeline(pl, tll, dir, { formato: 'original', subtitulos: false }, () => {}, join(dir, carpeta))
+    assert.ok(r.ok, r.error)
+    return (x, y) => [...spawnSync('ffmpeg', ['-v', 'error', '-ss', '0.5', '-i', join(dir, carpeta, 'timeline-prueba-original.mp4'), '-frames:v', '1', '-vf', `crop=6:6:${x}:${y},scale=1:1:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']).stdout]
+  }
+  const es = (px, c) => (c === 'negro' ? px.every((v) => v < 40) : c === 'blanco' ? px.every((v) => v > 200) : c === 'rojo' ? px[0] > 180 && px[2] < 80 : px[2] > 180 && px[0] < 80)
+  const cabe = await exportarL({}, 'salidas-llenar0')
+  assert.ok(es(cabe(177, 40), 'negro'), `sin llenar, la foto ancha deja franjas negras arriba: ${cabe(177, 40)}`)
+  assert.equal(normalizarTimeline({ clips: [{ id: 'c1', fuente: 'mf', entrada: 0, salida: 1, llenar: true }], textos: [] }, 1, { mf: 5 }).clips[0].llenar, true, 'llenar sobrevive a guardar y abrir')
+  const llena = await exportarL({ llenar: true }, 'salidas-llenar1')
+  assert.ok(es(llena(177, 40), 'blanco') && es(llena(40, 600), 'rojo') && es(llena(310, 320), 'azul'), `llenando, cubre todo el cuadro: ${llena(177, 40)} ${llena(40, 600)} ${llena(310, 320)}`)
+  // Zoom 2 hacia la izquierda (cx 0): se ven los primeros 180 px del cuadro lleno, al doble (rojo hasta ~232, blanco después).
+  const izq = await exportarL({ llenar: true, ajustes: { zoom: 2, cx: 0 } }, 'salidas-llenar2')
+  assert.ok(es(izq(150, 320), 'rojo') && es(izq(300, 320), 'blanco'), `zoom 2 a la izquierda: ${izq(150, 320)} ${izq(300, 320)}`)
+  // Hacia la derecha (cx 1): los últimos 180 px (blanco hasta ~128, azul después).
+  const der = await exportarL({ llenar: true, ajustes: { zoom: 2, cx: 1 } }, 'salidas-llenar3')
+  assert.ok(es(der(50, 320), 'blanco') && es(der(250, 320), 'azul'), `zoom 2 a la derecha: ${der(50, 320)} ${der(250, 320)}`)
+  // El agente del chat lo pone y lo quita con la op «llenar».
+  const { aplicarOperaciones, validarOperaciones } = await import('../src/shared/chat.ts')
+  const sinLlenar = normalizarTimeline({ clips: [{ id: 'c1', fuente: 'mf', entrada: 0, salida: 1 }], textos: [] }, 1, { mf: 5 })
+  const conOp = aplicarOperaciones(sinLlenar, validarOperaciones([{ op: 'llenar', clip: 1, llenar: true }]), { duracionFuente: 1, medios: {} })
+  assert.equal(conOp.timeline.clips[0].llenar, true, `la op llenar no se aplicó: ${JSON.stringify(conOp.fallos)}`)
+  assert.equal(aplicarOperaciones(conOp.timeline, validarOperaciones([{ op: 'llenar', clip: 1, llenar: false }]), { duracionFuente: 1, medios: {} }).timeline.clips[0].llenar, undefined)
+  console.log('llenar el cuadro en el MP4: una foto ancha cubre el video vertical sin franjas, y el zoom va hacia su lado; el agente lo pone ✓')
+}
+
 // Mejorar la voz y el volumen para redes: un tono bajito sale a ~−14 LUFS; la voz realzada suena distinto.
 {
   const bajo = join(dir, 'bajo.mp4')

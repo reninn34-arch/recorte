@@ -4,20 +4,25 @@
 //
 //   node motor3d/explicativo/hacer.mjs <carpeta o momentos.json> --revisa     todo lo que falla, de una vez
 //   node motor3d/explicativo/hacer.mjs <…> --previa                           una imagen por momento en previas/
-//   node motor3d/explicativo/hacer.mjs <…> [--salida salida/video.mp4] [--rapido]
+//   node motor3d/explicativo/hacer.mjs <…> [--salida salida/video.mp4] [--rapido] [--sin-editor]
 //
 // En la carpeta: momentos.json; la voz en "voz": { "archivo", "palabras" } de momentos.json (sin voz, las palabras
 // salen de guion.md a ritmo de voz, para probar); y subtitulos.txt si el texto lleva marcas (*negrita*, [caja],
 // {Icono}palabra), una frase por renglón.
+//
+// Dentro de Recorte, el video lo arma su editor (../recorte.mjs): aquí se renderiza solo el mundo (con sus tarjetas y
+// sus clips), y el titular, el texto palabra por palabra, la voz, la música, los sonidos y el cierre de la marca van a
+// sus pistas, editables. --sin-editor (o si Recorte no responde) lo hace todo aquí, como antes.
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { capturar, ffmpeg, hyperframes } from '../director/hacer.mjs'
-import { VOCAB, frasesDe, leerPalabras, palabrasDeTexto, resolver } from './linea.js'
+import { PALETA, VOCAB, frasesDe, leerPalabras, palabrasDeTexto, resolver } from './linea.js'
 import { parecida } from '../director/linea.js'
 import { TIPOS } from './tarjetas.js'
-import { buscar, clipsDe, clipsParaEscena, componerClips, efectosDe, mezclar, musicaDe, posters } from './medios.mjs'
+import { bibliotecaSonidos, buscar, clipsDe, clipsParaEscena, componerClips, efectosDe, mezclar, musicaDe, posters } from './medios.mjs'
+import { armarEnRecorte, escribirReceta, frasesReceta, recorteArmar, recorteVivo, rutaEscena, sonidoReceta, textoTitular, titularDe } from '../recorte.mjs'
 
 const AQUI = import.meta.dirname
 const MOTOR = resolve(AQUI, '..')
@@ -299,7 +304,7 @@ function imprimir(r) {
   if (!r.errores.length) console.log(`✓ momentos.json bien: ${r.linea.momentos.length} momentos, ${r.linea.duracion} s`)
 }
 
-function armar(p, linea, { ancho, alto, muestras, carpeta }) {
+function armar(p, linea, { ancho, alto, muestras, carpeta, sinTexto = false }) {
   rmSync(carpeta, { recursive: true, force: true })
   mkdirSync(carpeta, { recursive: true })
   for (const f of readdirSync(MOTOR)) if (/\.js$/.test(f) && statSync(join(MOTOR, f)).isFile()) copyFileSync(join(MOTOR, f), join(carpeta, f))
@@ -344,7 +349,7 @@ function armar(p, linea, { ancho, alto, muestras, carpeta }) {
       boca.valores.push(w ? (Math.sin((t - w.inicio) * Math.PI * 2 * 4.2) > -0.3 ? 0.8 : 0.1) : 0)
     }
   }
-  writeFileSync(join(carpeta, 'datos.js'), `export default ${JSON.stringify({ ...p.datos, __personaje: personaje, __boca: boca, __palabras: p.palabras, __frases: p.frases, __iconos: p.iconos, __voz: voz, __duracion: linea.duracion, __clips: clipsParaEscena(clips, ancho, alto), __imagenes: Object.keys(p.imagenes || {}).filter((n) => p.imagenes[n]).map((n) => n.replace(/[\/]/g, '_')) })}\n`)
+  writeFileSync(join(carpeta, 'datos.js'), `export default ${JSON.stringify({ ...p.datos, __personaje: personaje, __boca: boca, __palabras: p.palabras, __frases: p.frases, __iconos: p.iconos, __voz: voz, __duracion: linea.duracion, __clips: clipsParaEscena(clips, ancho, alto), __imagenes: Object.keys(p.imagenes || {}).filter((n) => p.imagenes[n]).map((n) => n.replace(/[\/]/g, '_')), __sinTexto: sinTexto })}\n`)
   writeFileSync(join(carpeta, 'index.html'), `<!doctype html>
 <html lang="es"><head><meta charset="UTF-8" />
 <style>* { margin: 0; padding: 0; } html, body { width: ${ancho}px; height: ${alto}px; overflow: hidden; background: #000; } #lienzo { width: 100%; height: 100%; display: block; }</style>
@@ -394,6 +399,13 @@ export async function hacer(ruta, op = {}) {
   }
   const salida = resolve(op.salida || join(p.base, 'salida', 'video.mp4'))
   mkdirSync(dirname(salida), { recursive: true })
+  // Dentro de Recorte, el video lo arma su editor: aquí solo el mundo; lo demás va a sus pistas.
+  const recorte = op.sinEditor ? null : recorteArmar(p.base, process.cwd())
+  if (recorte && (await recorteVivo(recorte))) {
+    const r = await conEditor(p, linea, { W, H, carpeta, salida, recorte, op, paso })
+    if (r) return r
+    paso('Recorte no responde: el texto, la voz y el cierre los pongo aquí (otro render)…')
+  }
   paso(`armando el mundo (${linea.momentos.length} momentos, ${linea.duracion} s, ${W}×${H})…`)
   armar(p, linea, { ancho: W, alto: H, muestras: op.rapido ? 8 : 24, carpeta })
   paso('renderizando (de 1 a 2 minutos por cada 10 s)…')
@@ -416,6 +428,68 @@ export async function hacer(ruta, op = {}) {
   if (!ok) { console.log('✗ no se pudo mezclar el sonido'); return { ok: false } }
   paso(`✓ listo: ${salida}`)
   return { ok: true, salida }
+}
+
+/**
+ * El mundo solo (con sus tarjetas y sus clips, sin el titular ni el texto) y la receta con lo demás, que arma el editor
+ * de Recorte. Devuelve null si Recorte dejó de responder (entonces lo hace el motor, como antes).
+ */
+async function conEditor(p, linea, { W, H, carpeta, salida, recorte, op, paso }) {
+  paso(`armando el mundo (${linea.momentos.length} momentos, ${linea.duracion} s, ${W}×${H}; el titular, el texto, la voz y el cierre los pone el editor de Recorte en sus pistas)…`)
+  armar(p, linea, { ancho: W, alto: H, muestras: op.rapido ? 8 : 24, carpeta, sinTexto: true })
+  paso('renderizando el mundo (de 1 a 2 minutos por cada 10 s)…')
+  const mudo = join(carpeta, 'mudo.mp4')
+  if (!hyperframes(['render', carpeta, '--quality', op.rapido ? 'standard' : 'high', '-o', mudo, '--quiet']) || !existsSync(mudo)) { console.log('✗ el render falló'); return { ok: false } }
+  // los clips de los momentos van en la escena (en movimiento, con su sonido si lo piden); el del cierre, en su pista
+  const todos = clipsDe(p.datos, p.base, linea, W, H).clips
+  const clips = todos.filter((c) => c.n !== 'cierre')
+  const cierre = todos.find((c) => c.n === 'cierre')
+  let video = mudo
+  if (clips.length) {
+    paso(`los clips (${clips.length})…`)
+    video = join(carpeta, 'con-clips.mp4')
+    if (!componerClips(mudo, video, clips, W, H)) { console.log('✗ no se pudieron poner los clips (mira el error de arriba)'); return { ok: false } }
+  }
+  const escena = rutaEscena(salida)
+  mkdirSync(dirname(escena), { recursive: true })
+  const conSonido = clips.some((c) => c.sonido && !c.imagen)
+  if (conSonido) {
+    if (!mezclar({ video, voz: null, efectos: null, sonidos: [], musica: null, clips, duracion: linea.duracion, salida: escena })) { console.log('✗ no se pudo poner el sonido de los clips'); return { ok: false } }
+  } else copyFileSync(video, escena)
+  const pal = { ...PALETA, ...(p.datos.paleta || {}) }
+  // el texto va en letra oscura donde el fondo es claro (a la mitad del cambio de tema, como en el mundo)
+  const claroEn = (t) => { let x = linea.temas[0]; for (const tm of linea.temas) if (tm.t + 0.125 <= t) x = tm; return x?.tema === 'claro' }
+  const titular = titularDe(p.palabras, p.datos.titular)
+  const fin = linea.cierre ? linea.cierre.t0 : linea.duracion
+  const { dir } = bibliotecaSonidos(p.base)
+  const sonidos = efectosDe(p.datos, p.base, linea).efectos.map((s) => sonidoReceta(recorte.trabajo, s, dir)).filter(Boolean)
+  const musica = musicaDe(p.datos, p.base).musica
+  const receta = escribirReceta({
+    trabajo: recorte.trabajo, salida, W, H, duracion: linea.duracion, escena, finEscena: fin, escenaConSonido: conSonido,
+    voz: p.datos.voz?.archivo && existsSync(p.rel(p.datos.voz.archivo)) ? { ruta: p.rel(p.datos.voz.archivo), en: 0 } : null,
+    textoVoz: p.sinVoz ? '' : p.palabras.map((w) => w.texto).join(' '),
+    musica,
+    sonidos,
+    titular: titular ? textoTitular(titular, W, H, pal.luz) : null,
+    subtitulos: {
+      pieza: 'subtitulos-explicativo',
+      valores: { colorTexto: '#ffffff', conCaja: true, sombra: false, colorFrases: true },
+      frases: frasesReceta(p.frases, { titularHasta: titular ? titular.hasta + 0.2 : 0, fin, claroEn })
+    },
+    cierre: cierre ? { ...cierre, fondo: p.datos.cierre?.fondo } : null
+  })
+  paso('el editor de Recorte arma el video…')
+  let ultimo = -10
+  const r = await armarEnRecorte(recorte, receta, (pct, texto) => {
+    if (pct - ultimo < 10 && pct < 100) return
+    ultimo = pct
+    console.log(`  armando con el editor: ${pct} %${texto ? ` · ${texto}` : ''}`)
+  })
+  if (r.sinConexion) return null
+  if (!r.ok) { console.log(`✗ el editor de Recorte no pudo armarlo: ${r.error}`); return { ok: false } }
+  for (const a of r.avisos || []) console.log(`  aviso: ${a}`)
+  paso(`✓ listo: ${salida} (lo armó el editor de Recorte: el titular, el texto, la voz${musica ? ', la música' : ''}${cierre ? ' y el cierre' : ''} van en sus pistas)`)
+  return { ok: true, salida, editor: true, receta }
 }
 
 /**
@@ -462,7 +536,7 @@ if (/hacer\.mjs$/.test(process.argv[1] || '') && /explicativo/.test(process.argv
   const j = args.indexOf('--modelo')
   const ruta = args.find((a, k) => !a.startsWith('--') && args[k - 1] !== '--salida' && args[k - 1] !== '--modelo') || '.'
   if (j >= 0) process.exit((await verModelo(ruta, args[j + 1])).ok ? 0 : 1)
-  const r = await hacer(ruta, { revisa: args.includes('--revisa'), previa: args.includes('--previa'), rapido: args.includes('--rapido'), salida: i >= 0 ? args[i + 1] : undefined })
+  const r = await hacer(ruta, { revisa: args.includes('--revisa'), previa: args.includes('--previa'), rapido: args.includes('--rapido'), sinEditor: args.includes('--sin-editor'), salida: i >= 0 ? args[i + 1] : undefined })
   process.exit(r.ok ? 0 : 1)
 }
 void basename

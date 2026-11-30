@@ -43,7 +43,8 @@ ejemplos están en \`habilidades/estilo-${id}/ejemplos/\`. El video va en \`"est
 4. \`node motor3d/director/hacer.mjs escena.json --previa\` y **mira \`previas/hoja.jpg\`** (una imagen por momento): que
    se entienda, que nada tape a nada, que lo importante no quede chico. Corrige y repite.
 5. \`node motor3d/director/hacer.mjs escena.json --salida salida/video.mp4\`: el video con su sonido (en primer plano,
-   nada de renders en segundo plano). Entrega ese archivo.
+   nada de renders en segundo plano). Entrega ese archivo. Dentro de Recorte lo arma su editor: la escena entra como una
+   toma con su sonido y la voz va en su pista. Si Recorte no responde, el motor lo mezcla solo. No uses \`--sin-editor\`.
 ${
     narracion
       ? `- **Con la narración del usuario**: \`python kit/kit.py ritmo vistazo/narracion-01.wav --palabras vistazo/narracion-01.json\`

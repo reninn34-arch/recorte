@@ -9,7 +9,9 @@ entera. Arriba, el texto palabra por palabra (el de Sloth: Figtree, *negrita*, [
 1. `guion.md` (el guion), la voz y sus palabras, y `subtitulos.txt` (una frase por renglón, marcada como en Sloth).
 2. `momentos.json` (abajo).
 3. `node motor3d/explicativo/hacer.mjs <carpeta> --revisa`, luego `--previa` (mira `previas/hoja.jpg`) y el video
-   (`--salida salida/video.mp4`).
+   (`--salida salida/video.mp4`). Dentro de Recorte lo arma su editor: el mundo (con sus tarjetas y sus clips) entra como
+   una toma y el titular, el texto, la voz, la música, los sonidos y el cierre van en sus pistas, editables. Si Recorte
+   no responde (o con `--sin-editor`), el motor lo hace todo solo.
 
 Sin voz, las palabras salen de `guion.md` a ritmo de voz: sirve para probar.
 

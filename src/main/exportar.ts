@@ -608,8 +608,17 @@ async function exportarTimelineAhora(
     const CX = cl?.cx ? exprClave(cl.cx, Fz) : a.cx.toFixed(4)
     const CY = cl?.cy ? exprClave(cl.cy, Fz) : a.cy.toFixed(4)
     const paneo = Math.abs(a.panx) > 0.001 || Math.abs(a.pany) > 0.001 || a.acercar < -0.001 || a.temblor > 0.001 || Boolean(cl?.zoom || cl?.cx || cl?.cy)
+    // Llenar el cuadro: la ventana de la fuente que, agrandada, lo cubre entero; con el zoom fijo, la parte de ella hacia
+    // (cx, cy) del cuadro (como el monitor: object-fit cover y la escala desde ese punto). Sale de la fuente, sin perder
+    // nitidez, y se escala al cuadro.
+    const llenar = Boolean(t.clip.llenar)
+    const zl = !paneo && a.zoom > 1.001 ? a.zoom : 1
+    const encuadreClip = llenar
+      ? `crop=w='trunc(${ancho}/max(${ancho}/iw,${alto}/ih)/${zl.toFixed(4)}/2)*2':h='trunc(${alto}/max(${ancho}/iw,${alto}/ih)/${zl.toFixed(4)}/2)*2'` +
+        `:x='(iw-ow*${zl.toFixed(4)})/2+(ow*${zl.toFixed(4)}-ow)*${a.cx.toFixed(4)}':y='(ih-oh*${zl.toFixed(4)})/2+(oh*${zl.toFixed(4)}-oh)*${a.cy.toFixed(4)}',scale=${ancho}:${alto}`
+      : encuadre
     const zoom =
-      a.zoom > 1.001 && !paneo
+      a.zoom > 1.001 && !paneo && !llenar
         ? `crop=trunc(iw/${a.zoom}/2)*2:trunc(ih/${a.zoom}/2)*2:(iw-ow)*${a.cx.toFixed(3)}:(ih-oh)*${a.cy.toFixed(3)},`
         : ''
     // Acercamiento lento: zoompan cuadro a cuadro, al doble de tamaño para que no tiemble.
@@ -730,7 +739,7 @@ async function exportarTimelineAhora(
       writeFileSync(join(carpeta, archivo), cuboDeZona(a), 'utf8')
       zona = `,format=gbrp16le,lut3d=file=${archivo}:interp=tetrahedral`
     }
-    const crudo = `[${iv}:v]${ritmo},fps=${fps},${lut3d}${zoom}${encuadre}${lento}${fondoBorroso},setsar=1${lut}${color}${zona}${efectos}`
+    const crudo = `[${iv}:v]${ritmo},fps=${fps},${lut3d}${zoom}${encuadreClip}${lento}${fondoBorroso},setsar=1${lut}${color}${zona}${efectos}`
     // Las zonas tapadas (una cara, una placa): cada una se recorta, se difumina o se pinta de negro y se pega en su sitio.
     let base = crudo
     // Las de modo «borrar» no se tapan aquí: el clip sin el objeto va encima como otra capa.

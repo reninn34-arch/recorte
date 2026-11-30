@@ -97,6 +97,11 @@ export interface ResultadoAgente {
    * usara el video entregado, se verían dos veces).
    */
   limpio?: string
+  /**
+   * Los subtítulos animados con su pieza (los del Explicativo de un video 3D), ya renderizados al armar
+   * (`salidas/…-subtitulos.webm`): el editor los pone sin volver a animarlos si sus textos son los mismos (`huella`).
+   */
+  subtitulos?: { archivo: string; huella: string; inicio: number; duracion: number }
 }
 
 export interface EstadoModoAgente {

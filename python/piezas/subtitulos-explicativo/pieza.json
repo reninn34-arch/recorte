@@ -49,6 +49,12 @@
       "tipo": "numero",
       "nombre": "Tamaño (%)",
       "defecto": 100
+    },
+    {
+      "id": "colorFrases",
+      "tipo": "si",
+      "nombre": "Cada frase con su color (letra oscura en los capítulos claros de los videos 3D)",
+      "defecto": false
     }
   ]
 }
