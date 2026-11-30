@@ -46,12 +46,13 @@ export function estiloRotulo(t: TextoTL): React.CSSProperties {
     // El contorno por fuera de la letra (como \bord): el trazo es el doble y la letra se pinta encima.
     ...(trazo
       ? {
-          WebkitTextStroke: trazo.contorno > 0 ? `${(trazo.contorno * 2).toFixed(3)}em ${trazo.colorContorno}` : undefined,
+          WebkitTextStroke: trazo.contorno > 0 ? `${(trazo.contorno * 2).toFixed(3)}em ${trazo.colorContorno}` : '0',
           paintOrder: 'stroke fill',
           textShadow: [sombra, brillo].filter(Boolean).join(', ') || 'none'
         }
       : brillo
-        ? { textShadow: brillo }
+        ? // El brillo reemplaza al borde de siempre (en el MP4, \bord0).
+          { textShadow: brillo, WebkitTextStroke: '0' }
         : {})
   }
 }

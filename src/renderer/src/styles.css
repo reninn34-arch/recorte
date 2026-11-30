@@ -2767,9 +2767,11 @@ button { cursor: pointer; }
 .tl-voz-panel select { max-width: 170px; }
 .tl-color { width: 28px; height: 24px; padding: 0; border: 1px solid var(--line-2); border-radius: 6px; background: none; cursor: pointer; }
 .monitor-rotulo { white-space: pre-line; }
-.monitor-rotulo.sin-caja { background: none !important; box-shadow: none !important; text-shadow: 0 0 4px #000, 0 2px 6px rgba(0, 0, 0, 0.9), 0 0 2px #000; }
-/* Letra oscura sin caja (tinta sobre papel): limpia, sin el halo negro que la emborrona. Igual que el MP4. */
-.monitor-rotulo.sin-caja.tinta { text-shadow: none; }
+/* El borde de siempre, como el del MP4 (ASS: contorno de 1/14 del tamaño y sombra de 2 px al 50 %): en `em`, para que mida lo mismo
+   a cualquier tamaño del monitor. Antes era un halo difuso en píxeles fijos: en un monitor chico se veía mucho más grueso que el MP4. */
+.monitor-rotulo.sin-caja { background: none !important; box-shadow: none !important; paint-order: stroke fill; -webkit-text-stroke: 0.143em #101010; text-shadow: 0.031em 0.031em 0 rgba(0, 0, 0, 0.5); }
+/* Letra oscura sin caja (tinta sobre papel): limpia, sin el borde negro que la emborrona. Igual que el MP4. */
+.monitor-rotulo.sin-caja.tinta { text-shadow: none; -webkit-text-stroke: 0; }
 
 /* Rótulo de varias líneas en el panel */
 .tl-texto-area { resize: vertical; min-height: 30px; line-height: 1.35; font-family: inherit; padding-top: 6px; padding-bottom: 6px; }
