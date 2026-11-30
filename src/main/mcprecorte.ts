@@ -12,7 +12,7 @@ import type { Project } from '../shared/types'
 import { prepararGraficos, type Grafico } from '../shared/grafico'
 import { ESTILOS } from '../shared/estilos'
 
-/** Lo que se añade a un pedido de imagen «para recortar» (lo mismo que PARA_RECORTAR del kit). */
+/** Lo que se añade a un pedido de imagen o clip «para recortar» (lo mismo que PARA_RECORTAR del kit). */
 const PARA_RECORTAR =
   ' Aislado sobre un fondo verde croma liso y uniforme (#00B140), sin degradados, sin sombras ni suelo en el fondo, el sujeto entero dentro del encuadre con un poco de margen, sin texto.'
 import { analisisGuardado, analizarVideo, type VideoAnalizado } from './analizarvideo'
@@ -1173,7 +1173,12 @@ export function herramientasRecorte(ctx: ContextoMcp): HerramientaMcp[] {
             prompt: { type: 'string', description: 'Qué se ve, en detalle (sujeto, encuadre, luz, estilo, movimiento si es clip).' },
             modelo: { type: 'string', description: `Imagen: ${MODELOS_IMAGEN.join(', ')}. Video: ${modelosVideoVigentes().join(', ')}. Por defecto, el primero.` },
             formato: { type: 'string', enum: ['9:16', '16:9', '1:1'], description: 'Por defecto, el del video del proyecto.' },
-            para_recortar: { type: 'boolean', description: 'Solo imágenes: la pide sobre verde croma y le quita el fondo (para usarla como capa). Devuelve también el id del recorte.' },
+            para_recortar: {
+              type: 'boolean',
+              description:
+                'La pide sobre verde croma y le quita el fondo, para usarla como capa: una imagen sale como PNG con transparencia; un clip ' +
+                '(un personaje que camina o gesticula), como WebM con transparencia que se repite si la capa dura más. Devuelve también el id del recorte.'
+            },
             confirmacion: confirmacionArg
           },
           required: ['proyecto', 'tipo', 'prompt']
@@ -1193,11 +1198,12 @@ export function herramientasRecorte(ctx: ContextoMcp): HerramientaMcp[] {
             const clave = `flow:${p.id}:${modelo}:${formato}:${prompt}`
             if (!confirmado(clave, args)) return pedirPermiso(clave, `un clip de ${modelo} en Google Flow: unos ${costo} créditos de tus cuentas.`)
           }
-          const recortar = tipo === 'imagen' && args.para_recortar === true
+          const recortar = args.para_recortar === true
           const tmp = mkdtempSync(join(tmpdir(), 'recorte-flow-'))
           try {
             const pedido = recortar ? `${prompt}${PARA_RECORTAR}` : prompt
-            const r = await ctx.flow.generar({ tipo, prompt: pedido, formato: recortar ? '1:1' : formato, modelo, ...(costo ? { tope: costo } : {}) }, tmp)
+            // Una imagen para recortar va cuadrada (la pieza entera, con margen); un clip, en el formato del video (Veo no hace 1:1).
+            const r = await ctx.flow.generar({ tipo, prompt: pedido, formato: recortar && tipo === 'imagen' ? '1:1' : formato, modelo, ...(costo ? { tope: costo } : {}) }, tmp)
             const agregado = await ctx.agregarRutas(p.id, [r.archivo])
             ctx.avisarCambio(agregado.project, sesion.cliente)
             const medio = (agregado.project.medios ?? []).find((m) => agregado.agregados.includes(m.id))
