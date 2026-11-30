@@ -40,6 +40,38 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.6.1',
+    fecha: '2026-11-30',
+    resumen: 'Atajos que se pueden cambiar, punto de anclaje y curvas libres en los fotogramas, marca global y un monitor más fiel al MP4.',
+    novedades: [
+      {
+        icono: 'sparkles',
+        titulo: 'Punto de anclaje y curvas libres',
+        texto: 'Las capas giran y crecen desde el punto que elijas, y lo arrastras en el monitor. Los fotogramas clave aceptan curvas libres (bézier).'
+      },
+      {
+        icono: 'film',
+        titulo: 'Atajos que puedes cambiar',
+        texto: 'Los atajos de la línea de tiempo se editan en Ajustes → Atajos.'
+      },
+      {
+        icono: 'image',
+        titulo: 'Marca global y guía de primer uso',
+        texto: 'Tus colores, letra y logo valen para todos los proyectos nuevos. Y hay una guía para tu primer uso.'
+      },
+      {
+        icono: 'clock',
+        titulo: 'Modo «Mi equipo es lento»',
+        texto: 'En Ajustes → Rendimiento, el monitor usa copias de 720p de los videos grandes. El MP4 siempre sale del original.'
+      },
+      {
+        icono: 'film',
+        titulo: 'Monitor y MP4, igual',
+        texto: 'Los rótulos usan Arial y el mismo borde en ambos, y los degradados y la viñeta ya no hacen bandas. El collage y el antes/después llegan al editor como capas editables.'
+      }
+    ]
+  },
+  {
     version: '0.6.0',
     fecha: '2026-11-29',
     resumen: 'Nueva tarjeta Cine 3D: escenas 3D a medida, con calidad de comercial. Y la música ya no se pone sola.',
