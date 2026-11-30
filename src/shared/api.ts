@@ -211,9 +211,6 @@ export interface Progreso {
   fase: FaseProgreso
   pct: number
   texto?: string
-  clipId?: string
-  /** Posición dentro de un render por lote: clip actual y total. */
-  lote?: { indice: number; total: number }
   /** Creaciones: cuándo empezó este paso (ms), para que el reloj no vuelva a cero al salir y entrar. */
   desde?: number
   /** Modo agente: lo último que hizo el agente, en vivo. */
@@ -237,30 +234,12 @@ export interface TranscripcionResultado {
   transcript?: TranscriptSegment[]
 }
 
-export interface AnalisisResultado {
-  ok: boolean
-  error?: string
-  project?: Project
-  /** 'ia' si los momentos salieron del modelo; 'local' si se usaron las heurísticas. */
-  fuente?: 'ia' | 'local'
-  /** Aviso no fatal, p. ej. «la IA falló y se usó la selección local». */
-  aviso?: string
-}
-
 export interface RenderResultado {
   ok: boolean
   error?: string
   project?: Project
   output?: string
   cover?: string
-}
-
-export interface RenderLoteResultado {
-  ok: boolean
-  error?: string
-  project?: Project
-  renderizados: number
-  fallidos: number
 }
 
 export interface TurnoChat {
@@ -366,7 +345,6 @@ export interface RecorteApi {
   /** Quita un medio del proyecto y sus clips de la timeline (el archivo no se toca). */
   quitarMedio: (id: string, medio: string) => Promise<Project>
   transcribir: (id: string) => Promise<TranscripcionResultado>
-  generarClips: (id: string) => Promise<AnalisisResultado>
   cargarAjustes: () => Promise<AjustesIA>
   /** `clave` undefined conserva la actual; '' la borra. */
   guardarAjustes: (ajustes: Omit<AjustesIA, 'tieneClave' | 'claveCifrada'>, clave?: string) => Promise<AjustesIA>
@@ -406,20 +384,6 @@ export interface RecorteApi {
   marcaElegirLogo: () => Promise<string | null>
   preferenciasCargar: () => Promise<Preferencias>
   preferenciasGuardar: (cambio: Partial<Preferencias>) => Promise<Preferencias>
-  renderizarClip: (id: string, clipId: string) => Promise<RenderResultado>
-  renderizarLote: (id: string, clipIds?: string[]) => Promise<RenderLoteResultado>
-  /** Fase 1: el agente propone una RecetaEdicion y queda en el proyecto. */
-  editarConAgente: (id: string) => Promise<AnalisisResultado>
-  renderizarEdicion: (id: string) => Promise<RenderResultado>
-  abrirEdicion: (id: string) => Promise<boolean>
-  /** Fase 2: el agente diseña una composición HyperFrames y se renderiza a MP4. */
-  crearVideo: (
-    id: string,
-    peticion: string,
-    opciones?: { incluirMaterial?: boolean; estilo?: string }
-  ) => Promise<RenderResultado & { fuente?: 'ia' | 'local'; aviso?: string }>
-  abrirCreacion: (id: string) => Promise<boolean>
-  abrirSalida: (id: string, clipId: string) => Promise<boolean>
   /** Exporta la timeline tal como se ve en el monitor. */
   exportarTimeline: (id: string, timeline: Timeline, opciones: OpcionesExport) => Promise<RenderResultado>
   abrirExportacion: (id: string) => Promise<boolean>
@@ -454,14 +418,11 @@ export interface RecorteApi {
   elegirAdjuntos: () => Promise<string[]>
   /** Una carpeta de material: el agente recibe todas sus fotos y videos. */
   elegirCarpeta: () => Promise<string | null>
-  /** El video de referencia cuyo estilo se copia (uno; no entra en el video). */
-  elegirReferencia: () => Promise<string | null>
   creacionesListar: () => Promise<Creacion[]>
   creacionAbrir: (id: string) => Promise<Creacion | null>
   /** Las creaciones en las que el agente trabaja ahora, con cuándo empezó (ms). */
   creacionEnCurso: () => Promise<Record<string, number>>
   creacionNueva: (peticion: PeticionCreacion) => Promise<Creacion>
-  /** Copiar un estilo: analiza el material y la referencia, y saca la ficha (modo 'gemini': Gemini ve el video completo). */
   /** Modo agente: el agente mira los archivos y propone un plan (o pregunta). */
   agentePlan: (id: string, pedido?: string) => Promise<Creacion>
   /** Modo agente: hace (o cambia) el video con herramientas, se comprueba y entrega. */
@@ -484,35 +445,14 @@ export interface RecorteApi {
   estilosPropios: () => Promise<EstiloPropio[]>
   guardarEstiloPropio: (id: string, nombre: string, n?: number) => Promise<EstiloPropio>
   borrarEstiloPropio: (id: string) => Promise<EstiloPropio[]>
-  estiloAnalizar: (id: string, modo?: 'gemini') => Promise<Creacion>
-  /** Deja la fase Estilo y pasa al guion. */
-  estiloContinuar: (id: string) => Promise<Creacion>
-  /** Recalcula qué se puede copiar con lo conectado ahora (sin volver a analizar). */
-  estiloViabilidad: (id: string) => Promise<Creacion>
-  /** Edita a mano lo básico de la ficha (subtítulos y ritmo). */
-  estiloFichaGuardar: (
-    id: string,
-    cambios: { subtitulos?: { lleva?: boolean; modo?: 'palabra' | 'frase' }; ritmoSegundos?: number }
-  ) => Promise<Creacion>
-  /** Propone el guion, o lo cambia si hay `pedido`. */
-  creacionGuion: (id: string, pedido?: string) => Promise<Creacion>
-  /** Compone y renderiza; con `pedido` cambia el video ya hecho. */
-  creacionVideo: (id: string, pedido?: string) => Promise<Creacion>
   /** Lleva el MP4 al editor como un proyecto con su timeline. */
   creacionAlEditor: (id: string) => Promise<Project>
-  creacionMostrar: (id: string) => Promise<boolean>
   /** La voz: clave de AI Studio (nunca vuelve a la interfaz), voz elegida y cuenta de Google. */
   vozEstado: () => Promise<{ tieneClave: boolean; vozGemini?: string; delAgente?: boolean; google?: EstadoVozGoogle }>
   vozGuardar: (cambio: { clave?: string; vozGemini?: string }) => Promise<{ tieneClave: boolean; vozGemini?: string }>
   /** Entrar con la cuenta de Google para la voz (abre Edge; el login lo hace la persona). */
   vozGoogleConectar: () => Promise<EstadoVozGoogle>
   vozGoogleDesconectar: () => Promise<EstadoVozGoogle>
-  creacionVozGemini: (id: string, voz: string) => Promise<Creacion>
-  /** Audio grabado en la app (WebM) o elegido del disco (sin `datos`, abre el selector). */
-  creacionVozPropia: (id: string, datos?: Uint8Array) => Promise<Creacion | null>
-  creacionQuitarVoz: (id: string) => Promise<Creacion>
-  /** Pone la voz en el video ya hecho, sin agente (FFmpeg). */
-  creacionMontarVoz: (id: string) => Promise<Creacion>
   /** Un turno del chat: el agente responde y propone operaciones sobre la timeline. */
   chatAgente: (
     id: string,

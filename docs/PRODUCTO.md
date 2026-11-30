@@ -1,5 +1,8 @@
 # Recorte · producto
 
+> Nota (2026-11-30): el flujo de reels por lote que describe este documento se retiró de la app después de la 0.6.2.
+> Recorte es ahora el editor con agente; ver `docs/ARQUITECTURA.md` y `docs/VISION.md`.
+
 ## Qué es
 
 Recorte es un estudio local de edición de video con IA. Acepta cualquier material —una clase, un

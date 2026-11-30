@@ -1,4 +1,4 @@
-import type { RecetaEdicion, TranscriptSegment } from './types'
+import type { TranscriptSegment } from './types'
 import { normalizarGrafico, type Grafico } from './grafico'
 
 /**
@@ -2198,7 +2198,7 @@ export function timelineInicial(duracionFuente: number): Timeline {
   }
 }
 
-/** Una lista de cortes del material (la receta del agente, un momento) en clips. */
+/** Una lista de cortes del material en clips (el chat la usa al pedir «deja solo estos tramos»). */
 export function timelineDesdeCortes(cortes: { start: number; end: number }[], titulo?: string): Timeline {
   const clips = cortes
     .filter((c) => c.end - c.start >= DURACION_MINIMA)
@@ -2214,11 +2214,6 @@ export function timelineDesdeCortes(cortes: { start: number; end: number }[], ti
     })
   }
   return tl
-}
-
-/** La receta del agente como timeline editable (la velocidad y el color aún no viajan). */
-export function timelineDesdeReceta(receta: RecetaEdicion): Timeline {
-  return timelineDesdeCortes(receta.cortes, receta.titulo)
 }
 
 /**

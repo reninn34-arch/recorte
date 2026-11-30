@@ -3,7 +3,8 @@
 ## Capas
 
 - **Shell:** Electron. Ventana, diálogos, sistema de archivos, protocolo de medios y actualizaciones.
-- **UI:** React + TypeScript + Vite. Proyectos, clips, inspector, cola de render, marca y ajustes.
+- **UI:** React + TypeScript + Vite. Inicio, creaciones con el agente, editor (monitor, línea de tiempo,
+  chat), marca y ajustes.
 - **Núcleo:** Node. Orquesta el pipeline, guarda el proyecto y habla con FFmpeg y Python.
 - **Motor de medios:** FFmpeg para ingesta, proxies, cortes y render. Python + faster-whisper para transcripción.
 - **Almacenamiento:** una carpeta por proyecto con JSON y archivos derivados. Sin base de datos todavía.
@@ -11,120 +12,42 @@
 ## Pipeline
 
 ```
-importar                                                            [hecho]
+importar
   → ffprobe (duración, resolución, fps, pistas)
   → miniatura 640 px
   → proxy 720p en segundo plano (si el video supera 720p y 30 s)
-  → transcripción local con tiempos por palabra              [hecho]
-  → candidatos locales (ventanas de 18-52 s)                 [hecho]
-  → análisis con LLM (gancho, claridad, autonomía, puntuación) [hecho, opcional]
-  → revisión humana                                           [hecho]
-  → corte + reencuadre 9:16 + subtítulos + marca              [hecho]
-  → render por lote                                           [hecho, en serie]
-  → QC (loudness, color, safe areas, duración)                [pendiente]
-  → exportación (MP4, SRT, portada, OTIO/XML)                 [MP4 + SRT + portada]
+  → transcripción local con tiempos por palabra (opcional: subtítulos y limpieza de pausas y muletillas)
+  → edición en la línea de tiempo, a mano o con el agente
+  → exportación de la timeline (MP4 + SRT + portada)
 ```
 
-## Selección de momentos
+Hasta la 0.6.2 la app también traía el recortador de reels de las primeras versiones (momentos
+sugeridos por la transcripción, render por clip y por lote, la «receta» de edición del agente y la
+creación directa con HyperFrames desde el editor). Se retiraron: todo lo que se publica sale ahora de
+la línea de tiempo. `src/main/proyectos.ts` quita al abrir los campos que dejaron (`clips`, `receta`,
+`recetaSalida`, `creacionSalida`, `demo`).
 
-Dos caminos que producen el mismo `ClipSuggestion[]`:
+## Agentes y proveedores de IA
 
-- **Local (por defecto).** `src/main/momentos.ts` recorre la transcripción y propone ventanas que
-  empiezan y acaban en fronteras de segmento. Puntúa señales del guion: pregunta inicial, error,
-  descubrimiento, lista, contraste, números y llamadas al espectador. También premia una duración
-  cercana a 30 s y castiga empezar a mitad de una frase. Después elimina solapamientos: dos clips
-  no comparten más del 30 % de su contenido. Es deliberadamente local y determinista: no necesita
-  clave ni conexión.
-- **IA (opcional).** `src/main/ia.ts` ofrece dos modos (`AjustesIA.proveedor`) y dos tareas:
-  elegir momentos (`ClipSuggestion[]`) y editar el video completo (`RecetaEdicion`, fase 1):
-  - `api`: envía la transcripción compacta con tiempos a una API de chat compatible con
-    OpenAI. Los ajustes traen presets: plan de Kimi (`api.kimi.com/coding/v1`, descuenta de
-    la membresía), Kimi API y OpenAI (pago por uso), Ollama (local, sin clave).
-  - `cli`: usa la suscripción del usuario a través de cualquier agente CLI local
-    (Claude Code, Kimi Code CLI, Codex, Gemini…). El comando se configura en Ajustes
-    (`comandoCli`, por defecto `claude -p`); el prompt va por stdin y la respuesta se
-    lee de stdout. Si el comando contiene la marca `{prompt}`, el prompt se escribe en
-    un archivo temporal y la marca se sustituye por su ruta — para agentes que toman
-    el prompt como argumento: `kimi -p "@{prompt}"` (verificado con Kimi Code 2.5.1
-    y la membresía del usuario; `scripts/prueba-agente.mjs` prueba el camino real).
-    Sin clave API ni facturación por uso. Requiere el agente instalado y con sesión
-    iniciada.
-  Ambos validan la respuesta igual: tiempos dentro de la clase, 5-180 s, máximo 12 clips,
-  anti-solapamiento (y, en la receta, cortes acotados y valores de color/velocidad con
-  pinza). Si el modelo falla, el canal cae a la selección local y devuelve un `aviso`
-  para la interfaz.
+`src/main/ia.ts` habla con el modelo por dos caminos (`AjustesIA.proveedor`):
+
+- `api`: una API de chat compatible con OpenAI. Los ajustes traen presets: plan de Kimi
+  (`api.kimi.com/coding/v1`, descuenta de la membresía), Kimi API y OpenAI (pago por uso), Ollama
+  (local, sin clave).
+- `cli`: la suscripción del usuario a través de un agente CLI local (Claude Code, Kimi Code CLI,
+  Codex, Gemini…). El prompt va por stdin y la respuesta se lee de stdout. Si el comando contiene la
+  marca `{prompt}`, el prompt se escribe en un archivo temporal y la marca se sustituye por su ruta,
+  para agentes que toman el prompt como argumento (`kimi -p "@{prompt}"`).
 
 Los ajustes de IA (proveedor, servidor, modelo, clave) se guardan en `userData/ajustes.json` vía
 `src/main/ajustes.ts`. La clave se cifra con `safeStorage` del sistema y nunca llega al renderer:
-la interfaz solo ve `tieneClave`. Solo se envía la transcripción con tiempos, nunca el video.
+la interfaz solo ve `tieneClave`.
 
-## Render
+## Exportar
 
-`src/main/render.ts` produce un MP4 vertical de 1080×1920:
-
-- Corte por `-ss`/`-t` sobre el original, sin recomprimir el material completo.
-- `centro`: escala para cubrir y recorta el centro.
-- `cara`: sigue la cara principal con detección Haar muestreada cada 0,5 s, interpolación y
-  suavizado (`python/caras.py`); el crop se anima con una expresión por tramos en FFmpeg. Si no
-  hay caras o falta OpenCV, cae al recorte central sin fallar.
-- `division`: fondo desenfocado a pantalla completa y video original encima.
-- Subtítulos quemados desde los tiempos por palabra, agrupados en bloques de 3-5 palabras.
-- Estilo ASS con el color principal de la marca, borde oscuro y nombre del curso arriba.
-- MP4 H.264 + AAC con `faststart` y un SRT con los mismos bloques.
-- Portada JPG extraída del MP4 ya renderizado (~1,2 s), con subtítulos y marca visibles.
-- Progreso por `-progress pipe:1` y carpeta `salidas/` dentro del proyecto.
-
-### Render de una RecetaEdicion (fase 1)
-
-`renderReceta()` ejecuta la edición completa que propone un agente:
-
-- `filter_complex` con un `trim`/`atrim` por corte, reencuadre vertical por centro,
-  color (`eq`), velocidad (`setpts`/`atempo`) y unión con `concat` (corte seco) o con
-  cadena `xfade`/`acrossfade` de 0,4 s (fundido).
-- Los captions se remapean al tiempo final (velocidad y fundidos descontados) y se
-  queman al final de la cadena con el mismo estilo ASS de marca.
-- Salida: `salidas/edicion-<título>.mp4` + SRT + portada JPG. La interfaz muestra la
-  receta en lenguaje humano (`describirReceta`, en `src/shared/receta.ts`) antes de
-  renderizar; el validador estricto está en `src/main/receta.ts` y el respaldo local
-  (`recetaLocal`) arma una edición mínima con el mejor momento si el agente falla.
-
-La salida queda registrada en `ClipSuggestion.output`, así que la cola y el botón «Abrir»
-sobreviven al reinicio.
-
-El render por lote (`proyecto:renderizar-lote`) procesa los clips pendientes **en serie**: un
-FFmpeg a la vez, para no saturar el equipo. Toma por defecto todos los clips que no estén
-`listo` (los errores anteriores reintentan) o una lista de ids. Antes de cada clip relee el
-proyecto del disco, así los cambios de título, gancho o marca hechos durante el lote se respetan
-en el siguiente render. Cada evento de progreso lleva `lote: { indice, total }` para que la
-interfaz muestre el avance conjunto, y mientras un lote corre se rechazan renders sueltos del
-mismo proyecto (`enLote`).
-
-### Creación desde cero con HyperFrames (fase 2, motor puente)
-
-`crearVideo()` (`src/main/crear.ts`) genera un video sin usar el material fuente:
-
-- El agente (CLI o API, la misma configuración de Ajustes) recibe la petición del usuario más la
-  marca del proyecto y escribe una **composición HyperFrames standalone**: un solo `index.html`
-  vertical 1080×1920 con escenas `.clip`, GSAP por CDN y una timeline pausada en
-  `window.__timelines`.
-- **Material del usuario** (opción «Incluir fragmentos de mi video»): `extraerFragmentos()` corta
-  hasta 3 fragmentos de 5 s repartidos a lo largo del fuente (H.264 1080p máx + AAC con la voz) en
-  `creaciones/<nombre>/media/`, y el prompt incluye el contrato de medios de HyperFrames: cada
-  `<video>` es su propia escena con `data-start`/`data-duration` en el propio elemento (nunca en un
-  envoltorio), `data-has-audio="true"` para conservar la voz, y prohibido llamar play()/seek() desde
-  el código. El agente intercala titulares y formas entre los fragmentos.
-- **Tipos de video** (`src/shared/estilos.ts`): tarjetas de tema (clase, lista, promo, historia,
-  noticia, receta, motivacional, libre). Cada tipo lleva una guía editorial propia —estructura,
-  ritmo y cierre— que se inyecta en el prompt; el agente actúa como editor profesional que adapta
-  el criterio al tema y a la marca del usuario. El usuario elige la tarjeta en la pestaña «Crear».
-- La composición se guarda en `creaciones/<nombre>/index.html` (queda inspeccionable y editable)
-  y `hyperframes render` la convierte en `salidas/creado-<nombre>.mp4` (30 fps).
-- Si el agente falla, se renderiza una plantilla de marca local; si falta HyperFrames, el error
-  dice cómo instalarlo (`npm i -g hyperframes`).
-- `src/main/binarios.ts` (`resolverBinario`, `pathAmpliado`) encuentra binarios globales aunque
-  no estén en el PATH del usuario: `%APPDATA%\npm`, el npm-global de Daimon, WinGet Links y el
-  glob de winget para ffmpeg. Se usa en todos los procesos hijo (agente, hyperframes, login).
-- El resultado queda en `Project.creacionSalida`.
+La exportación vive en `src/main/exportar.ts` (ver «Timeline»). `src/main/render.ts` guarda las piezas
+comunes: los subtítulos desde la transcripción (bloques de 3-5 palabras, ASS y SRT), nombres de archivo
+seguros y la portada JPG sacada del MP4 terminado.
 
 ## Almacenamiento
 
@@ -135,9 +58,8 @@ proyecto.json       metadata del proyecto (sin la transcripción)
 transcripcion.json  segmentos y palabras con tiempos
 miniatura.jpg       primer fotograma útil
 proxy.mp4           copia 720p para preview
-salidas/            MP4, SRT y portadas JPG renderizados
-sub-<clip>.ass      subtítulos temporales del render
-caras-<clip>.json   caché del seguimiento de cara por clip
+salidas/            archivos de trabajo de la exportación
+medios/             miniaturas y copias livianas de los medios agregados
 ```
 
 El video original **no se copia**: `proyecto.source.path` lo referencia. La carpeta del proyecto
@@ -153,18 +75,16 @@ Project
   id, name, createdAt, updatedAt
   source: { path, name, duration, width, height, fps, thumbnail? }
   transcript?: TranscriptSegment[]
-  clips: ClipSuggestion[]
   brand: BrandKit
   transcription: 'pendiente' | 'transcribiendo' | 'lista' | 'error'
-  transcriptionError?, language?, proxy?, thumbnail?, demo?
-  receta?: RecetaEdicion, recetaSalida?, creacionSalida?
+  transcriptionError?, language?, proxy?, thumbnail?
+  timeline?: Timeline            la edición viva (monitor y exportación)
+  medios?: MedioProyecto[]       más videos e imágenes del proyecto
+  timelineSalida?: string        el último MP4 exportado
+  chat?, chatAjustes?            la conversación con el agente que lo edita
 
 TranscriptSegment
   id, start, end, text, words: { text, start, end }[]
-
-ClipSuggestion
-  id, start, end, title, hook, score, reason
-  status, captionStyle, reframe, output, cover
 
 BrandKit
   name, primary, secondary, font, logo
@@ -193,15 +113,10 @@ rangos HTTP para que el reproductor pueda buscar.
 | `proyecto:abrir` | Proyecto completo con transcripción |
 | `proyecto:guardar` | Guardado con retardo desde la interfaz |
 | `proyecto:transcribir` | Ejecuta Python y guarda `transcripcion.json` |
-| `proyecto:generar` | Propone momentos (IA si está activada; si no, heurísticas locales) |
 | `ajustes:cargar` | Ajustes de IA sin la clave (solo `tieneClave`) |
 | `ajustes:guardar` | Guarda ajustes y cifra la clave con safeStorage |
-| `proyecto:renderizar` | Renderiza un clip y guarda el MP4 y el SRT |
-| `proyecto:renderizar-lote` | Renderiza en serie todos los clips pendientes (o los ids indicados) |
-| `proyecto:abrir-salida` | Revela el MP4 en el explorador del sistema |
-| `proyecto:crear-video` | Crea un video desde cero: agente → composición HyperFrames → MP4 |
-| `proyecto:abrir-creacion` | Revela el MP4 creado en el explorador |
-| `progreso` (evento) | Ingesta, transcripción y render en vivo |
+| `proyecto:exportar-timeline` | Exporta la timeline a MP4 (y SRT y portada) |
+| `progreso` (evento) | Ingesta, transcripción, exportación y creaciones en vivo |
 
 El proceso principal es dueño de `proxy`, `thumbnail`, `transcription`, `transcriptionError` y
 `language`: al guardar desde la interfaz se conservan los valores del disco para no pisar trabajo
@@ -215,8 +130,8 @@ en curso.
   `RECORTE_PYTHON`.
 - **Modelo de voz:** `small` por defecto; se cambia con `RECORTE_MODELO` (`tiny`, `base`, `small`,
   `medium`, `large-v3`).
-- **HyperFrames** (`npm i -g hyperframes`) para la creación de video desde cero (fase 2). No hace
-  falta que esté en el PATH del usuario: `src/main/binarios.ts` lo busca en las carpetas globales
+- **HyperFrames** (`npm i -g hyperframes`) para los gráficos y subtítulos animados y las creaciones
+  del agente. No hace falta que esté en el PATH del usuario: `src/main/binarios.ts` lo busca en las carpetas globales
   habituales de npm.
 
 El audio se decodifica con FFmpeg a 16 kHz mono y se le pasa a Whisper como muestras. Así no se
@@ -232,14 +147,6 @@ PyAV 19.
   almacenamiento y egreso.
 - **JSON antes que SQLite.** Un proyecto por carpeta es fácil de inspeccionar, copiar y recuperar.
   SQLite entra cuando haya consultas, historial o escrituras concurrentes que lo justifiquen.
-- **LLM opcional, con respaldo local.** La selección por defecto es local y determinista. El
-  análisis con modelo usa la clave API del usuario (guardada cifrada) o la suscripción de
-  cualquier agente CLI local que tenga instalado, envía solo la transcripción y cae a las
-  heurísticas si falla.
-- **Seguimiento de cara local y con respaldo.** La detección usa un cascade Haar de OpenCV
-  muestreado cada 0,5 s, con interpolación de huecos y suavizado; el resultado se cachea por
-  clip (`caras-<clip>.json`) y se invalida si cambian los tiempos. Si no hay Python, OpenCV o
-  caras, el encuadre `cara` cae al recorte central sin bloquear el render.
 - **Clean-room.** Este proyecto no reutiliza código, skills, prompts, plantillas ni assets de Sloth.
   La licencia de Sloth prohíbe vender derivados sin permiso.
 - **FFmpeg LGPL.** Distribuir una build LGPL y cumplir sus avisos. Revisar patentes de códecs antes
@@ -250,9 +157,11 @@ PyAV 19.
 1. **Esqueleto visual.** Interfaz, navegación, datos de ejemplo, diálogo de importación. (hecho)
 2. **Ingesta real.** FFprobe, miniatura, proxy, transcripción local y persistencia en JSON. (hecho)
 3. **Selección.** Candidatos locales, lista revisable y edición de título, gancho, subtítulo y
-   encuadre. (hecho; análisis con LLM opcional incluido)
-4. **Render.** Reencuadre 9:16, subtítulos, marca y primer MP4 vertical con SRT. (hecho)
-5. **Lote.** Cola de varios clips, progreso conjunto, portada y nombres. (hecho)
+   encuadre. (hecho; retirado después de la 0.6.2)
+4. **Render.** Reencuadre 9:16, subtítulos, marca y primer MP4 vertical con SRT. (hecho; hoy lo
+   hace la exportación de la timeline)
+5. **Lote.** Cola de varios clips, progreso conjunto, portada y nombres. (hecho; retirado después
+   de la 0.6.2)
 6. **Editor.** Timeline multipista, preview real, comandos, undo/redo y exportación WYSIWYG.
    (siguiente: es el centro del producto, no un extra)
 7. **Empaquetado.** Instalador, primeros tres beta, medición de tiempos. (instalador NSIS
@@ -272,8 +181,8 @@ proceso principal lo valida con `normalizarTimeline` antes de escribirlo.
   eso da deshacer/rehacer gratis (`useHistorial`, `src/renderer/src/hooks/timeline.ts`).
 - **Reproductor sin render** (`useReproductor`): un `<video>` con el proxy que salta de corte en corte;
   el reloj es la timeline. Los rótulos se dibujan encima del monitor.
-- **Puentes**: la receta del agente y cualquier momento se llevan a la timeline
-  (`timelineDesdeReceta`, `timelineDesdeCortes`) y ahí se siguen editando a mano.
+- **Puente**: `timelineDesdeCortes` convierte una lista de cortes del material en clips (la usa la
+  operación `reconstruir` del chat).
 
 - **Exportar** (`src/main/exportar.ts`): cada clip entra como su propia entrada de FFmpeg
   (`-ss`/`-t` antes de `-i`), se unen con `concat` y los rótulos y, si se pide, los subtítulos de la
@@ -326,81 +235,26 @@ Pendiente: biblioteca con varias fuentes, transiciones, velocidad, y que el agen
 
 ## Crear con IA
 
-Inicio tiene dos puertas: **Editar un video** (importar → editor) y **Crear con IA** (sin material).
+Inicio tiene dos puertas: **Editar un video** (importar → editor) y **Crear con IA**: una caja de
+chat (`CajaCrear.tsx`) con el pedido, tus fotos, videos, audios o una carpeta, y en una fila quién lo
+hace (agente y modelo), el formato, las imágenes y clips de Flow, la voz y «Pregúntame antes / Hazlo
+directo».
 
-- **Pantalla Crear** (`CrearIA.tsx`): la petición primero, como en un chat; adjuntos (fotos o clips),
-  formato (9:16 o 16:9) y duración. Los tipos de video (`src/shared/estilos.ts`) se agrupan por
-  objetivo: Enseñar, Vender, Contar, Inspirar. Sin elegir ninguno, decide el agente.
 - **Creación** (`src/shared/creacion.ts`, `src/main/creaciones.ts`): carpeta
-  `<userData>/creaciones/<id>/` con `creacion.json`, la composición en `composicion/` (adjuntos en
-  `composicion/media/`) y los MP4 en `salidas/`. El protocolo de medios la sirve como
-  `recorte-media://c-<id>/…`.
-- **Fases** (`EstudioCreacion.tsx`): Idea → Guion → Video → Editor.
-  - `creacion:guion`: el agente propone el guion por escenas (JSON validado con `validarGuion`);
-    cada mensaje del chat lo cambia.
-  - `creacion:video`: el agente compone el HTML de HyperFrames a partir del guion y Recorte lo
-    renderiza (`video-vN.mp4` + portada). Con el video hecho, cada mensaje edita esa composición y
-    se vuelve a renderizar.
-  - `creacion:editor`: el MP4 se importa como un proyecto normal (misma ingesta que «Nuevo
-    proyecto») y se sigue en la timeline: cortes, rótulos, música, zoom, chat. Si ya se abrió, se
-    vuelve al mismo proyecto.
-- El editor ya no tiene la pestaña «Crear»; el chat del panel es la IA sobre lo que ya hay.
-
-### Voz de las creaciones
-
-Fase **Voz** entre Guion y Video (`PasoVoz.tsx`, `src/main/voz.ts`):
-
-- Cada escena del guion trae `texto` (lo que se lee en pantalla) y `narracion` (lo que se dice).
-- **Voz de Gemini**: API oficial de AI Studio (`POST /v1beta/interactions`, modelo
-  `gemini-3.8-flash-tts` y, si falla o no hay cuota, `gemini-3.8-flash-lite-tts`) con la clave del
-  usuario, guardada cifrada (`Ajustes.guardarVoz`); la interfaz solo sabe si hay clave. Una petición
-  por voz.
-- **Mi voz**: se graba en la app (MediaRecorder, WebM) o se sube un audio; FFmpeg lo pasa a WAV.
-- Todas acaban en `composicion/media/voz.wav`. Whisper la transcribe en local y `alinearEscenas`
-  reparte las palabras por escena: la voz manda los tiempos del video.
-- El agente compone sin audio con esos tiempos; tras el render, FFmpeg mezcla la voz en el MP4.
-- Cambiar el guion quita la voz (ya no le corresponde) y lo avisa en el chat.
-
-### Copiar un estilo (video de referencia)
-
-En la caja de Crear hay un segundo botón redondo (icono de película) para subir **un video de
-referencia**: se copia su estilo de edición; el video no entra en la pieza final. Con referencia,
-la creación gana la fase **Estilo** (la primera) y `Creacion` guarda `referencia`, `ficha` y
-`viabilidad`. La referencia se convierte a `analisis/referencia.mp4` (H.264, ≤1080p).
-Tus videos entran **completos** a `media/` (hasta 30 min, antes se cortaban a 20 s) y la composición
-usa trozos con `data-media-start`.
-
-- **Análisis local, sin gastar créditos** (`src/main/estilo/`):
-  - `material.ts`: los videos del usuario se analizan una vez —también sin referencia, antes de
-    escribir el guion— (caché por tamaño y fecha en
-    `analisis/material.json`): planos por detección de escena de FFmpeg, miniaturas y una hoja de
-    contacto. Respeta «Parar» (mata el FFmpeg en marcha).
-  - `referencia.ts`: la referencia se mide igual y además loudness, silencios, 8 colores medios,
-    hasta 24 fotogramas (`ref-NN.jpg`) y 3 hojas de contacto, y transcripción Whisper. Resultado en
-    `analisis/estilo-medido.json`.
-  - `ficha.ts`: el agente de la tarea «guion» estudia los fotogramas y lo medido, y devuelve la
-    **ficha de estilo** (JSON validado con `validarFicha`, en `analisis/estilo.json`). Los agentes
-    CLI reciben las rutas absolutas de las imágenes en el prompt; por API van en base64 (máx. 8).
-    Si el agente no ve imágenes o falla, la ficha se arma solo con lo medido (`aproximada: true`).
-    Modo opcional `gemini`: con la clave de AI Studio, el «flash» más nuevo que liste la API ve el
-    video completo junto con lo medido (Files API: subida resumable, espera a ACTIVE,
-    `generateContent`, borrado). Sin probar con una llave real. Ver imágenes por ruta: comprobado
-    con Kimi; con Claude Code, Codex y Gemini CLI, sin comprobar. Si no se da ritmo, la ficha lleva
-    el medido.
-  - `viabilidad.ts`: cruza la ficha con lo conectado hoy (Flow, ChatGPT, voz, HyperFrames) y con la
-    creación (¿hay material?) y da un porcentaje por recurso (material 30, motion 15, subtítulos 15,
-    recorte 10, imagen 10, clip 10, voz 5, música 5). Solo marca «sí» lo que Recorte hace hoy:
-    subtítulos palabra por palabra cuentan como «parcial» (salen por frase) y los recortes de
-    persona se sustituyen (aún no se quita el fondo).
-- **Interfaz** (`PasoEstilo.tsx`): ficha editable a mano en ritmo y subtítulos
-  (`estilo:ficha-guardar`), informe de viabilidad con «Conectar en Ajustes», «Ya lo conecté»
-  (`estilo:viabilidad` recalcula sin volver a analizar) y «Continuar así» (`estilo:continuar` pasa
-  al guion).
-- **El guion y la composición reciben el estilo**: `promptGuion` y `promptComposicion` insertan
-  `bloqueEstiloGuion(ficha, medido)` y `resumenMaterial(videos)` — el agente puede pedir trozos
-  concretos del material por archivo y segundos.
-- IPC: `dialog:open-referencia`, `creacion:nueva` (acepta `referencia`), `estilo:analizar`,
-  `estilo:continuar`, `estilo:viabilidad`, `estilo:ficha-guardar`.
+  `<userData>/creaciones/<id>/` con `creacion.json`, la carpeta del agente en `trabajo/` (tus archivos
+  tal cual en `trabajo/entrada/`) y los videos entregados en `salidas/`. El protocolo de medios la
+  sirve como `recorte-media://c-<id>/…`.
+- Toda creación es del **agente** (ver «Modo agente» más abajo): plan → «Hazlo» → video, todo dentro
+  del chat (`EstudioAgente.tsx` + `ChatCreacion.tsx`). Hace falta un agente que trabaje con
+  herramientas (Claude Code, Codex, Gemini CLI, Kimi, OpenCode o Antigravity). Con solo una llave de
+  API, la caja lo explica y lleva a conectarlo; la llave sigue sirviendo para el chat del editor.
+- `creacion:editor`: el video entra al editor como un proyecto, con cada recurso de la receta del
+  agente en su pista. Si ya se abrió, se vuelve al mismo proyecto.
+- **El modo guiado se quitó** (después de la 0.6.2): guion → voz → video con HyperFrames, una
+  pantalla por paso, la fase «Estilo» (copiar un video de referencia) y poner la voz con FFmpeg.
+  Las creaciones viejas siguen en la lista: abrir una que tiene video la lleva directo al editor.
+  Sus campos (`guion`, `voz`, `ficha`) quedan en el tipo para poder leerlas, y «Mis estilos» guarda
+  su `ficha` si la tienen.
 
 ## Ajustes
 
@@ -438,20 +292,15 @@ Flow no tiene API: Recorte maneja su página como lo haría la persona.
 - «Ayudar a mejorar Flow» solo se toca si el usuario lo eligió en Ajustes; sin «Tengo los derechos»
   no se mandan imágenes de referencia. Aceptar el aviso de Flow la primera vez lo hace la persona
   («Abrir Flow»).
-- En **Crear con IA**, «Imágenes con Flow» y «Clips con Veo» hacen que el guion pida `imagen` o
-  `clip` por escena; antes de componer, Recorte los genera (`generarMedioFlow`), los guarda en
-  `media/flow-escena-N.*` y el diseñador los usa. Rehacer el video no vuelve a gastar.
+- En **Crear con IA**, si en la caja eliges imágenes o clips, el agente los pide mientras trabaja
+  (`python kit/kit.py imagen|clip`) y Recorte los atiende con Flow o ChatGPT (`mediosagente.ts`),
+  con un máximo de clips por ronda y un tope de costo por clip.
 
 Pendiente: generar B-roll desde el editor (necesita varias fuentes en la timeline).
 
-## Voz montada, carpeta de videos, medios y borrar
+## Carpeta de videos, medios y borrar
 
-- **Poner la voz en un video hecho** (`src/main/montajevoz.ts`): sin agente ni tokens. La voz manda:
-  cada escena dura lo que su frase (hasta ×1,25 más lenta y luego quieta en su último cuadro), cada
-  frase entra con su escena, y la voz se limpia (paso alto, compresión, −16 LUFS). Cada escena y cada
-  frase entran como su propia entrada de FFmpeg: sacar varios trozos de una sola entrada lo bloquea.
-  Se hace solo al terminar una voz si ya hay video, con el botón «Poner la voz en el video» o si el
-  chat lo pide (`pideMontarVoz`). Una creación que quedó en «video» al cerrar la app se destraba sola.
+- Una creación que quedó trabajando al cerrar la app se destraba sola al abrirla (`destrabar`).
 - **Carpeta de tus videos** (`src/main/carpetas.ts`): por defecto `Videos\Recorte`, se elige en
   Inicio la primera vez o en Ajustes. Exportar escribe ahí (una subcarpeta por proyecto) y cada video
   creado con IA se copia ahí.
@@ -460,8 +309,8 @@ Pendiente: generar B-roll desde el editor (necesita varias fuentes en la timelin
   reloj en las imágenes; la exportación lee cada clip de su archivo, las imágenes como cuadro fijo y
   con silencio donde no hay sonido. Quitar un medio quita sus clips; la × del clip elegido lo quita.
 - **Borrar** proyectos y creaciones desde Inicio: van a la Papelera (`shell.trashItem`).
-- **Caja de Crear con IA** (`CajaCrear.tsx`): quién lo hace (optimizado o agente y modelo por paso),
-  formato, duración, imágenes y clips de Flow con su modelo y costo, y confirmar derechos.
+- **Caja de Crear con IA** (`CajaCrear.tsx`): quién lo hace (agente y modelo), formato, imágenes y
+  clips de Flow con su modelo y costo, confirmar derechos, la voz y si pregunta antes de hacerlo.
 - **Parar al agente** (`ia.ts`: `empezarTrabajo`/`pararTrabajo`): cada trabajo largo tiene su clave
   (`chat:<proyecto>`, `creacion:<id>`) y una señal. Parar mata el proceso del agente con todo lo que
   lanzó (`taskkill /T` en Windows), corta la petición a la API, saca de la fila de Flow lo que aún no
@@ -521,8 +370,8 @@ Pendiente: generar B-roll desde el editor (necesita varias fuentes en la timelin
 
 ## Modo agente (Crear con IA)
 
-En la caja de Crear, **Agente | Guiado**. Guiado es el flujo de siempre (guion → voz → video con
-HyperFrames). En **Agente**, el agente conectado trabaja como un editor con herramientas:
+Es la única forma de crear (el modo guiado se quitó después de la 0.6.2). El agente conectado
+trabaja como un editor con herramientas:
 
 - `main/modoagente.ts`: cada creación tiene `trabajo/` con los archivos del usuario **tal cual** en
   `entrada/` (sin convertir), un manual (`AGENTS.md` y `CLAUDE.md`, mismo texto: lo leen Claude Code,
@@ -566,21 +415,21 @@ HyperFrames). En **Agente**, el agente conectado trabaja como un editor con herr
 los conocidos. `EleccionTarea` guarda `modelo` y `esfuerzo` (solo ids seguros, `ID_SEGURO`) y
 `comandoConEleccion` (modelos.ts) los pone en el comando: `--model/--effort` (Claude), `-m/--variant`
 (OpenCode), `-m` (Kimi, Gemini, Codex); Antigravity los lleva en su marca
-(`antigravity:acp --model x --effort y`). En la interfaz: `ElegirModelo.tsx` dentro de «Por paso».
+(`antigravity:acp --model x --effort y`). En la interfaz: `ElegirModelo.tsx`, en el menú de quién lo hace.
 - Pasos (IPC `agente:plan`, `agente:hacer`): primero un **plan corto** (JSON `entendi/pasos/
   preguntas/herramienta`, sin producir nada) con el botón «Hazlo»; luego **hacer**. Recorte revisa la
   entrega por su cuenta (`revisarYPublicar`: que abra, cuánto dura y mide, 5 fotogramas) y, si falla,
   el agente corrige una vez. El final va a `salidas/agente-vN` y a la carpeta de videos. Un mensaje
   en el chat después del resultado es un **cambio**: el agente parte de sus archivos y toca solo eso.
 - Los fallos de sesión o límite del plan se traducen (`explicarFallo` en `ia.ts`) para el usuario.
-- `PanelAgente.tsx`: plan, registro en vivo de lo que hace, y la revisión (fotogramas y
-  comprobaciones). Prueba: `npm run prueba:modo-agente` (con un «Claude» de prueba en el PATH).
+- `ChatCreacion.tsx`: plan con sus pasos marcándose, registro en vivo de lo que hace, y la entrega
+  con su revisión. Prueba: `npm run prueba:modo-agente` (con un «Claude» de prueba en el PATH).
 - Probado de punta a punta con el agente de prueba. Con agentes reales: pendiente (la sesión de
   Claude Code de la máquina de desarrollo estaba caducada).
 
 ## Archivos que sube el usuario: zip y HEIC
 
-`main/archivos.ts` (`prepararArchivos`) prepara los adjuntos de Crear con IA (guiado y agente):
+`main/archivos.ts` (`prepararArchivos`) prepara los adjuntos de Crear con IA:
 los `.zip` se leen en la propia app (stored/deflate, sin ZIP64; el `tar` de Windows falla con
 carpetas que terminan en espacio, como las de Google Drive) y se sacan solo fotos y videos con los
 nombres limpios; las fotos HEIC/HEIF se pasan a JPG con FFmpeg. Lo que no sirve se avisa en el

@@ -1,32 +1,15 @@
-import { existsSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { alinearEscenas, textoNarracion, type Creacion, type VozCreacion } from '../shared/creacion'
-import { resolverBinario } from './binarios'
-import { ejecutar } from './crear'
-import { duracionMedio } from './ffmpeg'
-import { transcribirArchivo } from './transcribir'
+import { writeFileSync } from 'node:fs'
 
 /**
- * La voz de una creación. Tres orígenes, un mismo final: `composicion/media/voz.wav` y
- * los segundos en que empieza cada escena.
- *
- * - Gemini: la API de AI Studio (`/v1beta/interactions`, modelos «Flash TTS») con la clave
- *   del usuario. Devuelve un WAV completo de 24 kHz mono.
- * - Tu voz: lo que grabas en la app (WebM) o un audio que subes; FFmpeg lo pasa a WAV.
- * - Después se transcribe con Whisper (en local) para saber dónde empieza cada escena: así
- *   el video sigue a la voz, y no al revés.
+ * La voz de Gemini: la API de AI Studio (`/v1beta/interactions`, modelos «Flash TTS») con la
+ * clave del usuario. Devuelve un WAV completo de 24 kHz mono. La usan el agente (frase por
+ * frase, ver vozagente.ts), el editor y la muestra de cada voz.
  */
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/interactions'
 /** El primero es el de mejor calidad; el segundo, el ligero, por si el primero no está o no hay cuota. */
 const MODELOS_VOZ = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts']
 const ESTILO = 'Narrador de video corto para redes: claro, cercano y con energía, ritmo ágil, sin exagerar.'
-
-export const ARCHIVO_VOZ = 'media/voz.wav'
-
-function rutaVoz(carpeta: string): string {
-  return join(carpeta, 'composicion', ARCHIVO_VOZ)
-}
 
 /** Envuelve PCM 16 bits mono en un WAV, por si la API lo devuelve sin cabecera. */
 function wavDesdePcm(pcm: Buffer, frecuencia = 24000): Buffer {
@@ -104,7 +87,7 @@ async function pedirVoz(modelo: string, texto: string, voz: string, clave: strin
       if (r.status === 400 || r.status === 401 || r.status === 403) {
         throw new Error(
           r.status === 400 && /api key/i.test(detalle)
-            ? 'La clave de AI Studio no es válida. Revísala en el paso Voz.'
+            ? 'La clave de AI Studio no es válida. Revísala en Ajustes → Voz.'
             : `Google rechazó la petición (${r.status}): ${detalle}`
         )
       }
@@ -161,44 +144,4 @@ export async function generarVozGemini(
     }
   }
   throw new Error(ultimoError || 'No pude generar la voz.')
-}
-
-/** Lleva cualquier audio (WebM grabado, MP3, M4A…) a WAV mono 48 kHz dentro de la composición. */
-export async function convertirAVoz(entrada: string, carpeta: string): Promise<void> {
-  const ffmpeg = resolverBinario('ffmpeg') ?? 'ffmpeg'
-  const r = await ejecutar(
-    [`"${ffmpeg}"`, '-y', '-v', 'error', '-i', `"${entrada}"`, '-vn', '-ac', '1', '-ar', '48000', '-t', '600', `"${rutaVoz(carpeta)}"`],
-    carpeta,
-    180_000
-  )
-  if (r.codigo !== 0) throw new Error(`No pude leer ese audio: ${r.salida.trim().slice(-200)}`)
-}
-
-/** Con `voz.wav` ya en su sitio: mide, transcribe y alinea las escenas. */
-export async function prepararVoz(
-  c: Creacion,
-  carpeta: string,
-  origen: VozCreacion['origen'],
-  vozGemini: string | undefined,
-  onProgreso: (pct: number, texto: string) => void
-): Promise<VozCreacion> {
-  const archivo = rutaVoz(carpeta)
-  if (!existsSync(archivo) || !c.guion) throw new Error('Falta la voz o el guion.')
-  // Un WAV no tiene pista de video: se mide la duración del archivo, no la del video.
-  const duracion = await duracionMedio(archivo)
-  if (!(duracion > 0.5)) throw new Error('La voz salió vacía o demasiado corta.')
-
-  onProgreso(0.6, 'Escuchando la voz para sincronizar las escenas')
-  const t = await transcribirArchivo(archivo, join(carpeta, 'voz.json'), (pct) => onProgreso(0.6 + pct * 0.35, 'Sincronizando escenas'))
-  const inicioPalabras = t.ok ? (t.transcript ?? []).flatMap((s) => s.words.map((w) => w.start)).sort((a, b) => a - b) : []
-  return {
-    origen,
-    archivo: ARCHIVO_VOZ,
-    ...(vozGemini ? { vozGemini } : {}),
-    duracion: Math.round(duracion * 100) / 100,
-    // Sin transcripción (sin Python), se reparte el tiempo a partes iguales.
-    inicios: alinearEscenas(c.guion, inicioPalabras, duracion),
-    // La narración que dice esta voz: si el guion cambia, se sabe que quedó vieja.
-    texto: textoNarracion(c.guion)
-  }
 }

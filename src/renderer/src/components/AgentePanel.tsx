@@ -7,9 +7,8 @@ import { ChatAgente, type PuenteEditor } from './ChatAgente'
 import { LogoAgente, LogoProveedor, PLAN_DE } from './Logos'
 
 /**
- * Panel del agente en el editor: qué agente edita (con su logo), el chat donde se le
- * piden cambios y, abajo, las acciones automáticas de siempre. Conectar o cambiar de
- * agente lleva a Inicio, donde están todos con un clic.
+ * Panel del agente en el editor: qué agente edita (con su logo) y el chat donde se le
+ * piden cambios. Conectar o cambiar de agente lleva a Inicio, donde están todos con un clic.
  */
 export function AgentePanel({
   proyecto,
@@ -18,12 +17,6 @@ export function AgentePanel({
   onCambiarChat,
   onAjustesChat,
   onCambiarAgente,
-  editando,
-  generando,
-  renderizando,
-  onEditar,
-  onGenerar,
-  onRenderizarEdicion,
   onAbrirAjustes
 }: {
   proyecto: Project
@@ -32,19 +25,12 @@ export function AgentePanel({
   onCambiarChat: (id: string, mensajes: MensajeChat[]) => void
   onAjustesChat: (id: string, ajustes: AjustesCreacion) => void
   onCambiarAgente: () => void
-  editando: boolean
-  generando: boolean
-  renderizando: boolean
-  onEditar: () => void
-  onGenerar: () => void
-  onRenderizarEdicion: () => void
   onAbrirAjustes: () => void
 }) {
   // El que eligió en la caja de este chat (si sigue conectado); si no, el de siempre.
   const elegido = proyecto.chatAjustes?.tareas?.video?.agente
   const activo = (elegido && agentes.lista.find((a) => a.id === elegido && a.conectado && a.instalado)) || agentes.activo
   const api = agentes.apiActivo
-  const transcrita = proyecto.transcription === 'lista'
 
   return (
     <aside className="agente-panel">
@@ -92,7 +78,6 @@ export function AgentePanel({
         agentes={agentes}
         onAjustesChat={onAjustesChat}
       />
-
     </aside>
   )
 }

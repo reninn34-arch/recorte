@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   type AjustesCreacion,
-  type Creacion,
   COSTO_CLIP,
   DURACIONES,
   MODELOS_AGENTE,
-  type AgenteId,
   type EleccionTarea,
   type FormatoCreacion,
-  type NivelModelo,
   type PeticionCreacion,
   VOCES_GEMINI
 } from '../../../shared/creacion'
@@ -21,15 +18,9 @@ import { LogoAgente, LogoProveedor } from './Logos'
 
 /**
  * La caja de «Crear con IA»: la petición y, en una fila, todo lo que decide el video. Cada
- * botón abre su menú: quién lo hace (agente y modelo, juntos o por paso), formato, duración,
- * imágenes y clips de Google Flow (con su costo) y los derechos de tus fotos.
+ * botón abre su menú: quién lo hace (agente y modelo), formato, imágenes y clips de Google
+ * Flow (con su costo), la voz y si pregunta antes de hacerlo.
  */
-
-const NIVELES: { id: NivelModelo; nombre: string; nota: string }[] = [
-  { id: 'rapido', nombre: 'Rápido', nota: 'gasta menos' },
-  { id: 'equilibrado', nombre: 'Equilibrado', nota: 'lo normal' },
-  { id: 'maximo', nombre: 'Máximo', nota: 'piensa más' }
-]
 
 /** Un botón que abre un menú; se cierra al elegir o al hacer clic fuera. */
 function Menu({
@@ -134,12 +125,9 @@ export function CajaCrear({
   const [adjuntos, setAdjuntos] = useState<string[]>([])
   // Las carpetas elegidas van en `adjuntos` (el proceso principal las recorre); aquí se marcan para verlas como carpeta.
   const [carpetas, setCarpetas] = useState<string[]>([])
-  const [referencia, setReferencia] = useState<string | null>(null)
-  // Agente: trabaja con herramientas (plan → hacer → comprobar). Guiado: guion → voz → video.
-  const puedeAgente = Boolean(agentes.activo && ['claude', 'antigravity', 'kimi', 'codex', 'opencode', 'gemini'].includes(agentes.activo.id))
-  // Un solo modo: el agente. El paso a paso solo queda de respaldo para quien edita con una
-  // llave de API (Gemini, DeepSeek, Grok), que no puede trabajar con herramientas.
-  const enAgente = puedeAgente
+  // El agente trabaja con herramientas (plan → hacer → comprobar): hace falta uno de línea de comandos.
+  // Con una llave de API (Gemini, DeepSeek, Grok) se edita y se charla en el editor, pero no se crea desde cero.
+  const enAgente = Boolean(agentes.activo && ['claude', 'antigravity', 'kimi', 'codex', 'opencode', 'gemini'].includes(agentes.activo.id))
   // La voz que narra (una de Gemini) o null = sin voz. Empieza con la última que usó, si tiene la voz conectada.
   const [voz, setVoz] = useState<string | null>(c0?.vozElegida ?? null)
   const [vozConectada, setVozConectada] = useState(false)
@@ -191,9 +179,7 @@ export function CajaCrear({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const [falta, setFalta] = useState(false)
-  // Quién lo hace: null = optimizado (el agente activo hace todo con su modelo de siempre).
-  const [porPaso, setPorPaso] = useState(false)
-  const [tGuion, setTGuion] = useState<EleccionTarea | null>(null)
+  // Quién hace el video: null = el agente activo, con su modelo de siempre.
   const [tVideo, setTVideo] = useState<EleccionTarea | null>(c0?.tareas?.video ?? null)
   // Google Flow
   const [conFlow, setConFlow] = useState(false)
@@ -275,11 +261,6 @@ export function CajaCrear({
     setAdjuntos((a) => (a.includes(ruta) ? a : [...a, ruta]))
   }
 
-  async function elegirReferencia() {
-    const ruta = await window.recorte.elegirReferencia()
-    if (ruta) setReferencia(ruta)
-  }
-
   // En el chat, lo que cambia en la caja se guarda en la creación al elegirlo (vale para el siguiente turno).
   const ajustesVistos = useRef<string | null>(null)
   // Y si cambia desde fuera (el botón «Activar» de una sugerencia del agente), la caja lo refleja.
@@ -327,12 +308,11 @@ export function CajaCrear({
       setPeticion('')
       return
     }
-    if (!onCrear) return
+    if (!onCrear || !enAgente) return
     if (!peticion.trim()) {
       setFalta(true)
       return
     }
-    const tareas = porPaso && (tGuion || tVideo) ? { ...(tGuion ? { guion: tGuion } : {}), ...(tVideo ? { video: tVideo } : {}) } : undefined
     const imagenes = Boolean(modeloImagen) && (modeloImagen === MODELO_CHATGPT ? conChatGPT : conFlow)
     const videos = conFlow && Boolean(modeloVideo)
     const flow =
@@ -346,69 +326,21 @@ export function CajaCrear({
             }
           }
         : {}
-    if (enAgente) {
-      onCrear({
-        peticion: peticion.trim(),
-        estilo,
-        formato,
-        duracion,
-        adjuntos,
-        modo: 'agente',
-        ...(base ? { base } : {}),
-        // En el agente solo hay una tarea: quien hace el video.
-        ...(tVideo ? { tareas: { video: tVideo } } : {}),
-        ...(voz && vozConectada ? { vozElegida: voz } : {}),
-        ...(directo ? { directo: true } : {}),
-        // Lo que puede pedir generar: imágenes (Flow o ChatGPT) y clips (Flow).
-        ...flow
-      })
-      return
-    }
     onCrear({
       peticion: peticion.trim(),
       estilo,
       formato,
       duracion,
       adjuntos,
-      ...(referencia ? { referencia } : {}),
-      tareas,
-      ...(imagenes || videos
-        ? {
-            flow: {
-              imagenes,
-              videos,
-              ...(imagenes && modeloImagen ? { modeloImagen } : {}),
-              ...(modeloVideo ? { modeloVideo } : {})
-            }
-          }
-        : {})
+      modo: 'agente',
+      ...(base ? { base } : {}),
+      // Solo hay una tarea: quien hace el video.
+      ...(tVideo ? { tareas: { video: tVideo } } : {}),
+      ...(voz && vozConectada ? { vozElegida: voz } : {}),
+      ...(directo ? { directo: true } : {}),
+      // Lo que puede pedir generar: imágenes (Flow o ChatGPT) y clips (Flow).
+      ...flow
     })
-  }
-
-  /** «Claude · Sonnet»: el agente y el modelo de una tarea. */
-  const nombreEleccion = (e: EleccionTarea | null): string => {
-    if (!e) return activo ? `${activo.nombre}` : (agentes.apiActivo?.nombre ?? 'Tu agente')
-    const a = agentes.lista.find((x) => x.id === e.agente)
-    const modelo = nombreModelo(e) ?? (e.nivel ? MODELOS_AGENTE[e.agente]?.[e.nivel] : undefined)
-    return `${a?.nombre ?? e.agente}${modelo ? ` · ${modelo}` : ''}`
-  }
-
-  /** La lista de agentes y modelos (con su esfuerzo) para una tarea. */
-  function opcionesTarea(tarea: 'guion' | 'video', valor: EleccionTarea | null, cerrar: () => void) {
-    const poner = tarea === 'guion' ? setTGuion : setTVideo
-    return (
-      <>
-        <Opcion elegida={!valor} onClick={() => (poner(null), cerrar())} nota="su modelo de siempre">
-          {activo ? <LogoAgente id={activo.id} size={18} /> : agentes.apiActivo ? <LogoProveedor id={agentes.apiActivo.id} size={18} /> : null}
-          {activo?.nombre ?? agentes.apiActivo?.nombre ?? 'Tu agente activo'}
-        </Opcion>
-        {conectados.length ? (
-          <ElegirModelo agentes={conectados} valor={valor} onElegir={poner} cerrar={cerrar} />
-        ) : (
-          <p className="cc-nota">Conecta agentes en Ajustes para elegir aquí su modelo.</p>
-        )}
-      </>
-    )
   }
 
   /** Lo corto de una tarea para la pastilla: el modelo, o el agente si no tiene modelo elegido. */
@@ -482,18 +414,6 @@ export function CajaCrear({
             ))}
           </div>
         )}
-        {referencia && (
-          <div className="crear-adjuntos">
-            <span className="crear-adjunto is-referencia" title={`${referencia} — Se analiza para copiar su edición; no entra en tu video.`}>
-              <Icon name="film" size={11} /> Estilo de: {referencia.split(/[\\/]/).pop()}
-              <button aria-label="Quitar la referencia" onClick={() => setReferencia(null)}>
-                <Icon name="x" size={11} />
-              </button>
-            </span>
-            <span className="tl-dim cc-nota-ref">Se analiza para copiar su edición; no entra en tu video.</span>
-          </div>
-        )}
-
         <div className="cc-fila">
           <Menu
             redondo
@@ -509,11 +429,6 @@ export function CajaCrear({
                 <Opcion elegida={false} onClick={() => (cerrar(), void elegirCarpeta())} nota="todo su material">
                   <Icon name="carpeta" size={14} /> Una carpeta
                 </Opcion>
-                {!enAgente && (
-                  <Opcion elegida={Boolean(referencia)} onClick={() => (cerrar(), void elegirReferencia())} nota="copia su edición">
-                    <Icon name="film" size={14} /> Video de referencia
-                  </Opcion>
-                )}
               </>
             )}
           </Menu>
@@ -527,44 +442,6 @@ export function CajaCrear({
                 )
               }
             </Menu>
-          )}
-
-          {!enAgente && (
-          <Menu
-            ancho={360}
-            etiqueta={
-              porPaso && (tGuion || tVideo) ? (
-                <>
-                  {logoQuien(tGuion)} Guion {corto(tGuion)} · Video {corto(tVideo)}
-                </>
-              ) : (
-                <>
-                  <Icon name="sparkles" size={13} /> Optimizado
-                </>
-              )
-            }
-          >
-            {(cerrar) => (
-              <>
-                <Opcion elegida={!porPaso} onClick={() => (setPorPaso(false), cerrar())} nota="lo mejor sin pensarlo">
-                  <Icon name="sparkles" size={14} /> Optimizado: {activo?.nombre ?? agentes.apiActivo?.nombre ?? 'tu agente'} hace todo
-                </Opcion>
-                <Opcion elegida={porPaso} onClick={() => setPorPaso(true)} nota="elige agente y modelo">
-                  <Icon name="sliders" size={14} /> Por paso
-                </Opcion>
-                {porPaso && (
-                  <div className="cc-pasos">
-                    <span className="cc-grupo-nombre">Guion</span>
-                    <Menu ancho={340} etiqueta={<>{logoQuien(tGuion)} {nombreEleccion(tGuion)}</>}>{(c2) => opcionesTarea('guion', tGuion, c2)}</Menu>
-                    <span className="cc-grupo-nombre">Video</span>
-                    <Menu ancho={340} etiqueta={<>{logoQuien(tVideo)} {nombreEleccion(tVideo)}</>}>{(c2) => opcionesTarea('video', tVideo, c2)}</Menu>
-                    <p className="cc-nota">Un modelo rápido para el guion y uno potente para el diseño suele dar buen video gastando menos.</p>
-                  </div>
-                )}
-              </>
-            )}
-          </Menu>
-
           )}
 
           {!chat && (
@@ -724,8 +601,8 @@ export function CajaCrear({
               type="button"
               className="cc-enviar"
               onClick={enviar}
-              disabled={creando || !agentes.listo || (Boolean(chat) && !peticion.trim())}
-              title={agentes.listo ? (chat ? 'Enviar (Enter)' : 'Crear (Enter)') : 'Conecta un agente primero'}
+              disabled={creando || !agentes.listo || (chat ? !peticion.trim() : !enAgente)}
+              title={!agentes.listo || (!chat && !enAgente) ? 'Conecta un agente primero' : chat ? 'Enviar (Enter)' : 'Crear (Enter)'}
               aria-label={chat ? 'Enviar' : 'Crear'}
             >
               <Icon name={creando ? 'clock' : 'enviar'} size={18} />
@@ -743,6 +620,15 @@ export function CajaCrear({
       {!agentes.listo && agentes.cargado && !chat && (
         <p className="crear-error">
           Conecta un agente para crear con IA: él escribe el guion y diseña el video.{' '}
+          <button className="op-enlace en-linea" onClick={onConectar}>
+            Conectar
+          </button>
+        </p>
+      )}
+      {agentes.listo && !enAgente && !chat && (
+        <p className="crear-error">
+          Para crear un video desde cero hace falta un agente que trabaje con herramientas: Claude Code, Codex, Gemini CLI (gratis con
+          tu cuenta de Google), Kimi, OpenCode o Antigravity. Tu llave de API sigue sirviendo para editar con el chat del editor.{' '}
           <button className="op-enlace en-linea" onClick={onConectar}>
             Conectar
           </button>

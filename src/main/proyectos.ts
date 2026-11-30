@@ -4,6 +4,9 @@ import { join } from 'node:path'
 import type { Project, TranscriptSegment } from '../shared/types'
 import { guardar } from './disco'
 
+/** Campos de versiones viejas (clips sugeridos, receta del agente, video creado aparte, proyecto de ejemplo). */
+const CAMPOS_VIEJOS = ['clips', 'receta', 'recetaSalida', 'creacionSalida', 'demo'] as const
+
 /**
  * Un proyecto es una carpeta con `proyecto.json`, la miniatura, el proxy y la transcripción.
  * El video original no se copia: se referencia por ruta, como en un editor de escritorio.
@@ -42,7 +45,10 @@ export class Proyectos {
   /** La metadata, sin la transcripción: los listados no cargan megabytes de palabras. */
   get(id: string): Project | null {
     try {
-      return JSON.parse(readFileSync(this.archivo(id), 'utf8')) as Project
+      const proyecto = JSON.parse(readFileSync(this.archivo(id), 'utf8')) as Project & Record<string, unknown>
+      // Lo que guardaba el recortador de reels de las primeras versiones: ya no se usa y no se vuelve a escribir.
+      for (const campo of CAMPOS_VIEJOS) delete proyecto[campo]
+      return proyecto
     } catch {
       return null
     }

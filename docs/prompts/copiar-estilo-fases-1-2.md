@@ -1,5 +1,9 @@
 # Tarea: «Copiar un estilo» en Crear con IA — fases 1 y 2
 
+> **Histórico.** Esto se construyó para el modo guiado, que se quitó después de la 0.6.2 junto con
+> `main/estilo/`, `PasoEstilo.tsx` y `scripts/prueba-estilo.mjs`. Hoy el agente copia un estilo con su
+> habilidad `copiar-un-video`, a partir del video que le adjuntas.
+
 Trabajas en **Recorte** (este repositorio): un editor de video de escritorio en Electron + React +
 TypeScript, con FFmpeg y Python, que manejan agentes de IA. Responde y escribe todo (código,
 comentarios, textos de la interfaz) en **español**, con el mismo tono de lo que ya hay.

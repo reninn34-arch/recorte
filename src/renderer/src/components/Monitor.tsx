@@ -136,7 +136,7 @@ function useCuadrosSalida(proyecto: Project, timeline: Timeline): { listas: Reco
   const firma = firmaProyecto(proyecto)
   const clave = useCallback((indice: number) => claveSalida(timeline, indice, firma, fps), [timeline, firma, fps])
   useEffect(() => {
-    if (proyecto.demo || !window.recorte?.vistaSalida) return
+    if (!window.recorte?.vistaSalida) return
     const id = window.setTimeout(() => {
       timeline.clips.forEach((c, i) => {
         if (i === 0 || !c.fundido) return
@@ -153,7 +153,7 @@ function useCuadrosSalida(proyecto: Project, timeline: Timeline): { listas: Reco
       })
     }, 500)
     return () => clearTimeout(id)
-  }, [timeline, proyecto.id, proyecto.demo, firma, fps])
+  }, [timeline, proyecto.id, firma, fps])
   return { listas, clave }
 }
 
@@ -192,7 +192,7 @@ export function Monitor({
   const vistaLuego = iTramo >= 0 ? listo(vistaPrevia!.tramos[iTramo + 1]) : undefined
   // Los filtros de película bajo el cabezal: los del clip que está ahí o los de todo el video.
   const filtrosAhora = filtrosEn(timeline, reproductor.tiempo)
-  const src = proyecto.demo ? undefined : mediaUrl(proyecto.id, proyecto.proxy ?? 'fuente')
+  const src = mediaUrl(proyecto.id, proyecto.proxy ?? 'fuente')
   const enImagen = Boolean(reproductor.imagen)
   // Lo que se ve y suena: sin las pistas ocultas o silenciadas (lo que se edita es `timeline`, entera).
   const vista = useMemo(() => timelineActiva(timeline, { conSolo: true }), [timeline])
@@ -263,8 +263,8 @@ export function Monitor({
         clipPath: `inset(${(a.recorteArr * 100).toFixed(3)}% ${(a.recorteDer * 100).toFixed(3)}% ${(a.recorteAba * 100).toFixed(3)}% ${(a.recorteIzq * 100).toFixed(3)}%)`
       }
     : undefined
-  // El LUT del clip (no en una demo, que no tiene carpeta).
-  const conLut = Boolean(clipActual?.lut && !proyecto.demo && !vacia)
+  // El LUT del clip.
+  const conLut = Boolean(clipActual?.lut && !vacia)
   const imagenRef = useRef<HTMLImageElement | null>(null)
   const estiloImagen: React.CSSProperties = {
     visibility: vacia ? 'hidden' : 'visible',
@@ -725,14 +725,13 @@ export function Monitor({
       ) : (
         <div className="monitor-vacio"><Icon name="play" size={28} /></div>
       )}
-      {vista.musica && !proyecto.demo && (
+      {vista.musica && (
         <audio ref={musicaRef} data-pista-audio="musica" crossOrigin="anonymous" src={mediaUrl(proyecto.id, vista.musica.archivo)} preload="auto" loop />
       )}
-      {vista.voces?.length && !proyecto.demo ? <audio ref={vocesRef} data-pista-audio="voz" crossOrigin="anonymous" preload="auto" /> : null}
-      {!proyecto.demo &&
-        (vista.sonidos ?? []).map((s) => (
-          <SonidoVista key={s.id} sonido={s} url={urlDe(s.archivo)} tiempo={reproductor.tiempo} reproduciendo={reproductor.reproduciendo} />
-        ))}
+      {vista.voces?.length ? <audio ref={vocesRef} data-pista-audio="voz" crossOrigin="anonymous" preload="auto" /> : null}
+      {(vista.sonidos ?? []).map((s) => (
+        <SonidoVista key={s.id} sonido={s} url={urlDe(s.archivo)} tiempo={reproductor.tiempo} reproduciendo={reproductor.reproduciendo} />
+      ))}
       {/* Las letras propias del proyecto (las de la marca, las que trae el agente): el mismo archivo que usa el MP4. */}
       {timeline.letras?.length ? (
         <style>
@@ -946,7 +945,7 @@ export function Monitor({
           )}
         </div>
       )}
-      {src && !vacia && !proyecto.demo && (
+      {src && !vacia && (
         <button
           className={`monitor-medidores-boton ${verMedidores ? 'is-on' : ''}`}
           title="Medidores de color: forma de onda, vectorscopio e histograma"
@@ -972,7 +971,7 @@ export function Monitor({
           <Icon name="zonaSegura" size={14} />
         </button>
       )}
-      {verMedidores && src && !vacia && !proyecto.demo && (
+      {verMedidores && src && !vacia && (
         <Medidores
           video={reproductor.videoRef.current}
           // El color del clip y de las capas de ajuste, como lo pinta el monitor (sin los desenfoques).
@@ -982,7 +981,7 @@ export function Monitor({
         />
       )}
       {/* La portada en el primer cuadro (como en el MP4): solo en el segundo 0, encima de todo. */}
-      {src && !proyecto.demo && timeline.portada?.alInicio && timeline.portada.archivo && reproductor.tiempo < 0.5 / (proyecto.source.fps > 0 ? proyecto.source.fps : 30) && cw > 0 && (
+      {src && timeline.portada?.alInicio && timeline.portada.archivo && reproductor.tiempo < 0.5 / (proyecto.source.fps > 0 ? proyecto.source.fps : 30) && cw > 0 && (
         <img className="monitor-portada" src={mediaUrl(proyecto.id, timeline.portada.archivo)} alt="" style={{ width: cw, height: ch }} />
       )}
       {!reproductor.reproduciendo && src && !vacia && (

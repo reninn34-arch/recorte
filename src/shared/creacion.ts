@@ -1,21 +1,19 @@
 /**
- * Una creación: un video hecho desde cero con IA, sin material importado.
- * Avanza por fases que el usuario ve en el estudio:
- *   estilo → (solo con referencia) se analiza el material y la referencia, y se
- *            muestra la ficha de estilo y qué se puede copiar;
- *   guion  → el agente propone las escenas y se cambian hablando con él;
- *   voz    → la narración: una voz de Gemini, tu voz grabada o subida, o ninguna;
- *   video  → el agente compone (HyperFrames) y Recorte renderiza;
- *   listo  → el MP4 existe; se puede rehacer con más pedidos o abrir en el editor.
- * Abrir en el editor convierte el MP4 en un proyecto normal, con su timeline.
+ * Una creación: un video hecho con IA desde una conversación con el agente (ver modoagente.ts).
+ *   plan  → el agente mira tus archivos y propone cómo lo hará (o pregunta);
+ *   video → lo hace con herramientas, lo comprueba y lo entrega;
+ *   listo → hay video; se cambia hablando con el agente o se abre en el editor,
+ *           donde cada recurso queda suelto en su pista.
+ * Las fases estilo, guion y voz (y los campos guion, voz, ficha…) son del modo guiado de
+ * antes, que se quitó: solo aparecen en creaciones viejas.
  */
 
-import type { FichaEstilo, Viabilidad } from './estilo'
+import type { FichaEstilo } from './estilo'
 import type { EstadoModoAgente, PlanAgente, ResultadoAgente } from './modoagente'
 
 export type FormatoCreacion = 'vertical' | 'horizontal'
 export type FaseCreacion = 'plan' | 'estilo' | 'guion' | 'voz' | 'video' | 'listo'
-/** guiado: guion → voz → video (HyperFrames). agente: el agente trabaja con herramientas (ver modoagente.ts). */
+/** agente: el agente trabaja con herramientas (ver modoagente.ts). guiado: el guion → voz → video de antes (solo creaciones viejas). */
 export type ModoCreacion = 'guiado' | 'agente'
 
 /** Los agentes que Recorte sabe conectar. */
@@ -180,66 +178,6 @@ export const VOCES_GEMINI: { id: string; descripcion: string }[] = [
   { id: 'Sulafat', descripcion: 'Cercana' }
 ]
 
-/** El nombre visible de una voz de Gemini. */
-export function nombreVozGemini(id: string | undefined): string {
-  return id?.trim() || 'Kore'
-}
-
-/** El guion como se dice en voz: la narración de cada escena, una por línea. */
-export function textoNarracion(g: GuionCreacion): string {
-  return g.escenas.map((e) => (e.narracion || e.texto).trim()).filter(Boolean).join('\n')
-}
-
-/**
- * La voz ya no corresponde al guion actual. Las voces creadas antes de guardar
- * `texto` no se pueden comprobar: se dan por buenas.
- */
-export function vozDesactualizada(c: Creacion): boolean {
-  if (!c.voz) return false
-  if (c.voz.desactualizada) return true
-  return Boolean(c.voz.texto && c.guion && !mismaNarracion(c.voz.texto, textoNarracion(c.guion)))
-}
-
-/**
- * Dos narraciones dicen lo mismo en voz (sin contar mayúsculas, puntuación ni saltos de
- * línea): una coma de más no obliga a rehacer ni a volver a grabar la voz.
- */
-export function mismaNarracion(a: string, b: string): boolean {
-  const n = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-  return n(a) === n(b)
-}
-
-/** La voz que se puede usar con el guion actual (nada si quedó vieja). */
-export function vozVigente(c: Creacion): VozCreacion | undefined {
-  return c.voz && !vozDesactualizada(c) ? c.voz : undefined
-}
-
-const palabras = (t: string): string[] => t.split(/\s+/).map((p) => p.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean)
-
-/**
- * Dónde empieza cada escena en la voz. Reparte las palabras transcritas según cuántas
- * tiene la narración de cada escena: tolera que Whisper oiga alguna palabra de más o de menos.
- */
-export function alinearEscenas(g: GuionCreacion, inicioPalabras: number[], duracion: number): number[] {
-  const porEscena = g.escenas.map((e) => palabras(e.narracion || e.texto).length)
-  const total = porEscena.reduce((a, b) => a + b, 0)
-  if (!total || !inicioPalabras.length) return g.escenas.map((_, i) => (duracion * i) / g.escenas.length)
-  const inicios: number[] = []
-  let acumulado = 0
-  for (const n of porEscena) {
-    const indice = Math.min(inicioPalabras.length - 1, Math.round((acumulado / total) * inicioPalabras.length))
-    inicios.push(inicios.length === 0 ? 0 : Math.max(inicios[inicios.length - 1] + 0.3, inicioPalabras[indice]))
-    acumulado += n
-  }
-  return inicios.map((t) => Math.min(t, Math.max(0, duracion - 0.3)))
-}
-
-/** Duración de la escena `i` según la voz. */
-export function duracionEnVoz(v: VozCreacion, i: number): number {
-  const fin = i + 1 < v.inicios.length ? v.inicios[i + 1] : v.duracion
-  return Math.max(0.3, fin - v.inicios[i])
-}
-
 export interface Creacion {
   id: string
   nombre: string
@@ -264,8 +202,6 @@ export interface Creacion {
   referencia?: { archivo: string; nombre: string }
   /** La ficha de estilo que salió de la referencia (también en `analisis/estilo.json`). */
   ficha?: FichaEstilo
-  /** El último informe de viabilidad calculado (se recalcula al conectar cosas). */
-  viabilidad?: Viabilidad
   guion?: GuionCreacion
   voz?: VozCreacion
   mensajes: MensajeCreacion[]
@@ -344,10 +280,8 @@ export interface PeticionCreacion {
   duracion: number
   /** Rutas absolutas elegidas por el usuario; se copian a la creación. */
   adjuntos: string[]
-  /** Ruta absoluta del video de referencia cuyo estilo se copia (no entra en el video). */
-  referencia?: string
-  /** Guiado o agente (por defecto, guiado). */
-  modo?: ModoCreacion
+  /** Toda creación nueva es del agente: el modo guiado se quitó (queda en las creaciones viejas). */
+  modo?: 'agente'
   /** Quién hace cada paso (modo avanzado); sin esto manda el agente activo. */
   tareas?: TareasCreacion
   /** Imágenes (gratis) y clips de Veo (gastan créditos) generados en Google Flow. */
@@ -398,68 +332,4 @@ export const COSTO_CLIP: Record<string, number> = {
 export const MAX_CLIPS_VEO = 3
 export const TOPE_CLIP_VEO = 20
 
-/** «Pon la voz», «intégrala al video», «agrega el audio»…: se resuelve con el montaje, sin agente. */
-export function pideMontarVoz(texto: string): boolean {
-  const t = texto.toLowerCase()
-  return /\b(voz|narraci[oó]n|audio|locuci[oó]n)\b|int[eé]gra(lo|la)|j[uú]nta(lo|la)/.test(t) &&
-    /(pon|integr|agreg|a[nñ]ad|mete|coloc|sincroniz|junt|mezcl|incluy|usa)/.test(t) &&
-    !/(cambia|otra voz|m[aá]s r[aá]pid|m[aá]s lent|rehaz|redise)/.test(t)
-}
-
-/**
- * El cambio que pide el usuario sobre un video hecho toca el guion (lo que se dice o se
- * lee, las escenas, la duración) o es solo de aspecto (color, letra, animación, ritmo).
- * Ante la duda se trata como visual: así un retoque no reescribe el guion, ni rehace la
- * voz, ni vuelve a pedir imágenes a Flow (que es lo que gasta créditos).
- */
-export function cambiaElGuion(texto: string): boolean {
-  // Sin tildes y con espacios alrededor: los límites de palabra de JS no entienden «ó».
-  const t = ` ${texto.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ')} `
-  const hay = (re: RegExp) => re.test(t)
-  return (
-    // Lo que se dice o se lee.
-    hay(/ (guion|narracion|narra|narrador|locucion|frase|frases|palabra|palabras|titulo|subtitulo|mensaje|cta|idioma|traduce|traducelo|traduccion|ingles|ortografia|errata|typo|texto|textos|dice|diga|digan|decir|escriba) /) ||
-    // Escenas que entran o salen.
-    hay(/ (agrega|agregale|anade|anadele|pon|ponle|mete|quita|quitale|elimina|borra|saca|une|junta|divide|separa|cambia|cambiale) ([a-z0-9]+ ){0,2}(escena|escenas|parte|partes|seccion|final|inicio|intro|cierre) /) ||
-    // La duración.
-    hay(/ (mas|menos) (corto|corta|largo|larga|breve|segundos) | \d+ (s|seg|segundos) | duracion | dure /) ||
-    // Imágenes o clips nuevos (eso sí hay que pedirlo a Flow).
-    hay(/ (otra|otras|nueva|nuevas|cambia|cambiale) ([a-z0-9]+ ){0,2}(imagen|imagenes|foto|fotos|clip|clips) /)
-  )
-}
-
 export const DURACIONES = [15, 30, 60, 90]
-
-export function duracionGuion(g: GuionCreacion | undefined): number {
-  return g ? g.escenas.reduce((t, e) => t + e.duracion, 0) : 0
-}
-
-/** Valida el guion que devuelve el agente; lo inválido se descarta. */
-export function validarGuion(crudo: unknown): GuionCreacion | null {
-  if (!crudo || typeof crudo !== 'object') return null
-  const g = crudo as Record<string, unknown>
-  const escenas: EscenaGuion[] = []
-  for (const e of Array.isArray(g.escenas) ? g.escenas.slice(0, 30) : []) {
-    if (!e || typeof e !== 'object') continue
-    const x = e as Record<string, unknown>
-    const texto = typeof x.texto === 'string' ? x.texto.trim().slice(0, 400) : ''
-    const narracion = typeof x.narracion === 'string' ? x.narracion.trim().slice(0, 1200) : ''
-    const imagen = typeof x.imagen === 'string' && x.imagen.trim() ? x.imagen.trim().slice(0, 600) : ''
-    const clip = typeof x.clip === 'string' && x.clip.trim() ? x.clip.trim().slice(0, 600) : ''
-    const visual = typeof x.visual === 'string' ? x.visual.trim().slice(0, 300) : ''
-    const duracion = typeof x.duracion === 'number' && Number.isFinite(x.duracion) ? Math.min(20, Math.max(0.8, x.duracion)) : 3
-    if (texto || visual || narracion) {
-      escenas.push({
-        texto,
-        ...(narracion ? { narracion } : {}),
-        visual,
-        ...(imagen ? { imagen } : {}),
-        ...(clip ? { clip } : {}),
-        duracion: Math.round(duracion * 10) / 10
-      })
-    }
-  }
-  if (!escenas.length) return null
-  const titulo = typeof g.titulo === 'string' && g.titulo.trim() ? g.titulo.trim().slice(0, 100) : 'Video'
-  return { titulo, escenas }
-}

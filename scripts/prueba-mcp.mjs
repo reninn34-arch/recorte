@@ -20,7 +20,6 @@ proyectos.create({
   id,
   name: 'Clase de prueba',
   source: { path: video, name: 'clase.mp4', duration: 4, width: 320, height: 180, fps: 30 },
-  clips: [],
   brand: { name: 'x', primary: '#ffffff', secondary: '#000000', font: 'Inter' },
   createdAt: 1,
   updatedAt: 1,

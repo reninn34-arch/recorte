@@ -1,10 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { OpcionesExport, Progreso } from '../../../shared/api'
-import type { ClipSuggestion, MedioProyecto, Project, RenderJob } from '../../../shared/types'
-import { ClipList } from './ClipList'
-import { EdicionCard } from './EdicionCard'
-import { Inspector } from './Inspector'
-import { RenderQueue } from './RenderQueue'
+import type { MedioProyecto, Project } from '../../../shared/types'
 import { SourceCard } from './SourceCard'
 import { Icon } from '../Icons'
 import { PanelMulticam } from './Multicam'
@@ -21,18 +17,14 @@ const CLAVE_ALTO_TL = 'recorte.altoLineaDeTiempo'
 import { mediaUrl } from '../media'
 import { describirDonde } from '../donde'
 import { useVistaPrevia } from '../hooks/vistaprevia'
-import { ajustarClip, anadirCapa, borrarCapa, duracionesDeMedios, ponerMusica, anadirSonido, sobrescribirClip, separarAudio, sonidoUnicoMulticam, inicioEscenaMulticam, anidarClips, clipsSeguidos, cambiarATramo, ubicar, capaNueva, cambiarCapa, cambiarFuente, escalaAnimada, type TipoAnimar, duracionTimeline, DURACION_IMAGEN, insertarClip, MAX_IMAGEN, FUENTE_NEGRO, quitarFuente, timelineDesdeCortes, timelineDesdeReceta, timelineInicial, timelineVacia, timelineActiva, type Timeline } from '../../../shared/timeline'
+import { ajustarClip, anadirCapa, borrarCapa, duracionesDeMedios, ponerMusica, anadirSonido, sobrescribirClip, separarAudio, sonidoUnicoMulticam, inicioEscenaMulticam, anidarClips, clipsSeguidos, cambiarATramo, ubicar, capaNueva, cambiarCapa, cambiarFuente, escalaAnimada, type TipoAnimar, duracionTimeline, DURACION_IMAGEN, insertarClip, MAX_IMAGEN, FUENTE_NEGRO, quitarFuente, timelineInicial, timelineVacia, timelineActiva, type Timeline } from '../../../shared/timeline'
 import { useHistorial, useReproductor, type FuentesVista } from '../hooks/timeline'
 import { Monitor } from './Monitor'
 import { MediosPanel } from './MediosPanel'
 import { TimelineEditor, type Elegido } from './TimelineEditor'
 import type { PuenteEditor } from './ChatAgente'
 
-/**
- * Cara de editor: monitor + línea de tiempo + herramientas.
- * Las funciones viejas (clips, edición con agente, cola) viven como
- * herramientas bajo la línea de tiempo; el video manda.
- */
+/** Cara de editor: monitor + línea de tiempo + herramientas; el video manda. */
 
 
 /** Un cuadro negro del tamaño del video (el negro de relleno que alarga el video). */
@@ -45,17 +37,6 @@ function urlNegro(ancho: number, alto: number): string {
 export function Editor({
   proyecto,
   progreso,
-  seleccion,
-  onSelect,
-  clip,
-  onCambiarClip,
-  onRenderClip,
-  renderizando,
-  editando,
-  generando,
-  onEditar,
-  onRenderizarEdicion,
-  onAbrirEdicion,
   onTranscribir,
   onCambiarTimeline,
   exportando,
@@ -65,29 +46,12 @@ export function Editor({
   onAviso,
   carpetaVideos,
   onMedios,
-  cola,
-  pendientesLote,
-  lote,
-  onRenderLote,
-  onAbrirSalida,
-  textoVacio,
   onPendienteAplicada
 }: {
   /** La versión nueva del agente ya se puso en la timeline: se quita de pendiente. */
   onPendienteAplicada: () => void
   proyecto: Project
   progreso: Progreso | null
-  seleccion: string
-  onSelect: (id: string) => void
-  clip: ClipSuggestion | undefined
-  onCambiarClip: (cambio: Partial<ClipSuggestion>) => void
-  onRenderClip: () => void
-  renderizando: boolean
-  editando: boolean
-  generando: boolean
-  onEditar: () => void
-  onRenderizarEdicion: () => void
-  onAbrirEdicion: () => void
   onTranscribir: () => void
   onCambiarTimeline: (timeline: Timeline) => void
   exportando: boolean
@@ -98,12 +62,6 @@ export function Editor({
   carpetaVideos?: string
   /** La biblioteca de medios cambió (el proceso principal la guarda). */
   onMedios: (medios: MedioProyecto[]) => void
-  cola: RenderJob[]
-  pendientesLote: number
-  lote: { indice: number; total: number } | null
-  onRenderLote: () => void
-  onAbrirSalida: (job: RenderJob) => void
-  textoVacio: string
 }) {
   // Los paneles del editor: la línea de tiempo dibuja en ellos su biblioteca, su inspector y el transporte.
   const [panelBiblioteca, setPanelBiblioteca] = useState<HTMLElement | null>(null)
@@ -170,7 +128,6 @@ export function Editor({
 
   /** La miniatura de cada fuente, para verla dentro de sus clips en la línea de tiempo. */
   const miniaturaDe = (fuente: string): string | undefined => {
-    if (proyecto.demo) return undefined
     if (fuente === 'principal') return proyecto.thumbnail ? mediaUrl(proyecto.id, proyecto.thumbnail) : undefined
     if (fuente === FUENTE_NEGRO) return urlNegro(proyecto.source.width, proyecto.source.height)
     const m = proyecto.medios?.find((x) => x.id === fuente)
@@ -472,7 +429,7 @@ export function Editor({
 
   /** Agrega varios archivos a la biblioteca y los pone al final de la timeline. */
   async function agregarMedios() {
-    if (agregando || proyecto.demo) return
+    if (agregando) return
     setAgregando(true)
     try {
       const r = await window.recorte.agregarMedios(proyecto.id)
@@ -523,7 +480,7 @@ export function Editor({
     return () => clearTimeout(t)
   }, [proyecto.id, donde])
 
-  /** Reemplaza la timeline entera (receta, momento): se puede deshacer. */
+  /** Reemplaza la timeline entera (todo el material de nuevo): se puede deshacer. */
   function llevarATimeline(nueva: Timeline) {
     reproductor.pausar()
     historial.aplicar(nueva)
@@ -554,7 +511,7 @@ export function Editor({
    */
   async function importarArchivos(archivos: File[], donde: Element | null, x: number, y: number) {
     const rutas = archivos.map((f) => window.recorte.rutaDeArchivo(f)).filter((r): r is string => Boolean(r))
-    if (!rutas.length || proyecto.demo) return
+    if (!rutas.length) return
     const carril = donde?.closest('.tl-carril')
     const lienzo = document.querySelector('.tl-lienzo')
     const pps = Number((lienzo as HTMLElement | null)?.dataset.pps) || 0
@@ -641,7 +598,7 @@ export function Editor({
       data-soltar="Suéltalos en la línea de tiempo, en el monitor o en la biblioteca"
       style={altoTL ? { gridTemplateRows: `minmax(0, 1fr) auto ${altoTL}px` } : undefined}
       onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes('Files') || proyecto.demo) return
+        if (!e.dataTransfer.types.includes('Files')) return
         e.preventDefault()
         e.dataTransfer.dropEffect = 'copy'
         if (!soltando) setSoltando(true)
@@ -667,12 +624,8 @@ export function Editor({
                 { nombre: 'Ir al principio', atajo: 'Inicio', accion: () => reproductor.buscar(0) },
                 { nombre: pantallaCompleta ? 'Salir de la pantalla completa' : 'Pantalla completa', atajo: 'F', accion: alternarPantalla },
                 { tipo: 'separador' },
-                ...(proyecto.demo
-                  ? []
-                  : [
-                      { nombre: 'Guardar este cuadro como imagen', atajo: 'Mayús+E', accion: () => void exportarCuadro() },
-                      { nombre: 'Congelar este cuadro', atajo: 'Mayús+F', accion: () => void congelar() }
-                    ])
+                { nombre: 'Guardar este cuadro como imagen', atajo: 'Mayús+E', accion: () => void exportarCuadro() },
+                { nombre: 'Congelar este cuadro', atajo: 'Mayús+F', accion: () => void congelar() }
               ])
             }
           >
@@ -717,11 +670,11 @@ export function Editor({
         fps={proyecto.source.fps > 0 && proyecto.source.fps <= 60 ? proyecto.source.fps : 30}
         paneles={{ biblioteca: panelBiblioteca, inspector: panelInspector, transporte: panelTransporte }}
         miniaturaDe={miniaturaDe}
-        urlDe={proyecto.demo ? undefined : (archivo) => mediaUrl(proyecto.id, archivo)}
-        portadaDe={proyecto.demo ? undefined : { proyectoId: proyecto.id, ancho: proyecto.source.width || 1920, alto: proyecto.source.height || 1080 }}
-        ondaDe={proyecto.demo ? undefined : (fuente) => `onda:${proyecto.id}:${fuente}`}
+        urlDe={(archivo) => mediaUrl(proyecto.id, archivo)}
+        portadaDe={{ proyectoId: proyecto.id, ancho: proyecto.source.width || 1920, alto: proyecto.source.height || 1080 }}
+        ondaDe={(fuente) => `onda:${proyecto.id}:${fuente}`}
         panelSubtitulos={
-          proyecto.demo ? undefined : <SubtitulosAnimados proyecto={proyecto} timeline={timeline} historial={historial} onMedios={onMedios} onAviso={onAviso} />
+          <SubtitulosAnimados proyecto={proyecto} timeline={timeline} historial={historial} onMedios={onMedios} onAviso={onAviso} />
         }
         panelMedios={
           <>
@@ -747,7 +700,7 @@ export function Editor({
             )}
             <MediosPanel
               proyecto={proyecto}
-              onVer={proyecto.demo ? undefined : (fuente) => setOrigen(fuente)}
+              onVer={(fuente) => setOrigen(fuente)}
               agregando={agregando}
               onAgregar={() => void agregarMedios()}
               onPoner={(fuente, donde) => {
@@ -756,12 +709,10 @@ export function Editor({
               }}
               onQuitar={(m) => void quitarMedio(m)}
             />
-            {!proyecto.demo && (
-              <button className="ed-fila" onClick={() => llevarATimeline(timelineInicial(proyecto.source.duration))} title="La línea de tiempo vuelve a ser el video completo">
-                <Icon name="film" size={14} />
-                <span>Todo el material a la línea de tiempo</span>
-              </button>
-            )}
+            <button className="ed-fila" onClick={() => llevarATimeline(timelineInicial(proyecto.source.duration))} title="La línea de tiempo vuelve a ser el video completo">
+              <Icon name="film" size={14} />
+              <span>Todo el material a la línea de tiempo</span>
+            </button>
             <SourceCard proyecto={proyecto} progreso={progreso} onTranscribir={onTranscribir} onPlay={() => reproductor.buscar(0)} />
           </>
         }
@@ -778,117 +729,77 @@ export function Editor({
               />
             )
           },
-          ...(proyecto.demo
-            ? []
-            : [
-                {
-                  id: 'multicam',
-                  nombre: 'Cámaras',
-                  icono: 'film' as const,
-                  contenido: (
-                    <PanelMulticam
-                      timeline={timeline}
-                      historial={historial}
-                      fuentes={fuentes}
-                      nombres={[
-                        { fuente: 'principal', nombre: proyecto.name },
-                        ...(proyecto.medios ?? []).filter((m) => m.tipo === 'video').map((m) => ({ fuente: m.id, nombre: m.nombre }))
-                      ]}
-                      tiempo={reproductor.tiempo}
-                      reproduciendo={reproductor.reproduciendo}
-                      duracionDe={(f) => (f === 'principal' ? proyecto.source.duration : duraciones[f] ?? 0)}
-                      sincronizar={(lista) => window.recorte.sincronizar(proyecto.id, lista)}
-                      sonidoUnico={async (n) => {
-                        const mc = timeline.multicam
-                        const inicio = inicioEscenaMulticam(timeline)
-                        if (!mc || inicio === null) throw new Error('El primer clip no es una de las tomas.')
-                        const a = mc.angulos[n]
-                        const dura = duracionTimeline(timeline)
-                        const r = await window.recorte.extraerAudio(proyecto.id, a.fuente, Math.max(0, inicio + a.desfase), inicio + a.desfase + dura)
-                        historial.aplicar(sonidoUnicoMulticam(timeline, r.archivo, r.nombre, r.duracion))
-                      }}
-                    />
-                  )
-                }
-              ]),
-          ...(proyecto.demo
-            ? []
-            : [
-                {
-                  id: 'graficos',
-                  nombre: 'Gráficos',
-                  icono: 'type' as const,
-                  contenido: (
-                    <PanelGraficos
-                      proyecto={proyecto}
-                      timeline={timeline}
-                      historial={historial}
-                      tiempo={reproductor.tiempo}
-                      capaElegida={elegido?.tipo === 'capa' ? timeline.capas?.find((c) => c.id === elegido.id) : undefined}
-                      onMedios={onMedios}
-                      onElegirCapa={(id) => elegir({ tipo: 'capa', id })}
-                      onAviso={onAviso}
-                    />
-                  )
-                },
-                {
-                  id: 'animadas',
-                  nombre: 'Animadas',
-                  icono: 'sparkles' as const,
-                  contenido: (
-                    <PanelPiezas
-                      proyecto={proyecto}
-                      timeline={timeline}
-                      historial={historial}
-                      tiempo={reproductor.tiempo}
-                      capaElegida={elegido?.tipo === 'capa' ? timeline.capas?.find((c) => c.id === elegido.id) : undefined}
-                      onMedios={onMedios}
-                      onElegirCapa={(id) => elegir({ tipo: 'capa', id })}
-                      onAviso={onAviso}
-                    />
-                  )
-                }
-              ]),
+          {
+            id: 'multicam',
+            nombre: 'Cámaras',
+            icono: 'film' as const,
+            contenido: (
+              <PanelMulticam
+                timeline={timeline}
+                historial={historial}
+                fuentes={fuentes}
+                nombres={[
+                  { fuente: 'principal', nombre: proyecto.name },
+                  ...(proyecto.medios ?? []).filter((m) => m.tipo === 'video').map((m) => ({ fuente: m.id, nombre: m.nombre }))
+                ]}
+                tiempo={reproductor.tiempo}
+                reproduciendo={reproductor.reproduciendo}
+                duracionDe={(f) => (f === 'principal' ? proyecto.source.duration : duraciones[f] ?? 0)}
+                sincronizar={(lista) => window.recorte.sincronizar(proyecto.id, lista)}
+                sonidoUnico={async (n) => {
+                  const mc = timeline.multicam
+                  const inicio = inicioEscenaMulticam(timeline)
+                  if (!mc || inicio === null) throw new Error('El primer clip no es una de las tomas.')
+                  const a = mc.angulos[n]
+                  const dura = duracionTimeline(timeline)
+                  const r = await window.recorte.extraerAudio(proyecto.id, a.fuente, Math.max(0, inicio + a.desfase), inicio + a.desfase + dura)
+                  historial.aplicar(sonidoUnicoMulticam(timeline, r.archivo, r.nombre, r.duracion))
+                }}
+              />
+            )
+          },
+          {
+            id: 'graficos',
+            nombre: 'Gráficos',
+            icono: 'type' as const,
+            contenido: (
+              <PanelGraficos
+                proyecto={proyecto}
+                timeline={timeline}
+                historial={historial}
+                tiempo={reproductor.tiempo}
+                capaElegida={elegido?.tipo === 'capa' ? timeline.capas?.find((c) => c.id === elegido.id) : undefined}
+                onMedios={onMedios}
+                onElegirCapa={(id) => elegir({ tipo: 'capa', id })}
+                onAviso={onAviso}
+              />
+            )
+          },
+          {
+            id: 'animadas',
+            nombre: 'Animadas',
+            icono: 'sparkles' as const,
+            contenido: (
+              <PanelPiezas
+                proyecto={proyecto}
+                timeline={timeline}
+                historial={historial}
+                tiempo={reproductor.tiempo}
+                capaElegida={elegido?.tipo === 'capa' ? timeline.capas?.find((c) => c.id === elegido.id) : undefined}
+                onMedios={onMedios}
+                onElegirCapa={(id) => elegir({ tipo: 'capa', id })}
+                onAviso={onAviso}
+              />
+            )
+          },
           {
             id: 'ia',
             nombre: 'IA',
             icono: 'sparkles',
             contenido: (
               <>
-                {!proyecto.demo && <PanelLimpieza timeline={timeline} historial={historial} transcript={proyecto.transcript} onAviso={onAviso} />}
-                {!proyecto.demo && <PanelAudio proyecto={proyecto} timeline={timeline} historial={historial} onBuscar={reproductor.buscar} onAviso={onAviso} />}
-                {/* Lo del flujo viejo de reels (receta del agente, clips sugeridos, cola de renders) solo sale si el proyecto lo usa. */}
-                {(proyecto.receta || editando) && (
-                  <>
-                  <span className="ed-seccion">Edición del agente</span>
-                  {proyecto.receta && (
-                    <button className="ed-fila" onClick={() => proyecto.receta && llevarATimeline(timelineDesdeReceta(proyecto.receta))}>
-                      <Icon name="layers" size={14} />
-                      <span>Llevar la edición del agente a la línea de tiempo</span>
-                    </button>
-                  )}
-                  <EdicionCard proyecto={proyecto} editando={editando} renderizando={renderizando} onEditar={onEditar} onRenderizar={onRenderizarEdicion} onAbrir={onAbrirEdicion} />
-                  </>
-                )}
-                {(proyecto.clips.length > 0 || proyecto.transcription === 'lista') && (
-                  <>
-                  <span className="ed-seccion">Clips que propone la IA ({proyecto.clips.length})</span>
-                  {clip && (
-                    <button className="ed-fila" onClick={() => llevarATimeline(timelineDesdeCortes([{ start: clip.start, end: clip.end }], clip.title))}>
-                      <Icon name="layers" size={14} />
-                      <span>Abrir «{clip.title}» en la línea de tiempo</span>
-                    </button>
-                  )}
-                  <ClipList clips={proyecto.clips} proyectoId={proyecto.demo ? undefined : proyecto.id} selected={seleccion} onSelect={onSelect} vacio={textoVacio} />
-                  {clip && <Inspector clip={clip} project={proyecto} onChange={onCambiarClip} onRender={onRenderClip} rendering={renderizando || lote !== null} />}
-                  </>
-                )}
-                {(cola.length > 0 || lote !== null) && (
-                  <>
-                  <span className="ed-seccion">Cola de renders ({cola.length})</span>
-                  <RenderQueue jobs={cola} pendientes={pendientesLote} lote={lote} onRenderLote={onRenderLote} onOpen={onAbrirSalida} />
-                  </>
-                )}
+                <PanelLimpieza timeline={timeline} historial={historial} transcript={proyecto.transcript} onAviso={onAviso} />
+                <PanelAudio proyecto={proyecto} timeline={timeline} historial={historial} onBuscar={reproductor.buscar} onAviso={onAviso} />
               </>
             )
           }
@@ -909,73 +820,57 @@ export function Editor({
         onElegir={elegir}
         varios={varios}
         onVarios={setVarios}
-        generarVoz={
-          proyecto.demo
-            ? undefined
-            : async (texto, voz) => {
-                try {
-                  return await window.recorte.vozFrase(proyecto.id, { texto, ...(voz ? { voz } : {}) })
-                } catch (error) {
-                  onAviso(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error))
-                  return null
-                }
-              }
-        }
-        grabarVoz={
-          proyecto.demo
-            ? undefined
-            : async (datos, texto) => {
-                try {
-                  return await window.recorte.vozGrabada(proyecto.id, datos, texto)
-                } catch (error) {
-                  onAviso(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error))
-                  return null
-                }
-              }
-        }
-        onCambiarArchivo={proyecto.demo ? undefined : (clipId) => void cambiarArchivo(clipId)}
-        onQuitarFondo={proyecto.demo ? undefined : (capaId) => void quitarFondo(capaId)}
-        onCongelar={proyecto.demo ? undefined : () => void congelar()}
-        onSepararAudio={proyecto.demo ? undefined : (clipId) => void separarAudioDe(clipId)}
-        onPalabrasDeVoces={proyecto.demo ? undefined : (archivos) => window.recorte.palabrasDeVoces(proyecto.id, archivos)}
+        generarVoz={async (texto, voz) => {
+          try {
+            return await window.recorte.vozFrase(proyecto.id, { texto, ...(voz ? { voz } : {}) })
+          } catch (error) {
+            onAviso(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error))
+            return null
+          }
+        }}
+        grabarVoz={async (datos, texto) => {
+          try {
+            return await window.recorte.vozGrabada(proyecto.id, datos, texto)
+          } catch (error) {
+            onAviso(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error))
+            return null
+          }
+        }}
+        onCambiarArchivo={(clipId) => void cambiarArchivo(clipId)}
+        onQuitarFondo={(capaId) => void quitarFondo(capaId)}
+        onCongelar={() => void congelar()}
+        onSepararAudio={(clipId) => void separarAudioDe(clipId)}
+        onPalabrasDeVoces={(archivos) => window.recorte.palabrasDeVoces(proyecto.id, archivos)}
         separando={separando}
-        onAnidar={proyecto.demo ? undefined : (ids) => void anidar(ids)}
+        onAnidar={(ids) => void anidar(ids)}
         anidando={anidando}
-        onExportarCuadro={proyecto.demo ? undefined : () => void exportarCuadro()}
+        onExportarCuadro={() => void exportarCuadro()}
         onPantallaCompleta={alternarPantalla}
         pantallaCompleta={pantallaCompleta}
-        seguirZona={proyecto.demo ? undefined : (fuente, pedido) => window.recorte.seguirZona(proyecto.id, fuente, pedido)}
+        seguirZona={(fuente, pedido) => window.recorte.seguirZona(proyecto.id, fuente, pedido)}
         sacandoCuadro={sacandoCuadro}
-        onEstabilizar={proyecto.demo ? undefined : (clipId) => void estabilizar(clipId)}
-        onSepararPersona={proyecto.demo ? undefined : (clipId) => void separarPersona(clipId)}
+        onEstabilizar={(clipId) => void estabilizar(clipId)}
+        onSepararPersona={(clipId) => void separarPersona(clipId)}
         separandoPersona={recortandoPersona}
-        onRecortarObjeto={proyecto.demo ? undefined : (clipId) => void recortarObjeto(clipId)}
-        onCambiarCielo={proyecto.demo ? undefined : (clipId, cielo) => void cambiarCielo(clipId, cielo)}
-        onBorrarObjeto={proyecto.demo ? undefined : (clipId) => void borrarObjeto(clipId)}
+        onRecortarObjeto={(clipId) => void recortarObjeto(clipId)}
+        onCambiarCielo={(clipId, cielo) => void cambiarCielo(clipId, cielo)}
+        onBorrarObjeto={(clipId) => void borrarObjeto(clipId)}
         estabilizando={estabilizando}
         congelando={congelando}
-        onAnimarCapa={proyecto.demo ? undefined : (capaId, tipo) => void animarCapa(capaId, tipo)}
+        onAnimarCapa={(capaId, tipo) => void animarCapa(capaId, tipo)}
         quitandoFondo={quitandoFondo}
-        medios={proyecto.demo ? undefined : (proyecto.medios ?? []).map((m) => ({ id: m.id, nombre: m.nombre, tipo: m.tipo, conAudio: m.conAudio }))}
+        medios={(proyecto.medios ?? []).map((m) => ({ id: m.id, nombre: m.nombre, tipo: m.tipo, conAudio: m.conAudio }))}
         duraciones={duraciones}
-        ponerSonido={
-          proyecto.demo
-            ? undefined
-            : async (incluido) => {
-                const r = await window.recorte.ponerSonido(proyecto.id, incluido)
-                if (r && !r.ok) onAviso(r.error ?? 'No pude poner el sonido.')
-                return r?.ok && r.sonido ? r.sonido : null
-              }
-        }
-        importarLut={
-          proyecto.demo
-            ? undefined
-            : async () => {
-                const r = await window.recorte.importarLut(proyecto.id)
-                if (r && !r.ok) onAviso(r.error ?? 'No pude cargar el LUT.')
-                return r?.ok && r.lut ? r.lut : null
-              }
-        }
+        ponerSonido={async (incluido) => {
+          const r = await window.recorte.ponerSonido(proyecto.id, incluido)
+          if (r && !r.ok) onAviso(r.error ?? 'No pude poner el sonido.')
+          return r?.ok && r.sonido ? r.sonido : null
+        }}
+        importarLut={async () => {
+          const r = await window.recorte.importarLut(proyecto.id)
+          if (r && !r.ok) onAviso(r.error ?? 'No pude cargar el LUT.')
+          return r?.ok && r.lut ? r.lut : null
+        }}
         importarMusica={async () => {
           const r = await window.recorte.importarMusica(proyecto.id)
           if (r && !r.ok) onAviso(r.error ?? 'No pude añadir la música.')

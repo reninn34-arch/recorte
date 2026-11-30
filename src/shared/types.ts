@@ -23,10 +23,6 @@ export interface MedioProyecto {
   proxy?: string
 }
 
-export type ClipStatus = 'sugerido' | 'elegido' | 'renderizando' | 'listo' | 'error'
-
-export type Encuadre = 'cara' | 'centro' | 'division'
-
 export type TranscriptionStatus = 'pendiente' | 'transcribiendo' | 'lista' | 'error'
 
 export interface SourceVideo {
@@ -53,21 +49,6 @@ export interface TranscriptSegment {
   words: Word[]
 }
 
-export interface ClipSuggestion {
-  id: string
-  start: number
-  end: number
-  title: string
-  hook: string
-  score: number
-  reason: string
-  status: ClipStatus
-  captionStyle: string
-  reframe: Encuadre
-  output?: string
-  cover?: string
-}
-
 export interface BrandKit {
   name: string
   primary: string
@@ -83,7 +64,6 @@ export interface Project {
   avisoEditor?: string
   source: SourceVideo
   transcript?: TranscriptSegment[]
-  clips: ClipSuggestion[]
   brand: BrandKit
   createdAt: number
   updatedAt: number
@@ -92,13 +72,6 @@ export interface Project {
   language?: string
   proxy?: string
   thumbnail?: string
-  demo?: boolean
-  /** Edición completa propuesta por un agente (fase 1). */
-  receta?: RecetaEdicion
-  /** MP4 de la receta ya renderizada. */
-  recetaSalida?: string
-  /** MP4 de un video creado desde cero con HyperFrames (fase 2). */
-  creacionSalida?: string
   /** La edición viva: lo que se ve en el monitor y lo que se exporta. */
   timeline?: Timeline
   /**
@@ -117,40 +90,6 @@ export interface Project {
    * generar imágenes y clips con Flow, la voz que narra y si pregunta antes.
    */
   chatAjustes?: AjustesCreacion
-}
-
-/**
- * Receta de edición: el documento que un agente produce para editar el material.
- * Todo lo que el agente decide cabe aquí; Recorte valida y ejecuta.
- */
-export interface RecetaEdicion {
-  titulo: string
-  /** Segmentos del material fuente, en orden de aparición en la edición. */
-  cortes: { start: number; end: number }[]
-  color?: {
-    /** -0.3 (más oscuro) a 0.3 (más claro). */
-    brillo?: number
-    /** 0.6 (plano) a 1.6 (punchy). */
-    contraste?: number
-    /** 0 (blanco y negro) a 2.5 (muy vivo). */
-    saturacion?: number
-  }
-  /** 0.75 a 1.5; 1 deja la velocidad original. */
-  velocidad?: number
-  /** Entre cortes: corte seco o fundido cruzado de 0,4 s. */
-  transicion?: 'corte' | 'fundido'
-  captions: boolean
-  /** Explicación del agente en lenguaje humano, para la vista de revisión. */
-  resumen?: string
-}
-
-export interface RenderJob {
-  id: string
-  clipId: string
-  title: string
-  progress: number
-  status: 'en cola' | 'renderizando' | 'listo' | 'error'
-  output?: string
 }
 
 /**
