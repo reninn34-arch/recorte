@@ -3942,6 +3942,35 @@ export function TimelineEditor({
                 </span>
               </div>
             ))}
+            {!(capaElegida.redondeo || capaElegida.borde || capaElegida.sombraCapa) && (
+              <>
+                {(
+                  [
+                    ['x', 'Ancla ←→'],
+                    ['y', 'Ancla ↑↓']
+                  ] as const
+                ).map(([eje, nombre]) => (
+                  <div key={eje} className="tl-ajuste aj en-linea" title="El punto de la capa desde el que gira y crece (un brazo, desde el hombro). 50 % es el centro.">
+                    <span>
+                      <span className="tl-ajuste-nombre">{nombre}</span>
+                      <ValorArrastrable
+                        nombre={nombre}
+                        valor={Math.round((capaElegida.ancla?.[eje] ?? 0.5) * 100)}
+                        min={0}
+                        max={100}
+                        paso={1}
+                        formato={(v) => `${Math.round(v)} %`}
+                        porDefecto={50}
+                        onEmpezar={empezarAjuste}
+                        onCambio={(v) =>
+                          deslizar(cambiarCapa(timeline, capaElegida.id, { ancla: { x: capaElegida.ancla?.x ?? 0.5, y: capaElegida.ancla?.y ?? 0.5, [eje]: v / 100 } }, medidas))
+                        }
+                      />
+                    </span>
+                  </div>
+                ))}
+              </>
+            )}
             <div className="ed-opciones" role="group" aria-label="Voltear y recortar">
               <button className="chip" onClick={() => historial.aplicar(cambiarCapa(timeline, capaElegida.id, { x: 0.5, y: 0.5 }, medidas))}>
                 Centrar

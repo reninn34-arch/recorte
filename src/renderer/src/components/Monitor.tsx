@@ -61,6 +61,7 @@ import {
   SOMBRA_CAPA,
   porPalabras,
   letraDe,
+  anclaDe,
   salidaTexto,
   bucleTexto,
   textoEn,
@@ -798,6 +799,8 @@ export function Monitor({
                   top: `${y * 100}%`,
                   width: `${ancho * 100}%`,
                   transform: `translate(-50%, -50%) rotate(${b && !b.fin && b.giro !== undefined ? b.giro : e.giro}deg) scale(${e.escala})`,
+                  // El punto de anclaje: la capa gira y crece alrededor de él (sin él, de su centro).
+                  ...(anclaDe(c) ? { transformOrigin: `${anclaDe(c)!.x * 100}% ${anclaDe(c)!.y * 100}%` } : {}),
                   opacity: e.opacidad,
                   mixBlendMode: (MODOS_FUSION.find((m) => m.id === c.fusion)?.css ?? undefined) as React.CSSProperties['mixBlendMode'],
                   filter: `${sombra}${borrosa > 0.005 ? ` blur(${(borrosa * DESENFOQUE_MAX * cw).toFixed(2)}px)` : ''}`.trim() || undefined

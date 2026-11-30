@@ -1024,6 +1024,12 @@ export interface CapaTL {
   desde?: number
   /** Giro al empezar, en grados (positivo = a favor del reloj). */
   giro?: number
+  /**
+   * El punto de anclaje: el punto de la capa (en fracción de ella: 0,0 su esquina de arriba a la izquierda, 1,1 la de abajo a la
+   * derecha) alrededor del cual gira y crece. Sin él, el centro. Sirve para armar un personaje con piezas (un brazo gira desde el
+   * hombro). x e y siguen siendo donde va el centro de la capa sin girar. No vale con esquinas redondeadas, borde o sombra (ver anclaDe).
+   */
+  ancla?: { x: number; y: number }
   /** Si se mueve: dónde, de qué tamaño y con qué giro termina (si no, se queda quieta). */
   fin?: FinCapa
   /**
@@ -2402,6 +2408,7 @@ export function normalizarCapas(entrada: unknown, total: number, medios: Record<
       ...(c.fusion && MODOS_FUSION.some((m) => m.id === c.fusion) ? { fusion: c.fusion } : {}),
       ...(normalizarSigue(c.sigue) ? { sigue: normalizarSigue(c.sigue) } : {}),
       ...(normalizarRecorte(c.recorte) ? { recorte: normalizarRecorte(c.recorte) } : {}),
+      ...(normalizarAncla(c.ancla) ? { ancla: normalizarAncla(c.ancla) } : {}),
       ...(c.voltearH === true ? { voltearH: true } : {}),
       ...(c.voltearV === true ? { voltearV: true } : {}),
       ...(typeof c.orden === 'number' && Number.isFinite(c.orden) && Math.round(c.orden) !== 0 ? { orden: Math.max(-999, Math.min(999, Math.round(c.orden))) } : {}),
@@ -4333,6 +4340,23 @@ export function capaNueva(
   )
 }
 
+/** El punto de anclaje limpio: dentro de la capa (0 a 1); el centro no se guarda. */
+function normalizarAncla(a: unknown): { x: number; y: number } | undefined {
+  if (!a || typeof a !== 'object') return undefined
+  const { x, y } = a as { x?: unknown; y?: unknown }
+  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return undefined
+  const p = { x: Math.round(pinza(x, 0, 1) * 1000) / 1000, y: Math.round(pinza(y, 0, 1) * 1000) / 1000 }
+  return Math.abs(p.x - 0.5) < 0.0005 && Math.abs(p.y - 0.5) < 0.0005 ? undefined : p
+}
+
+/**
+ * El punto de anclaje que vale: el de la capa, salvo que lleve esquinas redondeadas, borde o sombra (esas se dibujan en un marco
+ * aparte y el MP4 no sabría dónde queda el punto). El monitor y el MP4 usan esta misma función.
+ */
+export function anclaDe(c: Pick<CapaTL, 'ancla' | 'redondeo' | 'borde' | 'sombraCapa'>): { x: number; y: number } | undefined {
+  return c.ancla && !c.redondeo && !c.borde && !c.sombraCapa ? c.ancla : undefined
+}
+
 export function cambiarCapa(tl: Timeline, id: string, cambio: Partial<Omit<CapaTL, 'id'>>, medios: Record<string, number>): Timeline {
   if (!tl.capas?.some((c) => c.id === id)) return tl
   const capas = normalizarCapas(
@@ -4346,6 +4370,7 @@ export function cambiarCapa(tl: Timeline, id: string, cambio: Partial<Omit<CapaT
       if ('animada' in cambio && !cambio.animada) delete nueva.animada
       if ('profundidad' in cambio && cambio.profundidad == null) delete nueva.profundidad
       if ('claves' in cambio && !cambio.claves) delete nueva.claves
+      if ('ancla' in cambio && !cambio.ancla) delete nueva.ancla
       if ('fusion' in cambio && !cambio.fusion) delete nueva.fusion
       if ('sigue' in cambio && !cambio.sigue) delete nueva.sigue
       return nueva
