@@ -3,6 +3,7 @@ import type { Project } from '../../../shared/types'
 import { Icon } from '../Icons'
 import { mediaUrl } from '../media'
 import { LienzoLut } from './LienzoLut'
+import { escenaMotorMonitor, LienzoMotor } from './LienzoMotor'
 import { Medidores } from './Medidores'
 import { aplicarCadena } from '../audio'
 import type { VistaPrevia } from '../hooks/vistaprevia'
@@ -69,6 +70,8 @@ import {
   textoEn,
   cambiarTextoEn,
   DESENFOQUE_TEXTO,
+  FUENTE_NEGRO,
+  FUENTE_PRINCIPAL,
   type RecorteCapa
 } from '../../../shared/timeline'
 import { useMusica, useSincronizar, useTamano, useVoces, type FuentesVista, type Historial, type Reproductor } from '../hooks/timeline'
@@ -386,6 +389,45 @@ export function Monitor({
       }
       return !v
     })
+  // El monitor con el motor (en prueba): el clip lo pinta la tarjeta gráfica igual que el MP4, cuando sabe pintarlo
+  // todo. Se recuerda si estaba encendido.
+  const [verMotor, setVerMotor] = useState(() => {
+    try {
+      return localStorage.getItem('recorte:motorMonitor') === '1'
+    } catch {
+      return false
+    }
+  })
+  const [falloMotor, setFalloMotor] = useState<string | null>(null)
+  const alternarMotor = () =>
+    setVerMotor((v) => {
+      try {
+        localStorage.setItem('recorte:motorMonitor', v ? '0' : '1')
+      } catch {
+        // Sin almacenamiento, dura lo que dura la sesión.
+      }
+      return !v
+    })
+  // Lo que mide cada fuente (el motor encuadra con las medidas del original, no con las de la copia ligera).
+  const medidasMotor = useMemo(() => {
+    const m: Record<string, { w: number; h: number }> = {}
+    const { width: w, height: h } = proyecto.source
+    if (w && h) m[FUENTE_PRINCIPAL] = m[FUENTE_NEGRO] = { w, h }
+    for (const x of proyecto.medios ?? []) if (x.ancho && x.alto) m[x.id] = { w: x.ancho, h: x.alto }
+    return m
+  }, [proyecto.source, proyecto.medios])
+  const fpsMotor = proyecto.source.fps || 30
+  // Con el motor solo cuando pinta este momento igual que el MP4: un clip sin transición, sin zonas, sin LUT…
+  const usaMotor =
+    verMotor &&
+    !falloMotor &&
+    !vacia &&
+    !vistaAhora &&
+    !tr &&
+    !conLut &&
+    !clipActual?.zonas?.length &&
+    cw > 0 &&
+    escenaMotorMonitor(vista, reproductor.tiempo, { ancho: Math.round(cw), alto: Math.round(ch), medidas: medidasMotor, fps: fpsMotor }) !== null
   const capas = vistaAhora ? [] : capasEn(vista, reproductor.tiempo)
   const [soltando, setSoltando] = useState(false)
 
@@ -617,6 +659,20 @@ export function Monitor({
           {/* El video va en un lienzo del tamaño exacto del cuadro y que recorta lo que sobra: así el zoom y las
               transiciones (un barrido, el círculo) se mueven dentro del cuadro y no por el negro de los lados. */}
           <div className="monitor-lienzo" style={cw > 0 ? { width: cw, height: ch, filter: filtroAjuste } : undefined}>
+            {/* Con el motor: el clip pintado por la tarjeta gráfica, debajo de lo demás (el video y la foto, ocultos). */}
+            {usaMotor && (
+              <LienzoMotor
+                vista={vista}
+                tiempo={reproductor.tiempo}
+                medidas={medidasMotor}
+                fps={fpsMotor}
+                fuente={() => (enImagen ? imagenRef.current : reproductor.videos[reproductor.activo]?.current ?? null)}
+                onFallo={(motivo) => {
+                  console.warn('[motor] el monitor vuelve a verse como siempre:', motivo)
+                  setFalloMotor(motivo)
+                }}
+              />
+            )}
             {/* Durante una transición, la foto del clip anterior queda debajo (sale empujada, se acerca o se
                 funde), como en el MP4: sin ella, cada corte con transición parpadeaba a negro. */}
             <div className="monitor-pila">
@@ -656,11 +712,11 @@ export function Monitor({
                   data-pista-audio="video"
                   crossOrigin="anonymous"
                   preload="auto"
-                  style={{ ...estiloImagen, visibility: vacia || enImagen || reproductor.activo !== i || conLut ? 'hidden' : 'visible' }}
+                  style={{ ...estiloImagen, visibility: vacia || enImagen || reproductor.activo !== i || conLut || usaMotor ? 'hidden' : 'visible' }}
                   {...reproductor.eventos}
                 />
               ))}
-              {enImagen && <img ref={imagenRef} className="monitor-imagen" src={reproductor.imagen!} alt="" crossOrigin="anonymous" style={{ ...estiloImagen, ...(conLut ? { visibility: 'hidden' } : {}) }} />}
+              {enImagen && <img ref={imagenRef} className="monitor-imagen" src={reproductor.imagen!} alt="" crossOrigin="anonymous" style={{ ...estiloImagen, ...(conLut || usaMotor ? { visibility: 'hidden' } : {}) }} />}
               {/* Con LUT: el cuadro pasa por él con WebGL (el mismo LUT que el MP4) y tapa al video o la foto. */}
               {conLut && (
                 <LienzoLut
@@ -971,6 +1027,24 @@ export function Monitor({
           }}
         >
           <Icon name="zonaSegura" size={14} />
+        </button>
+      )}
+      {src && !vacia && (
+        <button
+          className={`monitor-medidores-boton monitor-motor-boton ${verMotor && !falloMotor ? 'is-on' : ''}`}
+          title={
+            falloMotor
+              ? `Motor nuevo (prueba): no funciona en este equipo (${falloMotor}).`
+              : 'Motor nuevo (prueba): el clip se ve pintado por la tarjeta gráfica, igual que en el MP4. Lo que aún no sabe pintar (transiciones, LUT, zonas) se ve como siempre.'
+          }
+          aria-pressed={verMotor && !falloMotor}
+          disabled={Boolean(falloMotor)}
+          onClick={(e) => {
+            e.stopPropagation()
+            alternarMotor()
+          }}
+        >
+          <Icon name="sparkles" size={14} />
         </button>
       )}
       {verMedidores && src && !vacia && (
