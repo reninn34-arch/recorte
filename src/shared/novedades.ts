@@ -40,7 +40,7 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
-    version: '0.7.0',
+    version: '0.6.4',
     fecha: '2026-12-01',
     resumen: 'Un solo motor: el monitor y el MP4 se pintan con la tarjeta gráfica, así que lo que ves al editar es lo que sale. Y el video del agente llega al editor listo para retocar.',
     novedades: [
