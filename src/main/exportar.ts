@@ -612,9 +612,10 @@ async function exportarTimelineAhora(
   // El motor (fase 2): si lo piden y sabe pintar toda la pista de video, la pinta él con la tarjeta gráfica y FFmpeg
   // solo pone encima lo demás (capas, rótulos, subtítulos, filtros) y el sonido. Si algo falla, sigue el camino de siempre.
   let videoMotor: string | null = null
-  // Las capas de encima también, si sabe pintarlas todas y no hay textos «detrás» (que van entre el video y las capas).
+  // Las capas de encima también, si sabe pintarlas todas. Los textos «detrás» van entre el video y las capas: el motor
+  // los pone si los pintó el motor de textos (si no, van con libass y las capas, con FFmpeg).
   const capasMotor =
-    Boolean(timeline.capas?.length) && faltanEnCapas(timeline).length === 0 && !timeline.textos.some((t) => t.detras && t.texto.trim())
+    Boolean(timeline.capas?.length) && faltanEnCapas(timeline).length === 0 && (Boolean(capasTexto.detras) || !timeline.textos.some((t) => t.detras && t.texto.trim()))
   if (opciones.motor && !opciones.soloAudio && hayPintorMotor() && faltanEnTimeline(timeline).length === 0) {
     try {
       const fuentes: Record<string, FuenteMotor> = {}
@@ -642,7 +643,7 @@ async function exportarTimelineAhora(
       }
       const ruta = join(carpeta, 'motor-video.mkv')
       onProgreso(antesDelVideo, 'Pintando con el motor')
-      await pintarVideoMotor({ timeline, fuentes, ancho, alto, fps, formato: opciones.formato, capas: capasMotor, luts, salida: ruta, onProgreso: (x) => onProgreso(antesDelVideo + x * (0.6 - antesDelVideo), 'Pintando con el motor') })
+      await pintarVideoMotor({ timeline, fuentes, ancho, alto, fps, formato: opciones.formato, capas: capasMotor, debajo: capasMotor ? capasTexto.detras : undefined, luts, salida: ruta, onProgreso: (x) => onProgreso(antesDelVideo + x * (0.6 - antesDelVideo), 'Pintando con el motor') })
       videoMotor = ruta
     } catch (error) {
       console.warn('[motor] no pude pintar con el motor; exporto como siempre:', error)
@@ -990,7 +991,8 @@ async function exportarTimelineAhora(
   // Lo que va encima (imágenes, logos, íconos, tomas de apoyo): cada capa en su sitio, su tamaño y
   // su entrada, igual que en el monitor. Va debajo de los rótulos.
   let capaBase = '[vcat]'
-  if (capasTexto.detras) {
+  // Con las capas del motor, los textos «detrás» ya vienen pintados en el video (debajo de ellas).
+  if (capasTexto.detras && !(videoMotor && capasMotor)) {
     ponerTextos('[vcat]', capasTexto.detras, '[vcatTxDetras]')
     capaBase = '[vcatTxDetras]'
   }
