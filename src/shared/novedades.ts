@@ -40,6 +40,38 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.7.0',
+    fecha: '2026-12-01',
+    resumen: 'Un solo motor: el monitor y el MP4 se pintan con la tarjeta gráfica, así que lo que ves al editar es lo que sale. Y el video del agente llega al editor listo para retocar.',
+    novedades: [
+      {
+        icono: 'sparkles',
+        titulo: 'Lo que ves es lo que sale',
+        texto: 'El monitor y la exportación usan el mismo motor con la tarjeta gráfica: color, LUT, zonas, zoom, cámara, capas y transiciones se ven igual al editar que en el MP4. Si tu equipo no puede, se usa el camino de siempre.'
+      },
+      {
+        icono: 'layers',
+        titulo: 'Capas con todos sus efectos',
+        texto: 'Esquinas redondeadas, borde, sombra, desenfoque, modos de fusión, la escena 2.5D y los textos «detrás» salen en el MP4 tal como en el monitor.'
+      },
+      {
+        icono: 'film',
+        titulo: 'Transiciones fieles',
+        texto: 'Las 38 transiciones (barridos, círculos, reloj, nube, zoom…) se ven en el monitor como en el video final.'
+      },
+      {
+        icono: 'type',
+        titulo: 'Rótulos idénticos',
+        texto: 'Los rótulos del MP4 se dibujan con lo mismo que el monitor: misma letra, mismo tamaño y misma animación.'
+      },
+      {
+        icono: 'wand',
+        titulo: 'El video del agente, editable',
+        texto: 'Lo que arma el agente (también los videos 3D) llega al editor con el titular, los textos, la voz, la música y el cierre en sus pistas, listo para retocar. Y «Llenar el cuadro» en cada clip.'
+      }
+    ]
+  },
+  {
     version: '0.6.3',
     fecha: '2026-11-30',
     resumen: 'Un editor más ordenado: un solo menú, el inspector por pestañas, «Modo Pro» para las herramientas avanzadas y un monitor más grande. Y estabilizar y exportar funcionan con el FFmpeg más nuevo.',
