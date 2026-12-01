@@ -251,6 +251,7 @@ export function Monitor({
   const salidas = useCuadrosSalida(proyecto, timeline)
   const claveSale = tr && ubicado ? salidas.clave(ubicado.indice) : null
   const clipPrevio = tr && ubicado ? timeline.clips[ubicado.indice - 1] : undefined
+  const salidaLista = claveSale && salidas.listas[claveSale] ? mediaUrl(proyecto.id, salidas.listas[claveSale]) : null
   const previoUrl = claveSale && salidas.listas[claveSale]
     ? mediaUrl(proyecto.id, salidas.listas[claveSale])
     : clipPrevio && fuentes[clipPrevio.fuente]?.tipo === 'imagen'
@@ -406,11 +407,12 @@ export function Monitor({
     !falloMotor &&
     !vacia &&
     !vistaAhora &&
-    !tr &&
+    // En una transición, con el último cuadro ya hecho del clip que sale (hasta tenerlo, se ve como siempre).
+    (!tr || Boolean(salidaLista)) &&
     // Mientras se arrastra una zona, se ve como siempre (el motor la pinta donde estaba hasta soltarla).
     !zonaMovida &&
     cw > 0 &&
-    escenaMotorMonitor(vista, reproductor.tiempo, { ancho: Math.round(cw), alto: Math.round(ch), medidas: medidasMotor, fps: fpsMotor }) !== null
+    escenaMotorMonitor(vista, reproductor.tiempo, { ancho: Math.round(cw), alto: Math.round(ch), medidas: medidasMotor, fps: fpsMotor, conPrevio: Boolean(salidaLista) }) !== null
   const capas = vistaAhora ? [] : capasEn(vista, reproductor.tiempo)
   const [soltando, setSoltando] = useState(false)
 
@@ -650,6 +652,7 @@ export function Monitor({
                 medidas={medidasMotor}
                 fps={fpsMotor}
                 urlDe={(archivo) => mediaUrl(proyecto.id, archivo)}
+                previo={tr ? salidaLista : null}
                 fuente={() => (enImagen ? imagenRef.current : reproductor.videos[reproductor.activo]?.current ?? null)}
                 onFallo={(motivo) => {
                   console.warn('[motor] el monitor vuelve a verse como siempre:', motivo)
@@ -660,7 +663,7 @@ export function Monitor({
             {/* Durante una transición, la foto del clip anterior queda debajo (sale empujada, se acerca o se
                 funde), como en el MP4: sin ella, cada corte con transición parpadeaba a negro. */}
             <div className="monitor-pila">
-            {tr && (
+            {tr && !usaMotor && (
               <div className="monitor-transicion-fondo" style={{ background: tr.fondo }}>
                 {previoUrl && tr.sale.visible && (
                   <img
@@ -676,7 +679,7 @@ export function Monitor({
                 )}
               </div>
             )}
-            {tr && (tr.entra.desenfoqueX > 0 || tr.sale.desenfoqueX > 0) && (
+            {tr && !usaMotor && (tr.entra.desenfoqueX > 0 || tr.sale.desenfoqueX > 0) && (
               <svg className="monitor-curvas" width="0" height="0" aria-hidden="true" focusable="false">
                 {(['entra', 'sale'] as const).map((k) => (
                   <filter key={k} id={`${idTransicion}-${k}`} x="-50%" width="200%">
@@ -685,7 +688,7 @@ export function Monitor({
                 ))}
               </svg>
             )}
-            <div className="monitor-transicion" style={tr ? estiloCapaTransicion(tr.entra, `${idTransicion}-entra`, cw, 1) : undefined}>
+            <div className="monitor-transicion" style={tr && !usaMotor ? estiloCapaTransicion(tr.entra, `${idTransicion}-entra`, cw, 1) : undefined}>
             <div className="monitor-movimiento" style={movimiento}>
               {/* Dos <video>: mientras uno suena, el otro ya está en el clip que sigue, y en el corte solo se cambia. */}
               {([0, 1] as const).map((i) => (

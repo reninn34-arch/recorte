@@ -312,6 +312,135 @@ void main() {
   color = suma / float(2 * radio + 1);
 }`
 
+// Una transición entre dos clips ya pintados (A sale, B entra), como xfade de FFmpeg (libavfilter/vf_xfade.c): con
+// su progreso P (1 al empezar, 0 al acabar) y en píxeles enteros (x, y desde arriba a la izquierda).
+const TRANSICION = `#version 300 es
+precision highp float;
+precision highp int;
+out vec4 color;
+uniform sampler2D A;
+uniform sampler2D B;
+uniform int tipo;
+uniform float P;
+uniform ivec2 tam;
+vec3 a(int x, int y) { return texelFetch(A, ivec2(x, tam.y - 1 - y), 0).rgb; }
+vec3 b(int x, int y) { return texelFetch(B, ivec2(x, tam.y - 1 - y), 0).rgb; }
+// mix y smoothstep como los de xfade (su mix es a·m + b·(1−m)).
+vec3 mezcla(vec3 p, vec3 q, float m) { return p * m + q * (1.0 - m); }
+float suave(float e0, float e1, float v) { float t = clamp((v - e0) / (e1 - e0), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+int envolver(int i, int n) { return int(mod(float(i), float(n))); }
+float gris(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+float nube(float u, float v) {
+  return 0.5 + 0.18 * (sin(7.1 * u + 2.0 * sin(5.3 * v)) + sin(6.7 * v + 2.0 * sin(4.9 * u + 1.3)) + 0.5 * sin(11.3 * (u + v) + 0.7) + 0.25 * sin(23.7 * u - 17.9 * v + 2.1));
+}
+void main() {
+  int W = tam.x, H = tam.y;
+  int x = int(gl_FragCoord.x);
+  int y = H - 1 - int(gl_FragCoord.y);
+  float fw = float(W), fh = float(H);
+  vec3 A0 = a(x, y), B0 = b(x, y);
+  vec3 r = A0;
+  const float fase = 0.2;
+  if (tipo == 1) r = mezcla(A0, B0, P);
+  else if (tipo == 2 || tipo == 3) {
+    // xfade usa Y = 0 y Y = 255 (más negro que el negro y más blanco que el blanco en video de rango limitado).
+    vec3 bg = vec3(tipo == 2 ? -16.0 / 219.0 : 239.0 / 219.0);
+    r = mezcla(mezcla(A0, bg, suave(1.0 - fase, 1.0, P)), mezcla(bg, B0, suave(fase, 1.0, P)), P);
+  } else if (tipo == 4) {
+    r = mezcla(mezcla(A0, vec3(gris(A0)), suave(1.0 - fase, 1.0, P)), mezcla(vec3(gris(B0)), B0, suave(fase, 1.0, P)), P);
+  } else if (tipo == 6) { int z = int(fw * P); r = x > z ? B0 : A0; }
+  else if (tipo == 7) { int z = int(fw * (1.0 - P)); r = x > z ? A0 : B0; }
+  else if (tipo == 8) { int z = int(fh * P); r = y > z ? B0 : A0; }
+  else if (tipo == 9) { int z = int(fh * (1.0 - P)); r = y > z ? A0 : B0; }
+  else if (tipo >= 10 && tipo <= 21) {
+    // Empujar (slide), tapar (cover) y destapar (reveal).
+    bool h = tipo == 10 || tipo == 11 || tipo == 14 || tipo == 15 || tipo == 18 || tipo == 19;
+    bool menos = tipo == 10 || tipo == 12 || tipo == 14 || tipo == 16 || tipo == 18 || tipo == 20;
+    int n = h ? W : H;
+    int z = int((menos ? -P : P) * float(n));
+    int zi = z + (h ? x : y);
+    int zz = envolver(zi, n);
+    bool dentro = zi >= 0 && zi < n;
+    ivec2 q = h ? ivec2(zz, y) : ivec2(x, zz);
+    if (tipo <= 13) r = dentro ? b(q.x, q.y) : a(q.x, q.y);
+    else if (tipo <= 17) r = dentro ? b(q.x, q.y) : A0;
+    else r = dentro ? B0 : a(q.x, q.y);
+  } else if (tipo >= 22 && tipo <= 25) {
+    float sm = tipo == 22 ? 1.0 + float(x) / fw - P * 2.0
+      : tipo == 23 ? 1.0 + (fw - 1.0 - float(x)) / fw - P * 2.0
+      : tipo == 24 ? 1.0 + float(y) / fh - P * 2.0
+      : 1.0 + (fh - 1.0 - float(y)) / fh - P * 2.0;
+    r = mezcla(B0, A0, suave(0.0, 1.0, sm));
+  } else if (tipo == 26 || tipo == 27) {
+    float z = length(vec2(float(W / 2), float(H / 2)));
+    float p = ((tipo == 26 ? P : 1.0 - P) - 0.5) * 3.0;
+    float sm = length(vec2(float(x - W / 2), float(y - H / 2))) / z + p;
+    r = tipo == 26 ? mezcla(A0, B0, suave(0.0, 1.0, sm)) : mezcla(B0, A0, suave(0.0, 1.0, sm));
+  } else if (tipo == 28) {
+    float z = pow(2.0 * abs(P - 0.5), 3.0) * length(vec2(float(W / 2), float(H / 2)));
+    float dist = length(vec2(float(x - W / 2), float(y - H / 2)));
+    r = z < dist ? vec3(0.0) : (P < 0.5 ? B0 : A0);
+  } else if (tipo == 29) {
+    int zh = int(abs(P - 0.5) * fh);
+    int zw = int(abs(P - 0.5) * fw);
+    bool dentro = abs(x - W / 2) < zw && abs(y - H / 2) < zh;
+    r = !dentro ? vec3(0.0) : (P < 0.5 ? B0 : A0);
+  } else if (tipo == 30) {
+    float sm = atan(float(x - W / 2), float(y - H / 2)) - (P - 0.5) * (3.14159265358979 * 2.5);
+    r = mezcla(B0, A0, suave(0.0, 1.0, sm));
+  } else if (tipo >= 31 && tipo <= 34) {
+    float h2 = fh / 2.0, w2 = fw / 2.0;
+    float sm = tipo == 31 ? 2.0 - abs((float(y) - h2) / h2) - P * 2.0
+      : tipo == 32 ? 1.0 + abs((float(y) - h2) / h2) - P * 2.0
+      : tipo == 33 ? 2.0 - abs((float(x) - w2) / w2) - P * 2.0
+      : 1.0 + abs((float(x) - w2) / w2) - P * 2.0;
+    r = mezcla(B0, A0, suave(0.0, 1.0, sm));
+  } else if (tipo == 35) {
+    float z = P > 0.0 ? 0.5 + (float(y) / fh - 0.5) / P : -1.0;
+    r = z < 0.0 || z > 1.0 ? B0 : a(x, int(floor(z * (fh - 1.0) + 0.5)));
+  } else if (tipo == 36) {
+    float z = P > 0.0 ? 0.5 + (float(x) / fw - 0.5) / P : -1.0;
+    r = z < 0.0 || z > 1.0 ? B0 : a(int(floor(z * (fw - 1.0) + 0.5)), y);
+  } else if (tipo == 37) {
+    float zf = suave(0.5, 1.0, P);
+    float u = 0.5 + (float(x) / fw - 0.5) * zf;
+    float v = 0.5 + (float(y) / fh - 0.5) * zf;
+    vec3 zv = a(int(ceil(u * (fw - 1.0))), int(ceil(v * (fh - 1.0))));
+    r = mezcla(zv, B0, suave(0.0, 0.5, P));
+  } else if (tipo == 38) {
+    float k = clamp(((1.0 - P) * 1.15 - nube(float(x) / fw, float(y) / fh)) / 0.15, 0.0, 1.0);
+    r = A0 + (B0 - A0) * k;
+  }
+  color = vec4(r, 1.0);
+}`
+
+// La transición «desenfoque» (hblur de xfade): la mezcla de los dos (tipo 0), su suma acumulada por filas (tipo 1,
+// de `paso` en `paso`) y la media de cada ventana de `ventana` píxeles hacia la derecha (tipo 2).
+const BORRON = `#version 300 es
+precision highp float;
+precision highp int;
+out vec4 color;
+uniform sampler2D A;
+uniform sampler2D B;
+uniform sampler2D S;
+uniform int tipo;
+uniform float P;
+uniform int paso;
+uniform int ventana;
+uniform int W;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  if (tipo == 0) color = vec4(texelFetch(A, p, 0).rgb * P + texelFetch(B, p, 0).rgb * (1.0 - P), 1.0);
+  else if (tipo == 1) color = texelFetch(S, p, 0) + (p.x >= paso ? texelFetch(S, ivec2(p.x - paso, p.y), 0) : vec4(0.0));
+  else {
+    int fin = min(p.x + ventana, W) - 1;
+    vec4 suma = texelFetch(S, ivec2(fin, p.y), 0) - (p.x > 0 ? texelFetch(S, ivec2(p.x - 1, p.y), 0) : vec4(0.0));
+    color = vec4(suma.rgb / float(fin - p.x + 1), 1.0);
+  }
+}`
+
+const TIPOS_TRANSICION = ['fade', 'fadeblack', 'fadewhite', 'fadegrays', 'hblur', 'wipeleft', 'wiperight', 'wipeup', 'wipedown', 'slideleft', 'slideright', 'slideup', 'slidedown', 'coverleft', 'coverright', 'coverup', 'coverdown', 'revealleft', 'revealright', 'revealup', 'revealdown', 'smoothleft', 'smoothright', 'smoothup', 'smoothdown', 'circleopen', 'circleclose', 'circlecrop', 'rectcrop', 'radial', 'horzopen', 'horzclose', 'vertopen', 'vertclose', 'squeezeh', 'squeezev', 'zoomin', 'custom']
+
 interface Programa {
   p: WebGLProgram
   u: (nombre: string) => WebGLUniformLocation | null
@@ -326,6 +455,12 @@ export class Pintor {
   private caja: Programa
   private difuminar: Programa
   private componer: Programa
+  private transicion: Programa
+  private borron: Programa
+  /** Los dos clips de una transición, cada uno en su cuadro (y, para «desenfoque», dos de sumas en 32 bits). */
+  private trCuadros: { tex: WebGLTexture; fb: WebGLFramebuffer }[] = []
+  private trSumas: { tex: WebGLTexture; fb: WebGLFramebuffer }[] = []
+  private trTam = { w: 0, h: 0 }
   private fondo: WebGLTexture | null = null
   private texFuente: WebGLTexture
   private texCurvas: WebGLTexture
@@ -344,10 +479,12 @@ export class Pintor {
     this.caja = this.programa(CAJA)
     this.difuminar = this.programa(DIFUMINAR)
     this.componer = this.programa(COMPONER)
+    this.transicion = this.programa(TRANSICION)
+    this.borron = this.programa(BORRON)
     const b = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, b)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-    for (const pr of [this.clip, this.desenfoque, this.poner, this.capa, this.caja, this.difuminar, this.componer]) {
+    for (const pr of [this.clip, this.desenfoque, this.poner, this.capa, this.caja, this.difuminar, this.componer, this.transicion, this.borron]) {
       const loc = gl.getAttribLocation(pr.p, 'p')
       gl.enableVertexAttribArray(loc)
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
@@ -413,7 +550,13 @@ export class Pintor {
    * Pinta la escena. `imagen(fuente, segundo)` da la imagen de cada fuente en ese segundo (o null si aún no está: ese
    * clip sale negro).
    */
-  pintar(escena: Escena, imagen: (fuente: string, tFuente: number) => ImagenFuente | null, lut: (archivo: string) => LutPintor | null = () => null): void {
+  pintar(
+    escena: Escena,
+    imagen: (fuente: string, tFuente: number) => ImagenFuente | null,
+    lut: (archivo: string) => LutPintor | null = () => null,
+    /** En una transición, el cuadro ya hecho del clip que sale (el monitor lo tiene; si no, se pinta su clip). */
+    previo: (() => ImagenFuente | null) | null = null
+  ): void {
     this.lutDe = lut
     const gl = this.gl
     const { ancho: W, alto: H } = escena
@@ -428,7 +571,9 @@ export class Pintor {
     gl.disable(gl.BLEND)
     gl.clearColor(0, 0, 0, 1)
     gl.clear(gl.COLOR_BUFFER_BIT)
-    for (const p of escena.pinturas) this.pintarClip(p, W, H, imagen(p.fuente, p.tFuente))
+    const tr = escena.transicion && escena.pinturas.length === 2 ? escena.transicion : null
+    if (tr) this.pintarTransicion(escena, tr, W, H, imagen, previo)
+    else for (const p of escena.pinturas) this.pintarClip(p, W, H, imagen(p.fuente, p.tFuente))
     for (const c of escena.capas ?? []) {
       const img = imagen(c.fuente, c.tFuente)
       if (img) this.pintarCapa(c, W, H, img)
@@ -481,7 +626,134 @@ export class Pintor {
     return r
   }
 
-  private pintarClip(p: Pintura, W: number, H: number, img: ImagenFuente | null): void {
+  /** Un cuadro del tamaño del cuadro final (para los clips de una transición). */
+  private cuadroNuevo(w: number, h: number, formato: 'medio' | 'suma'): { tex: WebGLTexture; fb: WebGLFramebuffer } {
+    const gl = this.gl
+    const tex = this.textura(gl.NEAREST)
+    if (formato === 'medio') gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null)
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, null)
+    const fb = gl.createFramebuffer()!
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+    return { tex, fb }
+  }
+
+  /**
+   * Dos clips con una transición, como xfade: cada uno en su cuadro (sobre negro) y luego mezclados. El que sale, del
+   * cuadro ya hecho si lo hay (`previo`).
+   */
+  private pintarTransicion(
+    escena: Escena,
+    tr: { tipo: string; progreso: number },
+    W: number,
+    H: number,
+    imagen: (fuente: string, tFuente: number) => ImagenFuente | null,
+    previo: (() => ImagenFuente | null) | null
+  ): void {
+    const gl = this.gl
+    if (this.trTam.w !== W || this.trTam.h !== H) {
+      for (const c of [...this.trCuadros, ...this.trSumas]) {
+        gl.deleteTexture(c.tex)
+        gl.deleteFramebuffer(c.fb)
+      }
+      this.trCuadros = [this.cuadroNuevo(W, H, 'medio'), this.cuadroNuevo(W, H, 'medio')]
+      this.trSumas = []
+      this.trTam = { w: W, h: H }
+    }
+    const hecho = previo?.() ?? null
+    escena.pinturas.forEach((p, i) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.trCuadros[i].fb)
+      gl.viewport(0, 0, W, H)
+      gl.clearColor(0, 0, 0, 1)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      if (i === 0 && hecho) this.pintarCuadroHecho(hecho, W, H, this.trCuadros[0].fb)
+      else this.pintarClip({ ...p, opacidad: 1 }, W, H, imagen(p.fuente, p.tFuente), this.trCuadros[i].fb)
+    })
+    const tipo = TIPOS_TRANSICION.indexOf(tr.tipo) + 1 || 1
+    gl.disable(gl.BLEND)
+    gl.viewport(0, 0, W, H)
+    if (tipo === 5) {
+      // «Desenfoque»: la media de una ventana que crece hasta medio cuadro y vuelve, con sumas acumuladas por filas.
+      if (!this.trSumas.length) this.trSumas = [this.cuadroNuevo(W, H, 'suma'), this.cuadroNuevo(W, H, 'suma')]
+      const P = tr.progreso
+      const prog = P <= 0.5 ? P * 2 : (1 - P) * 2
+      const ventana = 1 + Math.trunc(Math.trunc(W / 2) * prog)
+      gl.useProgram(this.borron.p)
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, this.trCuadros[0].tex)
+      gl.activeTexture(gl.TEXTURE1)
+      gl.bindTexture(gl.TEXTURE_2D, this.trCuadros[1].tex)
+      gl.uniform1i(this.borron.u('A'), 0)
+      gl.uniform1i(this.borron.u('B'), 1)
+      gl.uniform1i(this.borron.u('S'), 2)
+      gl.uniform1f(this.borron.u('P'), P)
+      gl.uniform1i(this.borron.u('W'), W)
+      gl.uniform1i(this.borron.u('ventana'), ventana)
+      gl.uniform1i(this.borron.u('tipo'), 0)
+      // Sin leer de lo que se escribe (las sumas del cuadro anterior seguirían puestas).
+      gl.activeTexture(gl.TEXTURE2)
+      gl.bindTexture(gl.TEXTURE_2D, this.trSumas[1].tex)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.trSumas[0].fb)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      let de = 0
+      gl.uniform1i(this.borron.u('tipo'), 1)
+      gl.activeTexture(gl.TEXTURE2)
+      for (let paso = 1; paso < W; paso *= 2) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.trSumas[1 - de].fb)
+        gl.bindTexture(gl.TEXTURE_2D, this.trSumas[de].tex)
+        gl.uniform1i(this.borron.u('paso'), paso)
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+        de = 1 - de
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      gl.bindTexture(gl.TEXTURE_2D, this.trSumas[de].tex)
+      gl.uniform1i(this.borron.u('tipo'), 2)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      gl.activeTexture(gl.TEXTURE0)
+      return
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.useProgram(this.transicion.p)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.trCuadros[0].tex)
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, this.trCuadros[1].tex)
+    gl.uniform1i(this.transicion.u('A'), 0)
+    gl.uniform1i(this.transicion.u('B'), 1)
+    gl.uniform1i(this.transicion.u('tipo'), tipo)
+    gl.uniform1f(this.transicion.u('P'), tr.progreso)
+    gl.uniform2i(this.transicion.u('tam'), W, H)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    gl.activeTexture(gl.TEXTURE0)
+  }
+
+  /** Un cuadro ya hecho (del tamaño que sea) estirado al cuadro entero, en `destino`. */
+  private pintarCuadroHecho(img: ImagenFuente, W: number, H: number, destino: WebGLFramebuffer): void {
+    const gl = this.gl
+    gl.bindFramebuffer(gl.FRAMEBUFFER, destino)
+    gl.viewport(0, 0, W, H)
+    gl.disable(gl.BLEND)
+    gl.useProgram(this.capa.p)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.texFuente)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
+    gl.uniform1i(this.capa.u('imagen'), 0)
+    gl.uniform2f(this.capa.u('cuadro'), W, H)
+    gl.uniform2f(this.capa.u('tam'), W, H)
+    gl.uniform1f(this.capa.u('giro'), 0)
+    gl.uniform2f(this.capa.u('pivote'), W / 2, H / 2)
+    gl.uniform2f(this.capa.u('ancla'), 0.5, 0.5)
+    gl.uniform4f(this.capa.u('recorte'), 0, 0, 0, 0)
+    gl.uniform2f(this.capa.u('voltear'), 0, 0)
+    gl.uniform1i(this.capa.u('conMarco'), 0)
+    gl.uniform1i(this.capa.u('premult'), 0)
+    gl.uniform1f(this.capa.u('opacidad'), 1)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+  }
+
+  private pintarClip(p: Pintura, W: number, H: number, img: ImagenFuente | null, destino: WebGLFramebuffer | null = null): void {
     const gl = this.gl
     // 1. El clip con su color, en el primer lienzo.
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.capas[0].fb)
@@ -552,7 +824,7 @@ export class Pintor {
     // 2b. Las zonas tapadas: en negro, o difuminadas con una caja (dos pasadas en cada dirección, como boxblur lp=2).
     for (const z of p.zonas ?? []) this.taparZona(z, W, H)
     // 3. Al cuadro, con Transformar, el recorte y su opacidad.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, destino)
     gl.useProgram(this.poner.p)
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, this.capas[lista].tex)
