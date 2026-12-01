@@ -6,6 +6,7 @@ import type { AjustesClip, ClipTL } from '../timeline/clips'
 import { fuenteEnClip } from '../timeline/rampas'
 import { DESENFOQUE_MAX } from '../timeline/escena25d'
 import type { Timeline } from '../timeline/documento'
+import { anclaDe, capasEn, estadoCapa } from '../timeline/capas'
 
 /**
  * El motor (fase 2): qué se ve en un cuadro, calculado una sola vez para el monitor y para el MP4.
@@ -17,8 +18,9 @@ import type { Timeline } from '../timeline/documento'
  *
  * Por ahora cubre los clips de la pista de video: su encuadre, el zoom y la cámara (acercar, paneo, en mano), «llenar el
  * cuadro», el color (brillo, contraste, saturación, sepia, tono, negativo, curvas y color tipo Lumetri), el desenfoque,
- * la profundidad de campo, Transformar (escala, giro, posición, recorte) y el fundido entre clips. Lo que aún no sabe
- * pintar lo dice en `faltan` (para no fingir que sale igual).
+ * la profundidad de campo, Transformar (escala, giro, posición, recorte) y el fundido entre clips. Si se piden, también
+ * las capas de encima (gráficos, piezas animadas, tomas de apoyo, 3D): su sitio, tamaño, giro, anclaje, entrada y
+ * salida, volteo y recorte. Lo que aún no sabe pintar lo dice en `faltan` (y `faltanEnCapas`), para no fingir que sale igual.
  */
 
 /** Un rectángulo en fracciones (0 a 1) o en píxeles, según dónde se use. */
@@ -67,11 +69,38 @@ export interface Pintura {
   opacidad: number
 }
 
+/**
+ * Una capa de «Encima» pintada en el cuadro (un gráfico, una pieza animada, una toma de apoyo, un objeto 3D…): su
+ * medio, con su transparencia, puesto donde y como lo pone el MP4.
+ */
+export interface PinturaCapa {
+  /** La capa (cada una lee su medio por su cuenta: dos capas del mismo video pueden ir en segundos distintos). */
+  id: string
+  fuente: string
+  /** El segundo del medio que se ve (0 en una imagen). */
+  tFuente: number
+  /** Dónde cae su punto de giro (su anclaje, o su centro) en el cuadro, en píxeles. */
+  pivote: { x: number; y: number }
+  /** Ese punto en la capa, en fracciones de ella (0,0 arriba a la izquierda). */
+  ancla: { x: number; y: number }
+  /** Lo que mide, ya con su escala, en píxeles. */
+  tam: { w: number; h: number }
+  /** Grados, a favor del reloj, alrededor del pivote. */
+  giro: number
+  opacidad: number
+  voltearH: boolean
+  voltearV: boolean
+  /** Lo recortado de cada lado (en fracciones de la capa tal como se ve): queda transparente. */
+  recorte: { izq: number; der: number; arr: number; aba: number }
+}
+
 export interface Escena {
   ancho: number
   alto: number
   /** De abajo arriba. */
   pinturas: Pintura[]
+  /** Las capas de encima, de abajo arriba (solo si se piden: OpcionesEscena.capas). */
+  capas: PinturaCapa[]
   /** Lo que hay en este cuadro y el motor aún no pinta igual que el MP4 (vacío si todo). */
   faltan: string[]
 }
@@ -84,6 +113,11 @@ export interface OpcionesEscena {
   /** Lo que mide cada fuente (ancho y alto en píxeles). */
   medidas: Record<string, { w: number; h: number }>
   fps?: number
+  /**
+   * Pintar también las capas de encima (el MP4 con el motor; el monitor las pone él). `duraciones`: lo que dura cada
+   * video (una capa más larga que su video lo repite).
+   */
+  capas?: { duraciones: Record<string, number> }
 }
 
 const NEUTRO: Rect = { x: 0, y: 0, w: 1, h: 1 }
@@ -228,7 +262,8 @@ export function pinturaDeClip(c: ClipTL, enClip: number, largo: number, o: Opcio
  */
 export function escenaEn(tl: Timeline, t: number, o: OpcionesEscena): Escena {
   const lista = tramos(tl).filter((x) => o.medidas[x.clip.fuente])
-  const escena: Escena = { ancho: o.ancho, alto: o.alto, pinturas: [], faltan: [] }
+  const escena: Escena = { ancho: o.ancho, alto: o.alto, pinturas: [], capas: [], faltan: [] }
+  if (o.capas) escena.capas = capasDeEscena(tl, t, o, o.capas.duraciones)
   if (!lista.length) return escena
   // El MP4 pone los clips seguidos; los que entran con fundido se montan sobre el final del anterior.
   const fps = o.fps ?? 30
@@ -252,3 +287,77 @@ export function escenaEn(tl: Timeline, t: number, o: OpcionesEscena): Escena {
   escena.pinturas.push(actual)
   return escena
 }
+
+/** Lo que el motor aún no pinta igual de las capas de encima (vacío si todas). */
+export function faltanEnCapas(tl: Timeline): string[] {
+  const f = new Set<string>()
+  for (const c of tl.capas ?? []) {
+    if (c.redondeo || c.borde || c.sombraCapa) f.add('esquinas, borde o sombra de una capa')
+    if (c.fusion) f.add('modo de fusión de una capa')
+    if (c.desenfoque || c.claves?.desenfoque) f.add('desenfoque de una capa')
+    if (c.profundidad != null) f.add('escena 2.5D')
+  }
+  return [...f]
+}
+
+/**
+ * Si el MP4 compone las capas al doble de tamaño (y luego lo reduce): con alguna que se mueve, crece o gira, para que
+ * no tiemble al ir en píxeles enteros. Lo mismo que exportar.ts.
+ */
+function superMuestreo(tl: Timeline): number {
+  return (tl.capas ?? []).some((c) => c.fin || c.claves || c.giro || c.profundidad != null || (c.entrada && !['pop', 'fundido'].includes(c.entrada))) ? 2 : 1
+}
+
+/** Las capas que se ven en el segundo `t`, como las pone el MP4 (scale, pad, rotate y overlay de FFmpeg). */
+function capasDeEscena(tl: Timeline, t: number, o: OpcionesEscena, duraciones: Record<string, number>): PinturaCapa[] {
+  const W = o.ancho
+  const H = o.alto
+  const sup = superMuestreo(tl)
+  const Ws = W * sup
+  const Hs = H * sup
+  const lista: PinturaCapa[] = []
+  for (const c of capasEn(tl, t)) {
+    const m = o.medidas[c.fuente]
+    if (!m) continue
+    const dt = t - c.inicio
+    const e = estadoCapa(c, dt)
+    const aspecto = m.h / m.w
+    // El tamaño como lo redondea FFmpeg: el ancho par (truncado) y el alto par, con la forma del medio.
+    const w = Math.max(2, Math.trunc((Ws * e.ancho * e.escala) / 2) * 2)
+    const h = Math.max(2, Math.round((w * aspecto) / 2) * 2)
+    const ancla = anclaDe(c)
+    const gira = Boolean(c.giro) || Boolean(c.fin?.giro) || Boolean(c.claves?.giro) || Boolean(ancla)
+    // Lo que se pone con overlay: la capa sola o su lienzo cuadrado (con giro). Overlay lo deja en píxeles pares (4:2:0).
+    let ladoX = w
+    let ladoY = h
+    if (gira) {
+      const anchoMax = Math.max(c.ancho, c.fin?.ancho ?? 0, ...(c.claves?.ancho ?? []).map((x) => x.v))
+      const lado = Math.ceil((Ws * anchoMax * 1.17 * Math.hypot(1, aspecto) + 4) / 2) * 2
+      ladoX = ladoY = ancla ? lado * 2 : lado
+    }
+    const dx = ancla ? (ancla.x - 0.5) * Ws * e.ancho : 0
+    const dy = ancla ? (ancla.y - 0.5) * Ws * e.ancho * aspecto : 0
+    const par = (v: number) => Math.trunc(v) & ~1
+    const x0 = par(Ws * e.x + dx - ladoX / 2)
+    const y0 = par(Hs * e.y + dy - ladoY / 2)
+    // El video de una capa se repite si la capa dura más que él.
+    const largo = (duraciones[c.fuente] ?? 0) - (c.desde ?? 0)
+    const tFuente = (c.desde ?? 0) + (largo > 0.05 ? dt % largo : dt)
+    const r = c.recorte
+    lista.push({
+      id: c.id,
+      fuente: c.fuente,
+      tFuente: duraciones[c.fuente] ? tFuente : 0,
+      pivote: { x: (x0 + ladoX / 2) / sup, y: (y0 + ladoY / 2) / sup },
+      ancla: ancla ?? { x: 0.5, y: 0.5 },
+      tam: { w: w / sup, h: h / sup },
+      giro: e.giro,
+      opacidad: Math.max(0, Math.min(1, e.opacidad)),
+      voltearH: Boolean(c.voltearH),
+      voltearV: Boolean(c.voltearV),
+      recorte: { izq: r?.izq ?? 0, der: r?.der ?? 0, arr: r?.arriba ?? 0, aba: r?.abajo ?? 0 }
+    })
+  }
+  return lista
+}
+

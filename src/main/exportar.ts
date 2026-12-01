@@ -109,7 +109,7 @@ const DUCKING_FACTOR = 0.25
 import { A_BT709, argsH264, codificadorH264, ETIQUETAS_BT709, hayTransicionXfade, probeVideo, rutaFfmpeg } from './ffmpeg'
 import { hayPintorMotor, pintarVideoMotor, type FuenteMotor } from './motor/videoMotor'
 import { hayFotografoTextos, pintarTextosMotor } from './motor/textosMotor'
-import { faltanEnTimeline } from '../shared/motor/escena'
+import { faltanEnCapas, faltanEnTimeline } from '../shared/motor/escena'
 import {
   colorAss,
   construirBloques,
@@ -612,21 +612,26 @@ async function exportarTimelineAhora(
   // El motor (fase 2): si lo piden y sabe pintar toda la pista de video, la pinta él con la tarjeta gráfica y FFmpeg
   // solo pone encima lo demás (capas, rótulos, subtítulos, filtros) y el sonido. Si algo falla, sigue el camino de siempre.
   let videoMotor: string | null = null
+  // Las capas de encima también, si sabe pintarlas todas y no hay textos «detrás» (que van entre el video y las capas).
+  const capasMotor =
+    Boolean(timeline.capas?.length) && faltanEnCapas(timeline).length === 0 && !timeline.textos.some((t) => t.detras && t.texto.trim())
   if (opciones.motor && !opciones.soloAudio && hayPintorMotor() && faltanEnTimeline(timeline).length === 0) {
     try {
       const fuentes: Record<string, FuenteMotor> = {}
-      for (const id of new Set(lista.map((t) => t.clip.fuente))) {
+      const ids = new Set(lista.map((t) => t.clip.fuente))
+      if (capasMotor) for (const c of timeline.capas ?? []) if (fuenteDe(c.fuente)) ids.add(c.fuente)
+      for (const id of ids) {
         const f = fuenteDe(id)!
         if (id === FUENTE_PRINCIPAL && proyecto.source.width && proyecto.source.height)
           fuentes[id] = { ruta: f.ruta, tipo: f.tipo, ancho: proyecto.source.width, alto: proyecto.source.height, fps: proyecto.source.fps || fps }
         else {
           const info = await probeVideo(f.ruta)
-          fuentes[id] = { ruta: f.ruta, tipo: f.tipo, ancho: info.width, alto: info.height, fps: info.fps || fps }
+          fuentes[id] = { ruta: f.ruta, tipo: f.tipo, ancho: info.width, alto: info.height, fps: info.fps || fps, duracion: info.duration }
         }
       }
       const ruta = join(carpeta, 'motor-video.mkv')
       onProgreso(antesDelVideo, 'Pintando con el motor')
-      await pintarVideoMotor({ timeline, fuentes, ancho, alto, fps, formato: opciones.formato, salida: ruta, onProgreso: (x) => onProgreso(antesDelVideo + x * (0.6 - antesDelVideo), 'Pintando con el motor') })
+      await pintarVideoMotor({ timeline, fuentes, ancho, alto, fps, formato: opciones.formato, capas: capasMotor, salida: ruta, onProgreso: (x) => onProgreso(antesDelVideo + x * (0.6 - antesDelVideo), 'Pintando con el motor') })
       videoMotor = ruta
     } catch (error) {
       console.warn('[motor] no pude pintar con el motor; exporto como siempre:', error)
@@ -983,7 +988,8 @@ async function exportarTimelineAhora(
     capaBase = '[vcatDetras]'
   }
   // En el orden de sus pistas: las de una pista más alta se pintan después (tapan a las de abajo).
-  const capas = capasEnOrden((timeline.capas ?? []).filter((c) => fuenteDe(c.fuente)))
+  // Con el motor, las capas ya vienen pintadas en el video.
+  const capas = videoMotor && capasMotor ? [] : capasEnOrden((timeline.capas ?? []).filter((c) => fuenteDe(c.fuente)))
   // FFmpeg pone las capas en píxeles enteros: una que se mueve o crece despacio temblaría. Con alguna así,
   // se compone al doble de tamaño y luego se reduce (medio píxel de paso, imperceptible).
   const sup = capas.some((c) => c.fin || c.claves || c.giro || c.profundidad != null || (c.entrada && !['pop', 'fundido'].includes(c.entrada))) ? 2 : 1
@@ -1319,7 +1325,7 @@ async function exportarTimelineAhora(
       const propia = !conTramo ? portadaDe(timeline, carpeta) : null
       void (propia ? pegarPortada(salida, propia) : crearPortada(salida, duracion)).then((cubierta) => {
         onProgreso(1, 'Exportación lista')
-        terminar({ ok: true, output: salida, cover: cubierta, ...(videoMotor ? { conMotor: true } : {}), ...(textosConMotor ? { textosConMotor: true } : {}) })
+        terminar({ ok: true, output: salida, cover: cubierta, ...(videoMotor ? { conMotor: true } : {}), ...(textosConMotor ? { textosConMotor: true } : {}), ...(videoMotor && capasMotor ? { capasConMotor: true } : {}) })
       })
     })
   })

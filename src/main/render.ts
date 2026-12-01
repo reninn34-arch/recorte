@@ -16,6 +16,8 @@ export interface ResultadoRender {
   conMotor?: boolean
   /** Los rótulos los pintó el motor (como en el monitor) y no libass. */
   textosConMotor?: boolean
+  /** Las capas de encima también las pintó el motor. */
+  capasConMotor?: boolean
 }
 
 export interface Bloque {
