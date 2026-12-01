@@ -3067,6 +3067,8 @@ button { cursor: pointer; }
 
 /* Zona segura y guías del imán (no salen en el video). */
 .monitor-zona-boton { right: 40px; }
+.monitor-motor-boton { right: 72px; }
+.monitor-motor-boton:disabled { opacity: 0.4; cursor: not-allowed; }
 .monitor-zona-segura { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
 .monitor-zona-segura rect, .monitor-zona-segura line { fill: none; vector-effect: non-scaling-stroke; stroke-width: 1; }
 .monitor-zona-segura .accion rect, .monitor-zona-segura .accion line { stroke: rgba(255, 255, 255, 0.55); stroke-dasharray: 4 3; }
