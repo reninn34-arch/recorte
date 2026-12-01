@@ -112,7 +112,19 @@ const CASOS = [
     nombre: 'fundido entre clips',
     clips: [clip({ salida: 1.5 }), { id: 'c2', fuente: 'foto', entrada: 0, salida: 2, fundido: 0.8, ajustes: { saturacion: 0.3 } }],
     tiempos: [1.4, 1.5]
-  }
+  },
+  // Entrega 11: las transiciones de xfade, pintadas por el motor (una de cada forma de hacerlas).
+  ...[
+    'a-negro', 'gris', 'desenfoque', 'nube', 'barrido-izquierda', 'barrido-abajo', 'tapar-derecha', 'destapar-arriba', 'cortina-izquierda',
+    'suave-abajo', 'reloj', 'circulo', 'circulo-cierra', 'abrir-vertical', 'cerrar-horizontal', 'iris-negro', 'cuadro-negro', 'zoom',
+    'aplastar-vertical', 'aplastar-horizontal'
+  ].map((transicion) => ({
+    nombre: `transición «${transicion}»`,
+    clips: [clip({ salida: 1.5 }), { id: 'c2', fuente: 'cuatro', entrada: 0.2, salida: 2, fundido: 0.8, transicion, mudo: true }],
+    // En cuadros justos (38 y 47 a 30 por segundo): una transición que se mueve cambia mucho de un cuadro a otro.
+    // (En «zoom», de la mitad al final el que sale es solo su píxel del centro: se mira la primera mitad.)
+    tiempos: transicion === 'zoom' ? [34 / 30, 38 / 30] : [38 / 30, 47 / 30]
+  }))
 ]
 
 // El pintor, sin tipos, para la página (es un módulo de un solo archivo: solo importa tipos).
@@ -234,6 +246,8 @@ const ENTEROS = [
   // última línea casi negra (FFmpeg en 4:2:0) y el motor no copia ese defecto.
   { nombre: 'con sonido, zoom y color', clips: [clip({ mudo: false, ajustes: { zoom: 1.25, brillo: 0.05, saturacion: 1.3 } })] },
   { nombre: 'un clip con LUT y otro sin', clips: [clip({ salida: 1.5, lut: LUT }), { id: 'c2', fuente: 'cuatro', entrada: 0.2, salida: 1.4, mudo: true }] },
+  // Una transición que no es un fundido (antes, con ella todo el video iba por FFmpeg).
+  { nombre: 'círculo que abre a un video 4:3', clips: [clip({ salida: 1.5 }), { id: 'c2', fuente: 'cuatro', entrada: 0.2, salida: 2, fundido: 1, transicion: 'circulo', mudo: true }] },
   {
     nombre: 'fundido a una foto, cámara y rótulo encima',
     clips: [clip({ salida: 1.5, ajustes: { acercar: 0.3 } }), { id: 'c2', fuente: 'foto', entrada: 0, salida: 1.5, fundido: 0.5 }],

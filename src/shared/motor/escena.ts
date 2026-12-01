@@ -2,7 +2,7 @@ import { ajustesDe, tramos } from '../timeline/leer'
 import { ajustesEn } from '../timeline/claves'
 import { camaraEn, DESENFOQUE_CLIP, desenfoqueDeCampo, matrizColor } from '../timeline/efectos'
 import { curvasDeClip, hayMovimiento, zonaColorActiva } from '../timeline/color'
-import { zonaEn, zonaEnPixeles, type AjustesClip, type ClipTL } from '../timeline/clips'
+import { TRANSICIONES, zonaEn, zonaEnPixeles, type AjustesClip, type ClipTL } from '../timeline/clips'
 import { fuenteEnClip } from '../timeline/rampas'
 import type { Timeline } from '../timeline/documento'
 import { aplicarParalaje, DESENFOQUE_MAX, desenfoqueCapaEn, referenciaParalaje } from '../timeline/escena25d'
@@ -130,6 +130,11 @@ export interface Escena {
   pinturas: Pintura[]
   /** Las capas de encima, de abajo arriba (solo si se piden: OpcionesEscena.capas). */
   capas: PinturaCapa[]
+  /**
+   * Con una transición entre dos clips (pinturas[0] sale, pinturas[1] entra): cuál (el nombre de xfade en FFmpeg:
+   * fade, wipeleft, circleopen…, o «custom» para la nube) y su progreso como en xfade (1 al empezar, 0 al acabar).
+   */
+  transicion: { tipo: string; progreso: number } | null
   /** Lo que hay en este cuadro y el motor aún no pinta igual que el MP4 (vacío si todo). */
   faltan: string[]
 }
@@ -153,9 +158,10 @@ const NEUTRO: Rect = { x: 0, y: 0, w: 1, h: 1 }
 
 /** Lo que el motor aún no pinta igual de un clip (para `faltan`). */
 function faltanDe(c: ClipTL, a: Required<AjustesClip>): string[] {
-  const f: string[] = []
-  if (c.transicion && c.transicion !== 'fundido' && c.fundido) f.push(`transición «${c.transicion}»`)
-  return f
+  // Ya pinta todo lo de un clip (las transiciones también): queda para lo que se añada y el motor aún no sepa.
+  void c
+  void a
+  return []
 }
 
 /**
@@ -297,7 +303,7 @@ export function pinturaDeClip(c: ClipTL, enClip: number, largo: number, o: Opcio
  */
 export function escenaEn(tl: Timeline, t: number, o: OpcionesEscena): Escena {
   const lista = tramos(tl).filter((x) => o.medidas[x.clip.fuente])
-  const escena: Escena = { ancho: o.ancho, alto: o.alto, pinturas: [], capas: [], faltan: [] }
+  const escena: Escena = { ancho: o.ancho, alto: o.alto, pinturas: [], capas: [], transicion: null, faltan: [] }
   if (o.capas) escena.capas = capasDeEscena(tl, t, o, o.capas.duraciones)
   if (!lista.length) return escena
   // El MP4 pone los clips seguidos; los que entran con fundido se montan sobre el final del anterior.
@@ -318,6 +324,9 @@ export function escenaEn(tl: Timeline, t: number, o: OpcionesEscena): Escena {
     const ultimo = Math.max(0, largoPrevio - 1 / fps)
     escena.pinturas.push(pinturaDeClip(previo.clip, ultimo, largoPrevio, o))
     actual.opacidad = enClip / d
+    // Como xfade: el progreso va de 1 (al empezar) a 0.
+    const tipo = TRANSICIONES.find((x) => x.id === (tramo.clip.transicion ?? 'fundido'))?.xfade ?? 'fade'
+    escena.transicion = { tipo, progreso: Math.min(1, Math.max(0, 1 - enClip / d)) }
   }
   escena.pinturas.push(actual)
   return escena
