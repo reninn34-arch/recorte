@@ -12,6 +12,8 @@ export interface ResultadoRender {
   error?: string
   output?: string
   cover?: string
+  /** La imagen la pintó el motor (fase 2). */
+  conMotor?: boolean
 }
 
 export interface Bloque {

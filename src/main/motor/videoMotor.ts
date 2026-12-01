@@ -1,0 +1,280 @@
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { escenaEn, type Escena } from '../../shared/motor/escena'
+import { duracionTimeline, tramos } from '../../shared/timeline'
+import type { Timeline } from '../../shared/timeline'
+import { A_BT709, ETIQUETAS_BT709, rutaFfmpeg } from '../ffmpeg'
+
+/**
+ * El motor (fase 2, entrega 2): pinta la pista de video de la timeline cuadro a cuadro con el pintor de la tarjeta
+ * gráfica (src/shared/motor) y la deja en un video intermedio casi sin pérdida. La exportación lo usa en lugar de la
+ * cadena de filtros de cada clip; lo de encima (capas, rótulos, subtítulos, filtros) y el sonido siguen igual.
+ *
+ * Quién pinta se elige desde fuera (`usarPintorMotor`): en la app, una ventana oculta de Electron (principal/motor.ts);
+ * en las pruebas, una página de Chrome. Los cuadros de cada fuente los lee FFmpeg aquí.
+ */
+
+/** Una imagen de una fuente: RGBA con la primera fila arriba. */
+export interface ImagenRgba {
+  ancho: number
+  alto: number
+  datos: Uint8Array
+}
+
+/** Quien pinta una escena y devuelve el cuadro (RGBA, primera fila arriba, del tamaño de la escena). */
+export interface PintorMotor {
+  pintar(escena: Escena, imagenes: Record<string, ImagenRgba>): Promise<Uint8Array>
+  cerrar(): void
+}
+
+let fabrica: (() => Promise<PintorMotor>) | null = null
+
+/** Dice cómo abrir un pintor (la app lo hace al arrancar; las pruebas, con su página). Sin él, no hay motor. */
+export function usarPintorMotor(f: (() => Promise<PintorMotor>) | null): void {
+  fabrica = f
+}
+
+export function hayPintorMotor(): boolean {
+  return fabrica !== null
+}
+
+export interface FuenteMotor {
+  ruta: string
+  tipo: 'video' | 'imagen'
+  ancho: number
+  alto: number
+  fps: number
+}
+
+/** Lo más grande que se lee una fuente: el doble del cuadro (de más no se ve, y por la tarjeta pasaría de sobra). */
+function tamLectura(f: FuenteMotor, W: number, H: number): { w: number; h: number } {
+  const k = Math.min(1, Math.max((2 * W) / f.ancho, (2 * H) / f.alto))
+  const par = (x: number) => Math.max(2, Math.round(x / 2) * 2)
+  return k < 1 ? { w: par(f.ancho * k), h: par(f.alto * k) } : { w: f.ancho, h: f.alto }
+}
+
+/**
+ * Lee los cuadros de un video hacia delante, con FFmpeg, desde un segundo. Si se le pide uno de atrás o muy adelante,
+ * vuelve a empezar desde ahí.
+ */
+class Lector {
+  private hijo: ChildProcessWithoutNullStreams | null = null
+  private desde = 0
+  private indice = -1
+  private actual: Uint8Array | null = null
+  private cola: Buffer[] = []
+  private enCola = 0
+  private esperando: (() => void) | null = null
+  private terminado = false
+  private readonly bytes: number
+  private readonly f: FuenteMotor
+  private readonly tam: { w: number; h: number }
+
+  constructor(f: FuenteMotor, tam: { w: number; h: number }) {
+    this.f = f
+    this.tam = tam
+    this.bytes = tam.w * tam.h * 4
+  }
+
+  private abrir(desde: number): void {
+    this.cerrar()
+    this.desde = desde
+    this.indice = -1
+    this.actual = null
+    this.cola = []
+    this.enCola = 0
+    this.terminado = false
+    const fps = this.f.fps > 0 ? this.f.fps : 30
+    const hijo = spawn(
+      rutaFfmpeg(),
+      [
+        '-hide_banner', '-loglevel', 'error',
+        '-ss', desde.toFixed(4), '-i', this.f.ruta,
+        '-an', '-vf', `fps=${fps},scale=${this.tam.w}:${this.tam.h}:flags=bicubic,format=rgba`,
+        '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'
+      ],
+      { windowsHide: true }
+    )
+    // Un proceso viejo (cerrado al saltar) aún puede mandar lo que tenía: se ignora.
+    hijo.stdout.on('data', (b: Buffer) => {
+      if (this.hijo !== hijo) return
+      this.cola.push(b)
+      this.enCola += b.length
+      // No leer de más: si hay unos cuantos cuadros esperando, FFmpeg para hasta que se usen.
+      if (this.enCola > this.bytes * 4) hijo.stdout.pause()
+      this.esperando?.()
+    })
+    hijo.stdout.on('end', () => {
+      if (this.hijo !== hijo) return
+      this.terminado = true
+      this.esperando?.()
+    })
+    hijo.on('error', () => {
+      if (this.hijo !== hijo) return
+      this.terminado = true
+      this.esperando?.()
+    })
+    this.hijo = hijo
+  }
+
+  /** El siguiente cuadro, o null si el video se acabó. */
+  private async siguiente(): Promise<Uint8Array | null> {
+    while (this.enCola < this.bytes) {
+      if (this.terminado) return null
+      this.hijo?.stdout.resume()
+      await new Promise<void>((r) => (this.esperando = r))
+      this.esperando = null
+    }
+    const junto = Buffer.concat(this.cola)
+    const cuadro = new Uint8Array(junto.subarray(0, this.bytes))
+    const resto = junto.subarray(this.bytes)
+    this.cola = resto.length ? [resto] : []
+    this.enCola = resto.length
+    if (this.enCola <= this.bytes * 4) this.hijo?.stdout.resume()
+    return cuadro
+  }
+
+  /** El cuadro que se ve en el segundo `t` de la fuente (el más cercano). */
+  async en(t: number): Promise<Uint8Array> {
+    const fps = this.f.fps > 0 ? this.f.fps : 30
+    let k = Math.round((t - this.desde) * fps)
+    if (!this.hijo || k < this.indice || k - this.indice > fps * 2) {
+      this.abrir(Math.max(0, t))
+      k = 0
+    }
+    while (this.indice < k) {
+      const c = await this.siguiente()
+      // Pasado el final, se queda el último cuadro.
+      if (!c) break
+      this.actual = c
+      this.indice++
+    }
+    if (!this.actual) this.actual = new Uint8Array(this.bytes)
+    return this.actual
+  }
+
+  cerrar(): void {
+    const hijo = this.hijo
+    this.hijo = null
+    if (hijo && hijo.exitCode === null) {
+      hijo.stdout.destroy()
+      hijo.kill('SIGKILL')
+    }
+  }
+}
+
+/** Una imagen fija, leída una vez. */
+function leerImagen(f: FuenteMotor, tam: { w: number; h: number }): Promise<Uint8Array> {
+  return new Promise((resolver, rechazar) => {
+    const hijo = spawn(
+      rutaFfmpeg(),
+      ['-hide_banner', '-loglevel', 'error', '-i', f.ruta, '-frames:v', '1', '-vf', `scale=${tam.w}:${tam.h}:flags=bicubic,format=rgba`, '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'],
+      { windowsHide: true }
+    )
+    const partes: Buffer[] = []
+    hijo.stdout.on('data', (b: Buffer) => partes.push(b))
+    hijo.on('error', rechazar)
+    hijo.on('close', (codigo) => {
+      const datos = Buffer.concat(partes)
+      if (codigo !== 0 || datos.length < tam.w * tam.h * 4) rechazar(new Error(`No pude leer la imagen ${f.ruta}.`))
+      else resolver(new Uint8Array(datos.subarray(0, tam.w * tam.h * 4)))
+    })
+  })
+}
+
+export interface PedidoVideoMotor {
+  timeline: Timeline
+  fuentes: Record<string, FuenteMotor>
+  ancho: number
+  alto: number
+  fps: number
+  formato: 'original' | 'vertical'
+  /** El video intermedio que se escribe (mkv). */
+  salida: string
+  onProgreso?: (fraccion: number) => void
+}
+
+/**
+ * Pinta la pista de video entera con el motor en `salida` (H.264 4:2:0 sin pérdida, BT.709), con tantos cuadros
+ * como la timeline a `fps`.
+ */
+export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
+  if (!fabrica) throw new Error('El motor no está disponible en este equipo.')
+  const { ancho: W, alto: H, fps } = p
+  const medidas = Object.fromEntries(Object.entries(p.fuentes).map(([k, f]) => [k, { w: f.ancho, h: f.alto }]))
+  const usadas = new Set(tramos(p.timeline).map((t) => t.clip.fuente))
+  const lectores = new Map<string, Lector>()
+  const fijas = new Map<string, { tam: { w: number; h: number }; datos: Uint8Array }>()
+  for (const id of usadas) {
+    const f = p.fuentes[id]
+    if (!f) continue
+    const tam = tamLectura(f, W, H)
+    if (f.tipo === 'imagen') fijas.set(id, { tam, datos: await leerImagen(f, tam) })
+    else lectores.set(id, new Lector(f, tam))
+  }
+
+  const cuadros = Math.max(1, Math.round(duracionTimeline(p.timeline) * fps))
+  const codificador = spawn(
+    rutaFfmpeg(),
+    [
+      '-y', '-hide_banner', '-loglevel', 'error',
+      '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(fps), '-i', 'pipe:0',
+      // Ya en 4:2:0: el paso de 4:4:4 a 4:2:0 cambia de una versión de FFmpeg a otra; de RGB a 4:2:0, no.
+      '-vf', `${A_BT709},format=yuv420p`,
+      '-c:v', 'libx264', '-preset', 'veryfast', '-qp', '0',
+      ...ETIQUETAS_BT709,
+      p.salida
+    ],
+    { windowsHide: true }
+  )
+  let errorFfmpeg = ''
+  codificador.stderr.on('data', (b: Buffer) => (errorFfmpeg = (errorFfmpeg + b.toString()).slice(-2000)))
+  const cerrado = new Promise<number | null>((r) => codificador.on('close', r))
+  codificador.on('error', () => {})
+  const escribir = (datos: Uint8Array) =>
+    new Promise<void>((resolver, rechazar) => {
+      if (codificador.exitCode !== null) return rechazar(new Error(errorFfmpeg.trim() || 'FFmpeg se cerró antes de tiempo.'))
+      if (codificador.stdin.write(datos)) resolver()
+      else codificador.stdin.once('drain', resolver)
+    })
+
+  const recientes = new Map<string, Uint8Array>()
+  const pintor = await fabrica()
+  try {
+    for (let i = 0; i < cuadros; i++) {
+      const escena = escenaEn(p.timeline, i / fps, { ancho: W, alto: H, formato: p.formato, medidas, fps })
+      const imagenes: Record<string, ImagenRgba> = {}
+      for (const pi of escena.pinturas) {
+        const clave = `${pi.fuente}@${pi.tFuente}`
+        if (imagenes[clave]) continue
+        const fija = fijas.get(pi.fuente)
+        const lector = lectores.get(pi.fuente)
+        if (fija) imagenes[clave] = { ancho: fija.tam.w, alto: fija.tam.h, datos: fija.datos }
+        else if (lector) {
+          const tam = tamLectura(p.fuentes[pi.fuente], W, H)
+          // En un fundido, el clip de debajo se queda quieto en su último cuadro: se guarda para no volver atrás a leerlo.
+          const guardada = `${pi.fuente}@${pi.tFuente.toFixed(4)}`
+          let datos = recientes.get(guardada)
+          if (!datos) {
+            datos = await lector.en(pi.tFuente)
+            recientes.set(guardada, datos)
+            if (recientes.size > 4) recientes.delete(recientes.keys().next().value!)
+          }
+          imagenes[clave] = { ancho: tam.w, alto: tam.h, datos }
+        }
+      }
+      const cuadro = await pintor.pintar(escena, imagenes)
+      if (cuadro.length !== W * H * 4) throw new Error('El motor devolvió un cuadro de otro tamaño.')
+      await escribir(cuadro)
+      p.onProgreso?.((i + 1) / cuadros)
+    }
+  } catch (error) {
+    codificador.kill()
+    throw error
+  } finally {
+    pintor.cerrar()
+    for (const l of lectores.values()) l.cerrar()
+  }
+  codificador.stdin.end()
+  const codigo = await cerrado
+  if (codigo !== 0) throw new Error(errorFfmpeg.trim() || `FFmpeg terminó con código ${codigo}.`)
+}

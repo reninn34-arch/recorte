@@ -10,6 +10,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { exportarTimeline } from '../src/main/exportar.ts'
+import { usarPintorMotor } from '../src/main/motor/videoMotor.ts'
 import { normalizarTimeline } from '../src/shared/timeline.ts'
 import { escenaEn } from '../src/shared/motor/escena.ts'
 
@@ -25,7 +26,7 @@ mkdirSync(join(dir, 'media'))
 // Los videos de prueba van etiquetados en BT.709 (como casi todo lo que se graba hoy): sin etiqueta, cada versión de
 // FFmpeg supone una cosa distinta al exportar y la prueba mediría eso, no el motor.
 const fondo = join(dir, 'fondo.mp4')
-ff(['-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30:d=6', '-c:v', 'libx264', '-crf', '12', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', fondo])
+ff(['-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30:d=6', '-f', 'lavfi', '-i', 'sine=f=440:d=6', '-c:a', 'aac', '-c:v', 'libx264', '-crf', '12', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', fondo])
 const foto = join(dir, 'media', 'foto.png')
 ff(['-f', 'lavfi', '-i', 'testsrc2=s=400x500:r=1', '-frames:v', '1', foto])
 const cuatroTercios = join(dir, 'media', 'cuatro.mp4')
@@ -145,7 +146,85 @@ for (const caso of CASOS) {
   }
   console.log(`${notas.every((n) => Number(/([\d.]+) dB/.exec(n)[1]) >= (caso.minimo ?? MINIMO)) ? '✓' : '✗'} ${caso.nombre}: ${notas.join(', ')}`)
 }
+assert.equal(mal, 0, `${mal} cuadros del motor no salen como el MP4 (quedaron en ${tmpdir()}/motor-*.png)`)
+console.log('el motor pinta cada cuadro igual que el MP4 ✓')
+
+// Entrega 2: el MP4 entero con el motor (opciones.motor). En calidad alta: se comparan dos MP4 comprimidos, y el ruido
+// de la imagen de prueba, comprimido dos veces, no debe contar como diferencia. Aquí el pintor es la misma página de Chrome; en la app, una
+// ventana oculta de Electron (principal/motor.ts). Se compara con el MP4 de siempre: los mismos cuadros, el mismo
+// largo y el sonido intacto.
+await pagina.evaluate(() => {
+  const deB64 = (b) => {
+    const s = atob(b)
+    const u = new Uint8ClampedArray(s.length)
+    for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i)
+    return u
+  }
+  const aB64 = (u) => {
+    let s = ''
+    for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000))
+    return btoa(s)
+  }
+  window.pintarRgba = (escena, imagenes) => {
+    const mapa = {}
+    for (const [k, im] of Object.entries(imagenes)) mapa[k] = new ImageData(deB64(im.b64), im.ancho, im.alto)
+    window.pintorRgba ??= new window.Pintor(new OffscreenCanvas(escena.ancho, escena.alto))
+    window.pintorRgba.pintar(escena, (f, t) => mapa[`${f}@${t}`] ?? null)
+    return aB64(window.pintorRgba.leer())
+  }
+})
+usarPintorMotor(async () => ({
+  pintar: async (escena, imagenes) => {
+    const enviadas = Object.fromEntries(Object.entries(imagenes).map(([k, im]) => [k, { ancho: im.ancho, alto: im.alto, b64: Buffer.from(im.datos).toString('base64') }]))
+    return new Uint8Array(Buffer.from(await pagina.evaluate(({ escena, enviadas }) => window.pintarRgba(escena, enviadas), { escena, enviadas }), 'base64'))
+  },
+  cerrar: () => {}
+}))
+/**
+ * Aquí se comparan dos MP4 ya comprimidos (el parecido de cada efecto ya lo midió la primera parte, a 30 dB): con el
+ * FFmpeg de GitHub (9.1), el acercamiento del camino de siempre cambia un poco de una versión a otra y queda en 29-30.
+ */
+const MINIMO_MP4 = 28
+const ffprobe = (ruta, ...q) => spawnSync('ffprobe', ['-v', 'error', ...q, '-of', 'default=nw=1:nk=1', ruta], { encoding: 'utf8' }).stdout.trim()
+const ENTEROS = [
+  // Zoom 1.25: el recorte encaja justo. Con uno que deja una medida impar (1.3: 359 líneas), el camino de siempre deja la
+  // última línea casi negra (FFmpeg en 4:2:0) y el motor no copia ese defecto.
+  { nombre: 'con sonido, zoom y color', clips: [clip({ mudo: false, ajustes: { zoom: 1.25, brillo: 0.05, saturacion: 1.3 } })] },
+  {
+    nombre: 'fundido a una foto, cámara y rótulo encima',
+    clips: [clip({ salida: 1.5, ajustes: { acercar: 0.3 } }), { id: 'c2', fuente: 'foto', entrada: 0, salida: 1.5, fundido: 0.5 }],
+    textos: [{ id: 't1', texto: 'Hola', inicio: 0.2, duracion: 2, estilo: 'titulo' }]
+  }
+]
+for (const caso of ENTEROS) {
+  const tl = normalizarTimeline({ clips: caso.clips, textos: caso.textos ?? [] }, 6, { foto: 5, cuatro: 4 })
+  const hechos = {}
+  for (const motor of [false, true]) {
+    const salidas = join(dir, motor ? 'con-motor' : 'sin-motor')
+    rmSync(salidas, { recursive: true, force: true })
+    const r = await exportarTimeline(proyecto, tl, dir, { formato: 'original', subtitulos: false, calidad: 'alta', motor }, () => {}, salidas)
+    assert.equal(r.ok, true, `${caso.nombre}: ${r.error}`)
+    assert.equal(Boolean(r.conMotor), motor, `${caso.nombre}: ${motor ? 'no lo pintó el motor' : 'lo pintó el motor sin pedirlo'}`)
+    hechos[motor ? 'motor' : 'ffmpeg'] = r.output
+  }
+  const cuadros = (ruta) => ffprobe(ruta, '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_frames')
+  assert.equal(cuadros(hechos.motor), cuadros(hechos.ffmpeg), `${caso.nombre}: el MP4 del motor no tiene los mismos cuadros`)
+  const audio = (ruta) => ffprobe(ruta, '-select_streams', 'a', '-show_entries', 'stream=codec_name')
+  assert.equal(audio(hechos.motor), audio(hechos.ffmpeg), `${caso.nombre}: el sonido no sale igual`)
+  const notas = []
+  for (const t of [0.2, 0.9, 1.6, 2.6].filter((x) => x < Number(ffprobe(hechos.ffmpeg, '-show_entries', 'format=duration')) - 0.1)) {
+    const db = psnr(cuadro(hechos.motor, t), cuadro(hechos.ffmpeg, t))
+    notas.push(`${t.toFixed(1)} s: ${db.toFixed(1)} dB`)
+    if (db < MINIMO_MP4) {
+      const n = `motor-mp4-${caso.nombre.replace(/\W+/g, '-')}-${t}`
+      writeFileSync(join(tmpdir(), `${n}-motor.png`), Buffer.from(cuadro(hechos.motor, t), 'base64'))
+      writeFileSync(join(tmpdir(), `${n}-ffmpeg.png`), Buffer.from(cuadro(hechos.ffmpeg, t), 'base64'))
+    }
+    assert.ok(db >= MINIMO_MP4, `${caso.nombre}, ${t} s: el MP4 del motor no se parece al de siempre (${db.toFixed(1)} dB)`)
+  }
+  console.log(`✓ MP4 con el motor, ${caso.nombre}: ${notas.join(', ')}`)
+}
+usarPintorMotor(null)
 await nav.close()
 rmSync(dir, { recursive: true, force: true })
-assert.equal(mal, 0, `${mal} cuadros del motor no salen como el MP4 (quedaron en ${tmpdir()}/motor-*.png)`)
-console.log('prueba motor: el motor pinta igual que el MP4')
+console.log('prueba motor: el motor pinta igual que el MP4, y el MP4 entero sale igual con él')

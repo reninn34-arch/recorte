@@ -40,6 +40,11 @@ export interface OpcionesExport {
   soloAudio?: 'wav' | 'mp3'
   /** Un trabajo de fondo (la vista previa del monitor): FFmpeg con la prioridad más baja, para no frenar el equipo. */
   segundoPlano?: boolean
+  /**
+   * Pinta la imagen con el motor nuevo (la tarjeta gráfica), si sabe pintar toda la pista de video; si no, como
+   * siempre. En pruebas hasta que sea el camino de siempre (fase 2 de la hoja de ruta).
+   */
+  motor?: boolean
 }
 
 export interface EstadoAgente {
