@@ -1,0 +1,305 @@
+import type { Escena, Pintura } from './escena'
+
+/**
+ * El pintor del motor: pinta una Escena (escena.ts) con la tarjeta gráfica (WebGL2), en un canvas de la página o en uno
+ * fuera de pantalla. Es el mismo para el monitor y para el MP4: lo que cambia es solo de dónde salen las imágenes de cada
+ * fuente (un <video> que se reproduce, o el cuadro exacto que se exporta).
+ *
+ * Cada clip pasa por tres pasos, como en el MP4:
+ *  1. «clip»: de qué parte de la fuente sale cada píxel del cuadro (zoom, encuadre, cámara) y su color.
+ *  2. «desenfoque»: gaussiano en dos pasadas (horizontal y vertical), si lo lleva; el color, el doble (como en 4:2:0).
+ *  3. «poner»: Transformar (escala, giro, posición) y el recorte sobre negro, con su opacidad sobre lo de debajo.
+ */
+
+/** Una imagen de una fuente que WebGL puede leer. */
+export type ImagenFuente = TexImageSource
+
+const VERTICE = `#version 300 es
+in vec2 p;
+out vec2 q;
+out vec2 g;
+void main() {
+  // q: 0 a 1 con el origen arriba a la izquierda (como los píxeles del cuadro); g: como las texturas de los lienzos.
+  q = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+  g = p * 0.5 + 0.5;
+  gl_Position = vec4(p, 0.0, 1.0);
+}`
+
+const CLIP = `#version 300 es
+precision highp float;
+in vec2 q;
+out vec4 color;
+uniform sampler2D fuente;
+uniform highp sampler2D curvas;
+uniform vec2 cuadro;
+uniform vec4 ventana;
+uniform vec4 destino;
+uniform vec4 vista;
+uniform bool conCurvas;
+uniform float nCurva;
+uniform vec3 eq;
+uniform bool conMatriz;
+uniform mat3 matriz;
+uniform bool invertir;
+
+float enCurva(float v, int canal) {
+  float x = clamp(v, 0.0, 1.0) * (nCurva - 1.0);
+  int i = int(min(nCurva - 2.0, floor(x)));
+  float a = texelFetch(curvas, ivec2(i, 0), 0)[canal];
+  float b = texelFetch(curvas, ivec2(i + 1, 0), 0)[canal];
+  return a + (b - a) * (x - float(i));
+}
+
+void main() {
+  vec2 p = (vista.xy + q * vista.zw) * cuadro;
+  vec2 d = (p - destino.xy) / destino.zw;
+  if (d.x < 0.0 || d.y < 0.0 || d.x > 1.0 || d.y > 1.0) { color = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  vec3 c = texture(fuente, ventana.xy + d * ventana.zw).rgb;
+  if (conCurvas) c = vec3(enCurva(c.r, 0), enCurva(c.g, 1), enCurva(c.b, 2));
+  if (eq != vec3(0.0, 1.0, 1.0)) {
+    // Como eq de FFmpeg: sobre YUV (BT.709, rango de video: el MP4 sale en BT.709 y FFmpeg ya convierte al leer), la luz
+    // se estira desde el gris y el color desde el centro.
+    float y = 0.0627451 + dot(c, vec3(0.182586, 0.614231, 0.0620071));
+    float u = 0.501961 + dot(c, vec3(-0.100644, -0.338572, 0.439216));
+    float v = 0.501961 + dot(c, vec3(0.439216, -0.398942, -0.0402738));
+    y = clamp((y - 0.5) * eq.y + 0.5 + eq.x, 0.0, 1.0);
+    u = clamp((u - 0.501961) * eq.z + 0.501961, 0.0, 1.0);
+    v = clamp((v - 0.501961) * eq.z + 0.501961, 0.0, 1.0);
+    float l = 1.164384 * (y - 0.0627451);
+    c = clamp(vec3(l + 1.792741 * (v - 0.501961), l - 0.213249 * (u - 0.501961) - 0.532909 * (v - 0.501961), l + 2.112402 * (u - 0.501961)), 0.0, 1.0);
+  }
+  if (conMatriz) c = clamp(matriz * c, 0.0, 1.0);
+  if (invertir) c = 1.0 - c;
+  color = vec4(c, 1.0);
+}`
+
+const DESENFOQUE = `#version 300 es
+precision highp float;
+in vec2 g;
+out vec4 color;
+uniform sampler2D imagen;
+uniform vec2 paso;
+uniform float sigma;
+// 0: la pasada horizontal (lee RGB, deja YUV); 1: la vertical (lee YUV, deja RGB).
+uniform int etapa;
+// Como gblur sobre el MP4 (4:2:0): el color está a la mitad de resolución, así que se emborrona el doble que la luz.
+const mat3 A_YUV = mat3(0.2126, -0.114572, 0.5, 0.7152, -0.385428, -0.454153, 0.0722, 0.5, -0.045847);
+const mat3 A_RGB = mat3(1.0, 1.0, 1.0, 0.0, -0.187324, 1.8556, 1.5748, -0.468124, 0.0);
+void main() {
+  float sc = sigma * 2.0;
+  int radio = int(ceil(sc * 3.0));
+  vec3 suma = vec3(0.0);
+  vec2 peso = vec2(0.0);
+  for (int i = -radio; i <= radio; i++) {
+    float x = float(i * i);
+    vec2 w = vec2(exp(-x / (2.0 * sigma * sigma)), exp(-x / (2.0 * sc * sc)));
+    if (float(abs(i)) > ceil(sigma * 3.0)) w.x = 0.0;
+    vec3 m = texture(imagen, g + paso * float(i)).rgb;
+    if (etapa == 0) m = A_YUV * m;
+    suma += m * vec3(w.x, w.y, w.y);
+    peso += w;
+  }
+  vec3 r = suma / vec3(peso.x, peso.y, peso.y);
+  color = vec4(etapa == 0 ? r : clamp(A_RGB * r, 0.0, 1.0), 1.0);
+}`
+
+const PONER = `#version 300 es
+precision highp float;
+in vec2 q;
+out vec4 color;
+uniform sampler2D imagen;
+uniform vec2 cuadro;
+uniform vec2 tam;
+uniform float giro;
+uniform vec2 centro;
+uniform vec4 recorte;
+uniform float opacidad;
+void main() {
+  // Al revés de Transformar: de este píxel del cuadro al del clip antes de escalarlo, girarlo y correrlo.
+  vec2 d = q * cuadro - centro;
+  float c = cos(giro), s = sin(giro);
+  d = vec2(c * d.x + s * d.y, -s * d.x + c * d.y);
+  vec2 r = d / tam + 0.5;
+  vec3 col = vec3(0.0);
+  if (r.x >= 0.0 && r.y >= 0.0 && r.x <= 1.0 && r.y <= 1.0 && r.x >= recorte.x && r.x <= 1.0 - recorte.y && r.y >= recorte.z && r.y <= 1.0 - recorte.w) {
+    // Los lienzos guardan la primera fila abajo.
+    col = texture(imagen, vec2(r.x, 1.0 - r.y)).rgb;
+  }
+  color = vec4(col, opacidad);
+}`
+
+interface Programa {
+  p: WebGLProgram
+  u: (nombre: string) => WebGLUniformLocation | null
+}
+
+export class Pintor {
+  readonly gl: WebGL2RenderingContext
+  private clip: Programa
+  private desenfoque: Programa
+  private poner: Programa
+  private texFuente: WebGLTexture
+  private texCurvas: WebGLTexture
+  private capas: { tex: WebGLTexture; fb: WebGLFramebuffer }[] = []
+  private tam = { w: 0, h: 0 }
+
+  constructor(canvas: HTMLCanvasElement | OffscreenCanvas) {
+    const gl = canvas.getContext('webgl2', { alpha: false, preserveDrawingBuffer: true, antialias: false }) as WebGL2RenderingContext | null
+    if (!gl) throw new Error('Este equipo no tiene WebGL2: el motor no puede pintar.')
+    this.gl = gl
+    this.clip = this.programa(CLIP)
+    this.desenfoque = this.programa(DESENFOQUE)
+    this.poner = this.programa(PONER)
+    const b = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, b)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
+    for (const pr of [this.clip, this.desenfoque, this.poner]) {
+      const loc = gl.getAttribLocation(pr.p, 'p')
+      gl.enableVertexAttribArray(loc)
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+    }
+    this.texFuente = this.textura(gl.LINEAR)
+    this.texCurvas = this.textura(gl.NEAREST)
+  }
+
+  private programa(fragmento: string): Programa {
+    const gl = this.gl
+    const sombreador = (tipo: number, fuente: string) => {
+      const s = gl.createShader(tipo)!
+      gl.shaderSource(s, fuente)
+      gl.compileShader(s)
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`Motor: ${gl.getShaderInfoLog(s)}`)
+      return s
+    }
+    const p = gl.createProgram()!
+    gl.attachShader(p, sombreador(gl.VERTEX_SHADER, VERTICE))
+    gl.attachShader(p, sombreador(gl.FRAGMENT_SHADER, fragmento))
+    gl.bindAttribLocation(p, 0, 'p')
+    gl.linkProgram(p)
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Motor: ${gl.getProgramInfoLog(p)}`)
+    const cache = new Map<string, WebGLUniformLocation | null>()
+    return { p, u: (n) => (cache.has(n) ? cache.get(n)! : (cache.set(n, gl.getUniformLocation(p, n)), cache.get(n)!)) }
+  }
+
+  private textura(filtro: number): WebGLTexture {
+    const gl = this.gl
+    const t = gl.createTexture()!
+    gl.bindTexture(gl.TEXTURE_2D, t)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filtro)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filtro)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    return t
+  }
+
+  /** Dos lienzos intermedios del tamaño del cuadro (el clip y su desenfoque). */
+  private medir(w: number, h: number): void {
+    if (this.tam.w === w && this.tam.h === h) return
+    const gl = this.gl
+    for (const c of this.capas) {
+      gl.deleteTexture(c.tex)
+      gl.deleteFramebuffer(c.fb)
+    }
+    this.capas = [0, 1].map(() => {
+      const tex = this.textura(gl.LINEAR)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null)
+      const fb = gl.createFramebuffer()!
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+      return { tex, fb }
+    })
+    this.tam = { w, h }
+  }
+
+  /**
+   * Pinta la escena. `imagen(fuente, segundo)` da la imagen de cada fuente en ese segundo (o null si aún no está: ese
+   * clip sale negro).
+   */
+  pintar(escena: Escena, imagen: (fuente: string, tFuente: number) => ImagenFuente | null): void {
+    const gl = this.gl
+    const { ancho: W, alto: H } = escena
+    if (gl.canvas.width !== W || gl.canvas.height !== H) {
+      gl.canvas.width = W
+      gl.canvas.height = H
+    }
+    gl.getExtension('EXT_color_buffer_float')
+    this.medir(W, H)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.viewport(0, 0, W, H)
+    gl.disable(gl.BLEND)
+    gl.clearColor(0, 0, 0, 1)
+    gl.clear(gl.COLOR_BUFFER_BIT)
+    for (const p of escena.pinturas) this.pintarClip(p, W, H, imagen(p.fuente, p.tFuente))
+  }
+
+  private pintarClip(p: Pintura, W: number, H: number, img: ImagenFuente | null): void {
+    const gl = this.gl
+    // 1. El clip con su color, en el primer lienzo.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.capas[0].fb)
+    gl.viewport(0, 0, W, H)
+    gl.disable(gl.BLEND)
+    gl.useProgram(this.clip.p)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.texFuente)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    if (img) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]))
+    gl.uniform1i(this.clip.u('fuente'), 0)
+    const c = p.color
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, this.texCurvas)
+    if (c.curvas) {
+      const n = c.curvas.r.length
+      const datos = new Float32Array(n * 4)
+      for (let i = 0; i < n; i++) datos.set([c.curvas.r[i], c.curvas.g[i], c.curvas.b[i], 1], i * 4)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, n, 1, 0, gl.RGBA, gl.FLOAT, datos)
+      gl.uniform1f(this.clip.u('nCurva'), n)
+    }
+    gl.uniform1i(this.clip.u('curvas'), 1)
+    gl.uniform1i(this.clip.u('conCurvas'), c.curvas ? 1 : 0)
+    gl.uniform2f(this.clip.u('cuadro'), W, H)
+    gl.uniform4f(this.clip.u('ventana'), p.ventana.x, p.ventana.y, p.ventana.w, p.ventana.h)
+    gl.uniform4f(this.clip.u('destino'), p.destino.x, p.destino.y, p.destino.w, p.destino.h)
+    gl.uniform4f(this.clip.u('vista'), p.vista.x, p.vista.y, p.vista.w, p.vista.h)
+    gl.uniform3f(this.clip.u('eq'), c.brillo, c.contraste, c.saturacion)
+    gl.uniform1i(this.clip.u('conMatriz'), c.matriz ? 1 : 0)
+    // La matriz va por filas; GLSL la quiere por columnas.
+    if (c.matriz) gl.uniformMatrix3fv(this.clip.u('matriz'), true, c.matriz)
+    gl.uniform1i(this.clip.u('invertir'), c.invertir ? 1 : 0)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    let lista = 0
+    // 2. El desenfoque: horizontal al segundo lienzo y vertical de vuelta al primero.
+    if (p.desenfoque > 0.3) {
+      gl.useProgram(this.desenfoque.p)
+      gl.uniform1f(this.desenfoque.u('sigma'), p.desenfoque)
+      gl.uniform1i(this.desenfoque.u('imagen'), 0)
+      gl.activeTexture(gl.TEXTURE0)
+      for (const [de, a, paso] of [
+        [0, 1, [1 / W, 0]],
+        [1, 0, [0, 1 / H]]
+      ] as const) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.capas[a].fb)
+        gl.bindTexture(gl.TEXTURE_2D, this.capas[de].tex)
+        gl.uniform1i(this.desenfoque.u('etapa'), de)
+        gl.uniform2f(this.desenfoque.u('paso'), paso[0], paso[1])
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      }
+      lista = 0
+    }
+    // 3. Al cuadro, con Transformar, el recorte y su opacidad.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.useProgram(this.poner.p)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.capas[lista].tex)
+    gl.uniform1i(this.poner.u('imagen'), 0)
+    gl.uniform2f(this.poner.u('cuadro'), W, H)
+    gl.uniform2f(this.poner.u('tam'), p.tam.w, p.tam.h)
+    gl.uniform1f(this.poner.u('giro'), (p.giro * Math.PI) / 180)
+    gl.uniform2f(this.poner.u('centro'), p.centro.x, p.centro.y)
+    gl.uniform4f(this.poner.u('recorte'), p.recorte.izq, p.recorte.der, p.recorte.arr, p.recorte.aba)
+    gl.uniform1f(this.poner.u('opacidad'), p.opacidad)
+    gl.enable(gl.BLEND)
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+  }
+}
