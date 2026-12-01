@@ -407,7 +407,8 @@ export function Monitor({
     !vacia &&
     !vistaAhora &&
     !tr &&
-    !clipActual?.zonas?.length &&
+    // Mientras se arrastra una zona, se ve como siempre (el motor la pinta donde estaba hasta soltarla).
+    !zonaMovida &&
     cw > 0 &&
     escenaMotorMonitor(vista, reproductor.tiempo, { ancho: Math.round(cw), alto: Math.round(ch), medidas: medidasMotor, fps: fpsMotor }) !== null
   const capas = vistaAhora ? [] : capasEn(vista, reproductor.tiempo)
@@ -710,7 +711,7 @@ export function Monitor({
                 />
               )}
               {/* En pausa, lo que el monitor no pinta en vivo (el color por zonas): el cuadro ya pintado, con su encuadre. */}
-              {vistaPrevia?.cuadro && !reproductor.reproduciendo && !enImagen && <img className="monitor-imagen monitor-fijo" src={vistaPrevia.cuadro} alt="" />}
+              {vistaPrevia?.cuadro && !reproductor.reproduciendo && !enImagen && !usaMotor && <img className="monitor-imagen monitor-fijo" src={vistaPrevia.cuadro} alt="" />}
               {/* Las zonas tapadas del clip: lo mismo que el MP4 (un recuadro difuminado o en negro). */}
               {!vacia &&
                 clipActual?.zonas?.map((z0, k) => {
@@ -725,7 +726,8 @@ export function Monitor({
                   return (
                     <span
                       key={k}
-                      className={`monitor-zona ${z.modo === 'negro' ? 'is-negro' : ''} ${z.modo === 'borrar' ? 'is-borrar' : ''} ${z.modo === 'recortar' ? 'is-recortar' : ''} ${editable ? 'is-editable' : ''}`}
+                      // Con el motor, la zona ya va pintada en el cuadro: aquí queda solo para moverla.
+                      className={`monitor-zona ${z.modo === 'negro' && !usaMotor ? 'is-negro' : ''} ${z.modo === 'borrar' ? 'is-borrar' : ''} ${z.modo === 'recortar' ? 'is-recortar' : ''} ${editable ? 'is-editable' : ''}`}
                       title={editable ? `Zona ${k + 1}: arrástrala para moverla; desde la esquina, cambia su tamaño` : undefined}
                       onPointerDown={editable ? (e) => arrastrarZona(e, k, z, 'mover') : undefined}
                       onClick={editable ? (e) => e.stopPropagation() : undefined}
@@ -734,7 +736,7 @@ export function Monitor({
                         top: `${(r.y / alto) * 100}%`,
                         width: `${(r.w / anchoFuente) * 100}%`,
                         height: `${(r.h / alto) * 100}%`,
-                        ...(z.modo === 'desenfoque' ? { backdropFilter: `blur(${((radio * 0.9 * cw) / anchoFuente).toFixed(1)}px)` } : {})
+                        ...(z.modo === 'desenfoque' && !usaMotor ? { backdropFilter: `blur(${((radio * 0.9 * cw) / anchoFuente).toFixed(1)}px)` } : {})
                       }}
                     >
                       {editable && <span className="monitor-zona-esquina" onPointerDown={(e) => arrastrarZona(e, k, z, 'tamano')} onClick={(e) => e.stopPropagation()} />}

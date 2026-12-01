@@ -1,4 +1,4 @@
-import type { Escena, Pintura, PinturaCapa } from './escena'
+import type { Escena, Pintura, PinturaCapa, ZonaPintura } from './escena'
 
 /**
  * El pintor del motor: pinta una Escena (escena.ts) con la tarjeta gráfica (WebGL2), en un canvas de la página o en uno
@@ -51,6 +51,39 @@ uniform vec3 eq;
 uniform bool conMatriz;
 uniform mat3 matriz;
 uniform bool invertir;
+uniform bool conZona;
+uniform vec3 zonaSel;
+uniform vec3 zonaCambio;
+
+float suaveZona(float p) { return p <= 0.0 ? 0.0 : p >= 1.0 ? 1.0 : p * p * (3.0 - 2.0 * p); }
+float matizDe(vec3 c, float mx, float cr) {
+  float h = mx == c.r ? mod((c.g - c.b) / cr, 6.0) : mx == c.g ? (c.b - c.r) / cr + 2.0 : (c.r - c.g) / cr + 4.0;
+  return mod(h * 60.0 + 360.0, 360.0);
+}
+// El color por zonas, como colorZona (src/shared/timeline/color.ts): zonaSel = tono, ancho y suavidad de la zona;
+// zonaCambio = giro del tono, saturación y luz.
+vec3 colorZona(vec3 c) {
+  float mx = max(c.r, max(c.g, c.b));
+  float mn = min(c.r, min(c.g, c.b));
+  float cr = mx - mn;
+  if (cr < 1e-6) return c;
+  float h = matizDe(c, mx, cr);
+  float d = abs(mod(h - zonaSel.x + 540.0, 360.0) - 180.0);
+  float borde = max(1.0, zonaSel.y * (0.2 + 1.8 * zonaSel.z));
+  float porTono = d <= zonaSel.y ? 1.0 : 1.0 - suaveZona((d - zonaSel.y) / borde);
+  float w = porTono * suaveZona((cr / mx - 0.04) / 0.16);
+  if (w <= 0.0) return c;
+  float l = (mx + mn) / 2.0;
+  float s = cr / (1.0 - abs(2.0 * l - 1.0));
+  h = mod(h + zonaCambio.x * w + 360.0, 360.0);
+  s = clamp(s * (1.0 + zonaCambio.y * w), 0.0, 1.0);
+  l = clamp(l + zonaCambio.z * w * (zonaCambio.z > 0.0 ? 1.0 - l : l) * 0.8, 0.0, 1.0);
+  float C = (1.0 - abs(2.0 * l - 1.0)) * s;
+  float X = C * (1.0 - abs(mod(h / 60.0, 2.0) - 1.0));
+  float m = l - C / 2.0;
+  vec3 q = h < 60.0 ? vec3(C, X, 0.0) : h < 120.0 ? vec3(X, C, 0.0) : h < 180.0 ? vec3(0.0, C, X) : h < 240.0 ? vec3(0.0, X, C) : h < 300.0 ? vec3(X, 0.0, C) : vec3(C, 0.0, X);
+  return q + m;
+}
 
 float enCurva(float v, int canal) {
   float x = clamp(v, 0.0, 1.0) * (nCurva - 1.0);
@@ -80,6 +113,7 @@ void main() {
     float l = 1.164384 * (y - 0.0627451);
     c = clamp(vec3(l + 1.792741 * (v - 0.501961), l - 0.213249 * (u - 0.501961) - 0.532909 * (v - 0.501961), l + 2.112402 * (u - 0.501961)), 0.0, 1.0);
   }
+  if (conZona) c = clamp(colorZona(clamp(c, 0.0, 1.0)), 0.0, 1.0);
   if (conMatriz) c = clamp(matriz * c, 0.0, 1.0);
   if (invertir) c = 1.0 - c;
   color = vec4(c, 1.0);
@@ -165,6 +199,30 @@ void main() {
   color = vec4(m.rgb, m.a * opacidad);
 }`
 
+// Una pasada de la caja de una zona difuminada (como boxblur de FFmpeg): la media de 2·radio+1 píxeles en una
+// dirección, sin salir de la zona (en el borde, el espejo). Solo se pinta dentro de la zona (scissor).
+const CAJA = `#version 300 es
+precision highp float;
+out vec4 color;
+uniform sampler2D imagen;
+uniform ivec4 zona;
+uniform int radio;
+uniform ivec2 dir;
+int espejo(int i, int lo, int hi) {
+  if (i < lo) i = 2 * lo - i - 1;
+  if (i >= hi) i = 2 * hi - i - 1;
+  return clamp(i, lo, hi - 1);
+}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 suma = vec4(0.0);
+  for (int k = -radio; k <= radio; k++) {
+    ivec2 q = p + dir * k;
+    suma += texelFetch(imagen, ivec2(espejo(q.x, zona.x, zona.x + zona.z), espejo(q.y, zona.y, zona.y + zona.w)), 0);
+  }
+  color = suma / float(2 * radio + 1);
+}`
+
 interface Programa {
   p: WebGLProgram
   u: (nombre: string) => WebGLUniformLocation | null
@@ -176,6 +234,7 @@ export class Pintor {
   private desenfoque: Programa
   private poner: Programa
   private capa: Programa
+  private caja: Programa
   private texFuente: WebGLTexture
   private texCurvas: WebGLTexture
   private luts = new Map<string, { tex: WebGLTexture; n: number }>()
@@ -190,10 +249,11 @@ export class Pintor {
     this.desenfoque = this.programa(DESENFOQUE)
     this.poner = this.programa(PONER)
     this.capa = this.programa(CAPA)
+    this.caja = this.programa(CAJA)
     const b = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, b)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-    for (const pr of [this.clip, this.desenfoque, this.poner, this.capa]) {
+    for (const pr of [this.clip, this.desenfoque, this.poner, this.capa, this.caja]) {
       const loc = gl.getAttribLocation(pr.p, 'p')
       gl.enableVertexAttribArray(loc)
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
@@ -366,6 +426,11 @@ export class Pintor {
     // La matriz va por filas; GLSL la quiere por columnas.
     if (c.matriz) gl.uniformMatrix3fv(this.clip.u('matriz'), true, c.matriz)
     gl.uniform1i(this.clip.u('invertir'), c.invertir ? 1 : 0)
+    gl.uniform1i(this.clip.u('conZona'), c.zona ? 1 : 0)
+    if (c.zona) {
+      gl.uniform3f(this.clip.u('zonaSel'), c.zona.matiz, c.zona.ancho, c.zona.suave)
+      gl.uniform3f(this.clip.u('zonaCambio'), c.zona.giro, c.zona.sat, c.zona.luz)
+    }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     let lista = 0
     // 2. El desenfoque: horizontal al segundo lienzo y vertical de vuelta al primero.
@@ -386,6 +451,8 @@ export class Pintor {
       }
       lista = 0
     }
+    // 2b. Las zonas tapadas: en negro, o difuminadas con una caja (dos pasadas en cada dirección, como boxblur lp=2).
+    for (const z of p.zonas ?? []) this.taparZona(z, W, H)
     // 3. Al cuadro, con Transformar, el recorte y su opacidad.
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.useProgram(this.poner.p)
@@ -401,6 +468,49 @@ export class Pintor {
     gl.enable(gl.BLEND)
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+  }
+
+  /** Tapa una zona del primer lienzo (el clip ya con su color y su desenfoque). Los lienzos guardan la primera fila abajo. */
+  private taparZona(z: ZonaPintura, W: number, H: number): void {
+    const gl = this.gl
+    const y = H - z.y - z.h
+    gl.disable(gl.BLEND)
+    gl.enable(gl.SCISSOR_TEST)
+    gl.scissor(z.x, y, z.w, z.h)
+    if (z.negro) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.capas[0].fb)
+      gl.clearColor(0, 0, 0, 1)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      gl.disable(gl.SCISSOR_TEST)
+      return
+    }
+    const copiar = (de: number, a: number) => {
+      gl.disable(gl.SCISSOR_TEST)
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.capas[de].fb)
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.capas[a].fb)
+      gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      gl.enable(gl.SCISSOR_TEST)
+    }
+    copiar(0, 1)
+    gl.useProgram(this.caja.p)
+    gl.viewport(0, 0, W, H)
+    gl.uniform1i(this.caja.u('imagen'), 0)
+    gl.uniform4i(this.caja.u('zona'), z.x, y, z.w, z.h)
+    gl.uniform1i(this.caja.u('radio'), Math.max(1, Math.round(z.radio)))
+    gl.activeTexture(gl.TEXTURE0)
+    let de = 1
+    for (const dir of [[1, 0], [1, 0], [0, 1], [0, 1]]) {
+      const a = 1 - de
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.capas[a].fb)
+      gl.bindTexture(gl.TEXTURE_2D, this.capas[de].tex)
+      gl.uniform2i(this.caja.u('dir'), dir[0], dir[1])
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      de = a
+    }
+    // Tras cuatro pasadas, el resultado está en el segundo lienzo (fuera de la zona, la copia): vuelve al primero.
+    copiar(1, 0)
+    gl.disable(gl.SCISSOR_TEST)
   }
 
   private pintarCapa(c: PinturaCapa, W: number, H: number, img: ImagenFuente): void {
