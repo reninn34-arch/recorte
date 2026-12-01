@@ -174,7 +174,10 @@ void main() {
   color = vec4(col, opacidad);
 }`
 
-// Una capa de encima: su medio (con transparencia), escalado, girado alrededor de su pivote, volteado y recortado.
+// Una capa de encima: su medio (con transparencia), escalado, girado alrededor de su pivote, volteado y recortado. Con
+// `conMarco`, también sus esquinas redondeadas y su borde, como las máscaras de prepararMarco (exportar.ts): en píxeles de
+// su tamaño de trabajo, con medio píxel de suavizado. Con `premult`, sale con el color multiplicado por su transparencia
+// (para difuminarla y ponerla después).
 const CAPA = `#version 300 es
 precision highp float;
 in vec2 q;
@@ -188,16 +191,102 @@ uniform vec2 ancla;
 uniform vec4 recorte;
 uniform vec2 voltear;
 uniform float opacidad;
+uniform bool conMarco;
+uniform vec2 trabajo;
+uniform float radio;
+uniform float borde;
+uniform vec3 colorBorde;
+uniform bool premult;
+float dentro(vec2 x, vec4 r, float rad) {
+  float R = max(0.5, rad);
+  float dx = max(max(r.x + R - x.x, x.x - (r.z - R)), 0.0);
+  float dy = max(max(r.y + R - x.y, x.y - (r.w - R)), 0.0);
+  return clamp(R - length(vec2(dx, dy)) + 0.5, 0.0, 1.0);
+}
 void main() {
   vec2 d = q * cuadro - pivote;
   float c = cos(giro), s = sin(giro);
   d = vec2(c * d.x + s * d.y, -s * d.x + c * d.y);
   vec2 r = d / tam + ancla;
-  if (r.x < recorte.x || r.x > 1.0 - recorte.y || r.y < recorte.z || r.y > 1.0 - recorte.w) discard;
+  bool visible = !(r.x < recorte.x || r.x > 1.0 - recorte.y || r.y < recorte.z || r.y > 1.0 - recorte.w);
+  if (!visible && !conMarco) discard;
   vec2 u = mix(r, 1.0 - r, voltear);
-  vec4 m = texture(imagen, u);
-  color = vec4(m.rgb, m.a * opacidad);
+  vec4 m = visible ? texture(imagen, u) : vec4(0.0);
+  if (!premult) {
+    color = vec4(m.rgb, m.a * opacidad);
+    return;
+  }
+  vec4 p = vec4(m.rgb * m.a, m.a);
+  if (conMarco) {
+    vec2 x = r * trabajo;
+    vec4 caja = vec4(recorte.x * trabajo.x, recorte.z * trabajo.y, (1.0 - recorte.y) * trabajo.x, (1.0 - recorte.w) * trabajo.y);
+    float fuera = dentro(x, caja, radio);
+    if (radio > 0.5) p *= fuera;
+    if (borde > 0.0) {
+      float a = clamp(fuera - dentro(x, caja + vec4(borde, borde, -borde, -borde), max(0.0, radio - borde)), 0.0, 1.0);
+      p = vec4(colorBorde, 1.0) * a + p * (1.0 - a);
+    }
+  }
+  color = p * opacidad;
 }`
+
+// Un desenfoque gaussiano en una dirección sobre un lienzo (con el color ya multiplicado por su transparencia, como
+// premultiply + gblur de FFmpeg), leyendo corrido `corre`. Con `aSombra`, deja la sombra: su color con la transparencia
+// difuminada por `sombra.a`.
+const DIFUMINAR = `#version 300 es
+precision highp float;
+in vec2 g;
+out vec4 color;
+uniform sampler2D imagen;
+uniform vec2 paso;
+uniform float sigma;
+uniform vec2 corre;
+uniform bool aSombra;
+uniform vec4 sombra;
+void main() {
+  int radio = sigma > 0.05 ? int(ceil(sigma * 3.0)) : 0;
+  vec4 suma = vec4(0.0);
+  float peso = 0.0;
+  for (int i = -radio; i <= radio; i++) {
+    float w = radio > 0 ? exp(-float(i * i) / (2.0 * sigma * sigma)) : 1.0;
+    suma += texture(imagen, g - corre + paso * float(i)) * w;
+    peso += w;
+  }
+  vec4 r = suma / peso;
+  color = aSombra ? vec4(sombra.rgb, 1.0) * r.a * sombra.a : r;
+}`
+
+// Una capa ya lista (color por transparencia) sobre el cuadro: normal (con la mezcla de WebGL) o con un modo de fusión
+// como blend de FFmpeg (a = lo de debajo, b = la capa), puesto solo donde está la capa.
+const COMPONER = `#version 300 es
+precision highp float;
+in vec2 g;
+out vec4 color;
+uniform sampler2D imagen;
+uniform sampler2D fondo;
+uniform float opacidad;
+uniform int modo;
+vec3 mezclar(vec3 a, vec3 b) {
+  if (modo == 1) return a * b;
+  if (modo == 2) return 1.0 - (1.0 - a) * (1.0 - b);
+  if (modo == 3) return mix(1.0 - 2.0 * (1.0 - a) * (1.0 - b), 2.0 * a * b, vec3(lessThan(a, vec3(0.5))));
+  if (modo == 4) return max(a, b);
+  if (modo == 5) return min(a, b);
+  if (modo == 6) return abs(a - b);
+  return min(vec3(1.0), a + b);
+}
+void main() {
+  vec4 p = texture(imagen, g) * opacidad;
+  if (modo == 0) {
+    color = p;
+    return;
+  }
+  vec3 a = texture(fondo, g).rgb;
+  vec3 b = p.a > 1e-5 ? clamp(p.rgb / p.a, 0.0, 1.0) : vec3(0.0);
+  color = vec4(mix(a, mezclar(a, b), p.a), 1.0);
+}`
+
+const MODOS = ['multiply', 'screen', 'overlay', 'lighten', 'darken', 'difference', 'addition']
 
 // Una pasada de la caja de una zona difuminada (como boxblur de FFmpeg): la media de 2·radio+1 píxeles en una
 // dirección, sin salir de la zona (en el borde, el espejo). Solo se pinta dentro de la zona (scissor).
@@ -235,6 +324,9 @@ export class Pintor {
   private poner: Programa
   private capa: Programa
   private caja: Programa
+  private difuminar: Programa
+  private componer: Programa
+  private fondo: WebGLTexture | null = null
   private texFuente: WebGLTexture
   private texCurvas: WebGLTexture
   private luts = new Map<string, { tex: WebGLTexture; n: number }>()
@@ -250,10 +342,12 @@ export class Pintor {
     this.poner = this.programa(PONER)
     this.capa = this.programa(CAPA)
     this.caja = this.programa(CAJA)
+    this.difuminar = this.programa(DIFUMINAR)
+    this.componer = this.programa(COMPONER)
     const b = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, b)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-    for (const pr of [this.clip, this.desenfoque, this.poner, this.capa, this.caja]) {
+    for (const pr of [this.clip, this.desenfoque, this.poner, this.capa, this.caja, this.difuminar, this.componer]) {
       const loc = gl.getAttribLocation(pr.p, 'p')
       gl.enableVertexAttribArray(loc)
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
@@ -292,7 +386,7 @@ export class Pintor {
     return t
   }
 
-  /** Dos lienzos intermedios del tamaño del cuadro (el clip y su desenfoque). */
+  /** Dos lienzos intermedios del tamaño del cuadro (el clip y su desenfoque, o una capa con sus efectos). */
   private medir(w: number, h: number): void {
     if (this.tam.w === w && this.tam.h === h) return
     const gl = this.gl
@@ -308,6 +402,10 @@ export class Pintor {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
       return { tex, fb }
     })
+    // Una copia del cuadro tal como va (para los modos de fusión, que mezclan con lo de debajo).
+    if (this.fondo) gl.deleteTexture(this.fondo)
+    this.fondo = this.textura(gl.NEAREST)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, w, h, 0, gl.RGB, gl.UNSIGNED_BYTE, null)
     this.tam = { w, h }
   }
 
@@ -515,7 +613,8 @@ export class Pintor {
 
   private pintarCapa(c: PinturaCapa, W: number, H: number, img: ImagenFuente): void {
     const gl = this.gl
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    const efectos = Boolean(c.marco || c.sombra || c.desenfoque > 0.05 || c.fusion)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, efectos ? this.capas[0].fb : null)
     gl.viewport(0, 0, W, H)
     gl.useProgram(this.capa.p)
     gl.activeTexture(gl.TEXTURE0)
@@ -531,10 +630,85 @@ export class Pintor {
     gl.uniform2f(this.capa.u('ancla'), c.ancla.x, c.ancla.y)
     gl.uniform4f(this.capa.u('recorte'), c.recorte.izq, c.recorte.der, c.recorte.arr, c.recorte.aba)
     gl.uniform2f(this.capa.u('voltear'), c.voltearH ? 1 : 0, c.voltearV ? 1 : 0)
-    gl.uniform1f(this.capa.u('opacidad'), c.opacidad)
-    // Con su transparencia sobre lo de debajo (como overlay de FFmpeg).
-    gl.enable(gl.BLEND)
-    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
+    gl.uniform1i(this.capa.u('conMarco'), c.marco ? 1 : 0)
+    if (c.marco) {
+      gl.uniform2f(this.capa.u('trabajo'), c.marco.trabajo.w, c.marco.trabajo.h)
+      gl.uniform1f(this.capa.u('radio'), c.marco.radio)
+      gl.uniform1f(this.capa.u('borde'), c.marco.borde)
+      gl.uniform3f(this.capa.u('colorBorde'), ...c.marco.colorBorde)
+    }
+    gl.uniform1i(this.capa.u('premult'), efectos ? 1 : 0)
+    if (!efectos) {
+      gl.uniform1f(this.capa.u('opacidad'), c.opacidad)
+      // Con su transparencia sobre lo de debajo (como overlay de FFmpeg).
+      gl.enable(gl.BLEND)
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      return
+    }
+    // Con efectos, como el MP4: la capa con sus esquinas y su borde en el primer lienzo; debajo, su sombra; todo
+    // difuminado; y al cuadro con su opacidad (normal o con su modo de fusión).
+    gl.uniform1f(this.capa.u('opacidad'), 1)
+    gl.disable(gl.BLEND)
+    gl.clearColor(0, 0, 0, 0)
+    gl.clear(gl.COLOR_BUFFER_BIT)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    const difuminar = (sigma: number, corre: [number, number], sombra: PinturaCapa['sombra']) => {
+      gl.useProgram(this.difuminar.p)
+      gl.uniform1i(this.difuminar.u('imagen'), 0)
+      gl.uniform1f(this.difuminar.u('sigma'), sigma)
+      gl.activeTexture(gl.TEXTURE0)
+      for (const [de, a, paso] of [
+        [0, 1, [1 / W, 0]],
+        [1, 0, [0, 1 / H]]
+      ] as const) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.capas[a].fb)
+        gl.bindTexture(gl.TEXTURE_2D, this.capas[de].tex)
+        gl.uniform2f(this.difuminar.u('paso'), paso[0], paso[1])
+        gl.uniform2f(this.difuminar.u('corre'), de === 0 ? corre[0] : 0, de === 0 ? corre[1] : 0)
+        const aSombra = de === 1 && sombra
+        gl.uniform1i(this.difuminar.u('aSombra'), aSombra ? 1 : 0)
+        if (aSombra) gl.uniform4f(this.difuminar.u('sombra'), ...sombra.color, sombra.opacidad)
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      }
+    }
+    if (c.sombra) {
+      // Se corre abajo a la derecha de la capa (girada con ella); los lienzos guardan la primera fila abajo.
+      const a = (c.giro * Math.PI) / 180
+      const k = c.sombra.corre
+      const ox = k * (Math.cos(a) - Math.sin(a))
+      const oy = k * (Math.sin(a) + Math.cos(a))
+      difuminar(c.sombra.sigma, [ox / W, -oy / H], c.sombra)
+      // La capa encima de su sombra.
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.capas[0].fb)
+      gl.useProgram(this.capa.p)
+      gl.bindTexture(gl.TEXTURE_2D, this.texFuente)
+      gl.enable(gl.BLEND)
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      gl.disable(gl.BLEND)
+    }
+    if (c.desenfoque > 0.05) difuminar(c.desenfoque, [0, 0], null)
+    // Al cuadro.
+    const modo = c.fusion ? MODOS.indexOf(c.fusion) + 1 : 0
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.useProgram(this.componer.p)
+    if (modo > 0) {
+      gl.activeTexture(gl.TEXTURE1)
+      gl.bindTexture(gl.TEXTURE_2D, this.fondo)
+      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, W, H)
+    }
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.capas[0].tex)
+    gl.uniform1i(this.componer.u('imagen'), 0)
+    gl.uniform1i(this.componer.u('fondo'), 1)
+    gl.uniform1f(this.componer.u('opacidad'), c.opacidad)
+    gl.uniform1i(this.componer.u('modo'), Math.max(0, modo))
+    if (modo > 0) gl.disable(gl.BLEND)
+    else {
+      gl.enable(gl.BLEND)
+      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
+    }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
   }
 }

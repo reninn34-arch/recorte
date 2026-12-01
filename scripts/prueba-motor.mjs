@@ -66,8 +66,8 @@ const proyecto = {
   source: { path: fondo, width: W, height: H, fps: 30, duration: 6 },
   brand: { primary: '#ffffff' },
   medios: [
-    { id: 'foto', ruta: foto, tipo: 'imagen', conAudio: false, nombre: 'foto.png', duracion: 0 },
-    { id: 'cuatro', ruta: cuatroTercios, tipo: 'video', conAudio: false, nombre: 'cuatro.mp4', duracion: 4 },
+    { id: 'foto', ruta: foto, tipo: 'imagen', conAudio: false, nombre: 'foto.png', duracion: 0, ancho: 400, alto: 500 },
+    { id: 'cuatro', ruta: cuatroTercios, tipo: 'video', conAudio: false, nombre: 'cuatro.mp4', duracion: 4, ancho: 320, alto: 240 },
     { id: 'logo', ruta: logo, tipo: 'imagen', conAudio: false, nombre: 'logo.png', duracion: 0, ancho: 240, alto: 160 },
     { id: 'pieza', ruta: pieza, tipo: 'video', conAudio: false, nombre: 'pieza.webm', duracion: 1.5, ancho: 200, alto: 200 }
   ]
@@ -358,6 +358,22 @@ const CAPAS = [
     capas: [
       { id: 'k3', fuente: 'pieza', inicio: 0, duracion: 2.4, x: 0.25, y: 0.5, ancho: 0.3, giro: -10, fin: { x: 0.7, y: 0.4, ancho: 0.4, giro: 25 }, entrada: 'fundido' },
       { id: 'k4', fuente: 'logo', inicio: 0.3, duracion: 2, x: 0.6, y: 0.6, ancho: 0.3, voltearH: true, recorte: { izq: 0.1, der: 0, arriba: 0.2, abajo: 0 }, pista: 2 }
+    ]
+  },
+  // Entrega 9: los efectos de las capas.
+  {
+    nombre: 'esquinas redondeadas, borde y sombra (también girada y recortada)',
+    capas: [
+      { id: 'k5', fuente: 'cuatro', inicio: 0, duracion: 2.4, x: 0.3, y: 0.4, ancho: 0.38, desde: 0.5, redondeo: 0.3, borde: 0.03, colorBorde: '#ffcc00', sombraCapa: 0.8 },
+      { id: 'k6', fuente: 'foto', inicio: 0.2, duracion: 2.2, x: 0.72, y: 0.55, ancho: 0.22, giro: 12, redondeo: 0.5, sombraCapa: 1, colorSombraCapa: '#202060', recorte: { izq: 0, der: 0, arriba: 0.15, abajo: 0.1 }, pista: 2 }
+    ]
+  },
+  {
+    nombre: 'desenfoque y modos de fusión',
+    capas: [
+      { id: 'k7', fuente: 'logo', inicio: 0, duracion: 2.4, x: 0.28, y: 0.35, ancho: 0.34, desenfoque: 0.5 },
+      { id: 'k8', fuente: 'cuatro', inicio: 0.1, duracion: 2.3, x: 0.7, y: 0.4, ancho: 0.45, desde: 1, fusion: 'pantalla', pista: 2 },
+      { id: 'k9', fuente: 'pieza', inicio: 0, duracion: 2.4, x: 0.45, y: 0.72, ancho: 0.3, fusion: 'superponer', giro: -8, desenfoque: 0.2, pista: 3 }
     ]
   }
 ]
