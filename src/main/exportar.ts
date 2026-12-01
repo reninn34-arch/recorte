@@ -107,6 +107,8 @@ import type { Project } from '../shared/types'
 /** Igual que en el monitor (`DUCKING_FACTOR` de la interfaz): la música baja a un cuarto con voz. */
 const DUCKING_FACTOR = 0.25
 import { A_BT709, argsH264, codificadorH264, ETIQUETAS_BT709, hayTransicionXfade, probeVideo, rutaFfmpeg } from './ffmpeg'
+import { hayPintorMotor, pintarVideoMotor, type FuenteMotor } from './motor/videoMotor'
+import { faltanEnTimeline } from '../shared/motor/escena'
 import {
   colorAss,
   construirBloques,
@@ -565,6 +567,32 @@ async function exportarTimelineAhora(
     return { ok: false, error: `No pude preparar los rótulos: ${error instanceof Error ? error.message : String(error)}` }
   }
 
+  // El motor (fase 2): si lo piden y sabe pintar toda la pista de video, la pinta él con la tarjeta gráfica y FFmpeg
+  // solo pone encima lo demás (capas, rótulos, subtítulos, filtros) y el sonido. Si algo falla, sigue el camino de siempre.
+  let videoMotor: string | null = null
+  if (opciones.motor && !opciones.soloAudio && hayPintorMotor() && faltanEnTimeline(timeline).length === 0) {
+    try {
+      const fuentes: Record<string, FuenteMotor> = {}
+      for (const id of new Set(lista.map((t) => t.clip.fuente))) {
+        const f = fuenteDe(id)!
+        if (id === FUENTE_PRINCIPAL && proyecto.source.width && proyecto.source.height)
+          fuentes[id] = { ruta: f.ruta, tipo: f.tipo, ancho: proyecto.source.width, alto: proyecto.source.height, fps: proyecto.source.fps || fps }
+        else {
+          const info = await probeVideo(f.ruta)
+          fuentes[id] = { ruta: f.ruta, tipo: f.tipo, ancho: info.width, alto: info.height, fps: info.fps || fps }
+        }
+      }
+      const ruta = join(carpeta, 'motor-video.mkv')
+      onProgreso(0, 'Pintando con el motor')
+      await pintarVideoMotor({ timeline, fuentes, ancho, alto, fps, formato: opciones.formato, salida: ruta, onProgreso: (x) => onProgreso(x * 0.6, 'Pintando con el motor') })
+      videoMotor = ruta
+    } catch (error) {
+      console.warn('[motor] no pude pintar con el motor; exporto como siempre:', error)
+    }
+  }
+  /** Cuánto lleva FFmpeg (0 a 1) en el avance de toda la exportación: con el motor, va después de pintar. */
+  const avanceFfmpeg = (x: number) => (videoMotor ? 0.6 + 0.4 * x : x)
+
   const encuadre =
     opciones.formato === 'vertical'
       ? `scale=${ancho}:${alto}:force_original_aspect_ratio=increase,crop=${ancho}:${alto}`
@@ -593,9 +621,13 @@ async function exportarTimelineAhora(
       r /= paso
     }
     const tempo = tempos.length ? `${tempos.join(',')},` : ''
-    if (f.tipo === 'imagen') entradas.push('-loop', '1', '-framerate', String(fps), '-t', largo.toFixed(3), '-i', f.ruta)
-    else entradas.push('-ss', t.clip.entrada.toFixed(3), '-t', (rampa ? t.clip.salida - t.clip.entrada : largo * vel).toFixed(3), '-i', f.ruta)
-    const iv = n++
+    // Con la imagen pintada por el motor, la fuente solo se abre si de ella sale el sonido del clip.
+    const leer = !videoMotor || (conAudio && f.conAudio && !t.clip.mudo && !rampa)
+    if (leer && f.tipo === 'imagen') entradas.push('-loop', '1', '-framerate', String(fps), '-t', largo.toFixed(3), '-i', f.ruta)
+    else if (leer) entradas.push('-ss', t.clip.entrada.toFixed(3), '-t', (rampa ? t.clip.salida - t.clip.entrada : largo * vel).toFixed(3), '-i', f.ruta)
+    const iv = leer ? n++ : -1
+    // La cadena de imagen del clip; con el motor no hace falta (la imagen ya viene pintada) y se descarta.
+    const vid: string[] = videoMotor ? [] : partes
     // Zoom: recorte hacia el punto (cx, cy) antes de encuadrar. Color: eq. Lo mismo que el monitor.
     const a = ajustesDe(t.clip)
     // Con paneo, todo (zoom, acercamiento y desplazamiento) va en el zoompan: el centro se mueve en cada cuadro.
@@ -745,7 +777,7 @@ async function exportarTimelineAhora(
     // Las de modo «borrar» no se tapan aquí: el clip sin el objeto va encima como otra capa.
     const zonasT = (t.clip.zonas ?? []).filter((z) => z.modo !== 'borrar' && z.modo !== 'recortar')
     if (zonasT.length) {
-      partes.push(`${crudo}[zi${i}_0]`)
+      vid.push(`${crudo}[zi${i}_0]`)
       zonasT.forEach((z, k) => {
         const r = zonaEnPixeles(zonaEn(z, t.clip.entrada), ancho, alto)
         const radio = Math.max(1, Math.floor((z.fuerza * Math.min(r.w, r.h)) / 5))
@@ -765,7 +797,7 @@ async function exportarTimelineAhora(
           writeFileSync(join(carpeta, archivo), lineas.join(String.fromCharCode(10)), 'utf8')
           ordenes = `sendcmd=f=${archivo},`
         }
-        partes.push(
+        vid.push(
           `[zi${i}_${k}]${ordenes}split[za${i}_${k}][zb${i}_${k}];[zb${i}_${k}]crop@zr${i}_${k}=${r.w}:${r.h}:${r.x}:${r.y},${tapa}[zc${i}_${k}];` +
             `[za${i}_${k}][zc${i}_${k}]overlay@zo${i}_${k}=${r.x}:${r.y}[zi${i}_${k + 1}]`
         )
@@ -774,7 +806,7 @@ async function exportarTimelineAhora(
     }
     // Con fotogramas clave en Transformar, la escala, la rotación y la posición cambian en cada cuadro.
     const movAnimado = Boolean(cl?.escala || cl?.posx || cl?.posy || cl?.giro)
-    if (!hayMovimiento(a) && !movAnimado) partes.push(`${base},format=yuv420p,settb=AVTB[v${i}]`)
+    if (!hayMovimiento(a) && !movAnimado) vid.push(`${base},format=yuv420p,settb=AVTB[v${i}]`)
     else {
       // Recortar y transformar (como en Premiere): los bordes recortados quedan negros y la imagen, escalada, girada y
       // corrida, se pone sobre negro; lo que se sale del cuadro se pierde. El monitor hace lo mismo con CSS.
@@ -801,9 +833,9 @@ async function exportarTimelineAhora(
         : Math.abs(a.giro) > 0.05
           ? `,rotate=${rad.toFixed(5)}:ow='rotw(${rad.toFixed(5)})':oh='roth(${rad.toFixed(5)})':c=none`
           : ''
-      partes.push(`${base}${recorte},format=rgba${escala}${giro}[mv${i}]`)
-      partes.push(`color=c=black:s=${ancho}x${alto}:r=${fps}:d=${largo.toFixed(3)},format=rgba[mf${i}]`)
-      partes.push(
+      vid.push(`${base}${recorte},format=rgba${escala}${giro}[mv${i}]`)
+      vid.push(`color=c=black:s=${ancho}x${alto}:r=${fps}:d=${largo.toFixed(3)},format=rgba[mf${i}]`)
+      vid.push(
         `[mf${i}][mv${i}]overlay=x='(W-w)/2+(${PX})*W':y='(H-h)/2+(${PY})*H':eval=frame:shortest=1,format=yuv420p,settb=AVTB[v${i}]`
       )
     }
@@ -841,7 +873,11 @@ async function exportarTimelineAhora(
   const bus = conMusica ? '[vozcat]' : '[aout]'
   // La imagen: los clips uno tras otro. Un clip con fundido entra encima del anterior, que se
   // queda congelado en su último cuadro esos segundos (tpad): la duración total no cambia.
-  if (lista.some((t, i) => i > 0 && t.clip.fundido)) {
+  if (videoMotor) {
+    // La pista de video ya pintada por el motor, cuadro a cuadro.
+    entradas.push('-i', videoMotor)
+    partes.push(`[${n++}:v]setpts=PTS-STARTPTS,fps=${fps},format=yuv420p,settb=AVTB[vcat]`)
+  } else if (lista.some((t, i) => i > 0 && t.clip.fundido)) {
     let previo = '[v0]'
     let acumulado = lista[0].fin - lista[0].inicio
     lista.forEach((t, i) => {
@@ -1173,7 +1209,7 @@ async function exportarTimelineAhora(
     salida
   ]
 
-  onProgreso(0, 'Exportando la timeline')
+  onProgreso(avanceFfmpeg(0), 'Exportando la timeline')
 
   return new Promise((resolver) => {
     const hijo = spawn(rutaFfmpeg(), argumentos, { cwd: carpeta, windowsHide: true })
@@ -1198,7 +1234,7 @@ async function exportarTimelineAhora(
       cola = lineas.pop() ?? ''
       for (const linea of lineas) {
         const avance = /^out_time_us=(\d+)/.exec(linea)
-        if (avance) onProgreso(Math.min(Number(avance[1]) / 1_000_000 / duracion, 0.99), 'Exportando la timeline')
+        if (avance) onProgreso(avanceFfmpeg(Math.min(Number(avance[1]) / 1_000_000 / duracion, 0.99)), 'Exportando la timeline')
       }
     })
     hijo.stderr.on('data', (buffer) => {
@@ -1206,6 +1242,8 @@ async function exportarTimelineAhora(
     })
     hijo.on('error', (fallo) => terminar({ ok: false, error: `No pude iniciar FFmpeg: ${fallo.message}` }))
     hijo.on('close', (codigo) => {
+      // El video intermedio del motor ya no hace falta (puede pesar bastante).
+      if (videoMotor) rmSync(videoMotor, { force: true })
       if (codigo !== 0) {
         terminar({ ok: false, error: error.trim() || `FFmpeg terminó con código ${codigo}.` })
         return
@@ -1219,7 +1257,7 @@ async function exportarTimelineAhora(
       const propia = !conTramo ? portadaDe(timeline, carpeta) : null
       void (propia ? pegarPortada(salida, propia) : crearPortada(salida, duracion)).then((cubierta) => {
         onProgreso(1, 'Exportación lista')
-        terminar({ ok: true, output: salida, cover: cubierta })
+        terminar({ ok: true, output: salida, cover: cubierta, ...(videoMotor ? { conMotor: true } : {}) })
       })
     })
   })

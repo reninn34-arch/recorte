@@ -99,6 +99,20 @@ function faltanDe(c: ClipTL, a: Required<AjustesClip>): string[] {
 }
 
 /**
+ * Lo que el motor aún no pinta igual en toda la pista de video (vacío si la puede pintar entera). Mira cada clip con
+ * sus ajustes y sus fotogramas clave, no solo un segundo.
+ */
+export function faltanEnTimeline(tl: Timeline): string[] {
+  const f = new Set<string>()
+  for (const { clip } of tramos(tl)) {
+    for (const x of faltanDe(clip, ajustesDe(clip))) f.add(x)
+    // El color por zonas con fotogramas clave puede encenderse a mitad del clip.
+    if (clip.claves && Object.keys(clip.claves).some((k) => /^zona/i.test(k))) f.add('color por zonas')
+  }
+  return [...f]
+}
+
+/**
  * Cómo se ve el clip `c` en su segundo `enClip` (de `largo`): de dónde sale cada píxel y con qué color. Sigue paso a
  * paso la cadena del MP4: zoom fijo (recorte hacia cx, cy), encuadre (o «llenar»), cámara (zoompan) y color.
  */

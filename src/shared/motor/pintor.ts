@@ -232,6 +232,21 @@ export class Pintor {
     for (const p of escena.pinturas) this.pintarClip(p, W, H, imagen(p.fuente, p.tFuente))
   }
 
+  /** El cuadro pintado, en RGBA y con la primera fila arriba (como lo quiere FFmpeg). */
+  leer(): Uint8Array {
+    const gl = this.gl
+    const w = gl.drawingBufferWidth
+    const h = gl.drawingBufferHeight
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    const abajo = new Uint8Array(w * h * 4)
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, abajo)
+    // WebGL lee de abajo arriba.
+    const fila = w * 4
+    const arriba = new Uint8Array(abajo.length)
+    for (let y = 0; y < h; y++) arriba.set(abajo.subarray((h - 1 - y) * fila, (h - y) * fila), y * fila)
+    return arriba
+  }
+
   private pintarClip(p: Pintura, W: number, H: number, img: ImagenFuente | null): void {
     const gl = this.gl
     // 1. El clip con su color, en el primer lienzo.

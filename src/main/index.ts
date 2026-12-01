@@ -23,6 +23,7 @@ import { registrarChatEditor } from './principal/chateditor'
 import { registrarCreacionAlEditor } from './principal/creacionaleditor'
 import { carpetaMuestras, creaciones, iniciarEstado, proyectos } from './principal/estado'
 import { registrarExportacion } from './principal/exportacion'
+import { registrarMotor } from './principal/motor'
 import { registrarHerramientasClip } from './principal/herramientasclip'
 import { registrarIngesta } from './principal/ingesta'
 import { registrarPausasAgente } from './principal/pausasagente'
@@ -52,6 +53,7 @@ app.whenReady().then(() => {
   // Los MCP de Claude Code que se vieron al arrancarlo (los de sus plugins), para permitirlos en el modo agente.
   usarArchivoMcp(join(app.getPath('userData'), 'mcp-claude.json'))
   // Los estilos de la sección «Estilos», como tipos de video (para que el agente siga el de la tarjeta elegida).
+  registrarMotor()
   registrarCatalogo()
   registrarMedia(proyectos, creaciones, carpetaMuestras)
 
