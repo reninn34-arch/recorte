@@ -41,8 +41,9 @@ export interface OpcionesExport {
   /** Un trabajo de fondo (la vista previa del monitor): FFmpeg con la prioridad más baja, para no frenar el equipo. */
   segundoPlano?: boolean
   /**
-   * Pinta la imagen con el motor nuevo (la tarjeta gráfica), si sabe pintar toda la pista de video; si no, como
-   * siempre. En pruebas hasta que sea el camino de siempre (fase 2 de la hoja de ruta).
+   * Pinta la imagen con el motor (la tarjeta gráfica): el video, los rótulos y las capas que sabe pintar igual que el
+   * MP4; lo demás, o si el motor falla, va por FFmpeg como siempre. Al exportar desde el editor va encendido salvo
+   * `motor: false`; los trabajos internos (vista previa, persona, herramientas) lo piden aparte.
    */
   motor?: boolean
 }

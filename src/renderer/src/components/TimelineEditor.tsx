@@ -495,7 +495,6 @@ export function TimelineEditor({
   const [calidad, setCalidad] = useState<NonNullable<OpcionesExport['calidad']>>('normal')
   const [soloEntradaSalida, setSoloEntradaSalida] = useState(true)
   const [normalizar, setNormalizar] = useState(true)
-  const [conMotor, setConMotor] = useState(false)
   const [borrador, setBorrador] = useState<Timeline | null>(null)
   const [insercion, setInsercion] = useState<number | null>(null)
   const [zoom, setZoom] = useState(1)
@@ -2921,10 +2920,6 @@ export function TimelineEditor({
                   <input type="checkbox" checked={normalizar} onChange={(e) => setNormalizar(e.target.checked)} />
                   Volumen para redes
                 </label>
-                <label className="tl-check" title="Prueba del motor nuevo: la imagen de los clips la pinta la tarjeta gráfica, igual que se verá en el monitor. Si la edición lleva algo que aún no sabe pintar, se exporta como siempre.">
-                  <input type="checkbox" checked={conMotor} onChange={(e) => setConMotor(e.target.checked)} />
-                  Motor nuevo (prueba)
-                </label>
                 {hayRango && (
                   <label className="tl-check" title="Exporta solo el tramo marcado con { y } en el monitor">
                     <input type="checkbox" checked={soloEntradaSalida} onChange={(e) => setSoloEntradaSalida(e.target.checked)} />
@@ -2956,7 +2951,6 @@ export function TimelineEditor({
                       resolucion,
                       calidad,
                       normalizar,
-                      ...(conMotor ? { motor: true } : {}),
                       ...(hayRango && soloEntradaSalida ? { desde: rango.entrada, hasta: rango.salida } : {})
                     })
                   }
