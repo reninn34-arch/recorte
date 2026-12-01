@@ -407,7 +407,6 @@ export function Monitor({
     !vacia &&
     !vistaAhora &&
     !tr &&
-    !conLut &&
     !clipActual?.zonas?.length &&
     cw > 0 &&
     escenaMotorMonitor(vista, reproductor.tiempo, { ancho: Math.round(cw), alto: Math.round(ch), medidas: medidasMotor, fps: fpsMotor }) !== null
@@ -649,6 +648,7 @@ export function Monitor({
                 tiempo={reproductor.tiempo}
                 medidas={medidasMotor}
                 fps={fpsMotor}
+                urlDe={(archivo) => mediaUrl(proyecto.id, archivo)}
                 fuente={() => (enImagen ? imagenRef.current : reproductor.videos[reproductor.activo]?.current ?? null)}
                 onFallo={(motivo) => {
                   console.warn('[motor] el monitor vuelve a verse como siempre:', motivo)
@@ -701,7 +701,7 @@ export function Monitor({
               ))}
               {enImagen && <img ref={imagenRef} className="monitor-imagen" src={reproductor.imagen!} alt="" crossOrigin="anonymous" style={{ ...estiloImagen, ...(conLut || usaMotor ? { visibility: 'hidden' } : {}) }} />}
               {/* Con LUT: el cuadro pasa por él con WebGL (el mismo LUT que el MP4) y tapa al video o la foto. */}
-              {conLut && (
+              {conLut && !usaMotor && (
                 <LienzoLut
                   url={mediaUrl(proyecto.id, clipActual!.lut!.archivo)}
                   intensidad={clipActual!.lut!.intensidad}

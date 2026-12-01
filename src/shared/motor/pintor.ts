@@ -14,6 +14,12 @@ import type { Escena, Pintura, PinturaCapa } from './escena'
 /** Una imagen de una fuente que WebGL puede leer. */
 export type ImagenFuente = TexImageSource
 
+/** Un LUT 3D (como Lut3D de src/shared/lut.ts): puntos por lado y r, g, b de 0 a 1 con el rojo variando más rápido. */
+export interface LutPintor {
+  tamano: number
+  datos: Float32Array | number[]
+}
+
 const VERTICE = `#version 300 es
 in vec2 p;
 out vec2 q;
@@ -31,6 +37,10 @@ in vec2 q;
 out vec4 color;
 uniform sampler2D fuente;
 uniform highp sampler2D curvas;
+uniform highp sampler3D lut;
+uniform bool conLut;
+uniform float nLut;
+uniform float intensidadLut;
 uniform vec2 cuadro;
 uniform vec4 ventana;
 uniform vec4 destino;
@@ -55,6 +65,8 @@ void main() {
   vec2 d = (p - destino.xy) / destino.zw;
   if (d.x < 0.0 || d.y < 0.0 || d.x > 1.0 || d.y > 1.0) { color = vec4(0.0, 0.0, 0.0, 1.0); return; }
   vec3 c = texture(fuente, ventana.xy + d * ventana.zw).rgb;
+  // El LUT del clip (trilineal, como lut3d de FFmpeg), mezclado con el original según su intensidad.
+  if (conLut) c = mix(c, texture(lut, clamp(c, 0.0, 1.0) * ((nLut - 1.0) / nLut) + 0.5 / nLut).rgb, intensidadLut);
   if (conCurvas) c = vec3(enCurva(c.r, 0), enCurva(c.g, 1), enCurva(c.b, 2));
   if (eq != vec3(0.0, 1.0, 1.0)) {
     // Como eq de FFmpeg: sobre YUV (BT.709, rango de video: el MP4 sale en BT.709 y FFmpeg ya convierte al leer), la luz
@@ -166,6 +178,7 @@ export class Pintor {
   private capa: Programa
   private texFuente: WebGLTexture
   private texCurvas: WebGLTexture
+  private luts = new Map<string, { tex: WebGLTexture; n: number }>()
   private capas: { tex: WebGLTexture; fb: WebGLFramebuffer }[] = []
   private tam = { w: 0, h: 0 }
 
@@ -242,7 +255,8 @@ export class Pintor {
    * Pinta la escena. `imagen(fuente, segundo)` da la imagen de cada fuente en ese segundo (o null si aún no está: ese
    * clip sale negro).
    */
-  pintar(escena: Escena, imagen: (fuente: string, tFuente: number) => ImagenFuente | null): void {
+  pintar(escena: Escena, imagen: (fuente: string, tFuente: number) => ImagenFuente | null, lut: (archivo: string) => LutPintor | null = () => null): void {
+    this.lutDe = lut
     const gl = this.gl
     const { ancho: W, alto: H } = escena
     if (gl.canvas.width !== W || gl.canvas.height !== H) {
@@ -278,6 +292,37 @@ export class Pintor {
     return arriba
   }
 
+  private lutDe: (archivo: string) => LutPintor | null = () => null
+
+  /** La textura 3D de un LUT (se sube una vez por archivo). */
+  private texturaLut(archivo: string): { tex: WebGLTexture; n: number } | null {
+    const ya = this.luts.get(archivo)
+    if (ya) return ya
+    const l = this.lutDe(archivo)
+    if (!l) return null
+    const gl = this.gl
+    const n = l.tamano
+    const datos = new Float32Array(n * n * n * 4)
+    for (let i = 0, j = 0; i < n * n * n * 3; i += 3, j += 4) {
+      datos[j] = l.datos[i]
+      datos[j + 1] = l.datos[i + 1]
+      datos[j + 2] = l.datos[i + 2]
+      datos[j + 3] = 1
+    }
+    const tex = gl.createTexture()!
+    gl.activeTexture(gl.TEXTURE2)
+    gl.bindTexture(gl.TEXTURE_3D, tex)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, n, n, n, 0, gl.RGBA, gl.FLOAT, datos)
+    for (const e of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, e, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    const r = { tex, n }
+    this.luts.set(archivo, r)
+    return r
+  }
+
   private pintarClip(p: Pintura, W: number, H: number, img: ImagenFuente | null): void {
     const gl = this.gl
     // 1. El clip con su color, en el primer lienzo.
@@ -302,6 +347,15 @@ export class Pintor {
       gl.uniform1f(this.clip.u('nCurva'), n)
     }
     gl.uniform1i(this.clip.u('curvas'), 1)
+    const lut = c.lut ? this.texturaLut(c.lut.archivo) : null
+    gl.activeTexture(gl.TEXTURE2)
+    gl.bindTexture(gl.TEXTURE_3D, lut?.tex ?? null)
+    gl.uniform1i(this.clip.u('lut'), 2)
+    gl.uniform1i(this.clip.u('conLut'), lut ? 1 : 0)
+    if (lut && c.lut) {
+      gl.uniform1f(this.clip.u('nLut'), lut.n)
+      gl.uniform1f(this.clip.u('intensidadLut'), Math.min(1, Math.max(0, c.lut.intensidad)))
+    }
     gl.uniform1i(this.clip.u('conCurvas'), c.curvas ? 1 : 0)
     gl.uniform2f(this.clip.u('cuadro'), W, H)
     gl.uniform4f(this.clip.u('ventana'), p.ventana.x, p.ventana.y, p.ventana.w, p.ventana.h)

@@ -15,6 +15,7 @@ import { usarFotografoTextos } from '../src/main/motor/textosMotor.ts'
 import { createServer } from 'node:http'
 import { normalizarTimeline } from '../src/shared/timeline.ts'
 import { escenaEn } from '../src/shared/motor/escena.ts'
+import { escribirCube, leerCube } from '../src/shared/lut.ts'
 
 /** El parecido mínimo (dB) entre el cuadro del motor y el del MP4. 30 dB ya no se distingue a simple vista. */
 const MINIMO = 30
@@ -38,6 +39,24 @@ const logo = join(dir, 'media', 'logo.png')
 ff(['-f', 'lavfi', '-i', 'testsrc2=s=240x160:r=1', '-frames:v', '1', '-vf', 'format=rgba,geq=r=r(X\\,Y):g=g(X\\,Y):b=b(X\\,Y):a=if(lt(hypot(X-W/2\\,Y-H/2)\\,70)\\,255\\,90)', logo])
 const pieza = join(dir, 'media', 'pieza.webm')
 ff(['-f', 'lavfi', '-i', 'testsrc2=s=200x200:r=30:d=1.5', '-vf', 'format=yuva420p,geq=lum=lum(X\\,Y):cb=cb(X\\,Y):cr=cr(X\\,Y):a=if(lt(abs(X-100)+abs(Y-100)\\,90)\\,255\\,0)', '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '4M', pieza])
+// Un LUT de «look» (17³, como muchos packs): cálido, con las sombras hacia el azul y el verde apagado.
+mkdirSync(join(dir, 'media', 'luts'))
+{
+  const n = 17
+  const datos = new Float32Array(n * n * n * 3)
+  for (let b = 0, i = 0; b < n; b++)
+    for (let g = 0; g < n; g++)
+      for (let r = 0; r < n; r++, i += 3) {
+        const [R, G, B] = [r / (n - 1), g / (n - 1), b / (n - 1)]
+        const l = 0.3 * R + 0.5 * G + 0.2 * B
+        datos[i] = Math.min(1, R * 1.1 + 0.03)
+        datos[i + 1] = Math.min(1, G * 0.85 + l * 0.1)
+        datos[i + 2] = Math.min(1, B * 0.8 + (1 - l) * 0.12)
+      }
+  writeFileSync(join(dir, 'media', 'luts', 'look.cube'), escribirCube({ tamano: n, datos }))
+}
+const LUT = { archivo: 'media/luts/look.cube', nombre: 'look', intensidad: 0.7 }
+const lutsPrueba = { [LUT.archivo]: leerCube(readFileSync(join(dir, LUT.archivo), 'utf8')) }
 
 const W = 640
 const H = 360
@@ -79,6 +98,7 @@ const CASOS = [
     minimo: 28
   },
   { nombre: 'desenfoque', clips: [clip({ ajustes: { desenfoque: 0.3 } })] },
+  { nombre: 'LUT al 70 % y color', clips: [clip({ lut: LUT, ajustes: { saturacion: 1.2, zoom: 1.25 } })] },
   {
     nombre: 'fundido entre clips',
     clips: [clip({ salida: 1.5 }), { id: 'c2', fuente: 'foto', entrada: 0, salida: 2, fundido: 0.8, ajustes: { saturacion: 0.3 } }],
@@ -134,16 +154,17 @@ for (const caso of CASOS) {
     const escena = escenaEn(tl, t, { ancho: W, alto: H, formato: 'original', medidas, fps: 30 })
     assert.deepEqual(escena.faltan, [], `${caso.nombre}: el motor dice que le falta ${escena.faltan.join(', ')}`)
     const imagenes = Object.fromEntries(escena.pinturas.map((p) => [`${p.fuente}@${p.tFuente}`, cuadro(rutas[p.fuente], p.tFuente)]))
+    const luts = Object.fromEntries(Object.entries(lutsPrueba).map(([k, l]) => [k, { tamano: l.tamano, datos: [...l.datos] }]))
     const pintado = await pagina.evaluate(
-      async ({ escena, imagenes }) => {
+      async ({ escena, imagenes, luts }) => {
         const bitmaps = {}
         for (const [k, b64] of Object.entries(imagenes)) bitmaps[k] = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob())
         const canvas = document.getElementById('c')
         window.pintor ??= new window.Pintor(canvas)
-        window.pintor.pintar(escena, (f, t) => bitmaps[`${f}@${t}`] ?? null)
+        window.pintor.pintar(escena, (f, t) => bitmaps[`${f}@${t}`] ?? null, (a) => luts[a] ?? null)
         return canvas.toDataURL('image/png').split(',')[1]
       },
-      { escena, imagenes }
+      { escena, imagenes, luts }
     )
     const db = psnr(pintado, cuadro(mp4, t))
     notas.push(`${t.toFixed(2)} s: ${db.toFixed(1)} dB`)
@@ -174,18 +195,21 @@ await pagina.evaluate(() => {
     for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000))
     return btoa(s)
   }
-  window.pintarRgba = (escena, imagenes) => {
+  window.lutsRgba = {}
+  window.pintarRgba = (escena, imagenes, luts) => {
+    Object.assign(window.lutsRgba, luts)
     const mapa = {}
     for (const [k, im] of Object.entries(imagenes)) mapa[k] = new ImageData(deB64(im.b64), im.ancho, im.alto)
     window.pintorRgba ??= new window.Pintor(new OffscreenCanvas(escena.ancho, escena.alto))
-    window.pintorRgba.pintar(escena, (f, t) => mapa[`${f}@${t}`] ?? null)
+    window.pintorRgba.pintar(escena, (f, t) => mapa[`${f}@${t}`] ?? null, (a) => window.lutsRgba[a] ?? null)
     return aB64(window.pintorRgba.leer())
   }
 })
 usarPintorMotor(async () => ({
-  pintar: async (escena, imagenes) => {
+  pintar: async (escena, imagenes, luts = {}) => {
     const enviadas = Object.fromEntries(Object.entries(imagenes).map(([k, im]) => [k, { ancho: im.ancho, alto: im.alto, b64: Buffer.from(im.datos).toString('base64') }]))
-    return new Uint8Array(Buffer.from(await pagina.evaluate(({ escena, enviadas }) => window.pintarRgba(escena, enviadas), { escena, enviadas }), 'base64'))
+    const lutsJson = Object.fromEntries(Object.entries(luts).map(([k, l]) => [k, { tamano: l.tamano, datos: [...l.datos] }]))
+    return new Uint8Array(Buffer.from(await pagina.evaluate(({ escena, enviadas, lutsJson }) => window.pintarRgba(escena, enviadas, lutsJson), { escena, enviadas, lutsJson }), 'base64'))
   },
   cerrar: () => {}
 }))
@@ -199,6 +223,7 @@ const ENTEROS = [
   // Zoom 1.25: el recorte encaja justo. Con uno que deja una medida impar (1.3: 359 líneas), el camino de siempre deja la
   // última línea casi negra (FFmpeg en 4:2:0) y el motor no copia ese defecto.
   { nombre: 'con sonido, zoom y color', clips: [clip({ mudo: false, ajustes: { zoom: 1.25, brillo: 0.05, saturacion: 1.3 } })] },
+  { nombre: 'un clip con LUT y otro sin', clips: [clip({ salida: 1.5, lut: LUT }), { id: 'c2', fuente: 'cuatro', entrada: 0.2, salida: 1.4, mudo: true }] },
   {
     nombre: 'fundido a una foto, cámara y rótulo encima',
     clips: [clip({ salida: 1.5, ajustes: { acercar: 0.3 } }), { id: 'c2', fuente: 'foto', entrada: 0, salida: 1.5, fundido: 0.5 }],

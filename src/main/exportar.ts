@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { escribirCube, leerCube, mezclarLut } from '../shared/lut'
+import { escribirCube, leerCube, mezclarLut, type Lut3D } from '../shared/lut'
 import { rutaScriptPython } from './transcribir'
 import { extname, isAbsolute, join } from 'node:path'
 import { constants, setPriority } from 'node:os'
@@ -629,9 +629,20 @@ async function exportarTimelineAhora(
           fuentes[id] = { ruta: f.ruta, tipo: f.tipo, ancho: info.width, alto: info.height, fps: info.fps || fps, duracion: info.duration }
         }
       }
+      // Los LUT de los clips, leídos una vez (un archivo que ya no se lee: el clip sale sin él, como en FFmpeg).
+      const luts: Record<string, Lut3D> = {}
+      for (const t of lista) {
+        const archivo = t.clip.lut?.archivo
+        if (!archivo || luts[archivo] || !existsSync(join(carpeta, archivo))) continue
+        try {
+          luts[archivo] = leerCube(readFileSync(join(carpeta, archivo), 'utf8'))
+        } catch {
+          // Sin él.
+        }
+      }
       const ruta = join(carpeta, 'motor-video.mkv')
       onProgreso(antesDelVideo, 'Pintando con el motor')
-      await pintarVideoMotor({ timeline, fuentes, ancho, alto, fps, formato: opciones.formato, capas: capasMotor, salida: ruta, onProgreso: (x) => onProgreso(antesDelVideo + x * (0.6 - antesDelVideo), 'Pintando con el motor') })
+      await pintarVideoMotor({ timeline, fuentes, ancho, alto, fps, formato: opciones.formato, capas: capasMotor, luts, salida: ruta, onProgreso: (x) => onProgreso(antesDelVideo + x * (0.6 - antesDelVideo), 'Pintando con el motor') })
       videoMotor = ruta
     } catch (error) {
       console.warn('[motor] no pude pintar con el motor; exporto como siempre:', error)

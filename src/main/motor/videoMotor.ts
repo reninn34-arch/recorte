@@ -3,6 +3,7 @@ import { escenaEn, type Escena } from '../../shared/motor/escena'
 import { duracionTimeline, tramos } from '../../shared/timeline'
 import type { Timeline } from '../../shared/timeline'
 import { A_BT709, ETIQUETAS_BT709, rutaFfmpeg } from '../ffmpeg'
+import type { LutPintor } from '../../shared/motor/pintor'
 
 /**
  * El motor (fase 2, entrega 2): pinta la pista de video de la timeline cuadro a cuadro con el pintor de la tarjeta
@@ -20,9 +21,12 @@ export interface ImagenRgba {
   datos: Uint8Array
 }
 
-/** Quien pinta una escena y devuelve el cuadro (RGBA, primera fila arriba, del tamaño de la escena). */
+/**
+ * Quien pinta una escena y devuelve el cuadro (RGBA, primera fila arriba, del tamaño de la escena). Los LUT llegan
+ * solo la primera vez que hacen falta (por su archivo): quien pinta los guarda.
+ */
 export interface PintorMotor {
-  pintar(escena: Escena, imagenes: Record<string, ImagenRgba>): Promise<Uint8Array>
+  pintar(escena: Escena, imagenes: Record<string, ImagenRgba>, luts?: Record<string, LutPintor>): Promise<Uint8Array>
   cerrar(): void
 }
 
@@ -193,6 +197,8 @@ export interface PedidoVideoMotor {
   formato: 'original' | 'vertical'
   /** Pintar también las capas de encima (gráficos, piezas, tomas de apoyo, 3D). */
   capas?: boolean
+  /** Los LUT de los clips, ya leídos, por su archivo dentro del proyecto (el que lleva cada clip). */
+  luts?: Record<string, LutPintor>
   /** El video intermedio que se escribe (mkv). */
   salida: string
   onProgreso?: (fraccion: number) => void
@@ -251,6 +257,7 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
     })
 
   const recientes = new Map<string, Uint8Array>()
+  const lutsEnviados = new Set<string>()
   const pintor = await fabrica()
   try {
     for (let i = 0; i < cuadros; i++) {
@@ -286,7 +293,15 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
           imagenes[clave] = { ancho: tam.w, alto: tam.h, datos }
         }
       }
-      const cuadro = await pintor.pintar(escena, imagenes)
+      const nuevos: Record<string, LutPintor> = {}
+      for (const pi of escena.pinturas) {
+        const a = pi.color.lut?.archivo
+        if (a && !lutsEnviados.has(a) && p.luts?.[a]) {
+          nuevos[a] = p.luts[a]
+          lutsEnviados.add(a)
+        }
+      }
+      const cuadro = await pintor.pintar(escena, imagenes, nuevos)
       if (cuadro.length !== W * H * 4) throw new Error('El motor devolvió un cuadro de otro tamaño.')
       await escribir(cuadro)
       p.onProgreso?.((i + 1) / cuadros)
