@@ -2,6 +2,7 @@ import { BrowserWindow, ipcMain, type IpcMainEvent } from 'electron'
 import { join } from 'node:path'
 import type { Escena } from '../../shared/motor/escena'
 import { usarPintorMotor, type ImagenRgba, type PintorMotor } from '../motor/videoMotor'
+import { usarFotografoTextos, type DatosTextos, type FotografoTextos } from '../motor/textosMotor'
 
 /**
  * El pintor del motor en la app: una ventana oculta con WebGL2 (su preload es src/preload/motor.ts). Cada exportación
@@ -60,6 +61,58 @@ async function abrirPintor(): Promise<PintorMotor> {
   }
 }
 
+/**
+ * Los rótulos del motor: una ventana oculta (fuera de pantalla, transparente) con la página textos.html, que los pinta
+ * con el mismo componente que el monitor; cada cuadro se fotografía.
+ */
+async function abrirFotografo(): Promise<FotografoTextos> {
+  const ventana = new BrowserWindow({
+    show: false,
+    width: 640,
+    height: 360,
+    transparent: true,
+    frame: false,
+    backgroundColor: '#00000000',
+    webPreferences: { offscreen: true, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
+  })
+  ventana.webContents.setFrameRate(60)
+  if (process.env.ELECTRON_RENDERER_URL) await ventana.loadURL(`${process.env.ELECTRON_RENDERER_URL}/textos.html`)
+  else await ventana.loadFile(join(__dirname, '../renderer/textos.html'))
+  const wc = ventana.webContents
+  await wc.executeJavaScript(`new Promise((r) => { const ver = () => (window.pintarTextos ? r() : setTimeout(ver, 20)); ver() })`, true)
+  let tam = { w: 0, h: 0 }
+  return {
+    pintar: async (d: DatosTextos) => {
+      if (tam.w !== d.ancho || tam.h !== d.alto) {
+        ventana.setContentSize(d.ancho, d.alto)
+        tam = { w: d.ancho, h: d.alto }
+      }
+      await wc.executeJavaScript(`window.pintarTextos(${JSON.stringify(d)})`, true)
+      let foto = await wc.capturePage({ x: 0, y: 0, width: d.ancho, height: d.alto })
+      const t = foto.getSize()
+      // En pantallas con escala (125 %, 150 %) la foto sale más grande: se deja del tamaño del video.
+      if (t.width !== d.ancho || t.height !== d.alto) foto = foto.resize({ width: d.ancho, height: d.alto, quality: 'best' })
+      // BGRA con el color multiplicado por la transparencia: a RGBA sin multiplicar, como lo espera FFmpeg.
+      const bgra = foto.toBitmap()
+      const rgba = new Uint8Array(d.ancho * d.alto * 4)
+      for (let i = 0; i < rgba.length; i += 4) {
+        const a = bgra[i + 3]
+        if (!a) continue
+        const k = 255 / a
+        rgba[i] = Math.min(255, Math.round(bgra[i + 2] * k))
+        rgba[i + 1] = Math.min(255, Math.round(bgra[i + 1] * k))
+        rgba[i + 2] = Math.min(255, Math.round(bgra[i] * k))
+        rgba[i + 3] = a
+      }
+      return rgba
+    },
+    cerrar: () => {
+      if (!ventana.isDestroyed()) ventana.destroy()
+    }
+  }
+}
+
 export function registrarMotor(): void {
   usarPintorMotor(abrirPintor)
+  usarFotografoTextos(abrirFotografo)
 }

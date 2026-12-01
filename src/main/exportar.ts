@@ -108,6 +108,7 @@ import type { Project } from '../shared/types'
 const DUCKING_FACTOR = 0.25
 import { A_BT709, argsH264, codificadorH264, ETIQUETAS_BT709, hayTransicionXfade, probeVideo, rutaFfmpeg } from './ffmpeg'
 import { hayPintorMotor, pintarVideoMotor, type FuenteMotor } from './motor/videoMotor'
+import { hayFotografoTextos, pintarTextosMotor } from './motor/textosMotor'
 import { faltanEnTimeline } from '../shared/motor/escena'
 import {
   colorAss,
@@ -550,6 +551,47 @@ async function exportarTimelineAhora(
   const salida = join(salidas, `${base}.${opciones.soloAudio ?? 'mp4'}`)
 
   const voz = opciones.subtitulos ? bloquesDeVoz(proyecto, timeline) : []
+  // El motor (fase 2, entrega 3): los rótulos, pintados con el mismo componente que el monitor, en un video con
+  // transparencia por capa (detrás de las capas, debajo de los filtros, encima de todo). Lo que no son rótulos de la
+  // timeline (los subtítulos de la voz) sigue con libass. Si algo falla, todo va con libass como siempre.
+  const capasTexto: Partial<Record<'detras' | 'rotulos' | 'subtitulos' | 'todos', string>> = {}
+  let antesDelVideo = 0
+  if (opciones.motor && !opciones.soloAudio && hayFotografoTextos() && timeline.textos.some((t) => t.texto.trim())) {
+    const conFiltrosT = tramosFiltros(timeline).length > 0
+    const grupos = {
+      detras: timeline.textos.filter((t) => t.detras === true),
+      ...(conFiltrosT
+        ? { rotulos: timeline.textos.filter((t) => !t.detras && !t.subtitulo), subtitulos: timeline.textos.filter((t) => !t.detras && t.subtitulo) }
+        : { todos: timeline.textos.filter((t) => !t.detras) })
+    }
+    // Las letras propias, por el protocolo de la app (como en el monitor: mediaUrl).
+    const urlLetras = Object.fromEntries((timeline.letras ?? []).map((l) => [l.archivo, `recorte-media://${proyecto.id}/${l.archivo.split('/').map(encodeURIComponent).join('/')}`]))
+    antesDelVideo = 0.2
+    try {
+      const llenos = Object.entries(grupos).filter(([, lista]) => lista.some((t) => t.texto.trim()))
+      for (const [k, [grupo, lista]] of llenos.entries()) {
+        const ruta = join(carpeta, `motor-textos-${grupo}.mkv`)
+        await pintarTextosMotor({
+          textos: lista,
+          letras: timeline.letras,
+          urlLetras,
+          ancho,
+          alto,
+          fps,
+          duracion,
+          salida: ruta,
+          onProgreso: (x) => onProgreso((antesDelVideo * (k + x)) / llenos.length, 'Pintando los textos')
+        })
+        capasTexto[grupo as keyof typeof capasTexto] = ruta
+      }
+    } catch (error) {
+      console.warn('[motor] no pude pintar los textos con el motor; van con libass:', error)
+      for (const k of Object.keys(capasTexto)) delete capasTexto[k as keyof typeof capasTexto]
+    }
+  }
+  const textosConMotor = Object.keys(capasTexto).length > 0
+  // Con los rótulos del motor, libass solo pone la voz.
+  const paraAss = textosConMotor ? { ...timeline, textos: [] } : timeline
   let ass: string | null
   let assDetras: string | null
   let assBajoFiltros: string | null = null
@@ -557,11 +599,11 @@ async function exportarTimelineAhora(
     // Con filtros (grano, polvo…, de todo el video o de algún clip), los rótulos van debajo de ellos y los subtítulos
     // encima, limpios: como el kit.
     if (tramosFiltros(timeline).length) {
-      ass = escribirAss(carpeta, proyecto, timeline, voz, ancho, alto, 'subtitulos')
-      assBajoFiltros = escribirAss(carpeta, proyecto, timeline, [], ancho, alto, 'rotulos')
-    } else ass = escribirAss(carpeta, proyecto, timeline, voz, ancho, alto)
+      ass = escribirAss(carpeta, proyecto, paraAss, voz, ancho, alto, 'subtitulos')
+      assBajoFiltros = escribirAss(carpeta, proyecto, paraAss, [], ancho, alto, 'rotulos')
+    } else ass = escribirAss(carpeta, proyecto, paraAss, voz, ancho, alto)
     // Los textos «detrás» van por debajo de las capas (de la persona recortada): se pintan antes que ellas.
-    assDetras = escribirAss(carpeta, proyecto, timeline, [], ancho, alto, 'detras')
+    assDetras = escribirAss(carpeta, proyecto, paraAss, [], ancho, alto, 'detras')
     if (voz.length) writeFileSync(join(salidas, `${base}.srt`), construirSrt(voz), 'utf8')
   } catch (error) {
     return { ok: false, error: `No pude preparar los rótulos: ${error instanceof Error ? error.message : String(error)}` }
@@ -583,15 +625,21 @@ async function exportarTimelineAhora(
         }
       }
       const ruta = join(carpeta, 'motor-video.mkv')
-      onProgreso(0, 'Pintando con el motor')
-      await pintarVideoMotor({ timeline, fuentes, ancho, alto, fps, formato: opciones.formato, salida: ruta, onProgreso: (x) => onProgreso(x * 0.6, 'Pintando con el motor') })
+      onProgreso(antesDelVideo, 'Pintando con el motor')
+      await pintarVideoMotor({ timeline, fuentes, ancho, alto, fps, formato: opciones.formato, salida: ruta, onProgreso: (x) => onProgreso(antesDelVideo + x * (0.6 - antesDelVideo), 'Pintando con el motor') })
       videoMotor = ruta
     } catch (error) {
       console.warn('[motor] no pude pintar con el motor; exporto como siempre:', error)
     }
   }
   /** Cuánto lleva FFmpeg (0 a 1) en el avance de toda la exportación: con el motor, va después de pintar. */
-  const avanceFfmpeg = (x: number) => (videoMotor ? 0.6 + 0.4 * x : x)
+  const avanceFfmpeg = (x: number) => (videoMotor ? 0.6 + 0.4 * x : antesDelVideo + (1 - antesDelVideo) * x)
+  /** Pone encima de `base` una capa de rótulos del motor (con transparencia) y la deja en `salida`. */
+  const ponerTextos = (base: string, ruta: string, salida: string) => {
+    entradas.push('-i', ruta)
+    const k = n++
+    partes.push(`[${k}:v]setpts=PTS-STARTPTS,fps=${fps},format=rgba[tx${k}]`, `${base}[tx${k}]overlay=0:0:format=auto:eof_action=pass,format=yuv420p${salida}`)
+  }
 
   const encuadre =
     opciones.formato === 'vertical'
@@ -926,8 +974,12 @@ async function exportarTimelineAhora(
   // Lo que va encima (imágenes, logos, íconos, tomas de apoyo): cada capa en su sitio, su tamaño y
   // su entrada, igual que en el monitor. Va debajo de los rótulos.
   let capaBase = '[vcat]'
+  if (capasTexto.detras) {
+    ponerTextos('[vcat]', capasTexto.detras, '[vcatTxDetras]')
+    capaBase = '[vcatTxDetras]'
+  }
   if (assDetras) {
-    partes.push(`[vcat]subtitles=${assDetras}${letrasEn(carpeta) ? ':fontsdir=fuentes' : ''}[vcatDetras]`)
+    partes.push(`${capaBase}subtitles=${assDetras}${letrasEn(carpeta) ? ':fontsdir=fuentes' : ''}[vcatDetras]`)
     capaBase = '[vcatDetras]'
   }
   // En el orden de sus pistas: las de una pista más alta se pintan después (tapan a las de abajo).
@@ -1083,6 +1135,10 @@ async function exportarTimelineAhora(
   // encima de los rótulos (también los gastan, como en el kit) y por debajo de los subtítulos, que se leen nítidos.
   const conFiltros = tramosFiltros(timeline)
   if (conFiltros.length) {
+    if (capasTexto.rotulos) {
+      ponerTextos(capaBase, capasTexto.rotulos, '[conRotulosMotor]')
+      capaBase = '[conRotulosMotor]'
+    }
     if (assBajoFiltros) {
       partes.push(`${capaBase}subtitles=${assBajoFiltros}${letrasEn(carpeta) ? ':fontsdir=fuentes' : ''}[conRotulos]`)
       capaBase = '[conRotulos]'
@@ -1102,6 +1158,11 @@ async function exportarTimelineAhora(
   const portada = portadaDe(timeline, carpeta)
   const conPortadaAlInicio = Boolean(portada && timeline.portada?.alInicio && !conTramo && !opciones.soloAudio)
   const finalVideo = conPortadaAlInicio ? '[vprePortada]' : '[vout]'
+  const textosArriba = capasTexto.subtitulos ?? capasTexto.todos
+  if (textosArriba) {
+    ponerTextos(capaBase, textosArriba, '[conTextosMotor]')
+    capaBase = '[conTextosMotor]'
+  }
   partes.push(ass ? `${capaBase}subtitles=${ass}${letrasEn(carpeta) ? ':fontsdir=fuentes' : ''}${finalVideo}` : `${capaBase}null${finalVideo}`)
   if (conPortadaAlInicio) {
     entradas.push('-loop', '1', '-framerate', String(fps), '-t', '0.5', '-i', portada!)
@@ -1244,6 +1305,7 @@ async function exportarTimelineAhora(
     hijo.on('close', (codigo) => {
       // El video intermedio del motor ya no hace falta (puede pesar bastante).
       if (videoMotor) rmSync(videoMotor, { force: true })
+      for (const ruta of Object.values(capasTexto)) rmSync(ruta, { force: true })
       if (codigo !== 0) {
         terminar({ ok: false, error: error.trim() || `FFmpeg terminó con código ${codigo}.` })
         return
@@ -1257,7 +1319,7 @@ async function exportarTimelineAhora(
       const propia = !conTramo ? portadaDe(timeline, carpeta) : null
       void (propia ? pegarPortada(salida, propia) : crearPortada(salida, duracion)).then((cubierta) => {
         onProgreso(1, 'Exportación lista')
-        terminar({ ok: true, output: salida, cover: cubierta, ...(videoMotor ? { conMotor: true } : {}) })
+        terminar({ ok: true, output: salida, cover: cubierta, ...(videoMotor ? { conMotor: true } : {}), ...(textosConMotor ? { textosConMotor: true } : {}) })
       })
     })
   })

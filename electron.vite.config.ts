@@ -20,6 +20,8 @@ export default defineConfig({
         '@renderer': resolve('src/renderer/src')
       }
     },
-    plugins: [react()]
+    plugins: [react()],
+    // index: la app; textos: la página donde el motor pinta los rótulos (src/main/motor/textosMotor.ts).
+    build: { rollupOptions: { input: { index: resolve('src/renderer/index.html'), textos: resolve('src/renderer/textos.html') } } }
   }
 })
