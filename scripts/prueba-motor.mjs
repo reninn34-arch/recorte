@@ -214,14 +214,15 @@ await pagina.evaluate(() => {
     return aB64(window.pintorRgba.leer())
   }
 })
-usarPintorMotor(async () => ({
+const fabricaPrueba = async () => ({
   pintar: async (escena, imagenes, luts = {}) => {
     const enviadas = Object.fromEntries(Object.entries(imagenes).map(([k, im]) => [k, { ancho: im.ancho, alto: im.alto, b64: Buffer.from(im.datos).toString('base64') }]))
     const lutsJson = Object.fromEntries(Object.entries(luts).map(([k, l]) => [k, { tamano: l.tamano, datos: [...l.datos] }]))
     return new Uint8Array(Buffer.from(await pagina.evaluate(({ escena, enviadas, lutsJson }) => window.pintarRgba(escena, enviadas, lutsJson), { escena, enviadas, lutsJson }), 'base64'))
   },
   cerrar: () => {}
-}))
+})
+usarPintorMotor(fabricaPrueba)
 /**
  * Aquí se comparan dos MP4 ya comprimidos (el parecido de cada efecto ya lo midió la primera parte, a 30 dB): con el
  * FFmpeg de GitHub (9.1), el acercamiento del camino de siempre cambia un poco de una versión a otra y queda en 29-30.
@@ -340,8 +341,6 @@ const TEXTOS = [
   }
   console.log(`✓ rótulos con el motor, como en el monitor: ${notas.join(', ')}`)
 }
-usarFotografoTextos(null)
-servidor.close()
 
 // Entrega 5: las capas de encima (gráficos, piezas animadas, tomas de apoyo, 3D: todas son un medio con transparencia)
 // pintadas por el motor, frente al MP4 de siempre (scale, rotate y overlay de FFmpeg).
@@ -375,6 +374,34 @@ const CAPAS = [
       { id: 'k8', fuente: 'cuatro', inicio: 0.1, duracion: 2.3, x: 0.7, y: 0.4, ancho: 0.45, desde: 1, fusion: 'pantalla', pista: 2 },
       { id: 'k9', fuente: 'pieza', inicio: 0, duracion: 2.4, x: 0.45, y: 0.72, ancho: 0.3, fusion: 'superponer', giro: -8, desenfoque: 0.2, pista: 3 }
     ]
+  },
+  // Entrega 10: la escena 2.5D (las capas siguen la cámara del clip, más las cercanas, con su profundidad de campo) y
+  // los textos «detrás» (entre el video y las capas).
+  {
+    nombre: 'escena 2.5D: la cámara se desliza',
+    clips: [clip({ salida: 2.5, ajustes: { zoom: 1.25, panx: 0.3, pany: -0.15, cx: 0.4 } })],
+    capas: [
+      { id: 'p1', fuente: 'logo', inicio: 0, duracion: 2.4, x: 0.3, y: 0.4, ancho: 0.3, profundidad: 0.2 },
+      { id: 'p2', fuente: 'pieza', inicio: 0.1, duracion: 2.3, x: 0.65, y: 0.6, ancho: 0.32, profundidad: 0.9, pista: 2 }
+    ]
+  },
+  // Con la cámara quieta: el desenfoque de las capas con un tamaño que cambia no sale bien en el camino de siempre
+  // (con FFmpeg 9, gblur se queda con el tamaño del primer cuadro y recorta la capa); el motor sí lo pinta bien.
+  {
+    nombre: 'escena 2.5D: profundidad de campo',
+    clips: [clip({ salida: 2.5, ajustes: { zoom: 1.25, cx: 0.4, campo: 0.6, foco: 0.8 } })],
+    capas: [
+      { id: 'p3', fuente: 'logo', inicio: 0, duracion: 2.4, x: 0.3, y: 0.4, ancho: 0.3, profundidad: 0.1 },
+      { id: 'p4', fuente: 'cuatro', inicio: 0.1, duracion: 2.3, x: 0.65, y: 0.6, ancho: 0.32, profundidad: 0.8, desde: 1, pista: 2 }
+    ]
+  },
+  {
+    nombre: 'textos «detrás» de las capas',
+    textos: [
+      { id: 'd1', inicio: 0, duracion: 2.4, texto: 'DETRÁS', x: 0.5, y: 0.45, tamano: 2.2, sinCaja: true, color: '#ffd23f', detras: true },
+      { id: 'd2', inicio: 0.2, duracion: 2, texto: 'Encima', posicion: 'abajo' }
+    ],
+    capas: [{ id: 'q1', fuente: 'cuatro', inicio: 0, duracion: 2.4, x: 0.5, y: 0.45, ancho: 0.3, redondeo: 0.4, desde: 0.5 }]
   }
 ]
 {
@@ -389,11 +416,20 @@ const CAPAS = [
   }
   const fondoSolo = await exportar(sinCapas, true, 'capas-fondo')
   for (const caso of CAPAS) {
-    const tl = normalizarTimeline({ clips: [clip({ salida: 2.5 })], textos: [], capas: caso.capas }, 6, duraciones)
+    const tl = normalizarTimeline({ clips: caso.clips ?? [clip({ salida: 2.5 })], textos: caso.textos ?? [], capas: caso.capas }, 6, duraciones)
     assert.equal(tl.capas?.length, caso.capas.length, `${caso.nombre}: se perdió una capa al normalizar`)
     const conMotor = await exportar(tl, true, 'capas-motor')
     assert.equal(conMotor.capasConMotor, true, `${caso.nombre}: las capas no las pintó el motor`)
-    const siempre = await exportar(tl, false, 'capas-ffmpeg')
+    let siempre
+    if (caso.textos) {
+      // Con textos, los dos con los del motor de textos (libass los dibuja distinto): las capas, con FFmpeg.
+      assert.equal(conMotor.textosConMotor, true, `${caso.nombre}: los textos no los pintó el motor`)
+      usarPintorMotor(null)
+      siempre = await exportar(tl, true, 'capas-ffmpeg')
+      usarPintorMotor(fabricaPrueba)
+      assert.equal(siempre.textosConMotor, true)
+      assert.ok(!siempre.capasConMotor)
+    } else siempre = await exportar(tl, false, 'capas-ffmpeg')
     const notas = []
     for (const t of [0.15, 0.7, 1.3, 1.9]) {
       const mp4 = cuadro(conMotor.output, t)
@@ -413,6 +449,8 @@ const CAPAS = [
   }
 }
 usarPintorMotor(null)
+usarFotografoTextos(null)
+servidor.close()
 await nav.close()
 rmSync(dir, { recursive: true, force: true })
 console.log('prueba motor: el motor pinta igual que el MP4, el MP4 entero sale igual con él, los rótulos salen como en el monitor y las capas como siempre')

@@ -5,7 +5,7 @@ import { curvasDeClip, hayMovimiento, zonaColorActiva } from '../timeline/color'
 import { zonaEn, zonaEnPixeles, type AjustesClip, type ClipTL } from '../timeline/clips'
 import { fuenteEnClip } from '../timeline/rampas'
 import type { Timeline } from '../timeline/documento'
-import { DESENFOQUE_MAX, desenfoqueCapaEn } from '../timeline/escena25d'
+import { aplicarParalaje, DESENFOQUE_MAX, desenfoqueCapaEn, referenciaParalaje } from '../timeline/escena25d'
 import { anclaDe, capasEn, estadoCapa, marcoCapa, MODOS_FUSION, SOMBRA_CAPA } from '../timeline/capas'
 
 /**
@@ -20,7 +20,8 @@ import { anclaDe, capasEn, estadoCapa, marcoCapa, MODOS_FUSION, SOMBRA_CAPA } fr
  * cuadro», el color (brillo, contraste, saturación, sepia, tono, negativo, curvas y color tipo Lumetri), el desenfoque,
  * la profundidad de campo, Transformar (escala, giro, posición, recorte) y el fundido entre clips. Si se piden, también
  * las capas de encima (gráficos, piezas animadas, tomas de apoyo, 3D): su sitio, tamaño, giro, anclaje, entrada y
- * salida, volteo y recorte, sus esquinas redondeadas, borde y sombra, su desenfoque y su modo de fusión. Lo que aún no sabe pintar lo dice en `faltan` (y `faltanEnCapas`), para no fingir que sale igual.
+ * salida, volteo y recorte, sus esquinas redondeadas, borde y sombra, su desenfoque y su modo de fusión, y la escena
+ * 2.5D (siguen la cámara del clip con su profundidad). Lo que aún no sabe pintar lo dice en `faltan` (y `faltanEnCapas`), para no fingir que sale igual.
  */
 
 /** Un rectángulo en fracciones (0 a 1) o en píxeles, según dónde se use. */
@@ -322,13 +323,12 @@ export function escenaEn(tl: Timeline, t: number, o: OpcionesEscena): Escena {
   return escena
 }
 
-/** Lo que el motor aún no pinta igual de las capas de encima (vacío si todas). */
-export function faltanEnCapas(tl: Timeline): string[] {
-  const f = new Set<string>()
-  for (const c of tl.capas ?? []) {
-    if (c.profundidad != null) f.add('escena 2.5D')
-  }
-  return [...f]
+/**
+ * Lo que el motor aún no pinta igual de las capas de encima (vacío si todas). Hoy las pinta todas, también con
+ * efectos y en la escena 2.5D; queda para lo que se añada a las capas y el motor aún no sepa.
+ */
+export function faltanEnCapas(_tl: Timeline): string[] {
+  return []
 }
 
 /**
@@ -351,7 +351,10 @@ function capasDeEscena(tl: Timeline, t: number, o: OpcionesEscena, duraciones: R
     const m = o.medidas[c.fuente]
     if (!m) continue
     const dt = t - c.inicio
-    const e = estadoCapa(c, dt)
+    const e0 = estadoCapa(c, dt)
+    // Escena 2.5D: con profundidad, la capa sigue la cámara del clip de debajo, más cuanto más cerca está (paralaje).
+    const ref = referenciaParalaje(tl, c)
+    const e = ref ? { ...e0, ...aplicarParalaje(ref, c.profundidad ?? 0, c.inicio, t, e0) } : e0
     const aspecto = m.h / m.w
     const ancla = anclaDe(c)
     const gira = Boolean(c.giro) || Boolean(c.fin?.giro) || Boolean(c.claves?.giro) || Boolean(ancla)

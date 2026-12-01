@@ -199,6 +199,11 @@ export interface PedidoVideoMotor {
   capas?: boolean
   /** Los LUT de los clips, ya leídos, por su archivo dentro del proyecto (el que lleva cada clip). */
   luts?: Record<string, LutPintor>
+  /**
+   * Con las capas: el video con transparencia de los textos «detrás» (pintados por el motor de textos, del tamaño del
+   * cuadro), que va entre los clips y las capas (detrás de la persona recortada).
+   */
+  debajo?: string
   /** El video intermedio que se escribe (mkv). */
   salida: string
   onProgreso?: (fraccion: number) => void
@@ -230,6 +235,9 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
       const f = p.fuentes[c.fuente]
       if (f?.tipo === 'video') lectores.set(`capa:${c.id}`, new Lector(f, tamLectura(f, W, H)))
     }
+
+  const debajo = p.capas && p.debajo ? new Lector({ ruta: p.debajo, tipo: 'video', ancho: W, alto: H, fps }, { w: W, h: H }) : null
+  if (debajo) lectores.set('textos:detras', debajo)
 
   const cuadros = Math.max(1, Math.round(duracionTimeline(p.timeline) * fps))
   const codificador = spawn(
@@ -263,6 +271,15 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
     for (let i = 0; i < cuadros; i++) {
       const escena = escenaEn(p.timeline, i / fps, { ancho: W, alto: H, formato: p.formato, medidas, fps, ...(p.capas ? { capas: { duraciones } } : {}) })
       const imagenes: Record<string, ImagenRgba> = {}
+      if (debajo) {
+        // Los textos «detrás»: el cuadro entero, con su transparencia, debajo de todas las capas.
+        const t = i / fps
+        escena.capas.unshift({
+          id: 'textos:detras', fuente: 'textos:detras', tFuente: t, pivote: { x: W / 2, y: H / 2 }, ancla: { x: 0.5, y: 0.5 }, tam: { w: W, h: H },
+          giro: 0, opacidad: 1, voltearH: false, voltearV: false, recorte: { izq: 0, der: 0, arr: 0, aba: 0 }, marco: null, sombra: null, desenfoque: 0, fusion: null
+        })
+        imagenes[`textos:detras@${t}`] = { ancho: W, alto: H, datos: await debajo.en(t) }
+      }
       for (const c of escena.capas) {
         const clave = `${c.fuente}@${c.tFuente}`
         if (imagenes[clave]) continue
