@@ -35,7 +35,8 @@ export async function exportarProyecto(id: unknown, timeline: unknown, opciones:
       ...(crudas.resolucion === '1080' || crudas.resolucion === '720' ? { resolucion: crudas.resolucion } : {}),
       ...(crudas.calidad === 'alta' || crudas.calidad === 'ligera' ? { calidad: crudas.calidad } : {}),
       ...(crudas.normalizar === true ? { normalizar: true } : {}),
-      ...(crudas.motor === true ? { motor: true } : {}),
+      // El motor va siempre salvo que se pida lo contrario (lo que aún no sabe pintar sigue por FFmpeg solo).
+      motor: crudas.motor !== false,
       ...(crudas.soloAudio === 'wav' || crudas.soloAudio === 'mp3' ? { soloAudio: crudas.soloAudio } : {})
     }
     // Se exporta la timeline que ve el usuario, validada contra el material.
