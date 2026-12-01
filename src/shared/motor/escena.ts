@@ -2,7 +2,7 @@ import { ajustesDe, tramos } from '../timeline/leer'
 import { ajustesEn } from '../timeline/claves'
 import { camaraEn, DESENFOQUE_CLIP, desenfoqueDeCampo, matrizColor } from '../timeline/efectos'
 import { curvasDeClip, hayMovimiento, zonaColorActiva } from '../timeline/color'
-import type { AjustesClip, ClipTL } from '../timeline/clips'
+import { zonaEn, zonaEnPixeles, type AjustesClip, type ClipTL } from '../timeline/clips'
 import { fuenteEnClip } from '../timeline/rampas'
 import { DESENFOQUE_MAX } from '../timeline/escena25d'
 import type { Timeline } from '../timeline/documento'
@@ -44,6 +44,19 @@ export interface ColorPintura {
   /** Sepia y tono: una matriz 3×3 por filas sobre RGB; null si no hay. */
   matriz: number[] | null
   invertir: boolean
+  /** El color por zonas (cambia solo los colores cercanos a un tono), después del brillo y antes de sepia y tono. */
+  zona: { matiz: number; ancho: number; suave: number; giro: number; sat: number; luz: number } | null
+}
+
+/** Una zona tapada del clip (una cara, una placa), en píxeles del cuadro del clip: difuminada (caja, dos pasadas) o en negro. */
+export interface ZonaPintura {
+  x: number
+  y: number
+  w: number
+  h: number
+  negro: boolean
+  /** El radio de la caja del difuminado, en píxeles. */
+  radio: number
 }
 
 /** Un clip pintado en el cuadro. */
@@ -59,6 +72,8 @@ export interface Pintura {
   color: ColorPintura
   /** El desenfoque gaussiano (sigma en píxeles del cuadro), después del color. */
   desenfoque: number
+  /** Las zonas tapadas, después del desenfoque y antes de Transformar. */
+  zonas: ZonaPintura[]
   /**
    * Transformar, ya en píxeles como lo redondea el MP4: el tamaño del clip escalado (`tam`), su giro (grados, alrededor
    * de su centro) y dónde cae ese centro en el cuadro (`centro`). El recorte va en fracciones del clip.
@@ -127,8 +142,6 @@ const NEUTRO: Rect = { x: 0, y: 0, w: 1, h: 1 }
 /** Lo que el motor aún no pinta igual de un clip (para `faltan`). */
 function faltanDe(c: ClipTL, a: Required<AjustesClip>): string[] {
   const f: string[] = []
-  if ((c.zonas ?? []).some((z) => z.modo !== 'borrar' && z.modo !== 'recortar')) f.push('zonas tapadas')
-  if (zonaColorActiva(a)) f.push('color por zonas')
   if (c.transicion && c.transicion !== 'fundido' && c.fundido) f.push(`transición «${c.transicion}»`)
   return f
 }
@@ -245,8 +258,16 @@ export function pinturaDeClip(c: ClipTL, enClip: number, largo: number, o: Opcio
       contraste: a.contraste,
       saturacion: a.saturacion,
       matriz: matrizColor(a),
-      invertir: a.invertir >= 0.5
+      invertir: a.invertir >= 0.5,
+      zona: zonaColorActiva(a) ? { matiz: a.zonaMatiz, ancho: a.zonaAncho, suave: a.zonaSuave, giro: a.zonaGiro, sat: a.zonaSat, luz: a.zonaLuz } : null
     },
+    // Como el MP4: cada zona se recorta (en píxeles pares, como crop y overlay en 4:2:0) y se difumina o se tapa.
+    zonas: (c.zonas ?? [])
+      .filter((z) => z.modo === 'desenfoque' || z.modo === 'negro')
+      .map((z) => {
+        const r = zonaEnPixeles(zonaEn(z, tFuente), W, H)
+        return { x: r.x & ~1, y: r.y & ~1, w: r.w, h: r.h, negro: z.modo === 'negro', radio: Math.max(1, Math.floor((z.fuerza * Math.min(r.w, r.h)) / 5)) }
+      }),
     desenfoque: Math.hypot(sigmaClip, sigmaCampo),
     tam,
     giro: mov && Math.abs(a.giro) > 0.05 ? a.giro : 0,

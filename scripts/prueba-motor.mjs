@@ -98,6 +98,15 @@ const CASOS = [
     minimo: 28
   },
   { nombre: 'desenfoque', clips: [clip({ ajustes: { desenfoque: 0.3 } })] },
+  { nombre: 'color por zonas', clips: [clip({ ajustes: { zonaMatiz: 120, zonaAncho: 40, zonaSuave: 0.5, zonaGiro: 60, zonaSat: 0.4, zonaLuz: -0.2 } })] },
+  {
+    nombre: 'zonas tapadas (difuminada y en negro)',
+    clips: [clip({ ajustes: { brillo: 0.05 }, zonas: [{ x: 0.3, y: 0.4, ancho: 0.25, alto: 0.3, modo: 'desenfoque', fuerza: 0.6 }, { x: 0.75, y: 0.7, ancho: 0.15, alto: 0.12, modo: 'negro', fuerza: 0.5 }] })]
+  },
+  {
+    nombre: 'zona que sigue algo, con zoom',
+    clips: [clip({ ajustes: { zoom: 1.25 }, zonas: [{ x: 0.5, y: 0.5, ancho: 0.2, alto: 0.25, modo: 'desenfoque', fuerza: 1, recorrido: [{ f: 0.5, x: 0.3, y: 0.4 }, { f: 2.5, x: 0.7, y: 0.6 }] }] })]
+  },
   { nombre: 'LUT al 70 % y color', clips: [clip({ lut: LUT, ajustes: { saturacion: 1.2, zoom: 1.25 } })] },
   {
     nombre: 'fundido entre clips',
