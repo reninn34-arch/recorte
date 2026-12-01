@@ -4,9 +4,9 @@ import { camaraEn, DESENFOQUE_CLIP, desenfoqueDeCampo, matrizColor } from '../ti
 import { curvasDeClip, hayMovimiento, zonaColorActiva } from '../timeline/color'
 import { zonaEn, zonaEnPixeles, type AjustesClip, type ClipTL } from '../timeline/clips'
 import { fuenteEnClip } from '../timeline/rampas'
-import { DESENFOQUE_MAX } from '../timeline/escena25d'
 import type { Timeline } from '../timeline/documento'
-import { anclaDe, capasEn, estadoCapa } from '../timeline/capas'
+import { DESENFOQUE_MAX, desenfoqueCapaEn } from '../timeline/escena25d'
+import { anclaDe, capasEn, estadoCapa, marcoCapa, MODOS_FUSION, SOMBRA_CAPA } from '../timeline/capas'
 
 /**
  * El motor (fase 2): qué se ve en un cuadro, calculado una sola vez para el monitor y para el MP4.
@@ -20,7 +20,7 @@ import { anclaDe, capasEn, estadoCapa } from '../timeline/capas'
  * cuadro», el color (brillo, contraste, saturación, sepia, tono, negativo, curvas y color tipo Lumetri), el desenfoque,
  * la profundidad de campo, Transformar (escala, giro, posición, recorte) y el fundido entre clips. Si se piden, también
  * las capas de encima (gráficos, piezas animadas, tomas de apoyo, 3D): su sitio, tamaño, giro, anclaje, entrada y
- * salida, volteo y recorte. Lo que aún no sabe pintar lo dice en `faltan` (y `faltanEnCapas`), para no fingir que sale igual.
+ * salida, volteo y recorte, sus esquinas redondeadas, borde y sombra, su desenfoque y su modo de fusión. Lo que aún no sabe pintar lo dice en `faltan` (y `faltanEnCapas`), para no fingir que sale igual.
  */
 
 /** Un rectángulo en fracciones (0 a 1) o en píxeles, según dónde se use. */
@@ -109,6 +109,17 @@ export interface PinturaCapa {
   voltearV: boolean
   /** Lo recortado de cada lado (en fracciones de la capa tal como se ve): queda transparente. */
   recorte: { izq: number; der: number; arr: number; aba: number }
+  /**
+   * Sus esquinas redondeadas y su borde, como los dibuja el MP4: en píxeles de su tamaño de trabajo (`trabajo`, la capa
+   * entera antes de recortarla), con medio píxel de suavizado. null si no lleva.
+   */
+  marco: { trabajo: { w: number; h: number }; radio: number; borde: number; colorBorde: [number, number, number] } | null
+  /** Su sombra, en píxeles del cuadro (se corre abajo a la derecha de la capa, girada con ella). null si no lleva. */
+  sombra: { corre: number; sigma: number; color: [number, number, number]; opacidad: number } | null
+  /** Su desenfoque (sigma, en píxeles del cuadro; 0 sin él). */
+  desenfoque: number
+  /** Su modo de fusión (el nombre de blend en FFmpeg: multiply, screen, overlay…), o null si va normal. */
+  fusion: string | null
 }
 
 export interface Escena {
@@ -315,9 +326,6 @@ export function escenaEn(tl: Timeline, t: number, o: OpcionesEscena): Escena {
 export function faltanEnCapas(tl: Timeline): string[] {
   const f = new Set<string>()
   for (const c of tl.capas ?? []) {
-    if (c.redondeo || c.borde || c.sombraCapa) f.add('esquinas, borde o sombra de una capa')
-    if (c.fusion) f.add('modo de fusión de una capa')
-    if (c.desenfoque || c.claves?.desenfoque) f.add('desenfoque de una capa')
     if (c.profundidad != null) f.add('escena 2.5D')
   }
   return [...f]
@@ -345,19 +353,56 @@ function capasDeEscena(tl: Timeline, t: number, o: OpcionesEscena, duraciones: R
     const dt = t - c.inicio
     const e = estadoCapa(c, dt)
     const aspecto = m.h / m.w
-    // El tamaño como lo redondea FFmpeg: el ancho par (truncado) y el alto par, con la forma del medio.
-    const w = Math.max(2, Math.trunc((Ws * e.ancho * e.escala) / 2) * 2)
-    const h = Math.max(2, Math.round((w * aspecto) / 2) * 2)
     const ancla = anclaDe(c)
     const gira = Boolean(c.giro) || Boolean(c.fin?.giro) || Boolean(c.claves?.giro) || Boolean(ancla)
+    const anchoMax = Math.max(c.ancho, c.fin?.ancho ?? 0, ...(c.claves?.ancho ?? []).map((x) => x.v))
+    // Esquinas, borde y sombra: el MP4 los dibuja a un tamaño de trabajo fijo (prepararMarco en exportar.ts), con un
+    // margen alrededor para la sombra, y luego escala todo junto (por eso la capa con el margen es K veces más ancha).
+    const r = c.recorte
+    let marco: PinturaCapa['marco'] = null
+    let sombraTrabajo: { corre: number; sigma: number } | null = null
+    let K = 1
+    let altoTotal = aspecto
+    let margen = 0
+    let Wt = 0
+    let Ht = 0
+    if (c.redondeo || c.borde || c.sombraCapa) {
+      const parR = (n: number) => Math.max(2, Math.round(n / 2) * 2)
+      Wt = parR(Math.max(64, Math.round(Ws * anchoMax)))
+      Ht = parR(Math.max(2, Math.round(Wt * aspecto)))
+      const visW = Wt - ((r?.izq ?? 0) + (r?.der ?? 0)) * Wt
+      const visH = Ht - ((r?.arriba ?? 0) + (r?.abajo ?? 0)) * Ht
+      const m = marcoCapa(c, visW, visH)
+      const rgb = (hex: string | undefined, def: string): [number, number, number] => {
+        const n = parseInt((hex ?? def).slice(1), 16)
+        return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
+      }
+      if (m.radio > 0.5 || m.borde > 0.05) marco = { trabajo: { w: Wt, h: Ht }, radio: m.radio, borde: m.borde > 0.05 ? m.borde : 0, colorBorde: rgb(c.colorBorde, '#ffffff') }
+      if (c.sombraCapa && m.sigma > 0) {
+        const corre = Math.max(0, Math.round(m.corre))
+        margen = Math.ceil((corre + 3 * m.sigma + 2) / 2) * 2
+        sombraTrabajo = { corre, sigma: m.sigma }
+        K = (Wt + 2 * margen) / Wt
+        altoTotal = (Ht + 2 * margen) / (Wt + 2 * margen)
+      }
+    }
+    // El tamaño como lo redondea FFmpeg: el ancho par (truncado) y el alto par, con la forma del medio (con el margen de
+    // la sombra, si lleva).
+    const wT = Math.max(2, Math.trunc((Ws * e.ancho * e.escala * K) / 2) * 2)
+    const hT = Math.max(2, Math.round((wT * altoTotal) / 2) * 2)
+    // La capa sin ese margen (lo que mide al ponerla).
+    const w = margen ? (wT * Wt) / (Wt + 2 * margen) : wT
+    const h = margen ? (hT * Ht) / (Ht + 2 * margen) : hT
     // Lo que se pone con overlay: la capa sola o su lienzo cuadrado (con giro). Overlay lo deja en píxeles pares (4:2:0).
-    let ladoX = w
-    let ladoY = h
+    let ladoX = wT
+    let ladoY = hT
     if (gira) {
-      const anchoMax = Math.max(c.ancho, c.fin?.ancho ?? 0, ...(c.claves?.ancho ?? []).map((x) => x.v))
-      const lado = Math.ceil((Ws * anchoMax * 1.17 * Math.hypot(1, aspecto) + 4) / 2) * 2
+      const lado = Math.ceil((Ws * anchoMax * K * 1.17 * Math.hypot(1, aspecto) + 4) / 2) * 2
       ladoX = ladoY = ancla ? lado * 2 : lado
     }
+    // Píxeles del cuadro por píxel de trabajo.
+    const f = Wt ? wT / (Wt + 2 * margen) / sup : 1
+    const modo = c.fusion ? MODOS_FUSION.find((x) => x.id === c.fusion) : undefined
     const dx = ancla ? (ancla.x - 0.5) * Ws * e.ancho : 0
     const dy = ancla ? (ancla.y - 0.5) * Ws * e.ancho * aspecto : 0
     const par = (v: number) => Math.trunc(v) & ~1
@@ -366,7 +411,6 @@ function capasDeEscena(tl: Timeline, t: number, o: OpcionesEscena, duraciones: R
     // El video de una capa se repite si la capa dura más que él.
     const largo = (duraciones[c.fuente] ?? 0) - (c.desde ?? 0)
     const tFuente = (c.desde ?? 0) + (largo > 0.05 ? dt % largo : dt)
-    const r = c.recorte
     lista.push({
       id: c.id,
       fuente: c.fuente,
@@ -378,7 +422,25 @@ function capasDeEscena(tl: Timeline, t: number, o: OpcionesEscena, duraciones: R
       opacidad: Math.max(0, Math.min(1, e.opacidad)),
       voltearH: Boolean(c.voltearH),
       voltearV: Boolean(c.voltearV),
-      recorte: { izq: r?.izq ?? 0, der: r?.der ?? 0, arr: r?.arriba ?? 0, aba: r?.abajo ?? 0 }
+      recorte: { izq: r?.izq ?? 0, der: r?.der ?? 0, arr: r?.arriba ?? 0, aba: r?.abajo ?? 0 },
+      marco,
+      sombra: sombraTrabajo
+        ? {
+            corre: sombraTrabajo.corre * f,
+            sigma: sombraTrabajo.sigma * f,
+            color: (() => {
+              const n = parseInt((c.colorSombraCapa ?? '#000000').slice(1), 16)
+              return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] as [number, number, number]
+            })(),
+            opacidad: SOMBRA_CAPA.opacidad
+          }
+        : null,
+      // Como el MP4: valor × DESENFOQUE_MAX × el ancho (que en píxeles del cuadro es el ancho del cuadro).
+      desenfoque: (() => {
+        const v = desenfoqueCapaEn(tl, c, dt)
+        return v < 0.005 ? 0 : v * DESENFOQUE_MAX * W
+      })(),
+      fusion: modo?.ffmpeg ?? null
     })
   }
   return lista
