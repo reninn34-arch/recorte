@@ -33,6 +33,8 @@ export interface Rect {
 
 /** El color de un clip, en el orden en que se aplica (el mismo que el MP4). */
 export interface ColorPintura {
+  /** El LUT 3D del clip (su archivo dentro del proyecto) y su intensidad: va antes que todo lo demás, como en el MP4. */
+  lut?: { archivo: string; intensidad: number }
   /** Curvas por canal (color tipo Lumetri y curvas a mano), de 0 a 1 en puntos iguales; null si no hay. */
   curvas: { r: number[]; g: number[]; b: number[] } | null
   /** Como `eq` de FFmpeg, sobre la luz y el color en YUV: brillo suma, contraste estira desde el gris, saturación. */
@@ -125,7 +127,6 @@ const NEUTRO: Rect = { x: 0, y: 0, w: 1, h: 1 }
 /** Lo que el motor aún no pinta igual de un clip (para `faltan`). */
 function faltanDe(c: ClipTL, a: Required<AjustesClip>): string[] {
   const f: string[] = []
-  if (c.lut) f.push('LUT')
   if ((c.zonas ?? []).some((z) => z.modo !== 'borrar' && z.modo !== 'recortar')) f.push('zonas tapadas')
   if (zonaColorActiva(a)) f.push('color por zonas')
   if (c.transicion && c.transicion !== 'fundido' && c.fundido) f.push(`transición «${c.transicion}»`)
@@ -238,6 +239,7 @@ export function pinturaDeClip(c: ClipTL, enClip: number, largo: number, o: Opcio
     destino,
     vista,
     color: {
+      ...(c.lut ? { lut: { archivo: c.lut.archivo, intensidad: c.lut.intensidad } } : {}),
       curvas: curvasDeClip(c, a),
       brillo: a.brillo,
       contraste: a.contraste,

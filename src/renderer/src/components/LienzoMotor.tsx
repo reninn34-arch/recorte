@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { escenaEn, type Escena } from '../../../shared/motor/escena'
-import { Pintor } from '../../../shared/motor/pintor'
+import { Pintor, type LutPintor } from '../../../shared/motor/pintor'
+import { leerCube } from '../../../shared/lut'
 import type { Timeline } from '../../../shared/timeline'
 
 /**
@@ -25,12 +26,24 @@ export function escenaMotorMonitor(
   return escena
 }
 
+/** Los LUT de los clips, leídos una vez por archivo (null mientras llegan; un LUT que no se lee, sin él). */
+const luts = new Map<string, LutPintor | null | 'falla'>()
+function lutDe(url: string): LutPintor | null | 'falla' {
+  if (luts.has(url)) return luts.get(url)!
+  luts.set(url, null)
+  fetch(url)
+    .then(async (r) => luts.set(url, leerCube(await r.text())))
+    .catch(() => luts.set(url, 'falla'))
+  return null
+}
+
 export function LienzoMotor({
   vista,
   tiempo,
   medidas,
   fps,
   fuente,
+  urlDe,
   onFallo
 }: {
   vista: Timeline
@@ -40,12 +53,14 @@ export function LienzoMotor({
   fps: number
   /** El video o la foto que se ve ahora (de la fuente del clip bajo el cabezal). */
   fuente: () => HTMLVideoElement | HTMLImageElement | null
+  /** La dirección de un archivo del proyecto (los LUT). */
+  urlDe: (archivo: string) => string
   /** Sin WebGL2 que sirva: el monitor vuelve a verse como siempre. */
   onFallo: (motivo: string) => void
 }) {
   const lienzo = useRef<HTMLCanvasElement | null>(null)
-  const datos = useRef({ vista, tiempo, medidas, fps, fuente, onFallo })
-  datos.current = { vista, tiempo, medidas, fps, fuente, onFallo }
+  const datos = useRef({ vista, tiempo, medidas, fps, fuente, urlDe, onFallo })
+  datos.current = { vista, tiempo, medidas, fps, fuente, urlDe, onFallo }
 
   useEffect(() => {
     const c = lienzo.current
@@ -73,9 +88,19 @@ export function LienzoMotor({
       const alto = Math.round(c.clientHeight * dpr)
       const escena = escenaMotorMonitor(d.vista, d.tiempo, { ancho, alto, medidas: d.medidas, fps: d.fps })
       if (!escena) return
+      // Con un LUT que aún no llegó, se espera (sin él, el cuadro saldría con otro color un momento).
+      const archivos = escena.pinturas.flatMap((p) => (p.color.lut ? [p.color.lut.archivo] : []))
+      if (archivos.some((a) => lutDe(d.urlDe(a)) === null)) return
       try {
         // La imagen es la que se ve ahora: el reproductor ya tiene el video en el segundo de la fuente que toca.
-        pintor.pintar(escena, () => el)
+        pintor.pintar(
+          escena,
+          () => el,
+          (a) => {
+            const l = lutDe(d.urlDe(a))
+            return l && l !== 'falla' ? l : null
+          }
+        )
       } catch (e) {
         vivo = false
         d.onFallo(e instanceof Error ? e.message : String(e))

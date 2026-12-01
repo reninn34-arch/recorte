@@ -1,6 +1,7 @@
 import { BrowserWindow, ipcMain, type IpcMainEvent } from 'electron'
 import { join } from 'node:path'
 import type { Escena } from '../../shared/motor/escena'
+import type { LutPintor } from '../../shared/motor/pintor'
 import { usarPintorMotor, type ImagenRgba, type PintorMotor } from '../motor/videoMotor'
 import { usarFotografoTextos, type DatosTextos, type FotografoTextos } from '../motor/textosMotor'
 
@@ -50,12 +51,12 @@ async function abrirPintor(): Promise<PintorMotor> {
   }
   ventana.on('closed', () => cerrar())
   return {
-    pintar: (escena: Escena, imagenes: Record<string, ImagenRgba>) =>
+    pintar: (escena: Escena, imagenes: Record<string, ImagenRgba>, luts?: Record<string, LutPintor>) =>
       new Promise<Uint8Array>((resolver, rechazar) => {
         if (ventana.isDestroyed()) return rechazar(new Error('Se cerró el motor.'))
         const id = siguiente++
         pendientes.set(id, { resolver, rechazar })
-        wc.send('motor:pintar', id, escena, imagenes)
+        wc.send('motor:pintar', id, escena, imagenes, luts ?? {})
       }),
     cerrar
   }
