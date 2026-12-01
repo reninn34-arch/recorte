@@ -11,6 +11,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { exportarTimeline } from '../src/main/exportar.ts'
 import { usarPintorMotor } from '../src/main/motor/videoMotor.ts'
+import { usarFotografoTextos } from '../src/main/motor/textosMotor.ts'
+import { createServer } from 'node:http'
 import { normalizarTimeline } from '../src/shared/timeline.ts'
 import { escenaEn } from '../src/shared/motor/escena.ts'
 
@@ -224,7 +226,82 @@ for (const caso of ENTEROS) {
   }
   console.log(`✓ MP4 con el motor, ${caso.nombre}: ${notas.join(', ')}`)
 }
+
+// Entrega 3: los rótulos con el motor, pintados por la página textos.html (el mismo componente que el monitor) y no
+// por libass. La página es la de la app ya construida: se sirve por http a Chrome, que la fotografía cuadro a cuadro.
+const construida = spawnSync('npx', ['electron-vite', 'build'], { encoding: 'utf8', shell: process.platform === 'win32' })
+assert.equal(construida.status, 0, construida.stderr)
+const raizRenderer = new URL('../out/renderer/', import.meta.url)
+const servidor = createServer((q, res) => {
+  const ruta = new URL(`.${decodeURIComponent(q.url.split('?')[0])}`, raizRenderer)
+  if (!existsSync(ruta)) return res.writeHead(404).end()
+  const tipo = /\.js$/.test(ruta.pathname) ? 'text/javascript' : /\.css$/.test(ruta.pathname) ? 'text/css' : /\.html$/.test(ruta.pathname) ? 'text/html' : /\.ttf$/.test(ruta.pathname) ? 'font/ttf' : 'application/octet-stream'
+  res.writeHead(200, { 'content-type': tipo }).end(readFileSync(ruta))
+})
+await new Promise((r) => servidor.listen(0, '127.0.0.1', r))
+const paginaTextos = await nav.newPage({ viewport: { width: W, height: H } })
+await paginaTextos.goto(`http://127.0.0.1:${servidor.address().port}/textos.html`)
+await paginaTextos.waitForFunction(() => 'pintarTextos' in window)
+/** Lo que pinta la página en un cuadro, como PNG con transparencia. */
+async function fotoTextos(d) {
+  await paginaTextos.evaluate((d) => window.pintarTextos(d), d)
+  return paginaTextos.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: d.ancho, height: d.alto } })
+}
+usarFotografoTextos(async () => ({
+  pintar: async (d) => {
+    const png = await fotoTextos(d)
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-i', '-', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], { input: png, maxBuffer: 64 * 1024 * 1024 })
+    assert.equal(r.status, 0, String(r.stderr))
+    return new Uint8Array(r.stdout)
+  },
+  cerrar: () => {}
+}))
+const TEXTOS = [
+  { id: 't1', inicio: 0.2, duracion: 1.5, texto: 'Hola *mundo*', posicion: 'abajo' },
+  { id: 't2', inicio: 0, duracion: 2, texto: 'Título', posicion: 'arriba', sinCaja: true, animacion: 'pop', color: '#ffd23f' },
+  { id: 't3', inicio: 0.5, duracion: 1, texto: 'Aquí', x: 0.3, y: 0.45, giro: -8, tamano: 1.4, salida: 'encoger' }
+]
+{
+  const tl = normalizarTimeline({ clips: [clip({ salida: 2.5 })], textos: TEXTOS }, 6, { foto: 5, cuatro: 4 })
+  const sinTextos = normalizarTimeline({ clips: [clip({ salida: 2.5 })], textos: [] }, 6, { foto: 5, cuatro: 4 })
+  const exportar = async (t, motor, nombre) => {
+    const salidas = join(dir, nombre)
+    const r = await exportarTimeline(proyecto, t, dir, { formato: 'original', subtitulos: false, calidad: 'alta', motor }, () => {}, salidas)
+    assert.equal(r.ok, true, `${nombre}: ${r.error}`)
+    return r
+  }
+  const conMotor = await exportar(tl, true, 'textos-motor')
+  assert.equal(conMotor.textosConMotor, true, 'los rótulos no los pintó el motor')
+  const fondoSolo = await exportar(sinTextos, true, 'textos-fondo')
+  const notas = []
+  for (const t of [0.05, 0.6, 1.2, 1.9]) {
+    // Lo que se ve en el monitor: el cuadro sin rótulos y, encima, lo que pinta la página en ese segundo.
+    const visibles = tl.textos.filter((x) => t >= x.inicio && t < x.inicio + x.duracion)
+    const foto = join(dir, 'foto.png')
+    writeFileSync(foto, await fotoTextos({ ancho: W, alto: H, tiempo: t, textos: visibles }))
+    const fondo = join(dir, 'fondo.png')
+    writeFileSync(fondo, Buffer.from(cuadro(fondoSolo.output, t), 'base64'))
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-i', fondo, '-i', foto, '-filter_complex', '[0][1]overlay=0:0', '-f', 'image2pipe', '-c:v', 'png', '-'])
+    assert.equal(r.status, 0, String(r.stderr))
+    const monitor = r.stdout.toString('base64')
+    const mp4 = cuadro(conMotor.output, t)
+    const db = psnr(mp4, monitor)
+    const sinNada = psnr(mp4, cuadro(fondoSolo.output, t))
+    notas.push(`${t.toFixed(2)} s: ${db.toFixed(1)} dB (sin rótulos: ${sinNada.toFixed(1)} dB)`)
+    if (db < MINIMO) {
+      writeFileSync(join(tmpdir(), `motor-textos-${t}-mp4.png`), Buffer.from(mp4, 'base64'))
+      writeFileSync(join(tmpdir(), `motor-textos-${t}-monitor.png`), Buffer.from(monitor, 'base64'))
+    }
+    assert.ok(db >= MINIMO, `rótulos en ${t} s: el MP4 no sale como el monitor (${db.toFixed(1)} dB)`)
+    // Que de verdad haya rótulos: sin ellos, el cuadro se parece menos (bastante menos con los tres a la vista; al
+    // empezar, el título aún es pequeño).
+    assert.ok(sinNada < db - (visibles.length >= 3 ? 10 : 0.5), `rótulos en ${t} s: el MP4 sale sin los rótulos`)
+  }
+  console.log(`✓ rótulos con el motor, como en el monitor: ${notas.join(', ')}`)
+}
+usarFotografoTextos(null)
+servidor.close()
 usarPintorMotor(null)
 await nav.close()
 rmSync(dir, { recursive: true, force: true })
-console.log('prueba motor: el motor pinta igual que el MP4, y el MP4 entero sale igual con él')
+console.log('prueba motor: el motor pinta igual que el MP4, el MP4 entero sale igual con él y los rótulos salen como en el monitor')
