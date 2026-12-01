@@ -33,6 +33,11 @@ const foto = join(dir, 'media', 'foto.png')
 ff(['-f', 'lavfi', '-i', 'testsrc2=s=400x500:r=1', '-frames:v', '1', foto])
 const cuatroTercios = join(dir, 'media', 'cuatro.mp4')
 ff(['-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=30:d=4', '-c:v', 'libx264', '-crf', '12', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', cuatroTercios])
+// Para las capas: un logo con transparencia y una pieza animada en WebM con transparencia (como las de HyperFrames).
+const logo = join(dir, 'media', 'logo.png')
+ff(['-f', 'lavfi', '-i', 'testsrc2=s=240x160:r=1', '-frames:v', '1', '-vf', 'format=rgba,geq=r=r(X\\,Y):g=g(X\\,Y):b=b(X\\,Y):a=if(lt(hypot(X-W/2\\,Y-H/2)\\,70)\\,255\\,90)', logo])
+const pieza = join(dir, 'media', 'pieza.webm')
+ff(['-f', 'lavfi', '-i', 'testsrc2=s=200x200:r=30:d=1.5', '-vf', 'format=yuva420p,geq=lum=lum(X\\,Y):cb=cb(X\\,Y):cr=cr(X\\,Y):a=if(lt(abs(X-100)+abs(Y-100)\\,90)\\,255\\,0)', '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '4M', pieza])
 
 const W = 640
 const H = 360
@@ -43,7 +48,9 @@ const proyecto = {
   brand: { primary: '#ffffff' },
   medios: [
     { id: 'foto', ruta: foto, tipo: 'imagen', conAudio: false, nombre: 'foto.png', duracion: 0 },
-    { id: 'cuatro', ruta: cuatroTercios, tipo: 'video', conAudio: false, nombre: 'cuatro.mp4', duracion: 4 }
+    { id: 'cuatro', ruta: cuatroTercios, tipo: 'video', conAudio: false, nombre: 'cuatro.mp4', duracion: 4 },
+    { id: 'logo', ruta: logo, tipo: 'imagen', conAudio: false, nombre: 'logo.png', duracion: 0, ancho: 240, alto: 160 },
+    { id: 'pieza', ruta: pieza, tipo: 'video', conAudio: false, nombre: 'pieza.webm', duracion: 1.5, ancho: 200, alto: 200 }
   ]
 }
 const rutas = { principal: fondo, foto, cuatro: cuatroTercios }
@@ -301,7 +308,61 @@ const TEXTOS = [
 }
 usarFotografoTextos(null)
 servidor.close()
+
+// Entrega 5: las capas de encima (gráficos, piezas animadas, tomas de apoyo, 3D: todas son un medio con transparencia)
+// pintadas por el motor, frente al MP4 de siempre (scale, rotate y overlay de FFmpeg).
+const CAPAS = [
+  {
+    nombre: 'un logo quieto con «pop» y una toma de apoyo',
+    capas: [
+      { id: 'k1', fuente: 'logo', inicio: 0.1, duracion: 2, x: 0.3, y: 0.4, ancho: 0.35, entrada: 'pop' },
+      { id: 'k2', fuente: 'cuatro', inicio: 0.5, duracion: 1.5, x: 0.75, y: 0.7, ancho: 0.3, desde: 1, salida: 'fundido' }
+    ]
+  },
+  {
+    nombre: 'una pieza que se mueve, gira y se repite; volteada y recortada',
+    capas: [
+      { id: 'k3', fuente: 'pieza', inicio: 0, duracion: 2.4, x: 0.25, y: 0.5, ancho: 0.3, giro: -10, fin: { x: 0.7, y: 0.4, ancho: 0.4, giro: 25 }, entrada: 'fundido' },
+      { id: 'k4', fuente: 'logo', inicio: 0.3, duracion: 2, x: 0.6, y: 0.6, ancho: 0.3, voltearH: true, recorte: { izq: 0.1, der: 0, arriba: 0.2, abajo: 0 }, pista: 2 }
+    ]
+  }
+]
+{
+  const duraciones = { foto: 5, cuatro: 4, logo: 5, pieza: 1.5 }
+  const sinCapas = normalizarTimeline({ clips: [clip({ salida: 2.5 })], textos: [] }, 6, duraciones)
+  const exportar = async (t, motor, nombre) => {
+    const salidas = join(dir, nombre)
+    rmSync(salidas, { recursive: true, force: true })
+    const r = await exportarTimeline(proyecto, t, dir, { formato: 'original', subtitulos: false, calidad: 'alta', motor }, () => {}, salidas)
+    assert.equal(r.ok, true, `${nombre}: ${r.error}`)
+    return r
+  }
+  const fondoSolo = await exportar(sinCapas, true, 'capas-fondo')
+  for (const caso of CAPAS) {
+    const tl = normalizarTimeline({ clips: [clip({ salida: 2.5 })], textos: [], capas: caso.capas }, 6, duraciones)
+    assert.equal(tl.capas?.length, caso.capas.length, `${caso.nombre}: se perdió una capa al normalizar`)
+    const conMotor = await exportar(tl, true, 'capas-motor')
+    assert.equal(conMotor.capasConMotor, true, `${caso.nombre}: las capas no las pintó el motor`)
+    const siempre = await exportar(tl, false, 'capas-ffmpeg')
+    const notas = []
+    for (const t of [0.15, 0.7, 1.3, 1.9]) {
+      const mp4 = cuadro(conMotor.output, t)
+      const db = psnr(mp4, cuadro(siempre.output, t))
+      const sinNada = psnr(mp4, cuadro(fondoSolo.output, t))
+      notas.push(`${t.toFixed(2)} s: ${db.toFixed(1)} dB (sin capas: ${sinNada.toFixed(1)} dB)`)
+      if (db < MINIMO_MP4) {
+        const n = `motor-capas-${caso.nombre.replace(/\W+/g, '-')}-${t}`
+        writeFileSync(join(tmpdir(), `${n}-motor.png`), Buffer.from(mp4, 'base64'))
+        writeFileSync(join(tmpdir(), `${n}-ffmpeg.png`), Buffer.from(cuadro(siempre.output, t), 'base64'))
+      }
+      assert.ok(db >= MINIMO_MP4, `${caso.nombre}, ${t} s: las capas del motor no salen como las de siempre (${db.toFixed(1)} dB)`)
+      // Que de verdad estén: sin ellas, el cuadro se parece bastante menos.
+      assert.ok(sinNada < db - 3, `${caso.nombre}, ${t} s: el MP4 sale sin las capas`)
+    }
+    console.log(`✓ capas con el motor, ${caso.nombre}: ${notas.join(', ')}`)
+  }
+}
 usarPintorMotor(null)
 await nav.close()
 rmSync(dir, { recursive: true, force: true })
-console.log('prueba motor: el motor pinta igual que el MP4, el MP4 entero sale igual con él y los rótulos salen como en el monitor')
+console.log('prueba motor: el motor pinta igual que el MP4, el MP4 entero sale igual con él, los rótulos salen como en el monitor y las capas como siempre')

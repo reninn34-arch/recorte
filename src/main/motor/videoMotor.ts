@@ -43,6 +43,8 @@ export interface FuenteMotor {
   ancho: number
   alto: number
   fps: number
+  /** Lo que dura (un video): una capa más larga que él lo repite. */
+  duracion?: number
 }
 
 /** Lo más grande que se lee una fuente: el doble del cuadro (de más no se ve, y por la tarjeta pasaría de sobra). */
@@ -88,7 +90,8 @@ class Lector {
       rutaFfmpeg(),
       [
         '-hide_banner', '-loglevel', 'error',
-        '-ss', desde.toFixed(4), '-i', this.f.ruta,
+        // El WebM con transparencia (piezas animadas, imágenes animadas) se lee con libvpx, que la conserva.
+        '-ss', desde.toFixed(4), ...(/\.webm$/i.test(this.f.ruta) ? ['-c:v', 'libvpx-vp9'] : []), '-i', this.f.ruta,
         '-an', '-vf', `fps=${fps},scale=${this.tam.w}:${this.tam.h}:flags=bicubic,format=rgba`,
         '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'
       ],
@@ -188,6 +191,8 @@ export interface PedidoVideoMotor {
   alto: number
   fps: number
   formato: 'original' | 'vertical'
+  /** Pintar también las capas de encima (gráficos, piezas, tomas de apoyo, 3D). */
+  capas?: boolean
   /** El video intermedio que se escribe (mkv). */
   salida: string
   onProgreso?: (fraccion: number) => void
@@ -202,6 +207,9 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
   const { ancho: W, alto: H, fps } = p
   const medidas = Object.fromEntries(Object.entries(p.fuentes).map(([k, f]) => [k, { w: f.ancho, h: f.alto }]))
   const usadas = new Set(tramos(p.timeline).map((t) => t.clip.fuente))
+  if (p.capas) for (const c of p.timeline.capas ?? []) usadas.add(c.fuente)
+  const duraciones = Object.fromEntries(Object.entries(p.fuentes).flatMap(([k, f]) => (f.tipo === 'video' && f.duracion ? [[k, f.duracion]] : [])))
+  // Los clips leen cada video con un lector; cada capa, con el suyo (pueden ir en otro segundo del mismo video).
   const lectores = new Map<string, Lector>()
   const fijas = new Map<string, { tam: { w: number; h: number }; datos: Uint8Array }>()
   for (const id of usadas) {
@@ -211,6 +219,11 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
     if (f.tipo === 'imagen') fijas.set(id, { tam, datos: await leerImagen(f, tam) })
     else lectores.set(id, new Lector(f, tam))
   }
+  if (p.capas)
+    for (const c of p.timeline.capas ?? []) {
+      const f = p.fuentes[c.fuente]
+      if (f?.tipo === 'video') lectores.set(`capa:${c.id}`, new Lector(f, tamLectura(f, W, H)))
+    }
 
   const cuadros = Math.max(1, Math.round(duracionTimeline(p.timeline) * fps))
   const codificador = spawn(
@@ -241,8 +254,19 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
   const pintor = await fabrica()
   try {
     for (let i = 0; i < cuadros; i++) {
-      const escena = escenaEn(p.timeline, i / fps, { ancho: W, alto: H, formato: p.formato, medidas, fps })
+      const escena = escenaEn(p.timeline, i / fps, { ancho: W, alto: H, formato: p.formato, medidas, fps, ...(p.capas ? { capas: { duraciones } } : {}) })
       const imagenes: Record<string, ImagenRgba> = {}
+      for (const c of escena.capas) {
+        const clave = `${c.fuente}@${c.tFuente}`
+        if (imagenes[clave]) continue
+        const fija = fijas.get(c.fuente)
+        const lector = lectores.get(`capa:${c.id}`)
+        if (fija) imagenes[clave] = { ancho: fija.tam.w, alto: fija.tam.h, datos: fija.datos }
+        else if (lector) {
+          const tam = tamLectura(p.fuentes[c.fuente], W, H)
+          imagenes[clave] = { ancho: tam.w, alto: tam.h, datos: await lector.en(c.tFuente) }
+        }
+      }
       for (const pi of escena.pinturas) {
         const clave = `${pi.fuente}@${pi.tFuente}`
         if (imagenes[clave]) continue

@@ -1,4 +1,4 @@
-import type { Escena, Pintura } from './escena'
+import type { Escena, Pintura, PinturaCapa } from './escena'
 
 /**
  * El pintor del motor: pinta una Escena (escena.ts) con la tarjeta gráfica (WebGL2), en un canvas de la página o en uno
@@ -128,6 +128,31 @@ void main() {
   color = vec4(col, opacidad);
 }`
 
+// Una capa de encima: su medio (con transparencia), escalado, girado alrededor de su pivote, volteado y recortado.
+const CAPA = `#version 300 es
+precision highp float;
+in vec2 q;
+out vec4 color;
+uniform sampler2D imagen;
+uniform vec2 cuadro;
+uniform vec2 tam;
+uniform float giro;
+uniform vec2 pivote;
+uniform vec2 ancla;
+uniform vec4 recorte;
+uniform vec2 voltear;
+uniform float opacidad;
+void main() {
+  vec2 d = q * cuadro - pivote;
+  float c = cos(giro), s = sin(giro);
+  d = vec2(c * d.x + s * d.y, -s * d.x + c * d.y);
+  vec2 r = d / tam + ancla;
+  if (r.x < recorte.x || r.x > 1.0 - recorte.y || r.y < recorte.z || r.y > 1.0 - recorte.w) discard;
+  vec2 u = mix(r, 1.0 - r, voltear);
+  vec4 m = texture(imagen, u);
+  color = vec4(m.rgb, m.a * opacidad);
+}`
+
 interface Programa {
   p: WebGLProgram
   u: (nombre: string) => WebGLUniformLocation | null
@@ -138,6 +163,7 @@ export class Pintor {
   private clip: Programa
   private desenfoque: Programa
   private poner: Programa
+  private capa: Programa
   private texFuente: WebGLTexture
   private texCurvas: WebGLTexture
   private capas: { tex: WebGLTexture; fb: WebGLFramebuffer }[] = []
@@ -150,10 +176,11 @@ export class Pintor {
     this.clip = this.programa(CLIP)
     this.desenfoque = this.programa(DESENFOQUE)
     this.poner = this.programa(PONER)
+    this.capa = this.programa(CAPA)
     const b = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, b)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-    for (const pr of [this.clip, this.desenfoque, this.poner]) {
+    for (const pr of [this.clip, this.desenfoque, this.poner, this.capa]) {
       const loc = gl.getAttribLocation(pr.p, 'p')
       gl.enableVertexAttribArray(loc)
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
@@ -230,6 +257,10 @@ export class Pintor {
     gl.clearColor(0, 0, 0, 1)
     gl.clear(gl.COLOR_BUFFER_BIT)
     for (const p of escena.pinturas) this.pintarClip(p, W, H, imagen(p.fuente, p.tFuente))
+    for (const c of escena.capas ?? []) {
+      const img = imagen(c.fuente, c.tFuente)
+      if (img) this.pintarCapa(c, W, H, img)
+    }
   }
 
   /** El cuadro pintado, en RGBA y con la primera fila arriba (como lo quiere FFmpeg). */
@@ -313,6 +344,31 @@ export class Pintor {
     gl.uniform2f(this.poner.u('centro'), p.centro.x, p.centro.y)
     gl.uniform4f(this.poner.u('recorte'), p.recorte.izq, p.recorte.der, p.recorte.arr, p.recorte.aba)
     gl.uniform1f(this.poner.u('opacidad'), p.opacidad)
+    gl.enable(gl.BLEND)
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+  }
+
+  private pintarCapa(c: PinturaCapa, W: number, H: number, img: ImagenFuente): void {
+    const gl = this.gl
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.viewport(0, 0, W, H)
+    gl.useProgram(this.capa.p)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.texFuente)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
+    gl.uniform1i(this.capa.u('imagen'), 0)
+    gl.uniform2f(this.capa.u('cuadro'), W, H)
+    gl.uniform2f(this.capa.u('tam'), c.tam.w, c.tam.h)
+    gl.uniform1f(this.capa.u('giro'), (c.giro * Math.PI) / 180)
+    gl.uniform2f(this.capa.u('pivote'), c.pivote.x, c.pivote.y)
+    gl.uniform2f(this.capa.u('ancla'), c.ancla.x, c.ancla.y)
+    gl.uniform4f(this.capa.u('recorte'), c.recorte.izq, c.recorte.der, c.recorte.arr, c.recorte.aba)
+    gl.uniform2f(this.capa.u('voltear'), c.voltearH ? 1 : 0, c.voltearV ? 1 : 0)
+    gl.uniform1f(this.capa.u('opacidad'), c.opacidad)
+    // Con su transparencia sobre lo de debajo (como overlay de FFmpeg).
     gl.enable(gl.BLEND)
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
