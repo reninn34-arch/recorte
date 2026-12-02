@@ -42,8 +42,8 @@ export interface OpcionesExport {
   segundoPlano?: boolean
   /**
    * Pinta la imagen con el motor (la tarjeta gráfica): el video, los rótulos y las capas que sabe pintar igual que el
-   * MP4; lo demás, o si el motor falla, va por FFmpeg como siempre. Al exportar desde el editor va encendido salvo
-   * `motor: false`; los trabajos internos (vista previa, persona, herramientas) lo piden aparte.
+   * MP4; lo demás, o si el motor falla, va por FFmpeg como siempre. Va apagado salvo que se pida (en el panel de
+   * exportar): hoy exporta más lento que FFmpeg solo.
    */
   motor?: boolean
 }
