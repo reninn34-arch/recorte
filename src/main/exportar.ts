@@ -106,7 +106,7 @@ import type { Project } from '../shared/types'
 
 /** Igual que en el monitor (`DUCKING_FACTOR` de la interfaz): la música baja a un cuarto con voz. */
 const DUCKING_FACTOR = 0.25
-import { A_BT709, argsH264, codificadorH264, ETIQUETAS_BT709, hayTransicionXfade, probeVideo, rutaFfmpeg } from './ffmpeg'
+import { A_BT709, argsH264, codificadorH264, ETIQUETAS_BT709, haySetparamsUbicacionColor, hayTransicionXfade, probeVideo, rutaFfmpeg } from './ffmpeg'
 import { hayPintorMotor, pintarVideoMotor, type FuenteMotor, type PedidoVideoMotor } from './motor/videoMotor'
 import { hayFotografoTextos, pintarTextosMotor } from './motor/textosMotor'
 import { faltanEnCapas, faltanEnTimeline } from '../shared/motor/escena'
@@ -942,9 +942,11 @@ async function exportarTimelineAhora(
   // queda congelado en su último cuadro esos segundos (tpad): la duración total no cambia.
   if (videoMotor) {
     // La pista de video pintada por el motor, cuadro a cuadro (RGBA por la entrada estándar), en BT.709 4:2:0 como
-    // el resto: el paso de RGB a 4:2:0 es el mismo en todas las versiones de FFmpeg.
+    // el resto: el paso de RGB a 4:2:0 es el mismo en todas las versiones de FFmpeg. El color, marcado a la izquierda
+    // (como lo marca H.264): sin marca, FFmpeg 9.1 lo corre medio píxel al poner encima rótulos o capas.
     entradas.push('-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${ancho}x${alto}`, '-r', String(fps), '-i', 'pipe:0')
-    partes.push(`[${n++}:v]${A_BT709},format=yuv420p,setpts=PTS-STARTPTS,fps=${fps},settb=AVTB[vcat]`)
+    const ubicacion = haySetparamsUbicacionColor() ? ',setparams=chroma_location=left' : ''
+    partes.push(`[${n++}:v]${A_BT709},format=yuv420p${ubicacion},setpts=PTS-STARTPTS,fps=${fps},settb=AVTB[vcat]`)
   } else if (lista.some((t, i) => i > 0 && t.clip.fundido)) {
     let previo = '[v0]'
     let acumulado = lista[0].fin - lista[0].inicio
