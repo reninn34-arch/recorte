@@ -15,19 +15,24 @@ import type { LutPintor } from '../../shared/motor/pintor'
  * en las pruebas, una página de Chrome. Los cuadros de cada fuente los lee FFmpeg aquí.
  */
 
-/** Una imagen de una fuente: RGBA con la primera fila arriba. */
+/**
+ * Una imagen de una fuente, con la primera fila arriba: RGBA, o YUV 4:2:0 en BT.709 de rango limitado (los videos sin
+ * transparencia: pesa menos de la mitad y la tarjeta lo pasa a RGB).
+ */
 export interface ImagenRgba {
   ancho: number
   alto: number
   datos: Uint8Array
+  formato?: 'rgba' | 'yuv420p'
 }
 
 /**
- * Quien pinta una escena y devuelve el cuadro (RGBA, primera fila arriba, del tamaño de la escena). Los LUT llegan
- * solo la primera vez que hacen falta (por su archivo): quien pinta los guarda.
+ * Quien pinta una escena y devuelve el cuadro (primera fila arriba, del tamaño de la escena): en RGBA, o en YUV 4:2:0
+ * BT.709 de rango limitado si se pide `yuv` (con el ancho múltiplo de 8 y el alto par). Los LUT llegan solo la
+ * primera vez que hacen falta (por su archivo): quien pinta los guarda.
  */
 export interface PintorMotor {
-  pintar(escena: Escena, imagenes: Record<string, ImagenRgba>, luts?: Record<string, LutPintor>): Promise<Uint8Array>
+  pintar(escena: Escena, imagenes: Record<string, ImagenRgba>, luts?: Record<string, LutPintor>, yuv?: boolean): Promise<Uint8Array>
   cerrar(): void
 }
 
@@ -51,6 +56,9 @@ export interface FuenteMotor {
   /** Lo que dura (un video): una capa más larga que él lo repite. */
   duracion?: number
 }
+
+/** Si una medida sirve para leer en YUV 4:2:0 (el color va a la mitad: ancho y alto pares). */
+const par = (t: { w: number; h: number }): boolean => t.w % 2 === 0 && t.h % 2 === 0
 
 /** Lo más grande que se lee una fuente: el doble del cuadro (de más no se ve, y por la tarjeta pasaría de sobra). */
 function tamLectura(f: FuenteMotor, W: number, H: number): { w: number; h: number } {
@@ -76,10 +84,14 @@ class Lector {
   private readonly f: FuenteMotor
   private readonly tam: { w: number; h: number }
 
-  constructor(f: FuenteMotor, tam: { w: number; h: number }) {
+  /** Lee en YUV 4:2:0 (BT.709, rango limitado) y no en RGBA: para los videos sin transparencia. */
+  readonly yuv: boolean
+
+  constructor(f: FuenteMotor, tam: { w: number; h: number }, yuv = false) {
     this.f = f
     this.tam = tam
-    this.bytes = tam.w * tam.h * 4
+    this.yuv = yuv
+    this.bytes = yuv ? (tam.w * tam.h * 3) / 2 : tam.w * tam.h * 4
   }
 
   private abrir(desde: number): void {
@@ -97,8 +109,10 @@ class Lector {
         '-hide_banner', '-loglevel', 'error',
         // El WebM con transparencia (piezas animadas, imágenes animadas) se lee con libvpx, que la conserva.
         '-ss', desde.toFixed(4), ...(/\.webm$/i.test(this.f.ruta) ? ['-c:v', 'libvpx-vp9'] : []), '-i', this.f.ruta,
-        '-an', '-vf', `fps=${fps},scale=${this.tam.w}:${this.tam.h}:flags=bicubic,format=rgba`,
-        '-f', 'rawvideo', '-pix_fmt', 'rgba', 'pipe:1'
+        '-an', '-vf', this.yuv
+          ? `fps=${fps},scale=${this.tam.w}:${this.tam.h}:flags=bicubic:out_color_matrix=bt709:out_range=tv,format=yuv420p`
+          : `fps=${fps},scale=${this.tam.w}:${this.tam.h}:flags=bicubic,format=rgba`,
+        '-f', 'rawvideo', '-pix_fmt', this.yuv ? 'yuv420p' : 'rgba', 'pipe:1'
       ],
       { windowsHide: true }
     )
@@ -163,7 +177,11 @@ class Lector {
       this.actual = c
       this.indice++
     }
-    if (!this.actual) this.actual = new Uint8Array(this.bytes)
+    if (!this.actual) {
+      // Sin cuadro (el video no se pudo leer): negro.
+      this.actual = new Uint8Array(this.bytes)
+      if (this.yuv) this.actual.fill(16, 0, this.tam.w * this.tam.h).fill(128, this.tam.w * this.tam.h)
+    }
     return this.actual
   }
 
@@ -212,9 +230,11 @@ export interface PedidoVideoMotor {
    * cuadro), que va entre los clips y las capas (detrás de la persona recortada).
    */
   debajo?: string
+  /** Pedir el cuadro en YUV 4:2:0 (BT.709, rango limitado) y no en RGBA: con el ancho múltiplo de 8 y el alto par. */
+  yuv?: boolean
   /**
    * Adónde van los cuadros: un video que se escribe (mkv, casi sin pérdida) o la entrada de un FFmpeg que los recibe
-   * en crudo (RGBA, `W×H` a `fps`) mientras exporta; al acabar, se cierra.
+   * en crudo (RGBA o, con `yuv`, YUV 4:2:0, `W×H` a `fps`) mientras exporta; al acabar, se cierra.
    */
   salida: string | Writable
   onProgreso?: (fraccion: number) => void
@@ -239,27 +259,32 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
     if (!f) continue
     const tam = tamLectura(f, W, H)
     if (f.tipo === 'imagen') fijas.set(id, { tam, datos: await leerImagen(f, tam) })
-    else lectores.set(id, new Lector(f, tam))
+    else lectores.set(id, new Lector(f, tam, par(tam)))
   }
   if (p.capas)
     for (const c of p.timeline.capas ?? []) {
       const f = p.fuentes[c.fuente]
-      if (f?.tipo === 'video') lectores.set(`capa:${c.id}`, new Lector(f, tamLectura(f, W, H)))
+      if (f?.tipo !== 'video') continue
+      // Las capas pueden traer transparencia (WebM, MOV): en YUV solo las que no pueden tenerla.
+      const tam = tamLectura(f, W, H)
+      lectores.set(`capa:${c.id}`, new Lector(f, tam, par(tam) && /\.(mp4|m4v)$/i.test(f.ruta)))
     }
 
   const debajo = p.capas && p.debajo ? new Lector({ ruta: p.debajo, tipo: 'video', ancho: W, alto: H, fps }, { w: W, h: H }) : null
   if (debajo) lectores.set('textos:detras', debajo)
 
   const cuadros = Math.max(1, Math.round(duracionTimeline(p.timeline) * fps))
+  const yuv = Boolean(p.yuv) && W % 8 === 0 && H % 2 === 0
+  const bytesCuadro = yuv ? (W * H * 3) / 2 : W * H * 4
   const codificador =
     typeof p.salida === 'string'
       ? spawn(
           rutaFfmpeg(),
           [
             '-y', '-hide_banner', '-loglevel', 'error',
-            '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(fps), '-i', 'pipe:0',
+            '-f', 'rawvideo', '-pix_fmt', yuv ? 'yuv420p' : 'rgba', '-s', `${W}x${H}`, '-r', String(fps), '-i', 'pipe:0',
             // Ya en 4:2:0: el paso de 4:4:4 a 4:2:0 cambia de una versión de FFmpeg a otra; de RGB a 4:2:0, no.
-            '-vf', `${A_BT709},format=yuv420p`,
+            '-vf', yuv ? 'null' : `${A_BT709},format=yuv420p`,
             '-c:v', 'libx264', '-preset', 'veryfast', '-qp', '0',
             ...ETIQUETAS_BT709,
             p.salida
@@ -318,7 +343,7 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
         if (fija) imagenes[clave] = { ancho: fija.tam.w, alto: fija.tam.h, datos: fija.datos }
         else if (lector) {
           const tam = tamLectura(p.fuentes[c.fuente], W, H)
-          imagenes[clave] = { ancho: tam.w, alto: tam.h, datos: await lector.en(c.tFuente) }
+          imagenes[clave] = { ancho: tam.w, alto: tam.h, datos: await lector.en(c.tFuente), formato: lector.yuv ? 'yuv420p' : 'rgba' }
         }
       }
       for (const pi of escena.pinturas) {
@@ -337,7 +362,7 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
             recientes.set(guardada, datos)
             if (recientes.size > 4) recientes.delete(recientes.keys().next().value!)
           }
-          imagenes[clave] = { ancho: tam.w, alto: tam.h, datos }
+          imagenes[clave] = { ancho: tam.w, alto: tam.h, datos, formato: lector.yuv ? 'yuv420p' : 'rgba' }
         }
       }
       const nuevos: Record<string, LutPintor> = {}
@@ -348,8 +373,8 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
           lutsEnviados.add(a)
         }
       }
-      const cuadro = await pintor.pintar(escena, imagenes, nuevos)
-      if (cuadro.length !== W * H * 4) throw new Error('El motor devolvió un cuadro de otro tamaño.')
+      const cuadro = await pintor.pintar(escena, imagenes, nuevos, yuv)
+      if (cuadro.length !== bytesCuadro) throw new Error('El motor devolvió un cuadro de otro tamaño.')
       await entregando
       entregando = escribir(cuadro)
       entregando.catch(() => {})

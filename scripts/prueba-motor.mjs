@@ -217,20 +217,20 @@ await pagina.evaluate(() => {
     return btoa(s)
   }
   window.lutsRgba = {}
-  window.pintarRgba = (escena, imagenes, luts) => {
+  // Como la ventana del motor (src/preload/motor.ts): imágenes en crudo (RGBA o YUV) y el cuadro en RGBA o YUV.
+  window.pintarRgba = (escena, imagenes, luts, yuv) => {
     Object.assign(window.lutsRgba, luts)
-    const mapa = {}
-    for (const [k, im] of Object.entries(imagenes)) mapa[k] = new ImageData(deB64(im.b64), im.ancho, im.alto)
+    const crudas = {}
+    for (const [k, im] of Object.entries(imagenes)) crudas[k] = { ancho: im.ancho, alto: im.alto, formato: im.formato, datos: new Uint8Array(deB64(im.b64).buffer) }
     window.pintorRgba ??= new window.Pintor(new OffscreenCanvas(escena.ancho, escena.alto))
-    window.pintorRgba.pintar(escena, (f, t) => mapa[`${f}@${t}`] ?? null, (a) => window.lutsRgba[a] ?? null)
-    return aB64(window.pintorRgba.leer())
+    return aB64(window.pintorRgba.pintarCrudas(escena, crudas, (a) => window.lutsRgba[a] ?? null, yuv))
   }
 })
 const fabricaPrueba = async () => ({
-  pintar: async (escena, imagenes, luts = {}) => {
-    const enviadas = Object.fromEntries(Object.entries(imagenes).map(([k, im]) => [k, { ancho: im.ancho, alto: im.alto, b64: Buffer.from(im.datos).toString('base64') }]))
+  pintar: async (escena, imagenes, luts = {}, yuv = false) => {
+    const enviadas = Object.fromEntries(Object.entries(imagenes).map(([k, im]) => [k, { ancho: im.ancho, alto: im.alto, formato: im.formato, b64: Buffer.from(im.datos).toString('base64') }]))
     const lutsJson = Object.fromEntries(Object.entries(luts).map(([k, l]) => [k, { tamano: l.tamano, datos: [...l.datos] }]))
-    return new Uint8Array(Buffer.from(await pagina.evaluate(({ escena, enviadas, lutsJson }) => window.pintarRgba(escena, enviadas, lutsJson), { escena, enviadas, lutsJson }), 'base64'))
+    return new Uint8Array(Buffer.from(await pagina.evaluate(({ escena, enviadas, lutsJson, yuv }) => window.pintarRgba(escena, enviadas, lutsJson, yuv), { escena, enviadas, lutsJson, yuv }), 'base64'))
   },
   cerrar: () => {}
 })

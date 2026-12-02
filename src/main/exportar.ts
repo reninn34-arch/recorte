@@ -645,7 +645,8 @@ async function exportarTimelineAhora(
           // Sin él.
         }
       }
-      motor = { timeline, fuentes, ancho, alto, fps, formato: opciones.formato, capas: capasMotor, debajo: capasMotor ? capasTexto.detras : undefined, luts }
+      // En YUV 4:2:0 si la medida lo permite: la tarjeta hace el paso de RGB y por el tubo va menos de la mitad.
+      motor = { timeline, fuentes, ancho, alto, fps, formato: opciones.formato, capas: capasMotor, debajo: capasMotor ? capasTexto.detras : undefined, luts, yuv: ancho % 8 === 0 && alto % 2 === 0 }
     } catch (error) {
       console.warn('[motor] no pude preparar el motor; exporto como siempre:', error)
     }
@@ -941,12 +942,16 @@ async function exportarTimelineAhora(
   // La imagen: los clips uno tras otro. Un clip con fundido entra encima del anterior, que se
   // queda congelado en su último cuadro esos segundos (tpad): la duración total no cambia.
   if (videoMotor) {
-    // La pista de video pintada por el motor, cuadro a cuadro (RGBA por la entrada estándar), en BT.709 4:2:0 como
-    // el resto: el paso de RGB a 4:2:0 es el mismo en todas las versiones de FFmpeg. El color, marcado a la izquierda
-    // (como lo marca H.264): sin marca, FFmpeg 9.1 lo corre medio píxel al poner encima rótulos o capas.
-    entradas.push('-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${ancho}x${alto}`, '-r', String(fps), '-i', 'pipe:0')
+    // La pista de video pintada por el motor, cuadro a cuadro por la entrada estándar, en BT.709 4:2:0 como el resto:
+    // en YUV ya viene así (lo convierte la tarjeta) y solo se etiqueta; en RGBA, el paso a 4:2:0 es el mismo en todas
+    // las versiones de FFmpeg. El color, marcado a la izquierda (como lo marca H.264): sin marca, FFmpeg 9.1 lo corre
+    // medio píxel al poner encima rótulos o capas.
+    const enYuv = Boolean(motor?.yuv)
+    entradas.push('-f', 'rawvideo', '-pix_fmt', enYuv ? 'yuv420p' : 'rgba', '-s', `${ancho}x${alto}`, '-r', String(fps), '-i', 'pipe:0')
     const ubicacion = haySetparamsUbicacionColor() ? ',setparams=chroma_location=left' : ''
-    partes.push(`[${n++}:v]${A_BT709},format=yuv420p${ubicacion},setpts=PTS-STARTPTS,fps=${fps},settb=AVTB[vcat]`)
+    partes.push(
+      `[${n++}:v]${enYuv ? 'setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv' : A_BT709},format=yuv420p${ubicacion},setpts=PTS-STARTPTS,fps=${fps},settb=AVTB[vcat]`
+    )
   } else if (lista.some((t, i) => i > 0 && t.clip.fundido)) {
     let previo = '[v0]'
     let acumulado = lista[0].fin - lista[0].inicio
