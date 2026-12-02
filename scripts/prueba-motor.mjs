@@ -217,20 +217,20 @@ await pagina.evaluate(() => {
     return btoa(s)
   }
   window.lutsRgba = {}
-  window.pintarRgba = (escena, imagenes, luts) => {
+  // Como la ventana del motor (src/preload/motor.ts): imágenes en crudo (RGBA o YUV) y el cuadro en RGBA o YUV.
+  window.pintarRgba = (escena, imagenes, luts, yuv) => {
     Object.assign(window.lutsRgba, luts)
-    const mapa = {}
-    for (const [k, im] of Object.entries(imagenes)) mapa[k] = new ImageData(deB64(im.b64), im.ancho, im.alto)
+    const crudas = {}
+    for (const [k, im] of Object.entries(imagenes)) crudas[k] = { ancho: im.ancho, alto: im.alto, formato: im.formato, datos: new Uint8Array(deB64(im.b64).buffer) }
     window.pintorRgba ??= new window.Pintor(new OffscreenCanvas(escena.ancho, escena.alto))
-    window.pintorRgba.pintar(escena, (f, t) => mapa[`${f}@${t}`] ?? null, (a) => window.lutsRgba[a] ?? null)
-    return aB64(window.pintorRgba.leer())
+    return aB64(window.pintorRgba.pintarCrudas(escena, crudas, (a) => window.lutsRgba[a] ?? null, yuv))
   }
 })
 const fabricaPrueba = async () => ({
-  pintar: async (escena, imagenes, luts = {}) => {
-    const enviadas = Object.fromEntries(Object.entries(imagenes).map(([k, im]) => [k, { ancho: im.ancho, alto: im.alto, b64: Buffer.from(im.datos).toString('base64') }]))
+  pintar: async (escena, imagenes, luts = {}, yuv = false) => {
+    const enviadas = Object.fromEntries(Object.entries(imagenes).map(([k, im]) => [k, { ancho: im.ancho, alto: im.alto, formato: im.formato, b64: Buffer.from(im.datos).toString('base64') }]))
     const lutsJson = Object.fromEntries(Object.entries(luts).map(([k, l]) => [k, { tamano: l.tamano, datos: [...l.datos] }]))
-    return new Uint8Array(Buffer.from(await pagina.evaluate(({ escena, enviadas, lutsJson }) => window.pintarRgba(escena, enviadas, lutsJson), { escena, enviadas, lutsJson }), 'base64'))
+    return new Uint8Array(Buffer.from(await pagina.evaluate(({ escena, enviadas, lutsJson, yuv }) => window.pintarRgba(escena, enviadas, lutsJson, yuv), { escena, enviadas, lutsJson, yuv }), 'base64'))
   },
   cerrar: () => {}
 })
@@ -281,6 +281,31 @@ for (const caso of ENTEROS) {
     assert.ok(db >= MINIMO_MP4, `${caso.nombre}, ${t} s: el MP4 del motor no se parece al de siempre (${db.toFixed(1)} dB)`)
   }
   console.log(`✓ MP4 con el motor, ${caso.nombre}: ${notas.join(', ')}`)
+}
+
+// Si el motor falla a medio pintar (los cuadros ya van entrando a FFmpeg), se exporta otra vez por el camino de siempre.
+{
+  let pintados = 0
+  usarPintorMotor(async () => {
+    const real = await fabricaPrueba()
+    return {
+      pintar: async (...a) => {
+        if (++pintados > 10) throw new Error('falla de prueba')
+        return real.pintar(...a)
+      },
+      cerrar: () => {}
+    }
+  })
+  const tl = normalizarTimeline({ clips: [clip({ mudo: false })] }, 6, { foto: 5, cuatro: 4 })
+  const salidas = join(dir, 'motor-falla')
+  const r = await exportarTimeline(proyecto, tl, dir, { formato: 'original', subtitulos: false, motor: true }, () => {}, salidas)
+  assert.equal(r.ok, true, `con el motor fallando: ${r.error}`)
+  assert.ok(!r.conMotor, 'con el motor fallando, dice que lo pintó el motor')
+  assert.ok(pintados > 10, 'el motor de prueba no llegó a fallar')
+  const largo = Number(ffprobe(r.output, '-show_entries', 'format=duration'))
+  assert.ok(Math.abs(largo - 2) < 0.15, `con el motor fallando, el MP4 dura ${largo} s`)
+  usarPintorMotor(fabricaPrueba)
+  console.log('✓ si el motor falla a medio pintar, el MP4 sale igual por el camino de siempre')
 }
 
 // Entrega 3: los rótulos con el motor, pintados por la página textos.html (el mismo componente que el monitor) y no

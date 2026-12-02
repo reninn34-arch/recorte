@@ -11,8 +11,26 @@ import type { Escena, Pintura, PinturaCapa, ZonaPintura } from './escena'
  *  3. «poner»: Transformar (escala, giro, posición) y el recorte sobre negro, con su opacidad sobre lo de debajo.
  */
 
+/** Una imagen ya en la tarjeta (un cuadro YUV convertido aquí): se usa tal cual, sin volver a subirla. */
+export interface TexturaFuente {
+  textura: WebGLTexture
+  ancho: number
+  alto: number
+}
+
 /** Una imagen de una fuente que WebGL puede leer. */
-export type ImagenFuente = TexImageSource
+export type ImagenFuente = TexImageSource | TexturaFuente
+
+/**
+ * Una imagen en crudo, como la manda la exportación: RGBA (con transparencia) o YUV 4:2:0 en BT.709 de rango limitado
+ * (los planos Y, U y V seguidos), que es como sale del decodificador y pesa menos de la mitad.
+ */
+export interface ImagenCruda {
+  ancho: number
+  alto: number
+  datos: Uint8Array
+  formato?: 'rgba' | 'yuv420p'
+}
 
 /** Un LUT 3D (como Lut3D de src/shared/lut.ts): puntos por lado y r, g, b de 0 a 1 con el rojo variando más rápido. */
 export interface LutPintor {
@@ -416,6 +434,53 @@ void main() {
 
 // La transición «desenfoque» (hblur de xfade): la mezcla de los dos (tipo 0), su suma acumulada por filas (tipo 1,
 // de `paso` en `paso`) y la media de cada ventana de `ventana` píxeles hacia la derecha (tipo 2).
+/**
+ * De YUV 4:2:0 (BT.709, rango limitado) a RGB, en una textura. Cada muestra de color vale para su 2×2, como lo hace
+ * FFmpeg al pasar a RGBA sin cambiar el tamaño (así el motor ve lo mismo que veía antes).
+ */
+const DE_YUV = `#version 300 es
+precision highp float;
+out vec4 color;
+uniform sampler2D Y;
+uniform sampler2D U;
+uniform sampler2D V;
+void main() {
+  ivec2 px = ivec2(gl_FragCoord.xy);
+  float y = texelFetch(Y, px, 0).r;
+  float u = texelFetch(U, px / 2, 0).r;
+  float v = texelFetch(V, px / 2, 0).r;
+  float l = (y * 255.0 - 16.0) / 219.0;
+  float cb = (u * 255.0 - 128.0) / 224.0;
+  float cr = (v * 255.0 - 128.0) / 224.0;
+  color = vec4(clamp(vec3(l + 1.5748 * cr, l - 0.18732 * cb - 0.46812 * cr, l + 1.8556 * cb), 0.0, 1.0), 1.0);
+}`
+
+/**
+ * Del cuadro pintado (RGB, con la primera fila abajo) a un plano de YUV 4:2:0 BT.709 de rango limitado, cuatro valores
+ * por píxel RGBA y con la primera fila arriba: plano 0, la luz; 1 y 2, el color (la media de cada 2×2, como FFmpeg).
+ */
+const A_YUV = `#version 300 es
+precision highp float;
+out vec4 color;
+uniform sampler2D cuadro;
+uniform int plano;
+uniform ivec2 tam;
+vec3 en(int x, int y) {
+  return texelFetch(cuadro, ivec2(clamp(x, 0, tam.x - 1), tam.y - 1 - clamp(y, 0, tam.y - 1)), 0).rgb;
+}
+float valor(int i, int fila) {
+  if (plano == 0) return (16.0 + 219.0 * dot(en(i, fila), vec3(0.2126, 0.7152, 0.0722))) / 255.0;
+  int x = i * 2;
+  int y = fila * 2;
+  vec3 a = (en(x, y) + en(x + 1, y) + en(x, y + 1) + en(x + 1, y + 1)) * 0.25;
+  vec3 k = plano == 1 ? vec3(-0.114572, -0.385428, 0.5) : vec3(0.5, -0.454153, -0.045847);
+  return (128.0 + 224.0 * dot(a, k)) / 255.0;
+}
+void main() {
+  ivec2 f = ivec2(gl_FragCoord.xy);
+  color = vec4(valor(f.x * 4, f.y), valor(f.x * 4 + 1, f.y), valor(f.x * 4 + 2, f.y), valor(f.x * 4 + 3, f.y));
+}`
+
 const BORRON = `#version 300 es
 precision highp float;
 precision highp int;
@@ -457,12 +522,20 @@ export class Pintor {
   private componer: Programa
   private transicion: Programa
   private borron: Programa
+  private deYuv: Programa
+  private aYuv: Programa
+  /** Los cuadros YUV subidos en este cuadro (planos y su conversión a RGB), por orden: se reusan de un cuadro a otro. */
+  private yuv: { planos: WebGLTexture[]; rgb: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number }[] = []
+  /** Para leer en YUV: una copia del cuadro y los tres planos. */
+  private salidaYuv: { copia: WebGLTexture; planos: { tex: WebGLTexture; fb: WebGLFramebuffer }[]; w: number; h: number } | null = null
   /** Los dos clips de una transición, cada uno en su cuadro (y, para «desenfoque», dos de sumas en 32 bits). */
   private trCuadros: { tex: WebGLTexture; fb: WebGLFramebuffer }[] = []
   private trSumas: { tex: WebGLTexture; fb: WebGLFramebuffer }[] = []
   private trTam = { w: 0, h: 0 }
   private fondo: WebGLTexture | null = null
   private texFuente: WebGLTexture
+  /** La textura de la última imagen puesta (la de la fuente, o un cuadro YUV ya convertido). */
+  private fuenteActual: WebGLTexture | null = null
   private texCurvas: WebGLTexture
   private luts = new Map<string, { tex: WebGLTexture; n: number }>()
   private capas: { tex: WebGLTexture; fb: WebGLFramebuffer }[] = []
@@ -481,10 +554,12 @@ export class Pintor {
     this.componer = this.programa(COMPONER)
     this.transicion = this.programa(TRANSICION)
     this.borron = this.programa(BORRON)
+    this.deYuv = this.programa(DE_YUV)
+    this.aYuv = this.programa(A_YUV)
     const b = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, b)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-    for (const pr of [this.clip, this.desenfoque, this.poner, this.capa, this.caja, this.difuminar, this.componer, this.transicion, this.borron]) {
+    for (const pr of [this.clip, this.desenfoque, this.poner, this.capa, this.caja, this.difuminar, this.componer, this.transicion, this.borron, this.deYuv, this.aYuv]) {
       const loc = gl.getAttribLocation(pr.p, 'p')
       gl.enableVertexAttribArray(loc)
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
@@ -578,6 +653,144 @@ export class Pintor {
       const img = imagen(c.fuente, c.tFuente)
       if (img) this.pintarCapa(c, W, H, img)
     }
+  }
+
+  /** Pone la imagen de una fuente en la unidad de textura activa (la sube si no está ya en la tarjeta). */
+  private ponerFuente(img: ImagenFuente | null): void {
+    const gl = this.gl
+    this.fuenteActual = img && 'textura' in img ? img.textura : this.texFuente
+    gl.bindTexture(gl.TEXTURE_2D, this.fuenteActual)
+    if (img && 'textura' in img) return
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    if (img) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]))
+  }
+
+  /** Sube un cuadro YUV 4:2:0 (ancho y alto pares) a la tarjeta y lo pasa a RGB ahí; `n` es su sitio en este cuadro. */
+  private subirYuv(n: number, w: number, h: number, datos: Uint8Array): TexturaFuente {
+    const gl = this.gl
+    let t = this.yuv[n]
+    if (!t || t.w !== w || t.h !== h) {
+      if (t) {
+        for (const x of [...t.planos, t.rgb]) gl.deleteTexture(x)
+        gl.deleteFramebuffer(t.fb)
+      }
+      const planos = [
+        [w, h],
+        [w / 2, h / 2],
+        [w / 2, h / 2]
+      ].map(([a, b]) => {
+        const tex = this.textura(gl.NEAREST)
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, a, b)
+        return tex
+      })
+      const rgb = this.textura(gl.LINEAR)
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h)
+      const fb = gl.createFramebuffer()!
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, rgb, 0)
+      t = this.yuv[n] = { planos, rgb, fb, w, h }
+    }
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    const cw = w / 2
+    const ch = h / 2
+    const trozos: [number, number, number][] = [
+      [w, h, 0],
+      [cw, ch, w * h],
+      [cw, ch, w * h + cw * ch]
+    ]
+    trozos.forEach(([a, b, desde], i) => {
+      gl.activeTexture(gl.TEXTURE0 + i)
+      gl.bindTexture(gl.TEXTURE_2D, t.planos[i])
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, a, b, gl.RED, gl.UNSIGNED_BYTE, datos, desde)
+    })
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb)
+    gl.viewport(0, 0, w, h)
+    gl.disable(gl.BLEND)
+    gl.useProgram(this.deYuv.p)
+    gl.uniform1i(this.deYuv.u('Y'), 0)
+    gl.uniform1i(this.deYuv.u('U'), 1)
+    gl.uniform1i(this.deYuv.u('V'), 2)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    gl.activeTexture(gl.TEXTURE0)
+    return { textura: t.rgb, ancho: w, alto: h }
+  }
+
+  /**
+   * Pinta una escena con imágenes en crudo (la ventana del motor al exportar) y devuelve el cuadro: en YUV 4:2:0
+   * (BT.709, rango limitado) si se pide y el ancho es múltiplo de 8 y el alto par; si no, en RGBA.
+   */
+  pintarCrudas(escena: Escena, imagenes: Record<string, ImagenCruda>, lut: (archivo: string) => LutPintor | null, yuv = false): Uint8Array {
+    const mapa = new Map<string, ImagenFuente>()
+    let n = 0
+    for (const [k, im] of Object.entries(imagenes)) {
+      if (im.formato === 'yuv420p') mapa.set(k, this.subirYuv(n++, im.ancho, im.alto, im.datos))
+      else mapa.set(k, new ImageData(new Uint8ClampedArray(im.datos.buffer as ArrayBuffer, im.datos.byteOffset, im.datos.byteLength), im.ancho, im.alto))
+    }
+    this.pintar(escena, (f, t) => mapa.get(`${f}@${t}`) ?? null, lut)
+    return yuv && escena.ancho % 8 === 0 && escena.alto % 2 === 0 ? this.leerYuv() : this.leer()
+  }
+
+  /** El cuadro pintado en YUV 4:2:0 (BT.709, rango limitado): los planos Y, U y V seguidos, la primera fila arriba. */
+  leerYuv(): Uint8Array {
+    const gl = this.gl
+    const w = gl.drawingBufferWidth
+    const h = gl.drawingBufferHeight
+    let s = this.salidaYuv
+    if (!s || s.w !== w || s.h !== h) {
+      if (s) {
+        gl.deleteTexture(s.copia)
+        for (const p of s.planos) {
+          gl.deleteTexture(p.tex)
+          gl.deleteFramebuffer(p.fb)
+        }
+      }
+      const copia = this.textura(gl.NEAREST)
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB8, w, h)
+      const planos = [
+        [w / 4, h],
+        [w / 8, h / 2],
+        [w / 8, h / 2]
+      ].map(([a, b]) => {
+        const tex = this.textura(gl.NEAREST)
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, a, b)
+        const fb = gl.createFramebuffer()!
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+        return { tex, fb }
+      })
+      s = this.salidaYuv = { copia, planos, w, h }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, s.copia)
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, w, h)
+    gl.useProgram(this.aYuv.p)
+    gl.uniform1i(this.aYuv.u('cuadro'), 0)
+    gl.uniform2i(this.aYuv.u('tam'), w, h)
+    gl.disable(gl.BLEND)
+    const datos = new Uint8Array((w * h * 3) / 2)
+    const medidas = [
+      [w / 4, h, 0],
+      [w / 8, h / 2, w * h],
+      [w / 8, h / 2, w * h + (w * h) / 4]
+    ]
+    medidas.forEach(([a, b], i) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, s.planos[i].fb)
+      gl.viewport(0, 0, a, b)
+      gl.uniform1i(this.aYuv.u('plano'), i)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    })
+    medidas.forEach(([a, b, desde], i) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, s.planos[i].fb)
+      gl.readPixels(0, 0, a, b, gl.RGBA, gl.UNSIGNED_BYTE, datos, desde)
+    })
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.viewport(0, 0, w, h)
+    return datos
   }
 
   /** El cuadro pintado, en RGBA y con la primera fila arriba (como lo quiere FFmpeg). */
@@ -735,10 +948,7 @@ export class Pintor {
     gl.disable(gl.BLEND)
     gl.useProgram(this.capa.p)
     gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, this.texFuente)
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
+    this.ponerFuente(img)
     gl.uniform1i(this.capa.u('imagen'), 0)
     gl.uniform2f(this.capa.u('cuadro'), W, H)
     gl.uniform2f(this.capa.u('tam'), W, H)
@@ -761,10 +971,7 @@ export class Pintor {
     gl.disable(gl.BLEND)
     gl.useProgram(this.clip.p)
     gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, this.texFuente)
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
-    if (img) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
-    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]))
+    this.ponerFuente(img)
     gl.uniform1i(this.clip.u('fuente'), 0)
     const c = p.color
     gl.activeTexture(gl.TEXTURE1)
@@ -890,10 +1097,7 @@ export class Pintor {
     gl.viewport(0, 0, W, H)
     gl.useProgram(this.capa.p)
     gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, this.texFuente)
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
+    this.ponerFuente(img)
     gl.uniform1i(this.capa.u('imagen'), 0)
     gl.uniform2f(this.capa.u('cuadro'), W, H)
     gl.uniform2f(this.capa.u('tam'), c.tam.w, c.tam.h)
@@ -954,7 +1158,7 @@ export class Pintor {
       // La capa encima de su sombra.
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.capas[0].fb)
       gl.useProgram(this.capa.p)
-      gl.bindTexture(gl.TEXTURE_2D, this.texFuente)
+      gl.bindTexture(gl.TEXTURE_2D, this.fuenteActual)
       gl.enable(gl.BLEND)
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)

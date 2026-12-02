@@ -96,8 +96,11 @@ const CASOS = [
 async function medir(): Promise<void> {
   registrarMotor()
   if (process.env.MEDIR_PINTOR_FALSO) {
-        // Un pintor que no pinta (ni IPC ni GL): lo mínimo que cuesta el resto del camino del motor.
-    usarPintorMotor(async () => ({ pintar: async (e) => new Uint8Array(e.ancho * e.alto * 4), cerrar: () => {} }))
+    // Un pintor que no pinta (ni IPC ni GL): lo mínimo que cuesta el resto del camino del motor.
+    usarPintorMotor(async () => ({
+      pintar: async (e, _imagenes, _luts, yuv) => new Uint8Array(yuv && e.ancho % 8 === 0 && e.alto % 2 === 0 ? (e.ancho * e.alto * 3) / 2 : e.ancho * e.alto * 4),
+      cerrar: () => {}
+    }))
   }
   const dir = mkdtempSync(join(tmpdir(), 'recorte-medir-'))
   const proyecto = preparar(dir)

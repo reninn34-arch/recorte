@@ -37,6 +37,23 @@ export function hayTransicionXfade(nombre: string): boolean {
 }
 
 /**
+ * Si `setparams` de este FFmpeg sabe poner dónde va el color en 4:2:0 (`chroma_location`; el de Ubuntu 6.x no). Se
+ * mira una vez; si no se puede saber, se da por que no.
+ */
+let conUbicacionColor: boolean | undefined
+export function haySetparamsUbicacionColor(): boolean {
+  if (conUbicacionColor === undefined) {
+    try {
+      const r = spawnSync(rutaFfmpeg(), ['-hide_banner', '-h', 'filter=setparams'], { encoding: 'utf8', windowsHide: true, timeout: 15000 })
+      conUbicacionColor = /chroma_location/.test(r.stdout ?? '')
+    } catch {
+      conUbicacionColor = false
+    }
+  }
+  return conUbicacionColor
+}
+
+/**
  * El codificador H.264 de este equipo: el de la tarjeta gráfica (NVIDIA NVENC, AMD AMF o Intel Quick Sync) si de verdad
  * codifica (se prueba una vez por sesión con un video corto), o libx264 (el procesador). RECORTE_CODIFICADOR=cpu lo fuerza.
  */

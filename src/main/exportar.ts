@@ -106,8 +106,8 @@ import type { Project } from '../shared/types'
 
 /** Igual que en el monitor (`DUCKING_FACTOR` de la interfaz): la música baja a un cuarto con voz. */
 const DUCKING_FACTOR = 0.25
-import { A_BT709, argsH264, codificadorH264, ETIQUETAS_BT709, hayTransicionXfade, probeVideo, rutaFfmpeg } from './ffmpeg'
-import { hayPintorMotor, pintarVideoMotor, type FuenteMotor } from './motor/videoMotor'
+import { A_BT709, argsH264, codificadorH264, ETIQUETAS_BT709, haySetparamsUbicacionColor, hayTransicionXfade, probeVideo, rutaFfmpeg } from './ffmpeg'
+import { hayPintorMotor, pintarVideoMotor, type FuenteMotor, type PedidoVideoMotor } from './motor/videoMotor'
 import { hayFotografoTextos, pintarTextosMotor } from './motor/textosMotor'
 import { faltanEnCapas, faltanEnTimeline } from '../shared/motor/escena'
 import {
@@ -484,7 +484,9 @@ async function exportarTimelineAhora(
   opciones: OpcionesExport,
   onProgreso: (pct: number, texto?: string) => void,
   /** La carpeta del usuario donde dejar el MP4 (si no, `salidas/` del proyecto). */
-  destino?: string
+  destino?: string,
+  /** Interno: la segunda vuelta cuando el motor falló a medio pintar (la imagen, por el camino de siempre). */
+  sinVideoMotor = false
 ): Promise<ResultadoRender> {
   let principalConAudio = true
   try {
@@ -610,13 +612,15 @@ async function exportarTimelineAhora(
   }
 
   // El motor (fase 2): si lo piden y sabe pintar toda la pista de video, la pinta él con la tarjeta gráfica y FFmpeg
-  // solo pone encima lo demás (capas, rótulos, subtítulos, filtros) y el sonido. Si algo falla, sigue el camino de siempre.
-  let videoMotor: string | null = null
+  // solo pone encima lo demás (capas, rótulos, subtítulos, filtros) y el sonido. Los cuadros pintados entran a FFmpeg
+  // por su entrada estándar mientras exporta (sin video intermedio). Si algo falla, se exporta otra vez por el camino
+  // de siempre.
+  let motor: Omit<PedidoVideoMotor, 'salida' | 'onProgreso'> | null = null
   // Las capas de encima también, si sabe pintarlas todas. Los textos «detrás» van entre el video y las capas: el motor
   // los pone si los pintó el motor de textos (si no, van con libass y las capas, con FFmpeg).
   const capasMotor =
     Boolean(timeline.capas?.length) && faltanEnCapas(timeline).length === 0 && (Boolean(capasTexto.detras) || !timeline.textos.some((t) => t.detras && t.texto.trim()))
-  if (opciones.motor && !opciones.soloAudio && hayPintorMotor() && faltanEnTimeline(timeline).length === 0) {
+  if (opciones.motor && !sinVideoMotor && !opciones.soloAudio && hayPintorMotor() && faltanEnTimeline(timeline).length === 0) {
     try {
       const fuentes: Record<string, FuenteMotor> = {}
       const ids = new Set(lista.map((t) => t.clip.fuente))
@@ -641,16 +645,15 @@ async function exportarTimelineAhora(
           // Sin él.
         }
       }
-      const ruta = join(carpeta, 'motor-video.mkv')
-      onProgreso(antesDelVideo, 'Pintando con el motor')
-      await pintarVideoMotor({ timeline, fuentes, ancho, alto, fps, formato: opciones.formato, capas: capasMotor, debajo: capasMotor ? capasTexto.detras : undefined, luts, salida: ruta, onProgreso: (x) => onProgreso(antesDelVideo + x * (0.6 - antesDelVideo), 'Pintando con el motor') })
-      videoMotor = ruta
+      // En YUV 4:2:0 si la medida lo permite: la tarjeta hace el paso de RGB y por el tubo va menos de la mitad.
+      motor = { timeline, fuentes, ancho, alto, fps, formato: opciones.formato, capas: capasMotor, debajo: capasMotor ? capasTexto.detras : undefined, luts, yuv: ancho % 8 === 0 && alto % 2 === 0 }
     } catch (error) {
-      console.warn('[motor] no pude pintar con el motor; exporto como siempre:', error)
+      console.warn('[motor] no pude preparar el motor; exporto como siempre:', error)
     }
   }
+  const videoMotor = motor !== null
   /** Cuánto lleva FFmpeg (0 a 1) en el avance de toda la exportación: con el motor, va después de pintar. */
-  const avanceFfmpeg = (x: number) => (videoMotor ? 0.6 + 0.4 * x : antesDelVideo + (1 - antesDelVideo) * x)
+  const avanceFfmpeg = (x: number) => antesDelVideo + (1 - antesDelVideo) * x
   /** Pone encima de `base` una capa de rótulos del motor (con transparencia) y la deja en `salida`. */
   const ponerTextos = (base: string, ruta: string, salida: string) => {
     entradas.push('-i', ruta)
@@ -939,9 +942,16 @@ async function exportarTimelineAhora(
   // La imagen: los clips uno tras otro. Un clip con fundido entra encima del anterior, que se
   // queda congelado en su último cuadro esos segundos (tpad): la duración total no cambia.
   if (videoMotor) {
-    // La pista de video ya pintada por el motor, cuadro a cuadro.
-    entradas.push('-i', videoMotor)
-    partes.push(`[${n++}:v]setpts=PTS-STARTPTS,fps=${fps},format=yuv420p,settb=AVTB[vcat]`)
+    // La pista de video pintada por el motor, cuadro a cuadro por la entrada estándar, en BT.709 4:2:0 como el resto:
+    // en YUV ya viene así (lo convierte la tarjeta) y solo se etiqueta; en RGBA, el paso a 4:2:0 es el mismo en todas
+    // las versiones de FFmpeg. El color, marcado a la izquierda (como lo marca H.264): sin marca, FFmpeg 9.1 lo corre
+    // medio píxel al poner encima rótulos o capas.
+    const enYuv = Boolean(motor?.yuv)
+    entradas.push('-f', 'rawvideo', '-pix_fmt', enYuv ? 'yuv420p' : 'rgba', '-s', `${ancho}x${alto}`, '-r', String(fps), '-i', 'pipe:0')
+    const ubicacion = haySetparamsUbicacionColor() ? ',setparams=chroma_location=left' : ''
+    partes.push(
+      `[${n++}:v]${enYuv ? 'setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv' : A_BT709},format=yuv420p${ubicacion},setpts=PTS-STARTPTS,fps=${fps},settb=AVTB[vcat]`
+    )
   } else if (lista.some((t, i) => i > 0 && t.clip.fundido)) {
     let previo = '[v0]'
     let acumulado = lista[0].fin - lista[0].inicio
@@ -1289,10 +1299,23 @@ async function exportarTimelineAhora(
     salida
   ]
 
-  onProgreso(avanceFfmpeg(0), 'Exportando la timeline')
+  const etapa = motor ? 'Exportando con el motor' : 'Exportando la timeline'
+  onProgreso(avanceFfmpeg(0), etapa)
 
   return new Promise((resolver) => {
     const hijo = spawn(rutaFfmpeg(), argumentos, { cwd: carpeta, windowsHide: true })
+    // Con el motor: FFmpeg recibe la imagen pintada por su entrada estándar mientras exporta. Si el motor falla, se
+    // corta y se exporta otra vez sin él.
+    let falloMotor: unknown = null
+    if (motor) {
+      hijo.stdin.on('error', () => {})
+      pintarVideoMotor({ ...motor, salida: hijo.stdin }).catch((e) => {
+        falloMotor = e
+        // Sin esperar a que FFmpeg cierre por su cuenta (con la entrada abierta, se quedaría esperando cuadros).
+        hijo.stdin.destroy()
+        hijo.kill('SIGKILL')
+      })
+    }
     // Por debajo de lo normal (y lo más bajo en la vista previa de fondo): el equipo sigue respondiendo mientras exporta.
     try {
       if (hijo.pid) setPriority(hijo.pid, opciones.segundoPlano ? constants.priority.PRIORITY_LOW : constants.priority.PRIORITY_BELOW_NORMAL)
@@ -1314,7 +1337,7 @@ async function exportarTimelineAhora(
       cola = lineas.pop() ?? ''
       for (const linea of lineas) {
         const avance = /^out_time_us=(\d+)/.exec(linea)
-        if (avance) onProgreso(avanceFfmpeg(Math.min(Number(avance[1]) / 1_000_000 / duracion, 0.99)), 'Exportando la timeline')
+        if (avance) onProgreso(avanceFfmpeg(Math.min(Number(avance[1]) / 1_000_000 / duracion, 0.99)), etapa)
       }
     })
     hijo.stderr.on('data', (buffer) => {
@@ -1322,8 +1345,13 @@ async function exportarTimelineAhora(
     })
     hijo.on('error', (fallo) => terminar({ ok: false, error: `No pude iniciar FFmpeg: ${fallo.message}` }))
     hijo.on('close', (codigo) => {
-      // El video intermedio del motor ya no hace falta (puede pesar bastante).
-      if (videoMotor) rmSync(videoMotor, { force: true })
+      if (falloMotor) {
+        console.warn('[motor] no pude pintar con el motor; exporto como siempre:', falloMotor)
+        for (const ruta of Object.values(capasTexto)) rmSync(ruta, { force: true })
+        rmSync(salida, { force: true })
+        void exportarTimelineAhora(proyecto, timeline, carpeta, opciones, onProgreso, destino, true).then(terminar)
+        return
+      }
       for (const ruta of Object.values(capasTexto)) rmSync(ruta, { force: true })
       if (codigo !== 0) {
         terminar({ ok: false, error: error.trim() || `FFmpeg terminó con código ${codigo}.` })

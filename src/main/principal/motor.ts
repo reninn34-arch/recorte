@@ -51,12 +51,12 @@ async function abrirPintor(): Promise<PintorMotor> {
   }
   ventana.on('closed', () => cerrar())
   return {
-    pintar: (escena: Escena, imagenes: Record<string, ImagenRgba>, luts?: Record<string, LutPintor>) =>
+    pintar: (escena: Escena, imagenes: Record<string, ImagenRgba>, luts?: Record<string, LutPintor>, yuv?: boolean) =>
       new Promise<Uint8Array>((resolver, rechazar) => {
         if (ventana.isDestroyed()) return rechazar(new Error('Se cerró el motor.'))
         const id = siguiente++
         pendientes.set(id, { resolver, rechazar })
-        wc.send('motor:pintar', id, escena, imagenes, luts ?? {})
+        wc.send('motor:pintar', id, escena, imagenes, luts ?? {}, yuv ?? false)
       }),
     cerrar
   }
