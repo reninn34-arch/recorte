@@ -283,6 +283,31 @@ for (const caso of ENTEROS) {
   console.log(`✓ MP4 con el motor, ${caso.nombre}: ${notas.join(', ')}`)
 }
 
+// Si el motor falla a medio pintar (los cuadros ya van entrando a FFmpeg), se exporta otra vez por el camino de siempre.
+{
+  let pintados = 0
+  usarPintorMotor(async () => {
+    const real = await fabricaPrueba()
+    return {
+      pintar: async (...a) => {
+        if (++pintados > 10) throw new Error('falla de prueba')
+        return real.pintar(...a)
+      },
+      cerrar: () => {}
+    }
+  })
+  const tl = normalizarTimeline({ clips: [clip({ mudo: false })] }, 6, { foto: 5, cuatro: 4 })
+  const salidas = join(dir, 'motor-falla')
+  const r = await exportarTimeline(proyecto, tl, dir, { formato: 'original', subtitulos: false, motor: true }, () => {}, salidas)
+  assert.equal(r.ok, true, `con el motor fallando: ${r.error}`)
+  assert.ok(!r.conMotor, 'con el motor fallando, dice que lo pintó el motor')
+  assert.ok(pintados > 10, 'el motor de prueba no llegó a fallar')
+  const largo = Number(ffprobe(r.output, '-show_entries', 'format=duration'))
+  assert.ok(Math.abs(largo - 2) < 0.15, `con el motor fallando, el MP4 dura ${largo} s`)
+  usarPintorMotor(fabricaPrueba)
+  console.log('✓ si el motor falla a medio pintar, el MP4 sale igual por el camino de siempre')
+}
+
 // Entrega 3: los rótulos con el motor, pintados por la página textos.html (el mismo componente que el monitor) y no
 // por libass. La página es la de la app ya construida: se sirve por http a Chrome, que la fotografía cuadro a cuadro.
 const construida = spawnSync('npx', ['electron-vite', 'build'], { encoding: 'utf8', shell: process.platform === 'win32' })

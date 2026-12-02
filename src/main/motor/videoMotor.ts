@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import type { Writable } from 'node:stream'
 import { escenaEn, type Escena } from '../../shared/motor/escena'
 import { duracionTimeline, tramos } from '../../shared/timeline'
 import type { Timeline } from '../../shared/timeline'
@@ -131,11 +132,18 @@ class Lector {
       await new Promise<void>((r) => (this.esperando = r))
       this.esperando = null
     }
-    const junto = Buffer.concat(this.cola)
-    const cuadro = new Uint8Array(junto.subarray(0, this.bytes))
-    const resto = junto.subarray(this.bytes)
-    this.cola = resto.length ? [resto] : []
-    this.enCola = resto.length
+    // Se copia solo lo de este cuadro (juntar toda la cola en cada cuadro copiaba varias veces lo que esperaba).
+    const cuadro = new Uint8Array(this.bytes)
+    let lleno = 0
+    while (lleno < this.bytes) {
+      const b = this.cola[0]
+      const n = Math.min(b.length, this.bytes - lleno)
+      cuadro.set(n === b.length ? b : b.subarray(0, n), lleno)
+      lleno += n
+      if (n === b.length) this.cola.shift()
+      else this.cola[0] = b.subarray(n)
+    }
+    this.enCola -= this.bytes
     if (this.enCola <= this.bytes * 4) this.hijo?.stdout.resume()
     return cuadro
   }
@@ -204,8 +212,11 @@ export interface PedidoVideoMotor {
    * cuadro), que va entre los clips y las capas (detrás de la persona recortada).
    */
   debajo?: string
-  /** El video intermedio que se escribe (mkv). */
-  salida: string
+  /**
+   * Adónde van los cuadros: un video que se escribe (mkv, casi sin pérdida) o la entrada de un FFmpeg que los recibe
+   * en crudo (RGBA, `W×H` a `fps`) mientras exporta; al acabar, se cierra.
+   */
+  salida: string | Writable
   onProgreso?: (fraccion: number) => void
 }
 
@@ -240,33 +251,52 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
   if (debajo) lectores.set('textos:detras', debajo)
 
   const cuadros = Math.max(1, Math.round(duracionTimeline(p.timeline) * fps))
-  const codificador = spawn(
-    rutaFfmpeg(),
-    [
-      '-y', '-hide_banner', '-loglevel', 'error',
-      '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(fps), '-i', 'pipe:0',
-      // Ya en 4:2:0: el paso de 4:4:4 a 4:2:0 cambia de una versión de FFmpeg a otra; de RGB a 4:2:0, no.
-      '-vf', `${A_BT709},format=yuv420p`,
-      '-c:v', 'libx264', '-preset', 'veryfast', '-qp', '0',
-      ...ETIQUETAS_BT709,
-      p.salida
-    ],
-    { windowsHide: true }
-  )
+  const codificador =
+    typeof p.salida === 'string'
+      ? spawn(
+          rutaFfmpeg(),
+          [
+            '-y', '-hide_banner', '-loglevel', 'error',
+            '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(fps), '-i', 'pipe:0',
+            // Ya en 4:2:0: el paso de 4:4:4 a 4:2:0 cambia de una versión de FFmpeg a otra; de RGB a 4:2:0, no.
+            '-vf', `${A_BT709},format=yuv420p`,
+            '-c:v', 'libx264', '-preset', 'veryfast', '-qp', '0',
+            ...ETIQUETAS_BT709,
+            p.salida
+          ],
+          { windowsHide: true }
+        )
+      : null
+  const destino: Writable = codificador ? codificador.stdin : (p.salida as Writable)
   let errorFfmpeg = ''
-  codificador.stderr.on('data', (b: Buffer) => (errorFfmpeg = (errorFfmpeg + b.toString()).slice(-2000)))
-  const cerrado = new Promise<number | null>((r) => codificador.on('close', r))
-  codificador.on('error', () => {})
+  let roto: Error | null = null
+  destino.on('error', (e) => (roto = e))
+  codificador?.stderr.on('data', (b: Buffer) => (errorFfmpeg = (errorFfmpeg + b.toString()).slice(-2000)))
+  const cerrado = codificador ? new Promise<number | null>((r) => codificador.on('close', r)) : Promise.resolve(0)
+  codificador?.on('error', () => {})
   const escribir = (datos: Uint8Array) =>
     new Promise<void>((resolver, rechazar) => {
-      if (codificador.exitCode !== null) return rechazar(new Error(errorFfmpeg.trim() || 'FFmpeg se cerró antes de tiempo.'))
-      if (codificador.stdin.write(datos)) resolver()
-      else codificador.stdin.once('drain', resolver)
+      if (roto || destino.destroyed || codificador?.exitCode != null) return rechazar(new Error(errorFfmpeg.trim() || 'FFmpeg se cerró antes de tiempo.'))
+      if (destino.write(datos)) resolver()
+      else {
+        const listo = () => {
+          destino.off('close', cerrada)
+          resolver()
+        }
+        const cerrada = () => {
+          destino.off('drain', listo)
+          rechazar(new Error(errorFfmpeg.trim() || 'FFmpeg se cerró antes de tiempo.'))
+        }
+        destino.once('drain', listo)
+        destino.once('close', cerrada)
+      }
     })
 
   const recientes = new Map<string, Uint8Array>()
   const lutsEnviados = new Set<string>()
   const pintor = await fabrica()
+  // El cuadro anterior se sigue entregando a FFmpeg mientras se lee y se pinta el siguiente.
+  let entregando: Promise<void> = Promise.resolve()
   try {
     for (let i = 0; i < cuadros; i++) {
       const escena = escenaEn(p.timeline, i / fps, { ancho: W, alto: H, formato: p.formato, medidas, fps, ...(p.capas ? { capas: { duraciones } } : {}) })
@@ -320,17 +350,20 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
       }
       const cuadro = await pintor.pintar(escena, imagenes, nuevos)
       if (cuadro.length !== W * H * 4) throw new Error('El motor devolvió un cuadro de otro tamaño.')
-      await escribir(cuadro)
+      await entregando
+      entregando = escribir(cuadro)
+      entregando.catch(() => {})
       p.onProgreso?.((i + 1) / cuadros)
     }
+    await entregando
   } catch (error) {
-    codificador.kill()
+    codificador?.kill()
     throw error
   } finally {
     pintor.cerrar()
     for (const l of lectores.values()) l.cerrar()
   }
-  codificador.stdin.end()
+  destino.end()
   const codigo = await cerrado
   if (codigo !== 0) throw new Error(errorFfmpeg.trim() || `FFmpeg terminó con código ${codigo}.`)
 }
