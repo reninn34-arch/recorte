@@ -40,6 +40,28 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.6.5',
+    fecha: '2026-12-02',
+    resumen: 'Exportar vuelve a ser rápido: el MP4 sale con FFmpeg como antes. Si quieres que salga idéntico al monitor, marca «Igual que el monitor», que ahora también tarda menos.',
+    novedades: [
+      {
+        icono: 'film',
+        titulo: 'Exportar rápido otra vez',
+        texto: 'El MP4 se arma con FFmpeg por defecto, como antes de la 0.6.4.'
+      },
+      {
+        icono: 'sparkles',
+        titulo: '«Igual que el monitor», cuando lo quieras',
+        texto: 'En el panel de exportar, la casilla «Igual que el monitor (más lento)» usa el motor de la tarjeta gráfica: rótulos, capas y transiciones salen idénticos a lo que ves al editar.'
+      },
+      {
+        icono: 'check',
+        titulo: 'El motor, más ágil',
+        texto: 'Con esa casilla marcada, los cuadros van directo al MP4 sin un video intermedio y la tarjeta gráfica se encarga del color. Si algo falla a mitad, se exporta solo por el camino de siempre.'
+      }
+    ]
+  },
+  {
     version: '0.6.4',
     fecha: '2026-12-01',
     resumen: 'Un solo motor: el monitor y el MP4 se pintan con la tarjeta gráfica, así que lo que ves al editar es lo que sale. Y el video del agente llega al editor listo para retocar.',
