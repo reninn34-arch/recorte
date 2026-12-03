@@ -40,6 +40,28 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.6.6',
+    fecha: '2026-12-03',
+    resumen: '«Igual que el monitor» exporta más rápido, y exportar un tramo ya no falla si hay que volver al camino de siempre.',
+    novedades: [
+      {
+        icono: 'sparkles',
+        titulo: 'El motor, más rápido',
+        texto: 'Con «Igual que el monitor» marcado, la tarjeta gráfica trabaja en varios cuadros a la vez, las fotos y logos se mandan una sola vez y los rótulos van dentro de cada cuadro, sin un video aparte. Con muchos rótulos, la memoria ya no crece.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Exportar un tramo, sin sorpresas',
+        texto: 'Si el motor falla a mitad de un tramo, el reintento con FFmpeg exporta el tramo correcto.'
+      },
+      {
+        icono: 'film',
+        titulo: 'FFmpeg sigue por defecto',
+        texto: 'Si no marcas la casilla, el MP4 se arma con FFmpeg como siempre.'
+      }
+    ]
+  },
+  {
     version: '0.6.5',
     fecha: '2026-12-02',
     resumen: 'Exportar vuelve a ser rápido: el MP4 sale con FFmpeg como antes. Si quieres que salga idéntico al monitor, marca «Igual que el monitor», que ahora también tarda menos.',
