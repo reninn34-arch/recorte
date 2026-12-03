@@ -221,14 +221,14 @@ await pagina.evaluate(() => {
   window.pintarRgba = (escena, imagenes, luts, yuv) => {
     Object.assign(window.lutsRgba, luts)
     const crudas = {}
-    for (const [k, im] of Object.entries(imagenes)) crudas[k] = { ancho: im.ancho, alto: im.alto, formato: im.formato, datos: new Uint8Array(deB64(im.b64).buffer) }
+    for (const [k, im] of Object.entries(imagenes)) crudas[k] = { ancho: im.ancho, alto: im.alto, formato: im.formato, fija: im.fija, datos: new Uint8Array(deB64(im.b64).buffer) }
     window.pintorRgba ??= new window.Pintor(new OffscreenCanvas(escena.ancho, escena.alto))
     return aB64(window.pintorRgba.pintarCrudas(escena, crudas, (a) => window.lutsRgba[a] ?? null, yuv))
   }
 })
 const fabricaPrueba = async () => ({
   pintar: async (escena, imagenes, luts = {}, yuv = false) => {
-    const enviadas = Object.fromEntries(Object.entries(imagenes).map(([k, im]) => [k, { ancho: im.ancho, alto: im.alto, formato: im.formato, b64: Buffer.from(im.datos).toString('base64') }]))
+    const enviadas = Object.fromEntries(Object.entries(imagenes).map(([k, im]) => [k, { ancho: im.ancho, alto: im.alto, formato: im.formato, fija: im.fija, b64: Buffer.from(im.datos).toString('base64') }]))
     const lutsJson = Object.fromEntries(Object.entries(luts).map(([k, l]) => [k, { tamano: l.tamano, datos: [...l.datos] }]))
     return new Uint8Array(Buffer.from(await pagina.evaluate(({ escena, enviadas, lutsJson, yuv }) => window.pintarRgba(escena, enviadas, lutsJson, yuv), { escena, enviadas, lutsJson, yuv }), 'base64'))
   },
