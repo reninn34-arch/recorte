@@ -331,8 +331,9 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
   // Las imágenes fijas viajan a la tarjeta una sola vez: después, solo su nombre.
   const fijasEnviadas = new Set<string>()
   const vacia = new Uint8Array(0)
-  const imagenFija = (nombre: string, f: { tam: { w: number; h: number }; datos: Uint8Array }): ImagenRgba => {
-    const nueva = !fijasEnviadas.has(nombre)
+  /** Con `otra`, el nombre pasa a ser otra imagen (los rótulos quietos de cada grupo comparten uno): se vuelve a enviar. */
+  const imagenFija = (nombre: string, f: { tam: { w: number; h: number }; datos: Uint8Array }, otra = false): ImagenRgba => {
+    const nueva = otra || !fijasEnviadas.has(nombre)
     fijasEnviadas.add(nombre)
     return { ancho: f.tam.w, alto: f.tam.h, datos: nueva ? f.datos : vacia, fija: nombre }
   }
@@ -482,10 +483,12 @@ function recortar(datos: Uint8Array, W: number, r: { x: number; y: number; w: nu
 /**
  * Los rótulos del motor de textos puestos en cada cuadro como una capa más (sin el video con transparencia de antes):
  * la foto de lo que se ve se recorta a lo que ocupa y, mientras los rótulos no se mueven, la tarjeta guarda la misma.
+ * De cada grupo se guarda solo la última foto quieta (una por grupo, aquí y en la tarjeta): cuando cambian, se manda
+ * la nueva con el mismo nombre.
  */
 class RotulosEnVivo {
   private fotografo: Promise<FotografoTextos> | null = null
-  private quietas = new Map<string, { r: { x: number; y: number; w: number; h: number }; datos: Uint8Array } | null>()
+  private quietas = new Map<'debajo' | 'encima', { clave: string; foto: { r: { x: number; y: number; w: number; h: number }; datos: Uint8Array } | null }>()
 
   private readonly t: { debajo?: TextoTL[]; encima?: TextoTL[]; letras?: LetraTL[]; urlLetras?: Record<string, string> }
   private readonly W: number
@@ -502,21 +505,23 @@ class RotulosEnVivo {
     imagenes: Record<string, ImagenRgba>,
     i: number,
     tiempo: number,
-    imagenFija: (nombre: string, f: { tam: { w: number; h: number }; datos: Uint8Array }) => ImagenRgba
+    imagenFija: (nombre: string, f: { tam: { w: number; h: number }; datos: Uint8Array }, otra?: boolean) => ImagenRgba
   ): Promise<void> {
     for (const grupo of ['debajo', 'encima'] as const) {
       const visibles = (this.t[grupo] ?? []).filter((x) => x.texto.trim() && tiempo >= x.inicio && tiempo < x.inicio + x.duracion)
       if (!visibles.length) continue
       const mueve = visibles.some(seMueve)
-      const nombre = `texto:${grupo}:${visibles.map((x) => x.id).join('|')}`
-      let foto = mueve ? undefined : this.quietas.get(nombre)
+      const clave = visibles.map((x) => x.id).join('|')
+      const guardada = this.quietas.get(grupo)
+      let foto = !mueve && guardada?.clave === clave ? guardada.foto : undefined
+      const otra = foto === undefined
       if (foto === undefined) {
         this.fotografo ??= abrirFotografoTextos()
         const datos = await (await this.fotografo).pintar({ ancho: this.W, alto: this.H, tiempo, textos: visibles, letras: this.t.letras, urlLetras: this.t.urlLetras })
         if (datos.length !== this.W * this.H * 4) throw new Error('El motor de textos devolvió un cuadro de otro tamaño.')
         const r = ocupado(datos, this.W, this.H)
         foto = r ? { r, datos: recortar(datos, this.W, r) } : null
-        if (!mueve) this.quietas.set(nombre, foto)
+        if (!mueve) this.quietas.set(grupo, { clave, foto })
       }
       if (!foto) continue
       const { r } = foto
@@ -527,7 +532,7 @@ class RotulosEnVivo {
       }
       if (grupo === 'debajo') escena.capas.unshift(capa)
       else escena.capas.push(capa)
-      imagenes[`${fuente}@${i}`] = mueve ? { ancho: r.w, alto: r.h, datos: foto.datos } : imagenFija(nombre, { tam: { w: r.w, h: r.h }, datos: foto.datos })
+      imagenes[`${fuente}@${i}`] = mueve ? { ancho: r.w, alto: r.h, datos: foto.datos } : imagenFija(`texto:${grupo}`, { tam: { w: r.w, h: r.h }, datos: foto.datos }, otra)
     }
   }
 

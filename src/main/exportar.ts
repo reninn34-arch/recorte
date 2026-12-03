@@ -511,6 +511,8 @@ async function exportarTimelineAhora(
     return m?.ancho && m.alto ? m.alto / m.ancho : 1
   }
   // Lo que se exporta es lo que se ve y suena: sin las pistas ocultas o silenciadas.
+  // La de entrada, tal cual: si hay que exportar otra vez sin el motor, se le vuelve a aplicar todo desde aquí.
+  const timelineEntrada = timeline
   timeline = timelineActiva(timeline)
   // Solo entre la entrada y la salida, si se pidió.
   const conTramo = opciones.desde !== undefined && opciones.hasta !== undefined && opciones.hasta - opciones.desde >= 0.1
@@ -670,7 +672,7 @@ async function exportarTimelineAhora(
     }
   }
   // Los rótulos iban a ir con el motor: sin él, otra vez por el camino de siempre.
-  if (textosVivos && !motor) return exportarTimelineAhora(proyecto, timeline, carpeta, opciones, onProgreso, destino, true)
+  if (textosVivos && !motor) return exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, true)
   const videoMotor = motor !== null
   /** Cuánto lleva FFmpeg (0 a 1) en el avance de toda la exportación: con el motor, va después de pintar. */
   const avanceFfmpeg = (x: number) => antesDelVideo + (1 - antesDelVideo) * x
@@ -1369,7 +1371,7 @@ async function exportarTimelineAhora(
         console.warn('[motor] no pude pintar con el motor; exporto como siempre:', falloMotor)
         for (const ruta of Object.values(capasTexto)) rmSync(ruta, { force: true })
         rmSync(salida, { force: true })
-        void exportarTimelineAhora(proyecto, timeline, carpeta, opciones, onProgreso, destino, true).then(terminar)
+        void exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, true).then(terminar)
         return
       }
       for (const ruta of Object.values(capasTexto)) rmSync(ruta, { force: true })
