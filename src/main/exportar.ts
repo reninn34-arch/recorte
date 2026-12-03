@@ -511,6 +511,8 @@ async function exportarTimelineAhora(
     return m?.ancho && m.alto ? m.alto / m.ancho : 1
   }
   // Lo que se exporta es lo que se ve y suena: sin las pistas ocultas o silenciadas.
+  // La de entrada, tal cual: si hay que exportar otra vez sin el motor, se le vuelve a aplicar todo desde aquí.
+  const timelineEntrada = timeline
   timeline = timelineActiva(timeline)
   // Solo entre la entrada y la salida, si se pidió.
   const conTramo = opciones.desde !== undefined && opciones.hasta !== undefined && opciones.hasta - opciones.desde >= 0.1
@@ -558,7 +560,20 @@ async function exportarTimelineAhora(
   // timeline (los subtítulos de la voz) sigue con libass. Si algo falla, todo va con libass como siempre.
   const capasTexto: Partial<Record<'detras' | 'rotulos' | 'subtitulos' | 'todos', string>> = {}
   let antesDelVideo = 0
-  if (opciones.motor && !opciones.soloAudio && hayFotografoTextos() && timeline.textos.some((t) => t.texto.trim())) {
+  const conTextos = timeline.textos.some((t) => t.texto.trim())
+  // Las letras propias, por el protocolo de la app (como en el monitor: mediaUrl).
+  const urlLetras = Object.fromEntries((timeline.letras ?? []).map((l) => [l.archivo, `recorte-media://${proyecto.id}/${l.archivo.split('/').map(encodeURIComponent).join('/')}`]))
+  const puedeMotor = Boolean(opciones.motor) && !sinVideoMotor && !opciones.soloAudio && hayPintorMotor() && faltanEnTimeline(timeline).length === 0
+  // Si el motor pinta todo el video (con sus capas), los rótulos van en cada cuadro como una capa más, sin pintarlos
+  // antes en un video aparte. No cuando algo va entre ellos y el video (filtros, capas de ajuste, capas que pone FFmpeg).
+  const textosVivos =
+    puedeMotor &&
+    conTextos &&
+    hayFotografoTextos() &&
+    tramosFiltros(timeline).length === 0 &&
+    !timeline.ajustesCapa?.length &&
+    (!timeline.capas?.length || faltanEnCapas(timeline).length === 0)
+  if (opciones.motor && !textosVivos && !opciones.soloAudio && hayFotografoTextos() && conTextos) {
     const conFiltrosT = tramosFiltros(timeline).length > 0
     const grupos = {
       detras: timeline.textos.filter((t) => t.detras === true),
@@ -566,8 +581,6 @@ async function exportarTimelineAhora(
         ? { rotulos: timeline.textos.filter((t) => !t.detras && !t.subtitulo), subtitulos: timeline.textos.filter((t) => !t.detras && t.subtitulo) }
         : { todos: timeline.textos.filter((t) => !t.detras) })
     }
-    // Las letras propias, por el protocolo de la app (como en el monitor: mediaUrl).
-    const urlLetras = Object.fromEntries((timeline.letras ?? []).map((l) => [l.archivo, `recorte-media://${proyecto.id}/${l.archivo.split('/').map(encodeURIComponent).join('/')}`]))
     antesDelVideo = 0.2
     try {
       const llenos = Object.entries(grupos).filter(([, lista]) => lista.some((t) => t.texto.trim()))
@@ -591,7 +604,7 @@ async function exportarTimelineAhora(
       for (const k of Object.keys(capasTexto)) delete capasTexto[k as keyof typeof capasTexto]
     }
   }
-  const textosConMotor = Object.keys(capasTexto).length > 0
+  const textosConMotor = textosVivos || Object.keys(capasTexto).length > 0
   // Con los rótulos del motor, libass solo pone la voz.
   const paraAss = textosConMotor ? { ...timeline, textos: [] } : timeline
   let ass: string | null
@@ -619,8 +632,10 @@ async function exportarTimelineAhora(
   // Las capas de encima también, si sabe pintarlas todas. Los textos «detrás» van entre el video y las capas: el motor
   // los pone si los pintó el motor de textos (si no, van con libass y las capas, con FFmpeg).
   const capasMotor =
-    Boolean(timeline.capas?.length) && faltanEnCapas(timeline).length === 0 && (Boolean(capasTexto.detras) || !timeline.textos.some((t) => t.detras && t.texto.trim()))
-  if (opciones.motor && !sinVideoMotor && !opciones.soloAudio && hayPintorMotor() && faltanEnTimeline(timeline).length === 0) {
+    Boolean(timeline.capas?.length) &&
+    faltanEnCapas(timeline).length === 0 &&
+    (textosVivos || Boolean(capasTexto.detras) || !timeline.textos.some((t) => t.detras && t.texto.trim()))
+  if (puedeMotor) {
     try {
       const fuentes: Record<string, FuenteMotor> = {}
       const ids = new Set(lista.map((t) => t.clip.fuente))
@@ -646,11 +661,18 @@ async function exportarTimelineAhora(
         }
       }
       // En YUV 4:2:0 si la medida lo permite: la tarjeta hace el paso de RGB y por el tubo va menos de la mitad.
-      motor = { timeline, fuentes, ancho, alto, fps, formato: opciones.formato, capas: capasMotor, debajo: capasMotor ? capasTexto.detras : undefined, luts, yuv: ancho % 8 === 0 && alto % 2 === 0 }
+      motor = {
+        timeline, fuentes, ancho, alto, fps, formato: opciones.formato, capas: capasMotor, debajo: capasMotor ? capasTexto.detras : undefined, luts, yuv: ancho % 8 === 0 && alto % 2 === 0,
+        ...(textosVivos
+          ? { textos: { debajo: timeline.textos.filter((t) => t.detras === true), encima: timeline.textos.filter((t) => t.detras !== true), letras: timeline.letras, urlLetras } }
+          : {})
+      }
     } catch (error) {
       console.warn('[motor] no pude preparar el motor; exporto como siempre:', error)
     }
   }
+  // Los rótulos iban a ir con el motor: sin él, otra vez por el camino de siempre.
+  if (textosVivos && !motor) return exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, true)
   const videoMotor = motor !== null
   /** Cuánto lleva FFmpeg (0 a 1) en el avance de toda la exportación: con el motor, va después de pintar. */
   const avanceFfmpeg = (x: number) => antesDelVideo + (1 - antesDelVideo) * x
@@ -1349,7 +1371,7 @@ async function exportarTimelineAhora(
         console.warn('[motor] no pude pintar con el motor; exporto como siempre:', falloMotor)
         for (const ruta of Object.values(capasTexto)) rmSync(ruta, { force: true })
         rmSync(salida, { force: true })
-        void exportarTimelineAhora(proyecto, timeline, carpeta, opciones, onProgreso, destino, true).then(terminar)
+        void exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, true).then(terminar)
         return
       }
       for (const ruta of Object.values(capasTexto)) rmSync(ruta, { force: true })

@@ -2,7 +2,9 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { Writable } from 'node:stream'
 import { escenaEn, type Escena } from '../../shared/motor/escena'
 import { duracionTimeline, tramos } from '../../shared/timeline'
-import type { Timeline } from '../../shared/timeline'
+import type { LetraTL, TextoTL, Timeline } from '../../shared/timeline'
+import type { PinturaCapa } from '../../shared/motor/escena'
+import { abrirFotografoTextos, seMueve, type FotografoTextos } from './textosMotor'
 import { A_BT709, ETIQUETAS_BT709, rutaFfmpeg } from '../ffmpeg'
 import type { LutPintor } from '../../shared/motor/pintor'
 
@@ -24,6 +26,8 @@ export interface ImagenRgba {
   alto: number
   datos: Uint8Array
   formato?: 'rgba' | 'yuv420p'
+  /** Una imagen que no cambia: viaja una sola vez con sus datos y luego vacía con este nombre (ver ImagenCruda). */
+  fija?: string
 }
 
 /**
@@ -230,6 +234,11 @@ export interface PedidoVideoMotor {
    * cuadro), que va entre los clips y las capas (detrás de la persona recortada).
    */
   debajo?: string
+  /**
+   * Los rótulos que pinta el motor de textos en cada cuadro, sin video intermedio: `debajo` va entre los clips y las
+   * capas (los «detrás»), `encima`, sobre todo lo demás. Cada foto se recorta a lo que ocupa el texto.
+   */
+  textos?: { debajo?: TextoTL[]; encima?: TextoTL[]; letras?: LetraTL[]; urlLetras?: Record<string, string> }
   /** Pedir el cuadro en YUV 4:2:0 (BT.709, rango limitado) y no en RGBA: con el ancho múltiplo de 8 y el alto par. */
   yuv?: boolean
   /**
@@ -319,13 +328,33 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
 
   const recientes = new Map<string, Uint8Array>()
   const lutsEnviados = new Set<string>()
+  // Las imágenes fijas viajan a la tarjeta una sola vez: después, solo su nombre.
+  const fijasEnviadas = new Set<string>()
+  const vacia = new Uint8Array(0)
+  /** Con `otra`, el nombre pasa a ser otra imagen (los rótulos quietos de cada grupo comparten uno): se vuelve a enviar. */
+  const imagenFija = (nombre: string, f: { tam: { w: number; h: number }; datos: Uint8Array }, otra = false): ImagenRgba => {
+    const nueva = otra || !fijasEnviadas.has(nombre)
+    fijasEnviadas.add(nombre)
+    return { ancho: f.tam.w, alto: f.tam.h, datos: nueva ? f.datos : vacia, fija: nombre }
+  }
   const pintor = await fabrica()
-  // El cuadro anterior se sigue entregando a FFmpeg mientras se lee y se pinta el siguiente.
+  const rotulos = p.textos && (p.textos.debajo?.length || p.textos.encima?.length) ? new RotulosEnVivo(p.textos, W, H) : null
+  // Varios cuadros a la vez: mientras la tarjeta pinta uno, aquí se lee y se prepara el siguiente, y el anterior se
+  // entrega a FFmpeg.
+  const enVuelo: Promise<Uint8Array>[] = []
   let entregando: Promise<void> = Promise.resolve()
+  const entregarUno = async () => {
+    const cuadro = await enVuelo.shift()!
+    if (cuadro.length !== bytesCuadro) throw new Error('El motor devolvió un cuadro de otro tamaño.')
+    await entregando
+    entregando = escribir(cuadro)
+    entregando.catch(() => {})
+  }
   try {
     for (let i = 0; i < cuadros; i++) {
       const escena = escenaEn(p.timeline, i / fps, { ancho: W, alto: H, formato: p.formato, medidas, fps, ...(p.capas ? { capas: { duraciones } } : {}) })
       const imagenes: Record<string, ImagenRgba> = {}
+      if (rotulos) await rotulos.poner(escena, imagenes, i, i / fps, imagenFija)
       if (debajo) {
         // Los textos «detrás»: el cuadro entero, con su transparencia, debajo de todas las capas.
         const t = i / fps
@@ -340,7 +369,7 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
         if (imagenes[clave]) continue
         const fija = fijas.get(c.fuente)
         const lector = lectores.get(`capa:${c.id}`)
-        if (fija) imagenes[clave] = { ancho: fija.tam.w, alto: fija.tam.h, datos: fija.datos }
+        if (fija) imagenes[clave] = imagenFija(c.fuente, fija)
         else if (lector) {
           const tam = tamLectura(p.fuentes[c.fuente], W, H)
           imagenes[clave] = { ancho: tam.w, alto: tam.h, datos: await lector.en(c.tFuente), formato: lector.yuv ? 'yuv420p' : 'rgba' }
@@ -351,7 +380,7 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
         if (imagenes[clave]) continue
         const fija = fijas.get(pi.fuente)
         const lector = lectores.get(pi.fuente)
-        if (fija) imagenes[clave] = { ancho: fija.tam.w, alto: fija.tam.h, datos: fija.datos }
+        if (fija) imagenes[clave] = imagenFija(pi.fuente, fija)
         else if (lector) {
           const tam = tamLectura(p.fuentes[pi.fuente], W, H)
           // En un fundido, el clip de debajo se queda quieto en su último cuadro: se guarda para no volver atrás a leerlo.
@@ -373,22 +402,141 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
           lutsEnviados.add(a)
         }
       }
-      const cuadro = await pintor.pintar(escena, imagenes, nuevos, yuv)
-      if (cuadro.length !== bytesCuadro) throw new Error('El motor devolvió un cuadro de otro tamaño.')
-      await entregando
-      entregando = escribir(cuadro)
-      entregando.catch(() => {})
+      const pintado = pintor.pintar(escena, imagenes, nuevos, yuv)
+      pintado.catch(() => {})
+      enVuelo.push(pintado)
+      if (enVuelo.length >= EN_VUELO) await entregarUno()
       p.onProgreso?.((i + 1) / cuadros)
     }
+    while (enVuelo.length) await entregarUno()
     await entregando
   } catch (error) {
     codificador?.kill()
     throw error
   } finally {
     pintor.cerrar()
+    rotulos?.cerrar()
     for (const l of lectores.values()) l.cerrar()
   }
   destino.end()
   const codigo = await cerrado
   if (codigo !== 0) throw new Error(errorFfmpeg.trim() || `FFmpeg terminó con código ${codigo}.`)
+}
+
+/** Cuántos cuadros se piden a la tarjeta antes de esperar el primero. */
+const EN_VUELO = 3
+
+/** Lo que ocupa una imagen RGBA: el rectángulo con algo de transparencia distinta de 0 (null si está vacía). */
+function ocupado(datos: Uint8Array, W: number, H: number): { x: number; y: number; w: number; h: number } | null {
+  if (datos.byteOffset % 4) datos = datos.slice()
+  const px = new Uint32Array(datos.buffer, datos.byteOffset, W * H)
+  // La transparencia es el byte alto de cada píxel (RGBA en memoria de orden little-endian).
+  let arr = -1
+  for (let y = 0; y < H && arr < 0; y++)
+    for (let x = y * W, fin = x + W; x < fin; x++)
+      if (px[x] >>> 24) {
+        arr = y
+        break
+      }
+  if (arr < 0) return null
+  let aba = arr
+  for (let y = H - 1; y > arr; y--) {
+    let hay = false
+    for (let x = y * W, fin = x + W; x < fin; x++)
+      if (px[x] >>> 24) {
+        hay = true
+        break
+      }
+    if (hay) {
+      aba = y
+      break
+    }
+  }
+  let izq = W
+  let der = -1
+  for (let y = arr; y <= aba; y++) {
+    const fila = y * W
+    for (let x = 0; x < izq; x++)
+      if (px[fila + x] >>> 24) {
+        izq = x
+        break
+      }
+    for (let x = W - 1; x > der; x--)
+      if (px[fila + x] >>> 24) {
+        der = x
+        break
+      }
+  }
+  return { x: izq, y: arr, w: der - izq + 1, h: aba - arr + 1 }
+}
+
+/** Un trozo de una imagen RGBA. */
+function recortar(datos: Uint8Array, W: number, r: { x: number; y: number; w: number; h: number }): Uint8Array {
+  const sal = new Uint8Array(r.w * r.h * 4)
+  for (let y = 0; y < r.h; y++) {
+    const desde = ((r.y + y) * W + r.x) * 4
+    sal.set(datos.subarray(desde, desde + r.w * 4), y * r.w * 4)
+  }
+  return sal
+}
+
+/**
+ * Los rótulos del motor de textos puestos en cada cuadro como una capa más (sin el video con transparencia de antes):
+ * la foto de lo que se ve se recorta a lo que ocupa y, mientras los rótulos no se mueven, la tarjeta guarda la misma.
+ * De cada grupo se guarda solo la última foto quieta (una por grupo, aquí y en la tarjeta): cuando cambian, se manda
+ * la nueva con el mismo nombre.
+ */
+class RotulosEnVivo {
+  private fotografo: Promise<FotografoTextos> | null = null
+  private quietas = new Map<'debajo' | 'encima', { clave: string; foto: { r: { x: number; y: number; w: number; h: number }; datos: Uint8Array } | null }>()
+
+  private readonly t: { debajo?: TextoTL[]; encima?: TextoTL[]; letras?: LetraTL[]; urlLetras?: Record<string, string> }
+  private readonly W: number
+  private readonly H: number
+
+  constructor(t: { debajo?: TextoTL[]; encima?: TextoTL[]; letras?: LetraTL[]; urlLetras?: Record<string, string> }, W: number, H: number) {
+    this.t = t
+    this.W = W
+    this.H = H
+  }
+
+  async poner(
+    escena: { capas: PinturaCapa[] },
+    imagenes: Record<string, ImagenRgba>,
+    i: number,
+    tiempo: number,
+    imagenFija: (nombre: string, f: { tam: { w: number; h: number }; datos: Uint8Array }, otra?: boolean) => ImagenRgba
+  ): Promise<void> {
+    for (const grupo of ['debajo', 'encima'] as const) {
+      const visibles = (this.t[grupo] ?? []).filter((x) => x.texto.trim() && tiempo >= x.inicio && tiempo < x.inicio + x.duracion)
+      if (!visibles.length) continue
+      const mueve = visibles.some(seMueve)
+      const clave = visibles.map((x) => x.id).join('|')
+      const guardada = this.quietas.get(grupo)
+      let foto = !mueve && guardada?.clave === clave ? guardada.foto : undefined
+      const otra = foto === undefined
+      if (foto === undefined) {
+        this.fotografo ??= abrirFotografoTextos()
+        const datos = await (await this.fotografo).pintar({ ancho: this.W, alto: this.H, tiempo, textos: visibles, letras: this.t.letras, urlLetras: this.t.urlLetras })
+        if (datos.length !== this.W * this.H * 4) throw new Error('El motor de textos devolvió un cuadro de otro tamaño.')
+        const r = ocupado(datos, this.W, this.H)
+        foto = r ? { r, datos: recortar(datos, this.W, r) } : null
+        if (!mueve) this.quietas.set(grupo, { clave, foto })
+      }
+      if (!foto) continue
+      const { r } = foto
+      const fuente = `texto:${grupo}`
+      const capa: PinturaCapa = {
+        id: fuente, fuente, tFuente: i, pivote: { x: r.x + r.w / 2, y: r.y + r.h / 2 }, ancla: { x: 0.5, y: 0.5 }, tam: { w: r.w, h: r.h },
+        giro: 0, opacidad: 1, voltearH: false, voltearV: false, recorte: { izq: 0, der: 0, arr: 0, aba: 0 }, marco: null, sombra: null, desenfoque: 0, fusion: null
+      }
+      if (grupo === 'debajo') escena.capas.unshift(capa)
+      else escena.capas.push(capa)
+      imagenes[`${fuente}@${i}`] = mueve ? { ancho: r.w, alto: r.h, datos: foto.datos } : imagenFija(`texto:${grupo}`, { tam: { w: r.w, h: r.h }, datos: foto.datos }, otra)
+    }
+  }
+
+  cerrar(): void {
+    this.fotografo?.then((f) => f.cerrar()).catch(() => {})
+  }
 }

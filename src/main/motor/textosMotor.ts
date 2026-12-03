@@ -37,8 +37,14 @@ export function hayFotografoTextos(): boolean {
   return fabrica !== null
 }
 
+/** Abre quien pinta los rótulos (el motor de video lo usa para ponerlos en cada cuadro sin video intermedio). */
+export function abrirFotografoTextos(): Promise<FotografoTextos> {
+  if (!fabrica) throw new Error('El motor de textos no está disponible.')
+  return fabrica()
+}
+
 /** Un rótulo que cambia mientras está (entra, sale, late, tiene fotogramas clave): hay que pintarlo en cada cuadro. */
-const seMueve = (t: TextoTL): boolean => Boolean(t.animacion || t.salida || t.bucle || t.claves)
+export const seMueve = (t: TextoTL): boolean => Boolean(t.animacion || t.salida || t.bucle || t.claves)
 
 export interface PedidoTextosMotor {
   /** Los rótulos de esta capa (de abajo arriba). */

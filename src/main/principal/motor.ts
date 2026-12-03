@@ -89,14 +89,30 @@ async function abrirFotografo(): Promise<FotografoTextos> {
         tam = { w: d.ancho, h: d.alto }
       }
       await wc.executeJavaScript(`window.pintarTextos(${JSON.stringify(d)})`, true)
-      let foto = await wc.capturePage({ x: 0, y: 0, width: d.ancho, height: d.alto })
+      // A veces (Windows) la foto falla una vez sin motivo (UnknownVizError): se vuelve a intentar.
+      let foto: Electron.NativeImage | null = null
+      for (let intento = 1; !foto; intento++) {
+        try {
+          foto = await wc.capturePage({ x: 0, y: 0, width: d.ancho, height: d.alto })
+          if (foto.isEmpty()) throw new Error('La foto de los textos salió vacía.')
+        } catch (error) {
+          foto = null
+          if (intento >= 3) throw error
+          await new Promise((r) => setTimeout(r, 50 * intento))
+        }
+      }
       const t = foto.getSize()
       // En pantallas con escala (125 %, 150 %) la foto sale más grande: se deja del tamaño del video.
       if (t.width !== d.ancho || t.height !== d.alto) foto = foto.resize({ width: d.ancho, height: d.alto, quality: 'best' })
       // BGRA con el color multiplicado por la transparencia: a RGBA sin multiplicar, como lo espera FFmpeg.
-      const bgra = foto.toBitmap()
+      let bgra = foto.toBitmap()
+      if (bgra.byteOffset % 4) bgra = Buffer.from(bgra)
       const rgba = new Uint8Array(d.ancho * d.alto * 4)
-      for (let i = 0; i < rgba.length; i += 4) {
+      // Casi todo el cuadro va transparente: se salta de cuatro en cuatro bytes de una vez.
+      const px = new Uint32Array(bgra.buffer, bgra.byteOffset, d.ancho * d.alto)
+      for (let j = 0; j < px.length; j++) {
+        if (!px[j]) continue
+        const i = j * 4
         const a = bgra[i + 3]
         if (!a) continue
         const k = 255 / a

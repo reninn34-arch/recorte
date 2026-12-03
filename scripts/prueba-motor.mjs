@@ -221,14 +221,14 @@ await pagina.evaluate(() => {
   window.pintarRgba = (escena, imagenes, luts, yuv) => {
     Object.assign(window.lutsRgba, luts)
     const crudas = {}
-    for (const [k, im] of Object.entries(imagenes)) crudas[k] = { ancho: im.ancho, alto: im.alto, formato: im.formato, datos: new Uint8Array(deB64(im.b64).buffer) }
+    for (const [k, im] of Object.entries(imagenes)) crudas[k] = { ancho: im.ancho, alto: im.alto, formato: im.formato, fija: im.fija, datos: new Uint8Array(deB64(im.b64).buffer) }
     window.pintorRgba ??= new window.Pintor(new OffscreenCanvas(escena.ancho, escena.alto))
     return aB64(window.pintorRgba.pintarCrudas(escena, crudas, (a) => window.lutsRgba[a] ?? null, yuv))
   }
 })
 const fabricaPrueba = async () => ({
   pintar: async (escena, imagenes, luts = {}, yuv = false) => {
-    const enviadas = Object.fromEntries(Object.entries(imagenes).map(([k, im]) => [k, { ancho: im.ancho, alto: im.alto, formato: im.formato, b64: Buffer.from(im.datos).toString('base64') }]))
+    const enviadas = Object.fromEntries(Object.entries(imagenes).map(([k, im]) => [k, { ancho: im.ancho, alto: im.alto, formato: im.formato, fija: im.fija, b64: Buffer.from(im.datos).toString('base64') }]))
     const lutsJson = Object.fromEntries(Object.entries(luts).map(([k, l]) => [k, { tamano: l.tamano, datos: [...l.datos] }]))
     return new Uint8Array(Buffer.from(await pagina.evaluate(({ escena, enviadas, lutsJson, yuv }) => window.pintarRgba(escena, enviadas, lutsJson, yuv), { escena, enviadas, lutsJson, yuv }), 'base64'))
   },
@@ -436,6 +436,10 @@ const CAPAS = [
   },
   {
     nombre: 'textos «detrás» de las capas',
+    // El de siempre pone el rótulo de encima con un overlay de FFmpeg, y el de 9.1 vuelve a muestrear el color de todo
+    // el cuadro (bordes de las barras incluidos: el brillo queda en 38 dB, el color en 29-32); el motor ya lo pinta en
+    // la tarjeta. Las capas se siguen distinguiendo de sobra (sin ellas, ~15 dB).
+    minimo: 25,
     textos: [
       { id: 'd1', inicio: 0, duracion: 2.4, texto: 'DETRÁS', x: 0.5, y: 0.45, tamano: 2.2, sinCaja: true, color: '#ffd23f', detras: true },
       { id: 'd2', inicio: 0.2, duracion: 2, texto: 'Encima', posicion: 'abajo' }
@@ -475,12 +479,12 @@ const CAPAS = [
       const db = psnr(mp4, cuadro(siempre.output, t))
       const sinNada = psnr(mp4, cuadro(fondoSolo.output, t))
       notas.push(`${t.toFixed(2)} s: ${db.toFixed(1)} dB (sin capas: ${sinNada.toFixed(1)} dB)`)
-      if (db < MINIMO_MP4) {
+      if (db < (caso.minimo ?? MINIMO_MP4)) {
         const n = `motor-capas-${caso.nombre.replace(/\W+/g, '-')}-${t}`
         writeFileSync(join(tmpdir(), `${n}-motor.png`), Buffer.from(mp4, 'base64'))
         writeFileSync(join(tmpdir(), `${n}-ffmpeg.png`), Buffer.from(cuadro(siempre.output, t), 'base64'))
       }
-      assert.ok(db >= MINIMO_MP4, `${caso.nombre}, ${t} s: las capas del motor no salen como las de siempre (${db.toFixed(1)} dB)`)
+      assert.ok(db >= (caso.minimo ?? MINIMO_MP4), `${caso.nombre}, ${t} s: las capas del motor no salen como las de siempre (${db.toFixed(1)} dB)`)
       // Que de verdad estén: sin ellas, el cuadro se parece bastante menos.
       assert.ok(sinNada < db - 3, `${caso.nombre}, ${t} s: el MP4 sale sin las capas`)
     }

@@ -30,6 +30,11 @@ export interface ImagenCruda {
   alto: number
   datos: Uint8Array
   formato?: 'rgba' | 'yuv420p'
+  /**
+   * Una imagen que no cambia (una foto, un logo, un rótulo quieto): la primera vez llega con sus datos y se queda en la
+   * tarjeta con este nombre; las siguientes llega sin datos (vacía) y se usa la guardada.
+   */
+  fija?: string
 }
 
 /** Un LUT 3D (como Lut3D de src/shared/lut.ts): puntos por lado y r, g, b de 0 a 1 con el rojo variando más rápido. */
@@ -527,6 +532,7 @@ export class Pintor {
   /** Los cuadros YUV subidos en este cuadro (planos y su conversión a RGB), por orden: se reusan de un cuadro a otro. */
   private yuv: { planos: WebGLTexture[]; rgb: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number }[] = []
   /** Para leer en YUV: una copia del cuadro y los tres planos. */
+  private fijas = new Map<string, TexturaFuente>()
   private salidaYuv: { copia: WebGLTexture; planos: { tex: WebGLTexture; fb: WebGLFramebuffer }[]; w: number; h: number } | null = null
   /** Los dos clips de una transición, cada uno en su cuadro (y, para «desenfoque», dos de sumas en 32 bits). */
   private trCuadros: { tex: WebGLTexture; fb: WebGLFramebuffer }[] = []
@@ -719,6 +725,26 @@ export class Pintor {
     return { textura: t.rgb, ancho: w, alto: h }
   }
 
+  /** Una imagen fija (RGBA): se sube la primera vez que llega con datos y luego se usa la de la tarjeta. */
+  private subirFija(nombre: string, im: ImagenCruda): TexturaFuente {
+    const gl = this.gl
+    const guardada = this.fijas.get(nombre)
+    if (!im.datos.length) {
+      if (!guardada) throw new Error(`Falta la imagen ${nombre}.`)
+      return guardada
+    }
+    if (guardada) gl.deleteTexture(guardada.textura)
+    const textura = this.textura(gl.LINEAR)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, im.ancho, im.alto, 0, gl.RGBA, gl.UNSIGNED_BYTE, im.datos)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+    const t = { textura, ancho: im.ancho, alto: im.alto }
+    this.fijas.set(nombre, t)
+    return t
+  }
+
   /**
    * Pinta una escena con imágenes en crudo (la ventana del motor al exportar) y devuelve el cuadro: en YUV 4:2:0
    * (BT.709, rango limitado) si se pide y el ancho es múltiplo de 8 y el alto par; si no, en RGBA.
@@ -727,7 +753,8 @@ export class Pintor {
     const mapa = new Map<string, ImagenFuente>()
     let n = 0
     for (const [k, im] of Object.entries(imagenes)) {
-      if (im.formato === 'yuv420p') mapa.set(k, this.subirYuv(n++, im.ancho, im.alto, im.datos))
+      if (im.fija) mapa.set(k, this.subirFija(im.fija, im))
+      else if (im.formato === 'yuv420p') mapa.set(k, this.subirYuv(n++, im.ancho, im.alto, im.datos))
       else mapa.set(k, new ImageData(new Uint8ClampedArray(im.datos.buffer as ArrayBuffer, im.datos.byteOffset, im.datos.byteLength), im.ancho, im.alto))
     }
     this.pintar(escena, (f, t) => mapa.get(`${f}@${t}`) ?? null, lut)
