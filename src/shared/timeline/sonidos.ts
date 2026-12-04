@@ -39,8 +39,9 @@ export const MAX_FUNDIDO_SONIDO = 5
 /** Cuánto suena (0 a 1) un sonido con fundidos, `t` segundos después de empezar. Igual que el `afade` del MP4. */
 export function gananciaFundido(t: number, duracion: number, entra = 0, sale = 0): number {
   let g = 1
-  if (entra > 0.005 && t < entra) g = Math.min(g, Math.max(0, t / entra))
-  if (sale > 0.005 && t > duracion - sale) g = Math.min(g, Math.max(0, (duracion - t) / sale))
+  // Si los dos se solapan se multiplican, como los dos `afade` encadenados del MP4.
+  if (entra > 0.005 && t < entra) g *= Math.max(0, t / entra)
+  if (sale > 0.005 && t > duracion - sale) g *= Math.max(0, (duracion - t) / sale)
   return g
 }
 
@@ -230,6 +231,25 @@ export function ventanaTimeline(tl: Timeline, desde: number, hasta: number): Tim
       .filter((x): x is TextoTL => x !== null),
     ...(tl.voces?.length ? { voces: tl.voces.map(dentroAudio).filter((x): x is VozTL => x !== null) } : {}),
     capas: capas.filter((x): x is CapaTL => x !== null),
-    ...(tl.sonidos?.length ? { sonidos: tl.sonidos.map(dentroAudio).filter((x): x is SonidoTL => x !== null) } : {})
+    ...(tl.sonidos?.length
+      ? {
+          sonidos: tl.sonidos
+            .map((x) => {
+              const d = dentroAudio(x)
+              if (!d) return null
+              // Los fundidos siguen a la timeline original: el de entrada se acorta si la ventana se come su principio, y el de
+              // salida solo queda si el sonido acaba dentro de la ventana.
+              const { entra, sale, ...resto } = d
+              const entraNueva = entra !== undefined && x.inicio < a ? entra - (a - x.inicio) : entra
+              const acabaDentro = x.inicio + x.duracion <= b + 1e-6
+              return {
+                ...resto,
+                ...(entraNueva !== undefined && entraNueva > 0.005 ? { entra: entraNueva } : {}),
+                ...(sale !== undefined && acabaDentro ? { sale } : {})
+              }
+            })
+            .filter((x): x is SonidoTL => x !== null)
+        }
+      : {})
   }
 }

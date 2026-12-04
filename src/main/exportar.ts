@@ -1014,7 +1014,7 @@ async function exportarTimelineAhora(
       entradas.push('-i', join(carpeta, s.archivo))
       partes.push(
         // Su tramo del archivo (recortado por los bordes), a su volumen y en su segundo.
-        `[${n++}:a]atrim=start=${(s.desde ?? 0).toFixed(3)}:duration=${s.duracion.toFixed(3)},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${(s.volumen ?? VOLUMEN_SONIDO).toFixed(3)}${(s.entra ?? 0) > 0.005 ? `,afade=t=in:st=0:d=${s.entra!.toFixed(3)}` : ''}${(s.sale ?? 0) > 0.005 ? `,afade=t=out:st=${Math.max(0, s.duracion - s.sale!).toFixed(3)}:d=${s.sale!.toFixed(3)}` : ''},adelay=${Math.round(s.inicio * 1000)}:all=1[ef${i}]`
+        `[${n++}:a]atrim=start=${(s.desde ?? 0).toFixed(3)}:duration=${s.duracion.toFixed(3)},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${(s.volumen ?? VOLUMEN_SONIDO).toFixed(3)}${typeof s.entra === 'number' && s.entra > 0.005 ? `,afade=t=in:st=0:d=${s.entra.toFixed(3)}` : ''}${typeof s.sale === 'number' && s.sale > 0.005 ? `,afade=t=out:st=${Math.max(0, s.duracion - s.sale).toFixed(3)}:d=${s.sale.toFixed(3)}` : ''},adelay=${Math.round(s.inicio * 1000)}:all=1[ef${i}]`
       )
       etiquetas.push(`[ef${i}]`)
     })
