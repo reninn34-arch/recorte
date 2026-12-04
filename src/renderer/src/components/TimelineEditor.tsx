@@ -565,10 +565,14 @@ export function TimelineEditor({
   // Los textos también van en varias pistas (las usadas y una libre arriba), para encimar rótulos.
   const filasTexto = Math.min(PISTAS_TEXTO, Math.max(1, ...tl.textos.map((x) => x.pista ?? 1)) + (tl.textos.length ? 1 : 0))
   const textoCarrilRef = useRef<HTMLDivElement | null>(null)
+  // Las filas que se ven ahora: el arrastre las lee en cada movimiento (la fila libre de arriba aparece durante el gesto).
+  const filasTextoRef = useRef(filasTexto)
+  filasTextoRef.current = filasTexto
   const pistaTextoEn = (clientY: number): number => {
     const caja = textoCarrilRef.current?.getBoundingClientRect()
     if (!caja) return 1
-    return Math.min(filasTexto, Math.max(1, filasTexto - Math.floor((clientY - caja.top) / ALTO_FILA)))
+    const filas = filasTextoRef.current
+    return Math.min(filas, Math.max(1, filas - Math.floor((clientY - caja.top) / ALTO_FILA)))
   }
   const pistaSonidoEn = (clientY: number): number => {
     const caja = sonidosRef.current?.getBoundingClientRect()
@@ -682,17 +686,19 @@ export function TimelineEditor({
   function arrastrar(
     e: React.PointerEvent,
     mover: (dx: number, ev: PointerEvent) => Timeline | null,
-    alClic?: () => void
+    alClic?: () => void,
+    conVertical = false
   ) {
     if (e.button !== 0) return
     e.preventDefault()
     e.stopPropagation()
     const x0 = e.clientX
+    const y0 = e.clientY
     let movido = false
     let ultimo: Timeline | null = null
 
     const alMover = (ev: PointerEvent) => {
-      if (!movido && Math.abs(ev.clientX - x0) < 3) return
+      if (!movido && Math.abs(ev.clientX - x0) < 3 && !(conVertical && Math.abs(ev.clientY - y0) >= 6)) return
       movido = true
       ultimo = mover((ev.clientX - x0) / pps, ev)
       setBorrador(ultimo)
@@ -852,7 +858,8 @@ export function TimelineEditor({
         }
         return cambiarTexto(base, id, { duracion: iman(fin + dx, puntos) - x.inicio })
       },
-      undefined
+      undefined,
+      modo === 'mover'
     )
   }
 
@@ -2399,9 +2406,15 @@ export function TimelineEditor({
               <span
                 key={p.id}
                 className={`tl-nombre p-${p.id} ${estado?.oculta ? 'is-oculta' : ''}`}
-                style={p.id === 'encima' && filasEncima > 1 ? { height: filasEncima * ALTO_FILA } : p.id === 'sonidos' && filasSonidos > 1 ? { height: filasSonidos * ALTO_FILA } : undefined}
+                style={p.id === 'texto' && filasTexto > 1 ? { height: filasTexto * ALTO_FILA } : p.id === 'encima' && filasEncima > 1 ? { height: filasEncima * ALTO_FILA } : p.id === 'sonidos' && filasSonidos > 1 ? { height: filasSonidos * ALTO_FILA } : undefined}
               >
-                {p.id === 'encima' && filasEncima > 1 ? (
+                {p.id === 'texto' && filasTexto > 1 ? (
+                  <span className="tl-nombre-texto tl-nombre-filas" title="Varias pistas de texto: arrastra un rótulo arriba o abajo para encimarlo con otro.">
+                    {Array.from({ length: filasTexto }, (_, i) => (
+                      <i key={i}>Texto {filasTexto - i}</i>
+                    ))}
+                  </span>
+                ) : p.id === 'encima' && filasEncima > 1 ? (
                   <span className="tl-nombre-texto tl-nombre-filas" title="Varias pistas de video encima: arrastra una capa arriba o abajo para cambiarla de pista. La de arriba tapa a las demás.">
                     {Array.from({ length: filasEncima }, (_, i) => (
                       <i key={i}>Encima {filasEncima - i}</i>
