@@ -124,6 +124,23 @@ try {
   assert.deepEqual(palabrasDe(rot2.texto), ['No', 'es', 'timidez,'])
   assert.deepEqual(partesClave(rot2.texto), [{ texto: 'No es ', clave: false }, { texto: 'timidez', clave: true }, { texto: ',', clave: false }])
   console.log('rótulo y palabras resaltadas ✓')
+  // Fundidos de un sonido suelto: la ganancia sube y baja, se guardan, y al dividir cada pedazo se queda su borde.
+  const TF = await import('../src/shared/timeline.ts')
+  assert.equal(TF.gananciaFundido(0, 4, 1, 1), 0)
+  assert.equal(TF.gananciaFundido(0.5, 4, 1, 1), 0.5)
+  assert.equal(TF.gananciaFundido(2, 4, 1, 1), 1)
+  assert.equal(TF.gananciaFundido(3.5, 4, 1, 1), 0.5)
+  assert.equal(TF.gananciaFundido(2, 4), 1)
+  const tlFun = TF.normalizarTimeline({ version: 1, clips: [{ id: 'c', fuente: 'principal', entrada: 0, salida: 10 }], textos: [],
+    sonidos: [{ id: 's', inicio: 1, duracion: 4, archivo: 'media/x.wav', nombre: 'X', entra: 1, sale: 9 }] }, 10)
+  assert.equal(tlFun.sonidos[0].entra, 1)
+  assert.equal(tlFun.sonidos[0].sale, 4)
+  const divF = TF.dividirSonido(tlFun, 's', 3)
+  assert.equal(divF.timeline.sonidos[0].entra, 1)
+  assert.equal(divF.timeline.sonidos[0].sale, undefined)
+  assert.equal(divF.timeline.sonidos[1].entra, undefined)
+  assert.equal(divF.timeline.sonidos[1].sale, 4 > 2 ? 2 : 4)
+  console.log('fundidos del sonido suelto ✓')
   console.log('prueba audio: ok')
 } finally {
   rmSync(dir, { recursive: true, force: true })

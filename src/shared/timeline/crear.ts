@@ -330,6 +330,8 @@ export function normalizarSonidos(entrada: unknown, total: number): SonidoTL[] {
       ...(typeof s.desde === 'number' && s.desde > 0.001 ? { desde: Math.round(s.desde * 1000) / 1000 } : {}),
       ...(typeof s.largo === 'number' && s.largo > 0 ? { largo: Math.round(s.largo * 1000) / 1000 } : {}),
       ...(typeof s.deClip === 'string' && s.deClip ? { deClip: s.deClip } : {}),
+      ...(typeof s.entra === 'number' && s.entra > 0.005 ? { entra: Math.round(pinza(s.entra, 0, Math.min(5, s.duracion)) * 100) / 100 } : {}),
+      ...(typeof s.sale === 'number' && s.sale > 0.005 ? { sale: Math.round(pinza(s.sale, 0, Math.min(5, s.duracion)) * 100) / 100 } : {}),
       ...(typeof s.volumen === 'number' && Number.isFinite(s.volumen) && Math.abs(s.volumen - VOLUMEN_SONIDO) > 1e-3 ? { volumen: pinza(s.volumen, 0, 1.5) } : {})
     })
   }

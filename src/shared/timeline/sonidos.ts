@@ -28,6 +28,20 @@ export interface SonidoTL {
   largo?: number
   /** Si es el sonido separado de un clip de video: su id (para volver a unirlo). */
   deClip?: string
+  /** Segundos en que entra subiendo desde el silencio (0 a MAX_FUNDIDO_SONIDO); sin él, entra de golpe. */
+  entra?: number
+  /** Segundos en que sale bajando al silencio (0 a MAX_FUNDIDO_SONIDO); sin él, corta de golpe. */
+  sale?: number
+}
+
+export const MAX_FUNDIDO_SONIDO = 5
+
+/** Cuánto suena (0 a 1) un sonido con fundidos, `t` segundos después de empezar. Igual que el `afade` del MP4. */
+export function gananciaFundido(t: number, duracion: number, entra = 0, sale = 0): number {
+  let g = 1
+  if (entra > 0.005 && t < entra) g = Math.min(g, Math.max(0, t / entra))
+  if (sale > 0.005 && t > duracion - sale) g = Math.min(g, Math.max(0, (duracion - t) / sale))
+  return g
 }
 
 export const VOLUMEN_SONIDO = 0.6
@@ -69,9 +83,12 @@ export function dividirSonido(tl: Timeline, id: string, t: number): { timeline: 
   if (primero < DURACION_MINIMA || s.duracion - primero < DURACION_MINIMA) return { timeline: tl }
   // Los dos recuerdan lo que dura el archivo: el primero se puede volver a alargar hasta donde iba.
   const largo = s.largo ?? (s.desde ?? 0) + s.duracion
-  const nuevo: SonidoTL = { ...s, id: nuevoId('sonido'), inicio: t, duracion: s.duracion - primero, desde: (s.desde ?? 0) + primero, largo }
+  // El fundido de entrada se queda en el primer pedazo y el de salida en el segundo: el corte no se nota.
+  const { sale: _sale, ...sinSale } = s
+  const { entra: _entra, ...sinEntra } = s
+  const nuevo: SonidoTL = { ...sinEntra, id: nuevoId('sonido'), inicio: t, duracion: s.duracion - primero, desde: (s.desde ?? 0) + primero, largo }
   const sonidos = normalizarSonidos(
-    tl.sonidos!.flatMap((x) => (x.id === id ? [{ ...x, duracion: primero, largo }, nuevo] : [x])),
+    tl.sonidos!.flatMap((x) => (x.id === id ? [{ ...sinSale, duracion: primero, largo }, nuevo] : [x])),
     duracionTimeline(tl)
   )
   return { timeline: { ...tl, sonidos }, id: nuevo.id }

@@ -78,6 +78,7 @@ import {
   insertarClip,
   TIPO_ARRASTRE_MEDIO,
   SONIDOS_INCLUIDOS,
+  MAX_FUNDIDO_SONIDO,
   TIPOS_SONIDO,
   VOLUMEN_SONIDO,
   cambiarFiltros,
@@ -4393,6 +4394,22 @@ export function TimelineEditor({
                   onCambio={(v) => deslizar(cambiarSonido(timeline, sonidoElegido.id, { volumen: v }))}
                 />
               </span>
+              {(['entra', 'sale'] as const).map((k) => (
+                <span key={k}>
+                  {k === 'entra' ? 'Entra fundiéndose' : 'Sale fundiéndose'}
+                  <ValorArrastrable
+                    nombre={k === 'entra' ? 'Entra fundiéndose' : 'Sale fundiéndose'}
+                    valor={sonidoElegido[k] ?? 0}
+                    min={0}
+                    max={Math.min(MAX_FUNDIDO_SONIDO, sonidoElegido.duracion)}
+                    paso={0.05}
+                    formato={(v) => (v ? `${v.toFixed(1)} s` : 'no')}
+                    porDefecto={0}
+                    onEmpezar={empezarAjuste}
+                    onCambio={(v) => deslizar(cambiarSonido(timeline, sonidoElegido.id, { [k]: v }))}
+                  />
+                </span>
+              ))}
             </div>
             <span className="tl-dim">
               {tc(sonidoElegido.inicio)} · {sonidoElegido.duracion.toFixed(1)} s
