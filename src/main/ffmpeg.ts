@@ -1,5 +1,8 @@
 import { execFile, spawn, spawnSync } from 'node:child_process'
 import { promisify } from 'node:util'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const exec = promisify(execFile)
 
@@ -81,6 +84,43 @@ export function codificadorH264(): Promise<string> {
     return 'libx264'
   })()
   return codificador
+}
+
+/**
+ * La decodificación por la tarjeta gráfica para leer los videos de entrada: D3D11VA en Windows, VideoToolbox en Mac. Se
+ * prueba una vez por sesión con un video corto; si no funciona, o si RECORTE_DECODIFICAR=cpu, no se usa (decodifica el
+ * procesador, como siempre). Los cuadros vuelven a la memoria normal, así que los filtros no cambian.
+ */
+let decodificadorGpu: Promise<string[]> | null = null
+export function argsDecodificarGpu(): Promise<string[]> {
+  if (decodificadorGpu) return decodificadorGpu
+  if ((process.env.RECORTE_DECODIFICAR ?? '').toLowerCase() === 'cpu') return (decodificadorGpu = Promise.resolve([]))
+  const candidatos = process.platform === 'win32' ? ['d3d11va', 'dxva2'] : process.platform === 'darwin' ? ['videotoolbox'] : []
+  decodificadorGpu = (async () => {
+    if (!candidatos.length) return []
+    const dir = mkdtempSync(join(tmpdir(), 'recorte-hw-'))
+    const clip = join(dir, 'prueba.mp4')
+    const correr = (args: string[]) =>
+      new Promise<boolean>((resolver) => {
+        const p = spawn(rutaFfmpeg(), ['-v', 'error', ...args], { windowsHide: true })
+        const reloj = setTimeout(() => p.kill(), 30_000)
+        p.on('error', () => resolver(false))
+        p.on('close', (codigo) => {
+          clearTimeout(reloj)
+          resolver(codigo === 0)
+        })
+      })
+    try {
+      if (!(await correr(['-y', '-f', 'lavfi', '-i', 'testsrc2=s=1280x720:d=0.5:r=30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', clip]))) return []
+      for (const nombre of candidatos) {
+        if (await correr(['-hwaccel', nombre, '-i', clip, '-f', 'null', '-'])) return ['-hwaccel', nombre]
+      }
+      return []
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })()
+  return decodificadorGpu
 }
 
 /** Los argumentos de cada codificador, con una calidad parecida a libx264 con ese `crf` (preset veryfast). */

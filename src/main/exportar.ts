@@ -106,7 +106,7 @@ import type { Project } from '../shared/types'
 
 /** Igual que en el monitor (`DUCKING_FACTOR` de la interfaz): la música baja a un cuarto con voz. */
 const DUCKING_FACTOR = 0.25
-import { A_BT709, argsH264, codificadorH264, ETIQUETAS_BT709, haySetparamsUbicacionColor, hayTransicionXfade, probeVideo, rutaFfmpeg } from './ffmpeg'
+import { A_BT709, argsDecodificarGpu, argsH264, codificadorH264, ETIQUETAS_BT709, haySetparamsUbicacionColor, hayTransicionXfade, probeVideo, rutaFfmpeg } from './ffmpeg'
 import { hayPintorMotor, pintarVideoMotor, type FuenteMotor, type PedidoVideoMotor } from './motor/videoMotor'
 import { hayFotografoTextos, pintarTextosMotor } from './motor/textosMotor'
 import { faltanEnCapas, faltanEnTimeline } from '../shared/motor/escena'
@@ -486,8 +486,12 @@ async function exportarTimelineAhora(
   /** La carpeta del usuario donde dejar el MP4 (si no, `salidas/` del proyecto). */
   destino?: string,
   /** Interno: la segunda vuelta cuando el motor falló a medio pintar (la imagen, por el camino de siempre). */
-  sinVideoMotor = false
+  sinVideoMotor = false,
+  /** Interno: la segunda vuelta cuando FFmpeg falló leyendo con la tarjeta gráfica (se lee con el procesador). */
+  sinDecodificarGpu = false
 ): Promise<ResultadoRender> {
+  // Leer los videos de entrada con la tarjeta gráfica (si la hay): el procesador queda para los filtros.
+  const decodificarGpu = sinDecodificarGpu ? [] : await argsDecodificarGpu()
   let principalConAudio = true
   try {
     principalConAudio = (await probeVideo(proyecto.source.path)).hasAudio
@@ -714,7 +718,7 @@ async function exportarTimelineAhora(
     // Con la imagen pintada por el motor, la fuente solo se abre si de ella sale el sonido del clip.
     const leer = !videoMotor || (conAudio && f.conAudio && !t.clip.mudo && !rampa)
     if (leer && f.tipo === 'imagen') entradas.push('-loop', '1', '-framerate', String(fps), '-t', largo.toFixed(3), '-i', f.ruta)
-    else if (leer) entradas.push('-ss', t.clip.entrada.toFixed(3), '-t', (rampa ? t.clip.salida - t.clip.entrada : largo * vel).toFixed(3), '-i', f.ruta)
+    else if (leer) entradas.push(...(f.tipo === 'video' ? decodificarGpu : []), '-ss', t.clip.entrada.toFixed(3), '-t', (rampa ? t.clip.salida - t.clip.entrada : largo * vel).toFixed(3), '-i', f.ruta)
     const iv = leer ? n++ : -1
     // La cadena de imagen del clip; con el motor no hace falta (la imagen ya viene pintada) y se descarta.
     const vid: string[] = videoMotor ? [] : partes
@@ -1375,6 +1379,12 @@ async function exportarTimelineAhora(
         return
       }
       for (const ruta of Object.values(capasTexto)) rmSync(ruta, { force: true })
+      if (codigo !== 0 && decodificarGpu.length && !opciones.soloAudio) {
+        console.warn('[decodificar] FFmpeg falló leyendo con la tarjeta gráfica; exporto leyendo con el procesador:', error.trim().slice(-300))
+        rmSync(salida, { force: true })
+        void exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, sinVideoMotor, true).then(terminar)
+        return
+      }
       if (codigo !== 0) {
         terminar({ ok: false, error: error.trim() || `FFmpeg terminó con código ${codigo}.` })
         return
