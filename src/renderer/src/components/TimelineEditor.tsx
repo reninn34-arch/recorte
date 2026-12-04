@@ -832,8 +832,8 @@ export function TimelineEditor({
     const puntos = puntosIman(base, id)
     const fin = x.inicio + x.duracion
     const y0 = e.clientY
-    // La pista más alta a la que puede subir: una libre sobre las que ya usan los demás textos.
-    const tope = Math.min(PISTAS_TEXTO, Math.max(1, ...base.textos.filter((t) => t.id !== id).map((t) => t.pista ?? 1)) + 1)
+    // La pista más alta a la que puede subir: una libre sobre las que ya se usan (incluida la suya).
+    const tope = Math.min(PISTAS_TEXTO, Math.max(1, ...base.textos.map((t) => t.pista ?? 1)) + 1)
     arrastrar(
       e,
       (dx, ev) => {
