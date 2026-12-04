@@ -98,26 +98,37 @@ export function argsDecodificarGpu(): Promise<string[]> {
   const candidatos = process.platform === 'win32' ? ['d3d11va', 'dxva2'] : process.platform === 'darwin' ? ['videotoolbox'] : []
   decodificadorGpu = (async () => {
     if (!candidatos.length) return []
-    const dir = mkdtempSync(join(tmpdir(), 'recorte-hw-'))
-    const clip = join(dir, 'prueba.mp4')
-    const correr = (args: string[]) =>
-      new Promise<boolean>((resolver) => {
-        const p = spawn(rutaFfmpeg(), ['-v', 'error', ...args], { windowsHide: true })
-        const reloj = setTimeout(() => p.kill(), 30_000)
-        p.on('error', () => resolver(false))
-        p.on('close', (codigo) => {
-          clearTimeout(reloj)
-          resolver(codigo === 0)
-        })
-      })
+    let dir = ''
     try {
+      dir = mkdtempSync(join(tmpdir(), 'recorte-hw-'))
+      const clip = join(dir, 'prueba.mp4')
+      const correr = (args: string[]) =>
+        new Promise<boolean>((resolver) => {
+          const p = spawn(rutaFfmpeg(), ['-v', 'error', ...args], { windowsHide: true })
+          const reloj = setTimeout(() => p.kill(), 30_000)
+          p.on('error', () => {
+            clearTimeout(reloj)
+            resolver(false)
+          })
+          p.on('close', (codigo) => {
+            clearTimeout(reloj)
+            resolver(codigo === 0)
+          })
+        })
       if (!(await correr(['-y', '-f', 'lavfi', '-i', 'testsrc2=s=1280x720:d=0.5:r=30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', clip]))) return []
       for (const nombre of candidatos) {
         if (await correr(['-hwaccel', nombre, '-i', clip, '-f', 'null', '-'])) return ['-hwaccel', nombre]
       }
       return []
+    } catch {
+      // Sin carpeta temporal o con cualquier otro fallo: se lee con el procesador, sin romper la exportación.
+      return []
     } finally {
-      rmSync(dir, { recursive: true, force: true })
+      try {
+        if (dir) rmSync(dir, { recursive: true, force: true })
+      } catch {
+        // La limpieza no cambia el resultado de la prueba.
+      }
     }
   })()
   return decodificadorGpu

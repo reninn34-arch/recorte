@@ -491,7 +491,7 @@ async function exportarTimelineAhora(
   sinDecodificarGpu = false
 ): Promise<ResultadoRender> {
   // Leer los videos de entrada con la tarjeta gráfica (si la hay): el procesador queda para los filtros.
-  const decodificarGpu = sinDecodificarGpu ? [] : await argsDecodificarGpu()
+  const decodificarGpu = sinDecodificarGpu || opciones.soloAudio ? [] : await argsDecodificarGpu()
   let principalConAudio = true
   try {
     principalConAudio = (await probeVideo(proyecto.source.path)).hasAudio
@@ -1379,10 +1379,12 @@ async function exportarTimelineAhora(
         return
       }
       for (const ruta of Object.values(capasTexto)) rmSync(ruta, { force: true })
-      if (codigo !== 0 && decodificarGpu.length && !opciones.soloAudio) {
+      if (codigo !== 0 && decodificarGpu.length) {
         console.warn('[decodificar] FFmpeg falló leyendo con la tarjeta gráfica; exporto leyendo con el procesador:', error.trim().slice(-300))
-        rmSync(salida, { force: true })
-        void exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, sinVideoMotor, true).then(terminar)
+        // FFmpeg usa -y: la segunda vuelta reescribe la salida, sin borrar antes una exportación anterior.
+        exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, sinVideoMotor, true).then(terminar, (e) =>
+          terminar({ ok: false, error: e instanceof Error ? e.message : String(e) })
+        )
         return
       }
       if (codigo !== 0) {
