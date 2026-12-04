@@ -2541,7 +2541,7 @@ button { cursor: pointer; }
 .mezclador-nombre { font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 /* La onda del sonido de un clip de video, en la mitad de abajo del bloque (sobre las miniaturas). */
 .tl-clip > .tl-onda { top: 45%; height: 55%; inset: auto 0 0 0; color: #b9c6ffcc; mix-blend-mode: screen; }
-.tl-carril.sonidos.con-filas { background-image: repeating-linear-gradient(to bottom, transparent 0 29px, var(--line) 29px 30px); }
+.tl-carril.texto.con-filas, .tl-carril.sonidos.con-filas { background-image: repeating-linear-gradient(to bottom, transparent 0 29px, var(--line) 29px 30px); }
 /* Zonas tapadas del clip (difuminar o negro), en el monitor y en el inspector. */
 .monitor-zona { position: absolute; pointer-events: none; overflow: hidden; }
 .monitor-zona.is-negro { background: #000; }

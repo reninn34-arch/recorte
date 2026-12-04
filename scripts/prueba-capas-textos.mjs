@@ -523,4 +523,14 @@ async function exportar(timeline, nombre) {
   assert.equal(r.timeline.textos[0].claves.tamano.length, 2)
   assert.equal(r.timeline.textos[0].claves.tamano[1].curva, 'frena')
 }
+// Pistas de texto: se guardan de la 2 en adelante, con tope, y la 1 no se guarda.
+{
+  const a = anadirTexto(base, 0).timeline
+  const idT = a.textos[0].idT
+  const en2 = cambiarTexto(a, idT, { pista: 2 })
+  assert.equal(en2.textos[0].pista, 2)
+  assert.equal(normalizarTimeline(JSON.parse(JSON.stringify(en2)), 3, medios).textos[0].pista, 2)
+  assert.equal(cambiarTexto(en2, idT, { pista: 99 }).textos[0].pista, 4)
+  assert.equal('pista' in cambiarTexto(en2, idT, { pista: 1 }).textos[0], false)
+}
 console.log('prueba-capas-textos: todo bien')

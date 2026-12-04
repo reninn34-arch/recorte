@@ -126,6 +126,7 @@ import {
   quitarClaveVolumen,
   valorClave,
   PISTAS_SONIDOS,
+  PISTAS_TEXTO,
   deslizarContenido,
   desplazarClip,
   type ColorMarcador, unirAudio, dividirSonido, dividirVoz, dividirMusica, cambiarTramoMusica, borrarTramoMusica, tramosMusica,
@@ -561,6 +562,14 @@ export function TimelineEditor({
   // Los sonidos también van en varias pistas (las usadas y una libre arriba), para encimar efectos.
   const filasSonidos = Math.min(PISTAS_SONIDOS, Math.max(1, ...(tl.sonidos ?? []).map((s) => s.pista ?? 1)) + (tl.sonidos?.length ? 1 : 0))
   const sonidosRef = useRef<HTMLDivElement | null>(null)
+  // Los textos también van en varias pistas (las usadas y una libre arriba), para encimar rótulos.
+  const filasTexto = Math.min(PISTAS_TEXTO, Math.max(1, ...tl.textos.map((x) => x.pista ?? 1)) + (tl.textos.length ? 1 : 0))
+  const textoCarrilRef = useRef<HTMLDivElement | null>(null)
+  const pistaTextoEn = (clientY: number): number => {
+    const caja = textoCarrilRef.current?.getBoundingClientRect()
+    if (!caja) return 1
+    return Math.min(filasTexto, Math.max(1, filasTexto - Math.floor((clientY - caja.top) / ALTO_FILA)))
+  }
   const pistaSonidoEn = (clientY: number): number => {
     const caja = sonidosRef.current?.getBoundingClientRect()
     if (!caja) return 1
@@ -827,14 +836,15 @@ export function TimelineEditor({
     const fin = x.inicio + x.duracion
     arrastrar(
       e,
-      (dx) => {
+      (dx, ev) => {
         if (modo === 'mover') {
           let inicio = x.inicio + dx
           const pegadoInicio = iman(inicio, puntos)
           const pegadoFin = iman(inicio + x.duracion, puntos)
           if (pegadoInicio !== inicio) inicio = pegadoInicio
           else if (pegadoFin !== inicio + x.duracion) inicio = pegadoFin - x.duracion
-          return cambiarTexto(base, id, { inicio })
+          // Arriba o abajo cambia de pista de texto.
+          return cambiarTexto(base, id, { inicio, pista: pistaTextoEn(ev.clientY) })
         }
         if (modo === 'inicio') {
           const inicio = Math.min(iman(x.inicio + dx, puntos), fin - DURACION_MINIMA)
@@ -2679,12 +2689,21 @@ export function TimelineEditor({
               })}
             </div>
 
-            <div className={`tl-carril texto ${clasePista('texto')}`} onPointerDown={arrastrarCabezal}>
+            <div
+              ref={textoCarrilRef}
+              className={`tl-carril texto ${filasTexto > 1 ? 'con-filas' : ''} ${clasePista('texto')}`}
+              style={filasTexto > 1 ? { height: filasTexto * ALTO_FILA } : undefined}
+              onPointerDown={arrastrarCabezal}
+            >
               {tl.textos.map((x) => (
                 <div
                   key={x.id}
                   className={`tl-rotulo ${elegido?.id === x.id || enVarios(x.id) ? 'is-elegido' : ''} ${x.oculto ? 'is-oculto' : ''} ${x.bloqueado ? 'is-bloqueado' : ''}`}
-                  style={{ left: x.inicio * pps, width: Math.max(4, x.duracion * pps) }}
+                  style={{
+                    left: x.inicio * pps,
+                    width: Math.max(4, x.duracion * pps),
+                    ...(filasTexto > 1 ? { top: (filasTexto - Math.min(filasTexto, x.pista ?? 1)) * ALTO_FILA + 3, bottom: 'auto', height: ALTO_FILA - 7 } : {})
+                  }}
                   onContextMenu={(e) => menuDe(e, { tipo: 'texto', id: x.id })}
                     onPointerDown={(e) => sumar(e, { tipo: 'texto', id: x.id }) || arrastrarTexto(e, x.id, 'mover')}
                   onDoubleClick={() => textoRef.current?.select()}
