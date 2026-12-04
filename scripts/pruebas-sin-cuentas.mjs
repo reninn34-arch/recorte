@@ -37,6 +37,7 @@ const PRUEBAS = [
   'capas-textos',
   'orden-larga',
   'zona',
+  'croma',
   'sonido',
   'ancla',
   'estabilizar',

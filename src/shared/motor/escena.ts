@@ -336,8 +336,9 @@ export function escenaEn(tl: Timeline, t: number, o: OpcionesEscena): Escena {
  * Lo que el motor aún no pinta igual de las capas de encima (vacío si todas). Hoy las pinta todas, también con
  * efectos y en la escena 2.5D; queda para lo que se añada a las capas y el motor aún no sepa.
  */
-export function faltanEnCapas(_tl: Timeline): string[] {
-  return []
+export function faltanEnCapas(tl: Timeline): string[] {
+  // El chroma key de una capa lo pone FFmpeg (chromakey + lut3d): con alguna, las capas van por FFmpeg.
+  return (tl.capas ?? []).some((c) => c.croma) ? ['chroma key'] : []
 }
 
 /**

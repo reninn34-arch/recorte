@@ -70,6 +70,9 @@ import {
   soloTramo,
   curvasColor,
   cuboDeZona,
+  cuboDeDerrame,
+  filtrosCroma,
+  hayDerrame,
   filtrosSonido,
   zonaColorActiva,
   ajustesDeCapa,
@@ -1082,6 +1085,16 @@ async function exportarTimelineAhora(
       : ''
     // La opacidad y el desenfoque animados: FFmpeg recibe su valor en cada cuadro (sendcmd), sin calcular píxel a píxel.
     const animados = ordenesCapa(carpeta, timeline, c, i, fps, anchoC)
+    // Chroma key: el color elegido pasa a transparente (chromakey) y se le quita el derrame (lut3d), antes de escalar.
+    let croma = ''
+    if (c.croma) {
+      let cubo: string | null = null
+      if (hayDerrame(c.croma)) {
+        cubo = `croma-${i}.cube`
+        writeFileSync(join(carpeta, cubo), cuboDeDerrame(c.croma), 'utf8')
+      }
+      croma = filtrosCroma(c.croma, cubo)
+    }
     // Volteada (espejo) y recortada: lo recortado queda transparente, con la capa del mismo tamaño (como el monitor).
     const voltear = `${c.voltearH ? ',hflip' : ''}${c.voltearV ? ',vflip' : ''}`
     const rc = c.recorte
@@ -1102,11 +1115,11 @@ async function exportarTimelineAhora(
     const despues = `${giro}${animados.opacidad}${animados.desenfoque ?? desenfoque(desenfoqueCapa(timeline, c), anchoC)},setpts=PTS+${c.inicio.toFixed(3)}/TB[capa${i}]`
     if (!marco) {
       partes.push(
-        `[${k}:v]setpts=PTS-STARTPTS,fps=${fps},format=rgba${animados.ordenes}${voltear}${fundido},scale=w='max(2,trunc(${anchoC}*${en(ex.ancho, 't')}*${en(ex.escala, 't')}/2)*2)':h=-2:eval=frame:flags=bicubic${recorte}${despues}`
+        `[${k}:v]setpts=PTS-STARTPTS,fps=${fps},format=rgba${croma}${animados.ordenes}${voltear}${fundido},scale=w='max(2,trunc(${anchoC}*${en(ex.ancho, 't')}*${en(ex.escala, 't')}/2)*2)':h=-2:eval=frame:flags=bicubic${recorte}${despues}`
       )
     } else {
       // A su tamaño de trabajo, volteada y recortada; con sus esquinas, su borde y su sombra; y luego a su tamaño.
-      partes.push(`[${k}:v]setpts=PTS-STARTPTS,fps=${fps},format=rgba${animados.ordenes}${voltear},scale=${marco.W}:${marco.H}:flags=bicubic${recorte}[mpre${i}]`)
+      partes.push(`[${k}:v]setpts=PTS-STARTPTS,fps=${fps},format=rgba${croma}${animados.ordenes}${voltear},scale=${marco.W}:${marco.H}:flags=bicubic${recorte}[mpre${i}]`)
       let etiqueta = `mpre${i}`
       let j = 0
       if (marco.mascara) {

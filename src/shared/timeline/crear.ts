@@ -4,6 +4,7 @@ import { ANIMAR_CAPA, type CapaTL, DURACIONES_ANIMACION, ENTRADAS_CAPA, MODOS_FU
 import { normalizarClaves, normalizarClavesCapa, normalizarClavesTexto } from './claves'
 import { type AjustesClip, type ClipTL, FUENTE_PRINCIPAL, LIMITES_AJUSTES, MAX_FUNDIDO, normalizarZonas, TRANSICIONES } from './clips'
 import { normalizarCurvas, normalizarLut } from './color'
+import { normalizarCroma } from './croma'
 import { FILTROS, type FiltrosTL, normalizarAjustesCapa, normalizarMarcadores, normalizarMulticam, normalizarPortada, type SubtitulosHF, type Timeline } from './documento'
 import { FUENTE_NEGRO, MAX_IMAGEN } from './editar'
 import { duracionTimeline, tramos, ubicar } from './leer'
@@ -295,6 +296,7 @@ export function normalizarCapas(entrada: unknown, total: number, medios: Record<
       ...(c.roto && typeof c.roto.clip === 'string' && c.roto.clip ? { roto: { clip: c.roto.clip.slice(0, 80), ...(typeof c.roto.clave === 'string' && c.roto.clave ? { clave: c.roto.clave.slice(0, 40) } : {}) } } : {}),
       ...(typeof c.profundidad === 'number' && Number.isFinite(c.profundidad) ? { profundidad: Math.round(pinza(c.profundidad, 0, 1) * 100) / 100 } : {}),
       ...(num(c.desenfoque, 0) > 0.005 ? { desenfoque: Math.round(pinza(num(c.desenfoque, 0), 0, 1) * 100) / 100 } : {}),
+      ...(normalizarCroma(c.croma) ? { croma: normalizarCroma(c.croma) } : {}),
       ...(c.fusion && MODOS_FUSION.some((m) => m.id === c.fusion) ? { fusion: c.fusion } : {}),
       ...(normalizarSigue(c.sigue) ? { sigue: normalizarSigue(c.sigue) } : {}),
       ...(normalizarRecorte(c.recorte) ? { recorte: normalizarRecorte(c.recorte) } : {}),

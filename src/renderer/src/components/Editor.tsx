@@ -82,6 +82,8 @@ export function Editor({
       return null
     }
   })
+  // La capa a la que se le está eligiendo el color del chroma key con el gotero.
+  const [goteroCapa, setGoteroCapa] = useState<string | null>(null)
   const elegir = useCallback((e: Elegido) => setElegido(e), [])
   const timeline = proyecto.timeline ?? timelineVacia()
   const historial = useHistorial(timeline, onCambiarTimeline, proyecto.id)
@@ -645,6 +647,8 @@ export function Editor({
               vistaPrevia={vistaPrevia}
               varios={varios}
               onVarios={setVarios}
+              gotero={goteroCapa}
+              onGotero={setGoteroCapa}
             />
           </div>
           <div className="ed-transporte" ref={setPanelTransporte} />
@@ -842,6 +846,8 @@ export function Editor({
         }}
         onCambiarArchivo={(clipId) => void cambiarArchivo(clipId)}
         onQuitarFondo={(capaId) => void quitarFondo(capaId)}
+        gotero={goteroCapa}
+        onGotero={setGoteroCapa}
         onCongelar={() => void congelar()}
         onSepararAudio={(clipId) => void separarAudioDe(clipId)}
         onPalabrasDeVoces={(archivos) => window.recorte.palabrasDeVoces(proyecto.id, archivos)}
