@@ -1375,11 +1375,11 @@ async function exportarTimelineAhora(
         console.warn('[motor] no pude pintar con el motor; exporto como siempre:', falloMotor)
         for (const ruta of Object.values(capasTexto)) rmSync(ruta, { force: true })
         rmSync(salida, { force: true })
-        void exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, true).then(terminar)
+        void exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, true, sinDecodificarGpu).then(terminar)
         return
       }
       for (const ruta of Object.values(capasTexto)) rmSync(ruta, { force: true })
-      if (codigo !== 0 && decodificarGpu.length) {
+      if (codigo !== 0 && decodificarGpu.length && !resuelto) {
         console.warn('[decodificar] FFmpeg falló leyendo con la tarjeta gráfica; exporto leyendo con el procesador:', error.trim().slice(-300))
         // FFmpeg usa -y: la segunda vuelta reescribe la salida, sin borrar antes una exportación anterior.
         exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, sinVideoMotor, true).then(terminar, (e) =>
