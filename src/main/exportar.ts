@@ -676,7 +676,7 @@ async function exportarTimelineAhora(
     }
   }
   // Los rótulos iban a ir con el motor: sin él, otra vez por el camino de siempre.
-  if (textosVivos && !motor) return exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, true)
+  if (textosVivos && !motor) return exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, true, sinDecodificarGpu)
   const videoMotor = motor !== null
   /** Cuánto lleva FFmpeg (0 a 1) en el avance de toda la exportación: con el motor, va después de pintar. */
   const avanceFfmpeg = (x: number) => antesDelVideo + (1 - antesDelVideo) * x
