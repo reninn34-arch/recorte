@@ -54,6 +54,25 @@ colores.forEach((c, i) => {
 console.log(`  alfa: diferencia máxima ${maxAlfa.toFixed(1)}/255 · derrame: ${maxColor.toFixed(1)}/255`)
 assert.ok(maxAlfa <= 10, `el alfa del monitor y el del MP4 coinciden (diferencia ${maxAlfa})`)
 assert.ok(maxColor <= 6, `el derrame del monitor y el del MP4 coinciden (diferencia ${maxColor})`)
+
+// Píxeles sueltos (ruido): chromakey promedia la distancia con la de sus 8 vecinos, y el monitor también.
+const R = 48
+const ruido = Buffer.alloc(R * R * 3)
+for (let i = 0; i < R * R; i++) {
+  const verde = azar() < 0.7
+  ruido.set(verde ? [Math.round(azar() * 80), 140 + Math.round(azar() * 115), Math.round(azar() * 100)] : [0, 1, 2].map(() => Math.round(azar() * 255)), i * 3)
+}
+const salRuido = ff(['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${R}x${R}`, '-i', '-', '-vf', `format=rgba${filtrosCroma({ ...croma, derrame: 0 }, null)}`, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], { input: ruido, maxBuffer: 1 << 26 })
+let maxVec = 0
+for (let y = 1; y < R - 1; y++)
+  for (let x = 1; x < R - 1; x++) {
+    const vec = []
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) vec.push(ruido.subarray(((y + dy) * R + x + dx) * 3, ((y + dy) * R + x + dx) * 3 + 3))
+    const q = ruido.subarray((y * R + x) * 3, (y * R + x) * 3 + 3)
+    maxVec = Math.max(maxVec, Math.abs(salRuido[(y * R + x) * 4 + 3] - alfaCroma(q[0], q[1], q[2], croma, vec) * 255))
+  }
+console.log(`  alfa con vecinos 3×3: diferencia máxima ${maxVec.toFixed(1)}/255`)
+assert.ok(maxVec <= 12, `el alfa con vecindad coincide también en píxeles sueltos (diferencia ${maxVec})`)
 assert.ok(hayDerrame(croma) && !hayDerrame({ ...croma, derrame: 0 }), 'sin derrame no se hace LUT')
 
 // ----- 2) Exportar de verdad -----
@@ -63,21 +82,29 @@ ff(['-f', 'lavfi', '-i', 'color=c=0x808080:s=640x360:d=3:r=30', '-c:v', 'libx264
 // Una toma en pantalla verde (con una franja más oscura, la sombra) y un cuadro rojo en medio.
 const toma = join(dir, 'media', 'verde.mp4')
 ff(['-f', 'lavfi', '-i', 'color=c=0x1fb83a:s=320x180:d=3:r=30', '-vf', 'drawbox=x=0:y=0:w=60:h=180:color=0x0f6a22:t=fill,drawbox=x=120:y=60:w=80:h=60:color=0xd02828:t=fill', '-c:v', 'libx264', '-pix_fmt', 'yuv444p', '-crf', '8', toma])
+// Una foto con la mitad izquierda transparente (roja, alfa 0) y la derecha azul opaca: el chroma key no le quita lo transparente.
+ff(['-f', 'lavfi', '-i', 'color=c=0x0000ff:s=160x90,format=rgba', '-vf', 'drawbox=x=0:y=0:w=80:h=90:color=0xff0000@0:t=fill:replace=1', '-frames:v', '1', join(dir, 'media', 'mitad.png')])
 const proyecto = {
   id: 'p',
   name: 'croma',
   source: { path: fondo, width: 640, height: 360, fps: 30, duration: 3 },
   brand: { primary: '#ffffff' },
-  medios: [{ id: 'm1', ruta: toma, tipo: 'video', conAudio: false, nombre: 'verde.mp4', duracion: 3 }]
+  medios: [
+    { id: 'm1', ruta: toma, tipo: 'video', conAudio: false, nombre: 'verde.mp4', duracion: 3 },
+    { id: 'm2', ruta: join(dir, 'media', 'mitad.png'), tipo: 'imagen', conAudio: false, nombre: 'mitad.png', duracion: 0 }
+  ]
 }
 const tl = normalizarTimeline(
   {
     clips: [{ id: 'c1', fuente: 'principal', entrada: 0, salida: 3 }],
     textos: [],
-    capas: [{ id: 'k1', fuente: 'm1', inicio: 0, duracion: 3, x: 0.5, y: 0.5, ancho: 0.5, croma: { color: '#1fb83a', tolerancia: 0.35, suavizado: 0.25, derrame: 0.5 } }]
+    capas: [
+      { id: 'k1', fuente: 'm1', inicio: 0, duracion: 3, x: 0.5, y: 0.5, ancho: 0.5, croma: { color: '#1fb83a', tolerancia: 0.35, suavizado: 0.25, derrame: 0.5 } },
+      { id: 'k2', fuente: 'm2', inicio: 0, duracion: 3, x: 0.85, y: 0.15, ancho: 0.2, croma: { color: '#1fb83a', tolerancia: 0.35, suavizado: 0.25, derrame: 0.5 } }
+    ]
   },
   3,
-  { m1: 3 }
+  { m1: 3, m2: 5 }
 )
 assert.equal(tl.capas[0].croma?.color, '#1fb83a', 'el chroma key sobrevive a normalizar')
 const r = await exportarTimeline(proyecto, tl, dir, { formato: 'original', subtitulos: false }, () => {}, join(dir, 'salidas'))
@@ -89,4 +116,7 @@ const cerca = (c, d, t = 14) => c.every((v, k) => Math.abs(v - d[k]) <= t)
 assert.ok(cerca(color(300, 100), [128, 128, 128]), `el verde deja ver el fondo gris: ${color(300, 100)}`)
 assert.ok(cerca(color(180, 180), [128, 128, 128]), `la franja de sombra verde también se quita: ${color(180, 180)}`)
 assert.ok(cerca(color(317, 177), [208, 40, 40], 20), `lo que no es verde se queda (el cuadro rojo): ${color(317, 177)}`)
+// La foto (128×72 en la esquina de arriba a la derecha, centro en 544, 54): izquierda transparente, derecha azul.
+assert.ok(cerca(color(500, 50), [128, 128, 128]), `lo que ya era transparente sigue transparente: ${color(500, 50)}`)
+assert.ok(cerca(color(580, 50), [0, 0, 255], 20), `lo opaco que no es verde se queda: ${color(580, 50)}`)
 console.log('  croma: ok')

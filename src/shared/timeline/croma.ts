@@ -60,14 +60,30 @@ export function uvPixel(r: number, g: number, b: number): [number, number] {
   return [128 - 0.148223 * r - 0.290993 * g + 0.439216 * b, 128 + 0.439216 * r - 0.367788 * g - 0.071427 * b]
 }
 
-/** Cuánto se ve un píxel (r, g, b de 0 a 255) con el chroma key: 0 transparente, 1 opaco. Es la cuenta de `chromakey`. */
-export function alfaCroma(r: number, g: number, b: number, c: CromaCapa): number {
+/** Qué tan lejos está un píxel (r, g, b de 0 a 255) del color quitado, de 0 a ~0,43: la cuenta de `chromakey`. */
+export function distanciaCroma(r: number, g: number, b: number, c: CromaCapa): number {
   const [kr, kg, kb] = rgbDeHex(c.color)
   const [ku, kv] = uvClave(kr, kg, kb)
   const [u, v] = uvPixel(r, g, b)
-  const diff = Math.sqrt(((u - ku) ** 2 + (v - kv) ** 2) / (255 * 255 * 2))
+  return Math.sqrt(((u - ku) ** 2 + (v - kv) ** 2) / (255 * 255 * 2))
+}
+
+/** De la distancia (ya promediada con los vecinos) a cuánto se ve: 0 transparente, 1 opaco. */
+export function alfaDeDistancia(diff: number, c: CromaCapa): number {
   const { similitud, mezcla } = parametrosCroma(c)
   return mezcla > 0 ? pinza((diff - similitud) / mezcla, 0, 1) : diff > similitud ? 1 : 0
+}
+
+/**
+ * Cuánto se ve un píxel con el chroma key. `chromakey` promedia la distancia del píxel y de sus 8 vecinos (3×3, los
+ * bordes de la imagen se repiten) antes de aplicar los umbrales: `vecinos` son esos píxeles (r, g, b de 0 a 255); sin
+ * ellos, solo cuenta el propio píxel (un color liso).
+ */
+export function alfaCroma(r: number, g: number, b: number, c: CromaCapa, vecinos?: ArrayLike<number>[]): number {
+  if (!vecinos?.length) return alfaDeDistancia(distanciaCroma(r, g, b, c), c)
+  let suma = 0
+  for (const q of vecinos) suma += distanciaCroma(q[0], q[1], q[2], c)
+  return alfaDeDistancia(suma / vecinos.length, c)
 }
 
 /** El canal que domina en el color quitado (0 rojo, 1 verde, 2 azul); -1 si no domina ninguno (amarillo, gris…). */
@@ -104,9 +120,9 @@ export function cuboDeDerrame(c: CromaCapa, lado = 33): string {
   return lineas.join('\n') + '\n'
 }
 
-/** La cadena de FFmpeg del chroma key sobre una entrada rgba (la transparencia y el derrame). `archivoCubo` es el .cube del derrame. */
+/** La cadena de FFmpeg del chroma key sobre una entrada rgba (la transparencia y el derrame; a 4:4:4 para que la vecindad 3×3 sea de píxeles). `archivoCubo` es el .cube del derrame. */
 export function filtrosCroma(c: CromaCapa, archivoCubo: string | null): string {
   const { similitud, mezcla } = parametrosCroma(c)
   const hex = c.color.replace('#', '0x')
-  return `,chromakey=color=${hex}:similarity=${similitud}:blend=${mezcla},format=rgba${archivoCubo ? `,lut3d=file=${archivoCubo}:interp=tetrahedral` : ''}`
+  return `,format=yuva444p,chromakey=color=${hex}:similarity=${similitud}:blend=${mezcla},format=rgba${archivoCubo ? `,lut3d=file=${archivoCubo}:interp=tetrahedral` : ''}`
 }

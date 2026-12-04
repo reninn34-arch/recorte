@@ -19,10 +19,19 @@ out vec4 color;
 void main() {
   vec4 c = texture(imagen, uv);
   vec3 p = clamp(c.rgb, 0.0, 1.0) * 255.0;
-  float u = 128.0 - 0.148223 * p.r - 0.290993 * p.g + 0.439216 * p.b;
-  float v = 128.0 + 0.439216 * p.r - 0.367788 * p.g - 0.071427 * p.b;
-  vec2 d = vec2(u, v) - claveUV;
-  float diff = sqrt(dot(d, d) / (255.0 * 255.0 * 2.0));
+  // Como chromakey: la distancia es la media de la del píxel y sus 8 vecinos (los bordes se repiten).
+  vec2 paso = 1.0 / vec2(textureSize(imagen, 0));
+  float diff = 0.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec3 q = clamp(texture(imagen, uv + vec2(float(i), float(j)) * paso).rgb, 0.0, 1.0) * 255.0;
+      float u = 128.0 - 0.148223 * q.r - 0.290993 * q.g + 0.439216 * q.b;
+      float v = 128.0 + 0.439216 * q.r - 0.367788 * q.g - 0.071427 * q.b;
+      vec2 d = vec2(u, v) - claveUV;
+      diff += sqrt(dot(d, d) / (255.0 * 255.0 * 2.0));
+    }
+  }
+  diff /= 9.0;
   float a = umbral.y > 0.0 ? clamp((diff - umbral.x) / umbral.y, 0.0, 1.0) : (diff > umbral.x ? 1.0 : 0.0);
   vec3 q = p;
   if (derrame.x > -0.5 && derrame.y > 0.0) {
@@ -34,18 +43,24 @@ void main() {
 }`
 
 /** Un cuadro de la capa con el chroma key puesto: lo dibuja con WebGL a partir del video o la foto (que queda oculto). */
-export function LienzoCroma({ croma, fuente }: { croma: CromaCapa; fuente: () => HTMLVideoElement | HTMLImageElement | null }) {
+export function LienzoCroma({ croma, fuente, onFallo }: { croma: CromaCapa; fuente: () => HTMLVideoElement | HTMLImageElement | null; onFallo?: () => void }) {
   const lienzo = useRef<HTMLCanvasElement | null>(null)
   const cromaRef = useRef(croma)
   cromaRef.current = croma
   const fuenteRef = useRef(fuente)
   fuenteRef.current = fuente
+  // Sin WebGL que sirva, la capa avisa para seguir viéndose sin el chroma key (mejor eso que desaparecer).
+  const onFalloRef = useRef(onFallo)
+  onFalloRef.current = onFallo
 
   useEffect(() => {
     const c = lienzo.current
     if (!c) return
     const gl = c.getContext('webgl2', { premultipliedAlpha: false, alpha: true, preserveDrawingBuffer: true })
-    if (!gl) return
+    if (!gl) {
+      onFalloRef.current?.()
+      return
+    }
     let vivo = true
     let cuadro = 0
     const sombra = (tipo: number, codigo: string) => {
@@ -60,6 +75,7 @@ export function LienzoCroma({ croma, fuente }: { croma: CromaCapa; fuente: () =>
     gl.linkProgram(prog)
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
       c.dataset.error = gl.getProgramInfoLog(prog) ?? 'sin WebGL'
+      onFalloRef.current?.()
       return
     }
     gl.useProgram(prog)

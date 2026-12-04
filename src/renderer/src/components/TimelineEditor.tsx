@@ -4314,7 +4314,10 @@ export function TimelineEditor({
                         onPointerDown={empezarAjuste}
                         onChange={(e) => deslizar(cambiarCapa(timeline, capaElegida.id, { croma: { ...capaElegida.croma!, color: e.target.value } }, medidas))}
                       />
-                      <button className="btn small ghost" onClick={() => historial.aplicar(cambiarCapa(timeline, capaElegida.id, { croma: undefined }, medidas))} title="Vuelve a verse todo, el color incluido">
+                      <button className="btn small ghost" onClick={() => {
+                          historial.aplicar(cambiarCapa(timeline, capaElegida.id, { croma: undefined }, medidas))
+                          if (gotero === capaElegida.id) onGotero(null)
+                        }} title="Vuelve a verse todo, el color incluido">
                         Quitar el chroma
                       </button>
                     </>
