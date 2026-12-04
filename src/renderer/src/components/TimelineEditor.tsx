@@ -565,15 +565,6 @@ export function TimelineEditor({
   // Los textos también van en varias pistas (las usadas y una libre arriba), para encimar rótulos.
   const filasTexto = Math.min(PISTAS_TEXTO, Math.max(1, ...tl.textos.map((x) => x.pista ?? 1)) + (tl.textos.length ? 1 : 0))
   const textoCarrilRef = useRef<HTMLDivElement | null>(null)
-  // Las filas que se ven ahora: el arrastre las lee en cada movimiento (la fila libre de arriba aparece durante el gesto).
-  const filasTextoRef = useRef(filasTexto)
-  filasTextoRef.current = filasTexto
-  const pistaTextoEn = (clientY: number): number => {
-    const caja = textoCarrilRef.current?.getBoundingClientRect()
-    if (!caja) return 1
-    const filas = filasTextoRef.current
-    return Math.min(filas, Math.max(1, filas - Math.floor((clientY - caja.top) / ALTO_FILA)))
-  }
   const pistaSonidoEn = (clientY: number): number => {
     const caja = sonidosRef.current?.getBoundingClientRect()
     if (!caja) return 1
@@ -840,6 +831,9 @@ export function TimelineEditor({
     if (!x || x.bloqueado) return
     const puntos = puntosIman(base, id)
     const fin = x.inicio + x.duracion
+    const y0 = e.clientY
+    // La pista más alta a la que puede subir: una libre sobre las que ya usan los demás textos.
+    const tope = Math.min(PISTAS_TEXTO, Math.max(1, ...base.textos.filter((t) => t.id !== id).map((t) => t.pista ?? 1)) + 1)
     arrastrar(
       e,
       (dx, ev) => {
@@ -849,8 +843,12 @@ export function TimelineEditor({
           const pegadoFin = iman(inicio + x.duracion, puntos)
           if (pegadoInicio !== inicio) inicio = pegadoInicio
           else if (pegadoFin !== inicio + x.duracion) inicio = pegadoFin - x.duracion
-          // Arriba o abajo cambia de pista de texto.
-          return cambiarTexto(base, id, { inicio, pista: pistaTextoEn(ev.clientY) })
+          // Arriba o abajo cambia de pista de texto: filas que baja o sube el puntero desde donde lo tomó. No depende de
+          // cuántas filas se ven (la libre de arriba aparece durante el gesto), así que soltar deja la pista que se vio.
+          const pista = Math.min(tope, Math.max(1, (x.pista ?? 1) - Math.round((ev.clientY - y0) / ALTO_FILA)))
+          // Un movimiento casi solo vertical no mueve el rótulo en el tiempo (ni lo pega con el imán).
+          if (Math.abs(dx * pps) < 3) inicio = x.inicio
+          return cambiarTexto(base, id, { inicio, pista })
         }
         if (modo === 'inicio') {
           const inicio = Math.min(iman(x.inicio + dx, puntos), fin - DURACION_MINIMA)
