@@ -526,7 +526,7 @@ async function exportar(timeline, nombre) {
 // Pistas de texto: se guardan de la 2 en adelante, con tope, y la 1 no se guarda.
 {
   const a = anadirTexto(base, 0).timeline
-  const idT = a.textos[0].idT
+  const idT = a.textos[0].id
   const en2 = cambiarTexto(a, idT, { pista: 2 })
   assert.equal(en2.textos[0].pista, 2)
   assert.equal(normalizarTimeline(JSON.parse(JSON.stringify(en2)), 3, medios).textos[0].pista, 2)
