@@ -790,7 +790,9 @@ export function TimelineEditor({
           onAviso?.(motivo)
           return null
         }
-        const r = clipACapa(base, id, segundoEn(ev.clientX), pistaEn(ev.clientY))
+        // Empieza donde estaba el clip más lo que se movió en horizontal, no donde queda el puntero (que puede estar a mitad del clip).
+        const propio = tramos(base).find((t) => t.clip.id === id)
+        const r = clipACapa(base, id, Math.max(0, (propio?.inicio ?? segundoEn(ev.clientX)) + _dx), pistaEn(ev.clientY))
         if (!r) return null
         onElegir({ tipo: 'capa', id: r.id })
         return r.timeline
@@ -894,6 +896,7 @@ export function TimelineEditor({
     // (sin pasar de PISTAS_TEXTO), así que el tope sigue a la fila más alta que ya alcanzó.
     const masAlta = Math.max(1, ...base.textos.map((t) => t.pista ?? 1))
     let alcanzada = masAlta
+    let ultima = x.pista ?? 1
     arrastrar(
       e,
       (dx, ev) => {
@@ -906,7 +909,9 @@ export function TimelineEditor({
           // Arriba o abajo cambia de pista de texto: filas que baja o sube el puntero desde donde lo tomó. No depende de
           // cuántas filas se ven (la libre de arriba aparece durante el gesto), así que soltar deja la pista que se vio.
           const tope = Math.min(PISTAS_TEXTO, alcanzada + 1)
-          const pista = Math.min(tope, Math.max(1, (x.pista ?? 1) - Math.round((ev.clientY - y0) / ALTO_FILA)))
+          // Al soltar queda la pista que se vio en el último movimiento (recalcularla con el tope ya subido la pasaría de largo).
+          const pista = ev.type === 'pointerup' ? ultima : Math.min(tope, Math.max(1, (x.pista ?? 1) - Math.round((ev.clientY - y0) / ALTO_FILA)))
+          ultima = pista
           alcanzada = Math.max(alcanzada, pista)
           if (ev.type === 'pointerup') setFilasTextoFijas(null)
           else setFilasTextoFijas(Math.min(PISTAS_TEXTO, alcanzada + 1))

@@ -70,7 +70,12 @@ export function capaAClip(tl: Timeline, capaId: string, en: number, duracionMedi
   if (!capa || !capaPasaAlVideo(capa)) return null
   const entrada = capa.desde ?? 0
   const salida = Math.min(Math.max(entrada + capa.duracion, entrada + DURACION_MINIMA), Math.max(duracionMedio, entrada + DURACION_MINIMA))
-  const sin = borrarCapa(tl, capaId)
+  // El negro de relleno del final no cuenta para los cortes: si no, el clip podría entrar después de él y dejarlo en medio.
+  // Se vuelve a poner al acabar, solo el que hagan falta lo demás de encima.
+  const conRelleno = borrarCapa(tl, capaId)
+  let reales = conRelleno.clips.length
+  while (reales > 0 && conRelleno.clips[reales - 1].fuente === FUENTE_NEGRO) reales--
+  const sin: Timeline = reales > 0 ? { ...conRelleno, clips: conRelleno.clips.slice(0, reales) } : conRelleno
   // Entra en el corte más cercano al puntero.
   const cortes = [0, ...tramos(sin).map((t) => t.fin)]
   const donde = cortes.reduce((mejor, c) => (Math.abs(c - en) < Math.abs(mejor - en) ? c : mejor), cortes[cortes.length - 1])

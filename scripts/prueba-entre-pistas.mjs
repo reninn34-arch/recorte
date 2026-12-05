@@ -82,7 +82,7 @@ assert.equal(duracionTimeline(base), 12)
   assert.ok(v)
   assert.equal(v.timeline.clips.some((c) => c.fuente === 'negro'), false)
 }
-console.log('prueba-entre-pistas: todo bien')
+
 
 // Con el sonido separado: al ir a «Encima» y volver, «Volver a unir al video» sigue funcionando.
 {
@@ -101,3 +101,12 @@ console.log('prueba-entre-pistas: todo bien')
   assert.ok(!unido.clips.find((c) => c.id === v.id).mudo)
 }
 console.log('prueba-entre-pistas: sonido separado ok')
+// Soltar la capa más allá del video real no deja el negro de relleno entre dos clips.
+{
+  const r = clipACapa(base, 'b', 8.5, 1)
+  const v = capaAClip(r.timeline, r.id, duracionTimeline(r.timeline), 1)
+  assert.ok(v)
+  const fuentes = v.timeline.clips.map((c) => c.fuente)
+  const iNegro = fuentes.indexOf('negro')
+  assert.equal(iNegro === -1 || fuentes.slice(iNegro).every((f) => f === 'negro'), true)
+}
