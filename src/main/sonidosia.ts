@@ -131,17 +131,19 @@ function entornoEarshot(): NodeJS.ProcessEnv {
   }
 }
 
-function leerCatalogoCrudo(): SonidoPropio[] {
+/** El catálogo tal cual, con o sin audio. Vacío si aún no existe; null si existe pero no se puede leer (no se debe reescribir). */
+function leerCatalogoCrudo(): SonidoPropio[] | null {
+  if (!existsSync(rutaCatalogo())) return []
   try {
     const lista = JSON.parse(readFileSync(rutaCatalogo(), 'utf8')) as SonidoPropio[]
-    return Array.isArray(lista) ? lista.filter((s) => s && typeof s.id === 'string') : []
+    return Array.isArray(lista) ? lista.filter((s) => s && typeof s.id === 'string') : null
   } catch {
-    return []
+    return null
   }
 }
 
 export function listarSonidosPropios(): SonidoPropio[] {
-  return leerCatalogoCrudo().filter((s) => existsSync(rutaSonidoPropio(s.id)))
+  return (leerCatalogoCrudo() ?? []).filter((s) => existsSync(rutaSonidoPropio(s.id)))
 }
 
 /** La ruta del WAV de un sonido propio. El id solo lleva letras, números y guiones (nunca una ruta). */
@@ -278,7 +280,9 @@ async function crearUno(p: PeticionSonidoIA): Promise<{ ok: boolean; texto: stri
   if (!TIPOS_SONIDO.some((t) => t.id === p.tipo)) return { ok: false, texto: `"tipo" tiene que ser uno de: ${TIPOS_SONIDO.map((t) => t.id).join(', ')}.` }
   if (!p.sonido && !p.pedido) return { ok: false, texto: 'Dime qué sonido: "sonido" (uno del catálogo, búscalo con buscar_sonidos_ia) o "pedido" (en palabras, en inglés).' }
   if (p.sonido && !/^[a-z0-9_]+\/[a-z0-9_]+$/.test(p.sonido)) return { ok: false, texto: '"sonido" es un nombre del catálogo, como «door/shut» (búscalo con buscar_sonidos_ia).' }
-  const existentes = new Set([...SONIDOS_INCLUIDOS.map((s) => s.id), ...leerCatalogoCrudo().map((s) => s.id)])
+  const catalogo = leerCatalogoCrudo()
+  if (!catalogo) return { ok: false, texto: 'El catálogo de sonidos propios no se puede leer; no lo toco para no perder los sonidos guardados. Revisa o borra sonidos-propios/catalogo.json.' }
+  const existentes = new Set([...SONIDOS_INCLUIDOS.map((s) => s.id), ...catalogo.map((s) => s.id)])
   let id = limpiarId(p.nombre)
   for (let n = 2; existentes.has(id); n++) id = `${limpiarId(p.nombre).slice(0, 36)}-${n}`
 
@@ -309,7 +313,9 @@ async function crearUno(p: PeticionSonidoIA): Promise<{ ok: boolean; texto: stri
   const duracion = Math.round((await duracionMedio(destino)) * 100) / 100
   const propio: SonidoPropio = { id, nombre: p.nombre.slice(0, 60), tipo: p.tipo, para: p.para.slice(0, 200), duracion, pedido: (p.pedido ?? p.sonido ?? '').slice(0, 200), creado: Date.now() }
   try {
-    guardarCatalogo([...listarSonidosPropios().filter((s) => s.id !== id), propio])
+    const actual = leerCatalogoCrudo()
+    if (!actual) throw new Error('el catálogo no se puede leer')
+    guardarCatalogo([...actual.filter((s) => s.id !== id), propio])
   } catch (e) {
     rmSync(destino, { force: true }) // sin entrada en el catálogo no se vería: no se deja el audio suelto
     return { ok: false, texto: `No pude guardarlo en la biblioteca: ${e instanceof Error ? e.message : String(e)}` }
@@ -330,8 +336,8 @@ function guardarCatalogo(lista: SonidoPropio[]): void {
 
 /** Quita un sonido propio de la biblioteca (los que trae Recorte no se tocan). */
 export function borrarSonidoPropio(id: string): boolean {
-  const lista = listarSonidosPropios()
-  if (!lista.some((s) => s.id === id)) return false
+  const lista = leerCatalogoCrudo()
+  if (!lista || !lista.some((s) => s.id === id)) return false
   rmSync(rutaSonidoPropio(id), { force: true })
   guardarCatalogo(lista.filter((s) => s.id !== id))
   return true
