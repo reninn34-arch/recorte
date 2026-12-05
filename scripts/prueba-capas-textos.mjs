@@ -530,7 +530,8 @@ async function exportar(timeline, nombre) {
   const en2 = cambiarTexto(a, idT, { pista: 2 })
   assert.equal(en2.textos[0].pista, 2)
   assert.equal(normalizarTimeline(JSON.parse(JSON.stringify(en2)), 3, medios).textos[0].pista, 2)
-  assert.equal(cambiarTexto(en2, idT, { pista: 99 }).textos[0].pista, 4)
+  assert.equal(cambiarTexto(en2, idT, { pista: 10 }).textos[0].pista, 10, 'sin límite práctico: la 10 se queda')
+  assert.equal(cambiarTexto(en2, idT, { pista: 500 }).textos[0].pista, 99, 'solo se pinza lo absurdo')
   assert.equal('pista' in cambiarTexto(en2, idT, { pista: 1 }).textos[0], false)
 }
 console.log('prueba-capas-textos: todo bien')

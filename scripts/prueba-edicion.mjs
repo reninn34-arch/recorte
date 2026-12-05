@@ -142,7 +142,7 @@ try {
   // Pistas de sonidos: hasta 3, la 1 no se guarda.
   let son = cambiarSonido(base, 's-cruza', { pista: 2 })
   ok(son.sonidos.find((x) => x.id === 's-cruza').pista === 2, 'El sonido no cambió de pista.')
-  ok(cambiarSonido(son, 's-cruza', { pista: 7 }).sonidos.find((x) => x.id === 's-cruza').pista === 3, 'No hay más de 3 pistas de sonidos.')
+  ok(cambiarSonido(son, 's-cruza', { pista: 7 }).sonidos.find((x) => x.id === 's-cruza').pista === 7, 'Las pistas de sonidos no tienen límite práctico.')
   ok(cambiarSonido(son, 's-cruza', { pista: 1 }).sonidos.find((x) => x.id === 's-cruza').pista === undefined, 'La pista 1 no se guarda.')
   console.log('solo un tramo para exportar, y los sonidos en hasta 3 pistas ✓')
   // Rampa de velocidad: la duración, el cuadro de cada momento (y al revés) y dividir sin cambiar nada.

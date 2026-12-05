@@ -1,4 +1,5 @@
 import { pinza } from './base'
+import { LIMITE_PISTAS } from './limites'
 import { DURACIONES_ANIMACION } from './capas'
 import type { ClavesTexto } from './claves'
 import type { Timeline } from './documento'
@@ -6,12 +7,12 @@ import { cambiarTexto } from './editar'
 
 export type PosicionTexto = 'arriba' | 'centro' | 'abajo'
 
-/** Cuántas pistas de texto puede haber (para encimar rótulos que se pisan en el tiempo). */
-export const PISTAS_TEXTO = 4
+/** La pista de texto más alta que se admite (sin límite práctico; para encimar rótulos que se pisan en el tiempo). */
+export const PISTAS_TEXTO = LIMITE_PISTAS
 
 export interface TextoTL {
   id: string
-  /** En qué pista de texto va (1 a PISTAS_TEXTO), solo para ordenarlos en la línea de tiempo; sin ella, la 1. */
+  /** En qué pista de texto va (1 en adelante), solo para ordenarlos en la línea de tiempo; sin ella, la 1. */
   pista?: number
   /** Segundo de la timeline donde aparece. */
   inicio: number

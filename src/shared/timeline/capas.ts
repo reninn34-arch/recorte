@@ -1,4 +1,5 @@
 import type { Grafico } from '../grafico'
+import { LIMITE_PISTAS } from './limites'
 import { DURACION_MINIMA, nuevoId, pinza } from './base'
 import { type ClavesCapa, valorClave } from './claves'
 import type { FuenteId, PuntoRecorrido } from './clips'
@@ -110,7 +111,7 @@ export interface CapaTL {
   desenfoque?: number
   /** Fotogramas clave: el valor de x, y, ancho, giro u opacidad en ciertos segundos desde que aparece la capa. Mandan sobre `fin`. */
   claves?: ClavesCapa
-  /** En qué pista de «Encima» va, 1 a 3 (sin ella, la 1). Las de una pista más alta tapan a las de las de abajo. */
+  /** En qué pista de «Encima» va, 1 en adelante, sin límite (sin ella, la 1). Las de una pista más alta tapan a las de abajo. */
   pista?: number
   /** Chroma key: quita un color (pantalla verde, elegido con el gotero) y deja transparente. Igual en el monitor y en el MP4. */
   croma?: CromaCapa
@@ -268,8 +269,8 @@ export function sinOcultos(tl: Timeline): Timeline {
   return { ...resto, textos: tl.textos.filter((x) => !x.oculto), ...(capas.length ? { capas } : {}) }
 }
 
-/** Cuántas pistas de video hay encima de la principal. */
-export const PISTAS_ENCIMA = 3
+/** La pista de «Encima» más alta que se admite (sin límite práctico). */
+export const PISTAS_ENCIMA = LIMITE_PISTAS
 export const pistaDeCapa = (c: Pick<CapaTL, 'pista'>): number => c.pista ?? 1
 /** Las capas en el orden en que se pintan: primero las de la pista 1 y encima las de las pistas más altas. */
 export function capasEnOrden<T extends Pick<CapaTL, 'pista' | 'orden'>>(capas: T[]): T[] {

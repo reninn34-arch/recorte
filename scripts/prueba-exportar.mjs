@@ -535,7 +535,11 @@ assert.ok(Math.abs(centro6(1.7) - centro6(1.4)) > 40, 'en el corte la capa salta
   // Al revés: se sube la azul a la pista 3 y pasa a tapar a la roja.
   const subida = cambiarCapa(apiladas, 'azul', { pista: 3 }, medios14)
   assert.equal(await centro(subida, 'salidas-pistas2'), 'azul', 'al subirla a la pista 3, la azul queda encima')
-  assert.equal(cambiarCapa(subida, 'azul', { pista: 9 }, medios14).capas.find((c) => c.id === 'azul').pista, 3, 'no hay más de 3 pistas encima')
+  assert.equal(cambiarCapa(subida, 'azul', { pista: 9 }, medios14).capas.find((c) => c.id === 'azul').pista, 9, 'las pistas de encima no tienen límite práctico')
+  // Sin tope: la azul en la pista 9 y la roja en la 7 (más de 3 pistas), y el MP4 sigue el mismo orden que el monitor.
+  const alta = cambiarCapa(cambiarCapa(subida, 'rojo', { pista: 7 }, medios14), 'azul', { pista: 9 }, medios14)
+  assert.deepEqual(capasEn(alta, 1).map((c) => c.id), ['rojo', 'azul'], 'el monitor pinta la 7 y encima la 9')
+  assert.equal(await centro(alta, 'salidas-pistas3'), 'azul', 'en el MP4, la pista 9 tapa a la 7')
   assert.equal(cambiarCapa(subida, 'azul', { pista: 1 }, medios14).capas.find((c) => c.id === 'azul').pista, undefined, 'la pista 1 no se guarda')
   const hecho = aplicarOperaciones(apiladas, validarOperaciones([{ op: 'cambiar_capa', capa_n: 2, pista: 3 }]), { duracionFuente: 4, medios: medios14 })
   assert.equal(hecho.timeline.capas[1].pista, 3, `el agente no pudo cambiar la pista: ${JSON.stringify(hecho.fallos)}`)

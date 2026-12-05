@@ -1,4 +1,5 @@
 import { DURACION_MINIMA, nuevoId } from './base'
+import { LIMITE_PISTAS } from './limites'
 import { type CapaTL, estadoCapa } from './capas'
 import { type ClavesCapa, type ClaveTL, valorClave } from './claves'
 import type { FuenteId } from './clips'
@@ -20,7 +21,7 @@ export interface SonidoTL {
   nombre: string
   /** 0 a 1.5; sin él, 0.6 (por debajo de la voz). */
   volumen?: number
-  /** En qué pista de sonidos va (1 a PISTAS_SONIDOS, para encimar efectos); sin ella, la 1. */
+  /** En qué pista de sonidos va (1 en adelante, para encimar efectos); sin ella, la 1. */
   pista?: number
   /** Desde qué segundo del archivo suena (al recortarle el principio); sin él, desde 0. */
   desde?: number
@@ -46,8 +47,8 @@ export function gananciaFundido(t: number, duracion: number, entra = 0, sale = 0
 }
 
 export const VOLUMEN_SONIDO = 0.6
-/** Cuántas pistas de efectos de sonido puede haber (como las de audio de Premiere). */
-export const PISTAS_SONIDOS = 3
+/** La pista de efectos de sonido más alta que se admite (sin límite práctico). */
+export const PISTAS_SONIDOS = LIMITE_PISTAS
 
 // ===== Efectos de sonido =====
 
