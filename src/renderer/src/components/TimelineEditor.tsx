@@ -1052,6 +1052,12 @@ export function TimelineEditor({
           if (ev.type === 'pointerup') onAviso?.('La pista «Debajo» está bloqueada: no puedo pasar la capa.')
           return ev.type === 'pointerup' ? null : base
         }
+        // De «Debajo» a «Encima» bloqueada tampoco se pasa.
+        if (!abajo && esDebajo(c) && base.pistas?.encima?.bloqueada) {
+          setDestino(null)
+          if (ev.type === 'pointerup') onAviso?.('La pista «Encima» está bloqueada: no puedo pasar la capa.')
+          return ev.type === 'pointerup' ? null : base
+        }
         setDestino(abajo && ev.type !== 'pointerup' ? 'debajo' : null)
         // Arriba o abajo cambia de pista (la más alta tapa a las demás).
         const pista = abajo ? pistaDebajoEn(ev.clientY) : pistaEn(ev.clientY)

@@ -1523,12 +1523,12 @@ export function describirTimelineParaAgente(
     for (const [id, nombre] of biblioteca) lineas.push(`  ${id}: ${nombre}`)
   }
   if (tl.capas?.length) {
-    lineas.push('Encima del video (capas, de abajo a arriba; x, y = su centro y ancho, en fracción del cuadro):')
+    lineas.push('Capas (de abajo a arriba; las de pista 0 o negativa van DEBAJO del video principal; x, y = su centro y ancho, en fracción del cuadro):')
     tl.capas.forEach((c, i) =>
       lineas.push(
         `  ${i + 1}. ${c.inicio.toFixed(2)}–${(c.inicio + c.duracion).toFixed(2)} ${nombres[c.fuente] ?? c.fuente} (${c.fuente}) en x ${c.x} y ${c.y}, ancho ${c.ancho}${c.giro ? `, giro ${c.giro}°` : ''}${c.ancla ? `, ancla (${c.ancla.x}, ${c.ancla.y})` : ''}, ${c.entrada ?? 'sin entrada'}` +
           (c.profundidad != null ? `, profundidad ${c.profundidad}` : '') +
-          (c.pista ? `, pista ${c.pista}` : '') +
+          (c.pista !== undefined ? `, pista ${c.pista}${c.pista <= 0 ? ' (DEBAJO: por detrás del video principal)' : ''}` : '') +
           (c.desenfoque ? `, desenfoque ${c.desenfoque}` : '') +
           (c.recorte ? `, recorte ${JSON.stringify(c.recorte)}` : '') +
           (c.salida ? `, sale: ${c.salida}` : '') +

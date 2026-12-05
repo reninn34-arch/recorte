@@ -915,7 +915,8 @@ async function exportarTimelineAhora(
     else {
       // Recortar y transformar (como en Premiere): los bordes recortados quedan negros y la imagen, escalada, girada y
       // corrida, se pone sobre negro; lo que se sale del cuadro se pierde. El monitor hace lo mismo con CSS.
-      const caja = (x: string, y: string, w: number, h: number) => (w > 0 && h > 0 ? `,drawbox=x=${x}:y=${y}:w=${w}:h=${h}:color=black:t=fill` : '')
+      const caja = (x: string, y: string, w: number, h: number) => (w > 0 && h > 0 ? `,drawbox=x=${x}:y=${y}:w=${w}:h=${h}:${conDebajo ? 'color=black@0:t=fill:replace=1' : 'color=black:t=fill'}` : '')
+      // Con capas «Debajo», lo recortado queda transparente (en RGBA) para que se vea lo que hay por detrás.
       const px = (f: number, lado: number) => Math.round(f * lado)
       const recorte =
         caja('0', '0', px(a.recorteIzq, ancho), alto) +
@@ -938,7 +939,7 @@ async function exportarTimelineAhora(
         : Math.abs(a.giro) > 0.05
           ? `,rotate=${rad.toFixed(5)}:ow='rotw(${rad.toFixed(5)})':oh='roth(${rad.toFixed(5)})':c=none`
           : ''
-      vid.push(`${base}${recorte},format=rgba${escala}${giro}[mv${i}]`)
+      vid.push(`${base}${conDebajo ? ',format=rgba' : ''}${recorte},format=rgba${escala}${giro}[mv${i}]`)
       // Detrás del clip: el negro de siempre o, con capas «Debajo», lo que ellas pintan en este tramo (como el fondo en CapCut).
       if (conDebajo) bgClips.push({ i, inicio: t.inicio, largo })
       else vid.push(`color=c=black:s=${ancho}x${alto}:r=${fps}:d=${largo.toFixed(3)},format=rgba[mf${i}]`)
