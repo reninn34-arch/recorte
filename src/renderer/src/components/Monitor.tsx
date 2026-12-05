@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } fr
 import type { Project } from '../../../shared/types'
 import { Icon } from '../Icons'
 import { mediaUrl } from '../media'
+import { colorEnPunto, LienzoCroma } from './LienzoCroma'
 import { LienzoLut } from './LienzoLut'
 import { escenaMotorMonitor, LienzoMotor } from './LienzoMotor'
 import { Medidores } from './Medidores'
@@ -49,6 +50,7 @@ import {
   curvasColor,
   hayMovimiento,
   ajustesDeCapa,
+  CROMA_INICIAL,
   zonaEnPixeles,
   zonaEn,
   cambiarZonas,
@@ -173,7 +175,9 @@ export function Monitor({
   onElegir,
   varios = [],
   onVarios,
-  vistaPrevia
+  vistaPrevia,
+  gotero = null,
+  onGotero
 }: {
   proyecto: Project
   timeline: Timeline
@@ -187,6 +191,9 @@ export function Monitor({
   /** Lo elegido de más con Ctrl o Mayús + clic (compartido con la línea de tiempo): se mueve junto. */
   varios?: NonNullable<Elegido>[]
   onVarios?: React.Dispatch<React.SetStateAction<NonNullable<Elegido>[]>>
+  /** La capa a la que se le está eligiendo el color a quitar con el gotero (el próximo clic sobre ella lo elige). */
+  gotero?: string | null
+  onGotero?: (capa: string | null) => void
   /** Los tramos ya renderizados: al reproducir, se ve ese video en vez de componer las capas en vivo. */
   vistaPrevia?: VistaPrevia | null
 }) {
@@ -416,6 +423,33 @@ export function Monitor({
     escenaMotorMonitor(vista, reproductor.tiempo, { ancho: Math.round(cw), alto: Math.round(ch), medidas: medidasMotor, fps: fpsMotor, conPrevio: Boolean(salidaLista) }) !== null
   const capas = vistaAhora ? [] : capasEn(vista, reproductor.tiempo)
   const [soltando, setSoltando] = useState(false)
+
+  /** El gotero: el color del punto donde se hizo clic en la capa (de su video o foto, sin el chroma key) es el que se quita. */
+  function elegirColorCroma(e: React.PointerEvent, c: CapaTL, giro: number, escala: number) {
+    e.preventDefault()
+    e.stopPropagation()
+    // Una capa bloqueada no se cambia (el gotero tampoco).
+    if (c.bloqueado) return
+    const medio = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('.monitor-capa-medio')
+    const el = (e.currentTarget as HTMLElement).querySelector<HTMLVideoElement | HTMLImageElement>('[data-fuente-capa]')
+    if (!medio || !el) return
+    const caja = medio.getBoundingClientRect()
+    // Con giro, el rectángulo que se ve es el que envuelve a la capa: el punto se lleva a los ejes de la capa (girándolo al revés).
+    const w = medio.offsetWidth * escala
+    const h = medio.offsetHeight * escala
+    if (!w || !h) return
+    const a = (-giro * Math.PI) / 180
+    const dx = e.clientX - (caja.left + caja.width / 2)
+    const dy = e.clientY - (caja.top + caja.height / 2)
+    let u = 0.5 + (dx * Math.cos(a) - dy * Math.sin(a)) / w
+    let v = 0.5 + (dx * Math.sin(a) + dy * Math.cos(a)) / h
+    if (c.voltearH) u = 1 - u
+    if (c.voltearV) v = 1 - v
+    const color = colorEnPunto(el, Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v)))
+    if (!color) return
+    historial.aplicar(cambiarCapa(timeline, c.id, { croma: { ...CROMA_INICIAL, ...c.croma, color } }, medios))
+    onGotero?.(null)
+  }
 
   /** Un medio de la biblioteca soltado sobre el monitor: queda encima, donde se soltó. */
   function soltar(e: React.DragEvent) {
@@ -796,7 +830,7 @@ export function Monitor({
         </style>
       ) : null}
       {cw > 0 && (
-        <div className="monitor-cuadro" style={{ width: cw, height: ch, ['--rotulo' as string]: `${letra.toFixed(1)}px` }}>
+        <div className={`monitor-cuadro${gotero ? ' con-gotero' : ''}`} style={{ width: cw, height: ch, ['--rotulo' as string]: `${letra.toFixed(1)}px` }}>
           {capas.map((c) => {
             const f = fuentes[c.fuente]
             if (!f) return null
@@ -864,12 +898,14 @@ export function Monitor({
                   filter: `${sombra}${borrosa > 0.005 ? ` blur(${(borrosa * DESENFOQUE_MAX * cw).toFixed(2)}px)` : ''}`.trim() || undefined
                 }}
                 onClick={(ev) => ev.stopPropagation()}
-                onPointerDown={(ev) => arrastrar(ev, 'capa', c.id, { x: c.x, y: c.y, ancho: c.ancho })}
+                onPointerDown={(ev) => (gotero === c.id ? elegirColorCroma(ev, c, b && !b.fin && b.giro !== undefined ? b.giro : e.giro, e.escala) : arrastrar(ev, 'capa', c.id, { x: c.x, y: c.y, ancho: c.ancho }))}
               >
                 {/* Lo recortado no se ve y la imagen va volteada si lo pide: lo mismo que el MP4 (drawbox, hflip, vflip). */}
                 <div className="monitor-capa-medio" style={estiloMedioCapa(c, b?.recorte, marco.radio)}>
-                  {f.tipo === 'imagen' ? (
-                    <img src={f.url} alt="" draggable={false} />
+                  {c.croma ? (
+                    <CapaCroma capa={c} url={f.url} esImagen={f.tipo === 'imagen'} tiempo={reproductor.tiempo} reproduciendo={reproductor.reproduciendo} largo={medios[c.fuente]} />
+                  ) : f.tipo === 'imagen' ? (
+                    <img src={f.url} alt="" draggable={false} crossOrigin="anonymous" data-fuente-capa="" />
                   ) : (
                     <CapaVideo capa={c} url={f.url} tiempo={reproductor.tiempo} reproduciendo={reproductor.reproduciendo} largo={medios[c.fuente]} />
                   )}
@@ -1051,7 +1087,20 @@ function CapaVideo({ capa, url, tiempo, reproduciendo, largo }: { capa: CapaTL; 
   // Un clip más corto que la capa vuelve a empezar (como en el MP4).
   const t = (capa.desde ?? 0) + Math.max(0, tiempo - capa.inicio)
   useSincronizar(ref, largo && largo > 0.1 ? t % largo : t, reproduciendo)
-  return <video ref={ref} src={url} muted preload="auto" />
+  return <video ref={ref} src={url} muted preload="auto" crossOrigin="anonymous" data-fuente-capa="" />
+}
+
+/** Una capa con chroma key: su video o su foto queda oculto y encima va el cuadro con el color quitado (WebGL, como el MP4). */
+function CapaCroma({ capa, url, esImagen, tiempo, reproduciendo, largo }: { capa: CapaTL; url: string; esImagen: boolean; tiempo: number; reproduciendo: boolean; largo?: number }) {
+  const caja = useRef<HTMLDivElement>(null)
+  // Si WebGL no arranca, el video o la foto se queda a la vista (sin el chroma key) en vez de desaparecer.
+  const [falla, setFalla] = useState(false)
+  return (
+    <div ref={caja} className={`monitor-croma${falla ? ' sin-webgl' : ''}`}>
+      {esImagen ? <img src={url} alt="" draggable={false} crossOrigin="anonymous" data-fuente-capa="" /> : <CapaVideo capa={capa} url={url} tiempo={tiempo} reproduciendo={reproduciendo} largo={largo} />}
+      <LienzoCroma onFallo={() => setFalla(true)} croma={capa.croma!} fuente={() => caja.current?.querySelector<HTMLVideoElement | HTMLImageElement>('[data-fuente-capa]') ?? null} />
+    </div>
+  )
 }
 
 /** Un efecto de sonido: suena solo en su tramo. */

@@ -3,6 +3,7 @@ import { DURACION_MINIMA, nuevoId, pinza } from './base'
 import { type ClavesCapa, valorClave } from './claves'
 import type { FuenteId, PuntoRecorrido } from './clips'
 import { normalizarCapas } from './crear'
+import type { CromaCapa } from './croma'
 import type { Timeline } from './documento'
 import { cambiarTexto } from './editar'
 import { animacionCapa } from './escena25d'
@@ -111,6 +112,8 @@ export interface CapaTL {
   claves?: ClavesCapa
   /** En qué pista de «Encima» va, 1 a 3 (sin ella, la 1). Las de una pista más alta tapan a las de las de abajo. */
   pista?: number
+  /** Chroma key: quita un color (pantalla verde, elegido con el gotero) y deja transparente. Igual en el monitor y en el MP4. */
+  croma?: CromaCapa
   /** Cómo se mezcla con lo de debajo (como los modos de fusión de Premiere); sin él, normal. */
   fusion?: ModoFusion
   /**
@@ -297,7 +300,7 @@ export function ordenarCapa(tl: Timeline, id: string, como: 'frente' | 'atras' |
 }
 
 /** Lo que se copia del estilo de una capa (no su sitio ni su tiempo): tamaño, giro, recorte, volteo, mezcla y animación. */
-export const CAMPOS_ESTILO_CAPA = ['ancho', 'giro', 'recorte', 'voltearH', 'voltearV', 'fusion', 'desenfoque', 'entrada', 'salida', 'durEntrada', 'durSalida', 'redondeo', 'borde', 'colorBorde', 'sombraCapa', 'colorSombraCapa'] as const
+export const CAMPOS_ESTILO_CAPA = ['ancho', 'giro', 'recorte', 'voltearH', 'voltearV', 'fusion', 'desenfoque', 'entrada', 'salida', 'durEntrada', 'durSalida', 'redondeo', 'borde', 'colorBorde', 'sombraCapa', 'colorSombraCapa', 'croma'] as const
 export type EstiloCapa = Partial<Pick<CapaTL, (typeof CAMPOS_ESTILO_CAPA)[number]>>
 export function estiloDeCapa(c: CapaTL): EstiloCapa {
   return Object.fromEntries(CAMPOS_ESTILO_CAPA.map((k) => [k, c[k]])) as EstiloCapa

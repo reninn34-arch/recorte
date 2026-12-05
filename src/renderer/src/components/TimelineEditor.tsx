@@ -149,7 +149,7 @@ import type { Caja } from '../guias'
 import { traducirTecla } from '../../../shared/atajos'
 import { duplicarCapa, duplicarTexto, estiloDeCapa, estiloDeTexto, ordenarCapa, pegarEstiloCapa, pegarEstiloTexto, type EstiloCapa, type TextoTL } from '../../../shared/timeline'
 import { cambiarTextoEn, textoEn } from '../../../shared/timeline'
-import { LIMITE_BORDE_CAPA, CURVAS_CLAVE, bezierClaveCapa, curvaClaveCapa, type CurvaClave } from '../../../shared/timeline'
+import { CROMA_INICIAL, LIMITE_BORDE_CAPA, CURVAS_CLAVE, bezierClaveCapa, curvaClaveCapa, type CurvaClave } from '../../../shared/timeline'
 import { CurvaLibre } from './CurvaLibre'
 import { DURACIONES_ANIMACION, durEntradaCapa, durSalidaCapa, durSalidaTexto, porPalabras, type SalidaCapa } from '../../../shared/timeline'
 import { reanclarTexto, rotuloEnMonitor } from '../rotulos'
@@ -275,6 +275,8 @@ export function TimelineEditor({
   onQuitarFondo,
   onAnimarCapa,
   quitandoFondo,
+  gotero = null,
+  onGotero,
   medios,
   duraciones,
   ponerSonido,
@@ -407,6 +409,9 @@ export function TimelineEditor({
   /** Anima la imagen de una capa (respira, se balancea, ondea…) o la deja quieta (null). */
   onAnimarCapa?: (capaId: string, tipo: TipoAnimar | null) => void
   quitandoFondo?: boolean
+  /** La capa a la que se le elige con el gotero el color a quitar (chroma key), y cómo empezar o dejar de elegir. */
+  gotero?: string | null
+  onGotero?: (capa: string | null) => void
   /** La biblioteca: lo que se puede poner encima del video. */
   medios?: { id: string; nombre: string; tipo: 'video' | 'imagen'; conAudio?: boolean }[]
   /** Lo que dura cada medio (para validar las capas). */
@@ -431,6 +436,10 @@ export function TimelineEditor({
     return true
   }
   // Elegir otra cosa con un clic normal (o nada) deshace la selección múltiple.
+  // Una capa que se bloquea con el gotero activo lo deja: el gotero no puede cambiar una capa bloqueada.
+  useEffect(() => {
+    if (gotero && timeline.capas?.find((c) => c.id === gotero)?.bloqueado) onGotero?.(null)
+  }, [gotero, timeline.capas, onGotero])
   useEffect(() => {
     setVarios((antes) => (antes.length && (!elegido || !antes.some((v) => v.id === elegido.id)) ? [] : antes))
   }, [elegido])
@@ -4362,6 +4371,77 @@ export function TimelineEditor({
                 ))}
               </select></label>
             )}
+            {/* Chroma key: se elige el color con el gotero (clic en el monitor) y se quita al instante, sin esperar un render. */}
+            {onGotero && medios?.find((m) => m.id === capaElegida.fuente) && (
+              <>
+                <span className="ed-seccion">Chroma key</span>
+                <div className="ed-fila-color">
+                  <button
+                    className={`btn small ${gotero === capaElegida.id ? '' : 'ghost'}`}
+                    disabled={capaElegida.bloqueado}
+                    onClick={() => onGotero(gotero === capaElegida.id ? null : capaElegida.id)}
+                    title="Elige con el gotero el color que se quita (el verde de la pantalla) haciendo clic sobre él en el monitor. Se quita al instante y sale igual en el MP4."
+                  >
+                    {gotero === capaElegida.id ? 'Haz clic en el color en el monitor…' : capaElegida.croma ? 'Elegir otro color' : 'Gotero: quitar un color'}
+                  </button>
+                  <input
+                    type="color"
+                    className="tl-color"
+                    title="El color que se quita (también se puede elegir a mano)"
+                    disabled={capaElegida.bloqueado}
+                    value={capaElegida.croma?.color ?? '#00ff00'}
+                    onPointerDown={empezarAjuste}
+                    onChange={(e) => deslizar(cambiarCapa(timeline, capaElegida.id, { croma: { ...CROMA_INICIAL, ...capaElegida.croma, color: e.target.value } }, medidas))}
+                  />
+                  {!capaElegida.croma && (
+                    <button
+                      className="btn small ghost"
+                      disabled={capaElegida.bloqueado}
+                      onClick={() => historial.aplicar(cambiarCapa(timeline, capaElegida.id, { croma: { ...CROMA_INICIAL, color: '#00ff00' } }, medidas))}
+                      title="Quita el verde puro de una pantalla verde, sin elegir el color"
+                    >
+                      Quitar el verde
+                    </button>
+                  )}
+                  {capaElegida.croma && (
+                    <>
+                      <button className="btn small ghost" disabled={capaElegida.bloqueado} onClick={() => {
+                          historial.aplicar(cambiarCapa(timeline, capaElegida.id, { croma: undefined }, medidas))
+                          if (gotero === capaElegida.id) onGotero(null)
+                        }} title="Vuelve a verse todo, el color incluido">
+                        Quitar el chroma
+                      </button>
+                    </>
+                  )}
+                </div>
+                {capaElegida.croma &&
+                  (
+                    [
+                      ['tolerancia', 'Tolerancia', 'Cuánto color parecido al elegido se quita: más sube, más verde (y sombras) desaparecen'],
+                      ['suavizado', 'Suavizado', 'Qué tan suave es el borde: 0 corte seco, más sube, más transparencia gradual'],
+                      ['derrame', 'Quitar derrame', 'Quita el tinte verde que se queda en los bordes y el pelo']
+                    ] as const
+                  ).map(([campo, nombre, ayuda]) => (
+                    <div key={campo} className="tl-ajuste aj en-linea" title={ayuda}>
+                      <span>
+                        {nombre}
+                        <ValorArrastrable
+                          nombre={nombre}
+                          valor={capaElegida.croma![campo]}
+                          min={0}
+                          max={1}
+                          paso={0.01}
+                          formato={(v) => `${Math.round(v * 100)} %`}
+                          porDefecto={CROMA_INICIAL[campo]}
+                          desactivado={capaElegida.bloqueado}
+                          onEmpezar={empezarAjuste}
+                          onCambio={(v) => deslizar(cambiarCapa(timeline, capaElegida.id, { croma: { ...capaElegida.croma!, [campo]: v } }, medidas))}
+                        />
+                      </span>
+                    </div>
+                  ))}
+              </>
+            )}
             {onQuitarFondo && medios?.find((m) => m.id === capaElegida.fuente) && (
               <button
                 className="btn small ghost"
@@ -4369,7 +4449,7 @@ export function TimelineEditor({
                 onClick={() => onQuitarFondo(capaElegida.id)}
                 title={
                   medios?.find((m) => m.id === capaElegida.fuente)?.tipo === 'video'
-                    ? 'Llave de color: quita el fondo verde de este video (croma) y lo deja transparente sobre lo de abajo. Tarda lo que dura el video.'
+                    ? 'Quita el fondo verde de este video y guarda el resultado ya recortado, sobre lo de abajo. Tarda lo que dura el video: para algo al instante usa el gotero de Chroma key.'
                     : 'Deja solo a la persona o al objeto. Un fondo liso sale al momento; con cualquier otra foto usa un modelo (la primera vez se baja: 178 MB).'
                 }
               >
