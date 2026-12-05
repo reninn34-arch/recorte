@@ -203,10 +203,10 @@ export function audioDeCapa(tl: Timeline, id: string, archivo: string, nombre: s
   let sonidos = tl.sonidos ?? []
   let inicio = capa.inicio
   let desde = Math.max(0, capa.desde ?? 0) % per
-  for (let i = 0; i < 500 && fin - inicio >= 0.05; i++) {
+  for (let i = 0; i < 500 && fin - inicio > 1e-6; i++) {
     const hastaPeriodo = per - desde
     const dur = Math.min(Math.max(0, largo - desde), fin - inicio)
-    if (dur > 0.001) {
+    if (dur > 0) {
       const pista = pistaSonidoLibre({ ...tl, sonidos }, inicio, inicio + dur)
       const sonido: SonidoTL = {
         id: nuevoId('sonido'),
