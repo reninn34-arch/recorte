@@ -40,6 +40,18 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.7.1',
+    fecha: '2026-12-05',
+    resumen: 'Separar el audio también funciona en los videos de las pistas Encima y Debajo.',
+    novedades: [
+      {
+        icono: 'music',
+        titulo: 'Separar audio en Encima y Debajo',
+        texto: 'Clic derecho en un video de Encima o Debajo: «Separar audio». Su sonido pasa a la pista de sonidos, en el mismo lugar, y lo mueves o recortas aparte de la imagen.'
+      }
+    ]
+  },
+  {
     version: '0.7.0',
     fecha: '2026-12-05',
     resumen: 'Más sonidos, con botón para oírlos antes de usarlos, y el agente puede crear y elegir sonidos a medida.',
