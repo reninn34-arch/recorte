@@ -319,7 +319,7 @@ export async function instalarHerramienta(
       const python = await buscarPython()
       if (!python) return { ok: false, error: 'Primero descarga Python (justo arriba).' }
       const nivel = id === 'sonidos-ia' ? 'crear' : 'oir'
-      const menor = await versionMenorPython()
+      const menor = await versionMenorPython(python, true)
       if (!menor) return { ok: false, error: 'No pude saber qué versión de Python es. Revisa Python en Ajustes y prueba otra vez.' }
       // Un nivel ya instalado con este mismo Python no se reinstala encima (cambiaría sus paquetes bajo lo que ya los usa);
       // si el Python es otro, sí: sus módulos compilados no valen y hay que ponerlos de nuevo.

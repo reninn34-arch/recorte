@@ -82,11 +82,12 @@ export function estadoSonidosIA(pyMenor?: string | null): { crear: boolean; oir:
 
 let cacheVersionPython: { clave: string; menor: string; hasta: number } | null = null
 /** La versión menor del Python que se usa ahora («3.11»), sin pasar por un intérprete de comandos; null si no se puede saber. */
-export async function versionMenorPython(): Promise<string | null> {
-  const python = await buscarPython()
+export async function versionMenorPython(elegido?: { cmd: string; args: string[] } | null, fresco = false): Promise<string | null> {
+  // `elegido`: el intérprete que ya se escogió (para que la versión sea la del que de verdad se usa); `fresco`: sin la caché.
+  const python = elegido === undefined ? await buscarPython() : elegido
   if (!python) return null
   const clave = [python.cmd, ...python.args].join('\0')
-  if (cacheVersionPython && cacheVersionPython.clave === clave && cacheVersionPython.hasta > Date.now()) return cacheVersionPython.menor
+  if (!fresco && cacheVersionPython && cacheVersionPython.clave === clave && cacheVersionPython.hasta > Date.now()) return cacheVersionPython.menor
   try {
     const { stdout, stderr } = await exec(python.cmd, [...python.args, '--version'], { windowsHide: true, timeout: 15_000, env: { ...process.env, PATH: pathAmpliado() } })
     const menor = menorPython(`${stdout}${stderr}`)
@@ -303,7 +304,12 @@ async function crearUno(p: PeticionSonidoIA): Promise<{ ok: boolean; texto: stri
   }
   const duracion = Math.round((await duracionMedio(destino)) * 100) / 100
   const propio: SonidoPropio = { id, nombre: p.nombre.slice(0, 60), tipo: p.tipo, para: p.para.slice(0, 200), duracion, pedido: (p.pedido ?? p.sonido ?? '').slice(0, 200), creado: Date.now() }
-  guardarCatalogo([...listarSonidosPropios(), propio])
+  try {
+    guardarCatalogo([...listarSonidosPropios(), propio])
+  } catch (e) {
+    rmSync(destino, { force: true }) // sin entrada en el catálogo no se vería: no se deja el audio suelto
+    return { ok: false, texto: `No pude guardarlo en la biblioteca: ${e instanceof Error ? e.message : String(e)}` }
+  }
   return {
     ok: true,
     id,
