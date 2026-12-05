@@ -192,28 +192,32 @@ export function separarAudio(tl: Timeline, id: string, archivo: string, nombre: 
  * Sacar el sonido de un video que está en «Encima» o «Debajo» (esas capas son silenciosas): pasa a ser un sonido suelto
  * desde donde empieza la capa. `archivo` es el sonido ya sacado de su tramo; la capa no cambia.
  */
-export function audioDeCapa(tl: Timeline, id: string, archivo: string, nombre: string, duracion: number): Timeline {
+export function audioDeCapa(tl: Timeline, id: string, archivo: string, nombre: string, largo: number): Timeline {
   const capa = tl.capas?.find((c) => c.id === id)
-  if (!capa || !(duracion > 0)) return tl
-  // Una capa más larga que su medio repite el video: el sonido se repite igual, pegado, hasta cubrir la capa.
-  const veces = Math.min(20, Math.max(1, Math.ceil((capa.duracion - 1e-3) / duracion)))
+  if (!capa || !(largo > 0)) return tl
+  // `archivo` es el sonido de TODO el medio (`largo` s). La capa lo ve desde `desde` y, si es más larga, vuelve al principio
+  // del medio y lo repite: el sonido hace lo mismo, en pedazos pegados hasta cubrir la capa.
+  const fin = capa.inicio + capa.duracion
   let sonidos = tl.sonidos ?? []
-  for (let i = 0; i < veces; i++) {
-    const inicio = capa.inicio + i * duracion
-    const dur = Math.min(duracion, capa.inicio + capa.duracion - inicio)
-    if (dur < 0.05) break
+  let inicio = capa.inicio
+  let desde = Math.min(Math.max(0, capa.desde ?? 0), Math.max(0, largo - 0.05))
+  for (let i = 0; i < 500 && fin - inicio >= 0.05; i++) {
+    const dur = Math.min(largo - desde, fin - inicio)
     const pista = pistaSonidoLibre({ ...tl, sonidos }, inicio, inicio + dur)
     const sonido: SonidoTL = {
       id: nuevoId('sonido'),
       inicio,
       duracion: dur,
-      largo: duracion,
+      largo,
       archivo,
       nombre,
       volumen: 1,
+      ...(desde > 0.001 ? { desde } : {}),
       ...(pista > 1 ? { pista } : {})
     }
     sonidos = [...sonidos, sonido]
+    inicio += dur
+    desde = 0
   }
   return { ...tl, sonidos: normalizarSonidos(sonidos, duracionTimeline(tl)) }
 }

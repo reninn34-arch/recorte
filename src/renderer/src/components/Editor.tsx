@@ -198,7 +198,9 @@ export function Editor({
       if (separando) return
       setSeparando(true)
       try {
-        const r = await window.recorte.extraerAudio(proyecto.id, capa.fuente, capa.desde ?? 0, (capa.desde ?? 0) + capa.duracion, 1)
+        // Se saca el sonido de todo el medio: la capa lo ve desde `desde` y, si es más larga, lo repite desde el principio.
+        const medio = proyecto.medios?.find((m) => m.id === capa.fuente)
+        const r = await window.recorte.extraerAudio(proyecto.id, capa.fuente, 0, medio?.duracion || (capa.desde ?? 0) + capa.duracion, 1)
         const ahora = timelineRef.current
         const hoy = ahora.capas?.find((x) => x.id === capa.id)
         if (!hoy || hoy.fuente !== capa.fuente || (hoy.desde ?? 0) !== (capa.desde ?? 0) || Math.abs(hoy.duracion - capa.duracion) > 1e-3) {
