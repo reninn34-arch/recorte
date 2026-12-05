@@ -195,6 +195,8 @@ async function correrEarshot(args: string[], limite = 2 * 60_000): Promise<{ ok:
       setTimeout(() => resolver({ ok: false, salida: 'earshot tardó demasiado.' }), 10_000).unref?.()
     }, limite)
     hijo.on('error', (e) => {
+      // Pasado el plazo, un error (p. ej. al mandarle la señal) no dice que haya terminado: se sigue esperando el cierre o el límite.
+      if (agotado) return
       clearTimeout(reloj)
       resolver({ ok: false, salida: e.message })
     })
