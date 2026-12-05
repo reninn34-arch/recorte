@@ -755,7 +755,13 @@ export function TimelineEditor({
     const otros = tramos(base).filter((t) => t.clip.id !== id)
     arrastrar(e, (_dx, ev) => {
       // Llevado hasta «Encima», pasa a ser una capa suya (al soltar).
-      if (sobreCarril(encimaRef, ev.clientX, ev.clientY) && !base.pistas?.encima?.bloqueada) {
+      if (sobreCarril(encimaRef, ev.clientX, ev.clientY) && base.pistas?.encima?.bloqueada) {
+        setInsercion(null)
+        setDestino(null)
+        if (ev.type === 'pointerup') onAviso?.('La pista «Encima» está bloqueada: no puedo pasar el clip.')
+        return ev.type === 'pointerup' ? null : base
+      }
+      if (sobreCarril(encimaRef, ev.clientX, ev.clientY)) {
         setInsercion(null)
         if (ev.type !== 'pointerup') {
           setDestino('encima')
