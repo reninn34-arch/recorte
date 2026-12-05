@@ -17,6 +17,7 @@
 export * from './timeline/documento'
 export * from './timeline/base'
 export * from './timeline/clips'
+export * from './timeline/entrepistas'
 export * from './timeline/textos'
 export * from './timeline/capas'
 export * from './timeline/narracion'

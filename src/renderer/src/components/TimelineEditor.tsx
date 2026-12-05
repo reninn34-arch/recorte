@@ -128,6 +128,10 @@ import {
   valorClave,
   PISTAS_SONIDOS,
   PISTAS_TEXTO,
+  clipACapa,
+  capaAClip,
+  motivoClipNoPasaAEncima,
+  capaPasaAlVideo,
   deslizarContenido,
   desplazarClip,
   type ColorMarcador, unirAudio, dividirSonido, dividirVoz, dividirMusica, cambiarTramoMusica, borrarTramoMusica, tramosMusica,
@@ -252,6 +256,7 @@ function esCampoDeTexto(objetivo: EventTarget | null): boolean {
 
 export function TimelineEditor({
   timeline,
+  onAviso,
   duracionFuente,
   duracionDe,
   nombreDe,
@@ -412,6 +417,8 @@ export function TimelineEditor({
   /** La capa a la que se le elige con el gotero el color a quitar (chroma key), y cómo empezar o dejar de elegir. */
   gotero?: string | null
   onGotero?: (capa: string | null) => void
+  /** Un aviso corto (por qué no se pudo pasar un clip de pista). */
+  onAviso?: (texto: string) => void
   /** La biblioteca: lo que se puede poner encima del video. */
   medios?: { id: string; nombre: string; tipo: 'video' | 'imagen'; conAudio?: boolean }[]
   /** Lo que dura cada medio (para validar las capas). */
@@ -569,6 +576,14 @@ export function TimelineEditor({
   const ALTO_FILA = 30
   const filasEncima = Math.min(PISTAS_ENCIMA, Math.max(1, ...(tl.capas ?? []).map(pistaDeCapa)) + (tl.capas?.length ? 1 : 0))
   const encimaRef = useRef<HTMLDivElement | null>(null)
+  const videoCarrilRef = useRef<HTMLDivElement | null>(null)
+  /** Si el puntero está sobre ese carril (para pasar un medio de una pista a otra). */
+  const sobreCarril = (ref: React.RefObject<HTMLDivElement | null>, x: number, y: number) => {
+    const r = ref.current?.getBoundingClientRect()
+    const vis = scrollRef.current?.getBoundingClientRect()
+    if (!r || !vis) return false
+    return x >= Math.max(r.left, vis.left) && x <= Math.min(r.right, vis.right) && y >= Math.max(r.top, vis.top) && y <= Math.min(r.bottom, vis.bottom)
+  }
   // Los sonidos también van en varias pistas (las usadas y una libre arriba), para encimar efectos.
   const filasSonidos = Math.min(PISTAS_SONIDOS, Math.max(1, ...(tl.sonidos ?? []).map((s) => s.pista ?? 1)) + (tl.sonidos?.length ? 1 : 0))
   const sonidosRef = useRef<HTMLDivElement | null>(null)
@@ -755,6 +770,37 @@ export function TimelineEditor({
     const base = timeline
     const otros = tramos(base).filter((t) => t.clip.id !== id)
     arrastrar(e, (_dx, ev) => {
+      // Llevado hasta «Encima», pasa a ser una capa suya (al soltar).
+      if (sobreCarril(encimaRef, ev.clientX, ev.clientY) && base.pistas?.encima?.bloqueada) {
+        setInsercion(null)
+        setDestino(null)
+        if (ev.type === 'pointerup') onAviso?.('La pista «Encima» está bloqueada: no puedo pasar el clip.')
+        return ev.type === 'pointerup' ? null : base
+      }
+      if (sobreCarril(encimaRef, ev.clientX, ev.clientY)) {
+        setInsercion(null)
+        if (ev.type !== 'pointerup') {
+          setDestino('encima')
+          return base
+        }
+        setDestino(null)
+        const clip = base.clips.find((x) => x.id === id)
+        const motivo = motivoClipNoPasaAEncima(base, id, clip ? conSonido(clip.fuente) : false)
+        if (motivo) {
+          onAviso?.(motivo)
+          return null
+        }
+        const r = clipACapa(base, id, segundoEn(ev.clientX), pistaEn(ev.clientY))
+        if (!r) return null
+        onElegir({ tipo: 'capa', id: r.id })
+        return r.timeline
+      }
+      setDestino(null)
+      // Un movimiento casi solo vertical que no llega a otra pista no reordena el clip.
+      if (Math.abs(_dx * pps) < 3) {
+        setInsercion(null)
+        return null
+      }
       const t = segundoEn(ev.clientX)
       // El destino es cuántos de los otros clips quedan a la izquierda del puntero.
       let destino = 0
@@ -766,7 +812,7 @@ export function TimelineEditor({
       }
       setInsercion(otros.slice(0, destino).reduce((s, o) => s + (o.fin - o.inicio), 0))
       return moverClip(base, id, destino)
-    })
+    }, undefined, true)
   }
 
   /** Un segundo llevado al cuadro más cercano. */
@@ -936,13 +982,44 @@ export function TimelineEditor({
     const conNegro = (nuevoFin: number) => (alargando || nuevoFin > finVideo + 1e-3 ? conNegroHasta(base, nuevoFin, id) : base)
     arrastrar(e, (dx, ev) => {
       if (modo === 'mover') {
+        // Llevada hasta la pista de video, pasa a ser un clip suyo (al soltar).
+        if (sobreCarril(videoCarrilRef, ev.clientX, ev.clientY)) {
+          const motivoNo = !capaPasaAlVideo(c)
+            ? 'Esta capa (animada, gráfico, pieza o recortada) no puede pasar a la pista de video.'
+            : base.pistas?.encima?.oculta || base.pistas?.video?.bloqueada
+              ? 'La pista de video está bloqueada o «Encima» oculta: no puedo pasar la capa.'
+              : !((medidas[c.fuente] ?? 0) > 0)
+                ? 'No conozco la duración de este medio: no puedo pasarlo a la pista de video.'
+                : null
+          if (ev.type !== 'pointerup') {
+            if (!motivoNo) setDestino('video')
+            else setDestino(null)
+            return base
+          }
+          setDestino(null)
+          if (motivoNo) {
+            onAviso?.(motivoNo)
+            return null
+          }
+          const r = capaAClip(base, id, segundoEn(ev.clientX), medidas[c.fuente] ?? 0)
+          if (r) {
+            onElegir({ tipo: 'clip', id: r.id })
+            onAviso?.('La capa pasó al video: pierde su tamaño, posición y efectos, y queda sin sonido.')
+            return r.timeline
+          }
+          return null
+        }
+        setDestino(null)
         // Arriba o abajo cambia de pista (la más alta tapa a las demás).
         const pista = pistaEn(ev.clientY)
         let inicio = c.inicio + dx
-        const pegadoInicio = iman(inicio, puntos)
-        const pegadoFin = iman(inicio + c.duracion, puntos)
-        if (pegadoInicio !== inicio) inicio = pegadoInicio
-        else if (pegadoFin !== inicio + c.duracion) inicio = pegadoFin - c.duracion
+        // Un movimiento casi solo vertical no la mueve en el tiempo (ni la pega con el imán).
+        if (Math.abs(dx * pps) >= 3) {
+          const pegadoInicio = iman(inicio, puntos)
+          const pegadoFin = iman(inicio + c.duracion, puntos)
+          if (pegadoInicio !== inicio) inicio = pegadoInicio
+          else if (pegadoFin !== inicio + c.duracion) inicio = pegadoFin - c.duracion
+        } else inicio = c.inicio
         inicio = Math.max(0, inicio)
         return cambiarCapa(conNegro(inicio + c.duracion), id, { inicio, pista }, medidas)
       }
@@ -952,7 +1029,7 @@ export function TimelineEditor({
       }
       const nuevoFin = Math.max(c.inicio + DURACION_MINIMA, iman(fin + dx, puntos))
       return cambiarCapa(conNegro(nuevoFin), id, { duracion: nuevoFin - c.inicio }, medidas)
-    })
+    }, undefined, modo === 'mover')
   }
 
   /** Mueve una capa de ajuste o le cambia el principio o el final. */
@@ -2681,7 +2758,7 @@ export function TimelineEditor({
               })}
             </div>
 
-            <div className={`tl-carril video ${destino === 'video' ? 'is-destino' : ''} ${clasePista('video')}`} onPointerDown={arrastrarCabezal} {...receptor('video')}>
+            <div ref={videoCarrilRef} className={`tl-carril video ${destino === 'video' ? 'is-destino' : ''} ${clasePista('video')}`} onPointerDown={arrastrarCabezal} {...receptor('video')}>
               {lista.length === 0 && <span className="tl-vacio">La timeline está vacía. Deshaz (Ctrl+Z) para recuperar el material.</span>}
               {lista.map((t) => {
                 const anchoClip = (t.fin - t.inicio) * pps
