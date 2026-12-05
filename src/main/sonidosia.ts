@@ -47,13 +47,35 @@ export interface SonidoPropio {
 /** La marca que deja una instalación terminada bien (una cortada a medias no la tiene y se puede repetir). */
 export const marcaInstalacionIA = (nivel: 'crear' | 'oir'): string => join(nivel === 'crear' ? carpetaPaquetesIA() : carpetaPaquetesOirIA(), `.listo-${nivel}`)
 
-/** Lo que hay instalado: crear y medir (earshot con librosa) y, aparte, oír (torch y transformers). */
-export function estadoSonidosIA(): { crear: boolean; oir: boolean } {
+/** «3.11» de «Python 3.11.5» (los módulos compilados de los paquetes valen solo para esa versión de Python). */
+export const menorPython = (texto: string): string | null => /(\d+\.\d+)/.exec(texto)?.[1] ?? null
+
+/** La versión de Python con la que se instaló un nivel (la anota la marca); null si la marca no la trae. */
+function pythonDeMarca(nivel: 'crear' | 'oir'): string | null {
+  try {
+    return /^py=(\S+)/m.exec(readFileSync(marcaInstalacionIA(nivel), 'utf8'))?.[1] ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Lo que dice la marca de una instalación terminada: cuándo, y con qué Python. */
+export const textoMarcaIA = (menor: string | null): string => `${new Date().toISOString()}\npy=${menor ?? '?'}\n`
+
+/**
+ * Lo que hay instalado: crear y medir (earshot con librosa) y, aparte, oír (torch y transformers). Si se da la versión de Python
+ * que hay ahora y es otra que la de la instalación, no cuenta como instalado (se puede volver a instalar con el Python nuevo).
+ */
+export function estadoSonidosIA(pyMenor?: string | null): { crear: boolean; oir: boolean } {
   const p = carpetaPaquetesIA()
   const o = carpetaPaquetesOirIA()
+  const mismo = (nivel: 'crear' | 'oir'): boolean => {
+    const guardada = pythonDeMarca(nivel)
+    return !pyMenor || !guardada || guardada === '?' || guardada === pyMenor
+  }
   return {
-    crear: existsSync(marcaInstalacionIA('crear')) && existsSync(join(p, 'earshot')) && existsSync(join(p, 'librosa')),
-    oir: existsSync(marcaInstalacionIA('oir')) && existsSync(join(o, 'torch')) && existsSync(join(o, 'transformers'))
+    crear: existsSync(marcaInstalacionIA('crear')) && existsSync(join(p, 'earshot')) && existsSync(join(p, 'librosa')) && mismo('crear'),
+    oir: existsSync(marcaInstalacionIA('oir')) && existsSync(join(o, 'torch')) && existsSync(join(o, 'transformers')) && mismo('oir')
   }
 }
 
@@ -279,21 +301,30 @@ export function borrarSonidoPropio(id: string): boolean {
  * «Escucha» un sonido (de Recorte o propio): lo mide (duración, volumen, ataque, brillo, ruido) y, si están los modelos de oír,
  * dice qué parece y qué tanto encaja con la descripción dada.
  */
-export async function oirSonidoIA(id: string, descripcion?: string): Promise<{ ok: boolean; texto: string }> {
+export function oirSonidoIA(id: string, descripcion?: string): Promise<{ ok: boolean; texto: string }> {
+  // De uno en uno: los modelos pesan y tardan, y varios a la vez no ayudan a nadie.
+  const turno = colaOir.then(() => oirUno(id, descripcion))
+  colaOir = turno.then(() => {}, () => {})
+  return turno
+}
+let colaOir: Promise<void> = Promise.resolve()
+
+async function oirUno(id: string, descripcion?: string): Promise<{ ok: boolean; texto: string }> {
   const e = estadoSonidosIA()
   if (!e.crear) return { ok: false, texto: NO_ACTIVO }
   const s = rutaSonidoPorId(id)
   if (!s) return { ok: false, texto: `No existe el sonido «${id}». Mira ver_sonidos.` }
   const medida = await correrEarshot(['measure', '--light', s.ruta])
   const partes = [`«${s.nombre}» (${id}) — medidas: ${medida.ok ? medida.salida.trim().replace(/^[^:]*:\s*/, '') : `no pude medirlo (${medida.salida})`}`]
-  if (e.oir) {
+  // Los modelos solo si la medida salió bien: si no, no hay nada que describir y no se gasta ni se baja nada.
+  if (e.oir && medida.ok) {
     const d = await correrEarshot(['describe', '--top', '5', s.ruta], 15 * 60_000)
     partes.push(d.ok ? `A qué suena (modelo de oír): ${d.salida.trim().split(/\r?\n/).slice(0, 14).join('\n')}` : `No pude describirlo (${d.salida})`)
     if (descripcion?.trim()) {
       const m = await correrEarshot(['match', s.ruta, descripcion.trim().slice(0, 200)], 15 * 60_000)
       partes.push(m.ok ? `Encaje con «${descripcion.trim().slice(0, 200)}»: ${m.salida.trim().split(/\r?\n/).slice(0, 6).join('\n')}` : `No pude comparar con la descripción (${m.salida})`)
     }
-  } else {
+  } else if (!e.oir) {
     partes.push('(Para saber a qué suena y si encaja con una descripción, el usuario puede activar «Oír con IA» en Ajustes → Herramientas de video.)')
   }
   return { ok: true, texto: partes.join('\n') }

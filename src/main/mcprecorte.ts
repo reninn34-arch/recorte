@@ -878,7 +878,7 @@ export function herramientasRecorte(ctx: ContextoMcp): HerramientaMcp[] {
       descripcion:
         '«Escucha» un sonido de la biblioteca (uno de Recorte o uno creado con IA) y te dice cómo es: duración, volumen, ataque, brillo y ruido; y, si el ' +
         'usuario activó «Oír con IA», a qué suena y qué tanto encaja con la descripción que le des. Úsalo para comprobar un sonido recién creado y para ' +
-        'elegir entre varios antes de ponerlo. Necesita «Sonidos con IA» activo.',
+        'elegir entre varios antes de ponerlo. Con «Oír con IA», la primera vez baja los modelos y tarda; se hace de uno en uno. Necesita «Sonidos con IA» activo.',
       esquema: {
         type: 'object',
         properties: {

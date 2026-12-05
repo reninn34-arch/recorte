@@ -12,7 +12,7 @@ import { edgeExe } from './vozgoogle'
 import { navegadorGoogle } from './edgeperfil'
 import { descargarHerramienta, PUEDE_BAJAR, pythonPropio } from './herramientas'
 import { matarArbol } from './ia'
-import { carpetaPaquetesIA, carpetaPaquetesOirIA, EARSHOT_ZIP, estadoSonidosIA, marcaInstalacionIA, torchEsSoloCpu } from './sonidosia'
+import { carpetaPaquetesIA, carpetaPaquetesOirIA, EARSHOT_ZIP, estadoSonidosIA, marcaInstalacionIA, menorPython, textoMarcaIA, torchEsSoloCpu } from './sonidosia'
 
 /**
  * Lo que Ajustes enseña del equipo: el procesador, la memoria y la tarjeta gráfica, el
@@ -81,7 +81,7 @@ async function herramientas(): Promise<Herramienta[]> {
     correr('npm --version')
   ])
   const faltan = /FALTAN:(.*)/.exec(paquetes.salida)?.[1]?.trim() ?? null
-  const sonidosIA = estadoSonidosIA()
+  const sonidosIA = estadoSonidosIA(py.ok ? menorPython(py.salida) : null)
   const nombresPaquetes: Record<string, string> = { faster_whisper: 'faster-whisper', numpy: 'NumPy', cv2: 'OpenCV' }
 
   return [
@@ -314,14 +314,17 @@ export async function instalarHerramienta(
     // Uno a la vez (los dos escriben en la misma carpeta), y «Oír con IA» solo sobre «Sonidos con IA» ya instalado.
     if (instalandoIA || pipsIAVivos > 0) return { ok: false, error: 'Ya se está instalando «Sonidos con IA»: espera a que termine.' }
     if (id === 'sonidos-ia-oir' && !estadoSonidosIA().crear) return { ok: false, error: 'Primero activa «Sonidos con IA».' }
-    // Un nivel ya instalado no se reinstala encima: cambiaría sus paquetes bajo lo que ya los usa, y si fallara se perdería.
-    if (id === 'sonidos-ia' && estadoSonidosIA().crear) return { ok: true }
-    if (id === 'sonidos-ia-oir' && estadoSonidosIA().oir) return { ok: true }
     instalandoIA = true // antes de cualquier espera: dos pulsaciones seguidas no pueden pasar las dos
     try {
       const python = await buscarPython()
       if (!python) return { ok: false, error: 'Primero descarga Python (justo arriba).' }
       const nivel = id === 'sonidos-ia' ? 'crear' : 'oir'
+      const comando = [python.cmd, ...python.args].map((x) => (x.includes(' ') ? `"${x}"` : x)).join(' ')
+      const menor = menorPython((await correr(`${comando} --version`)).salida)
+      // Un nivel ya instalado con este mismo Python no se reinstala encima (cambiaría sus paquetes bajo lo que ya los usa);
+      // si el Python es otro, sí: sus módulos compilados no valen y hay que ponerlos de nuevo.
+      if (estadoSonidosIA(menor)[nivel]) return { ok: true }
+      if (nivel === 'oir' && !estadoSonidosIA(menor).crear) return { ok: false, error: 'Primero vuelve a instalar «Sonidos con IA» (cambió el Python).' }
       // Cada nivel en su carpeta: instalar «Oír con IA» no cambia ni rompe lo que usa «Sonidos con IA».
       const destino = nivel === 'crear' ? carpetaPaquetesIA() : carpetaPaquetesOirIA()
       mkdirSync(destino, { recursive: true })
@@ -346,8 +349,8 @@ export async function instalarHerramienta(
         const r = await pipIA(python, ['install', '--upgrade', '--target', destino, 'transformers>=4.40'], (pct, texto) => onProgreso(0.8 + pct * 0.2, texto))
         if (!r.ok) return { ok: false, error: r.error ?? 'No pude instalar transformers.' }
       }
-      writeFileSync(marcaInstalacionIA(nivel), new Date().toISOString())
-      return estadoSonidosIA()[nivel] ? { ok: true } : { ok: false, error: 'La instalación no quedó completa. Prueba otra vez.' }
+      writeFileSync(marcaInstalacionIA(nivel), textoMarcaIA(menor))
+      return estadoSonidosIA(menor)[nivel] ? { ok: true } : { ok: false, error: 'La instalación no quedó completa. Prueba otra vez.' }
     } finally {
       instalandoIA = false
     }
