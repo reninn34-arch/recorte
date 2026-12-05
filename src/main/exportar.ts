@@ -1089,7 +1089,8 @@ async function exportarTimelineAhora(
     // `chromakey` escribe su máscara en el alfa sin mirar el de la capa: el alfa final es el original por la máscara
     // (lo que ya era transparente, una foto recortada, sigue transparente).
     let inicioCapa = `[${k}:v]setpts=PTS-STARTPTS,fps=${fps},format=rgba`
-    if (c.croma) {
+    // (Una exportación de solo audio no pinta video: no hace falta el chroma.)
+    if (c.croma && !opciones.soloAudio) {
       let cubo: string | null = null
       if (hayDerrame(c.croma)) {
         cubo = `croma-${i}.cube`

@@ -4299,6 +4299,7 @@ export function TimelineEditor({
                 <div className="ed-fila-color">
                   <button
                     className={`btn small ${gotero === capaElegida.id ? '' : 'ghost'}`}
+                    disabled={capaElegida.bloqueado}
                     onClick={() => onGotero(gotero === capaElegida.id ? null : capaElegida.id)}
                     title="Elige con el gotero el color que se quita (el verde de la pantalla) haciendo clic sobre él en el monitor. Se quita al instante y sale igual en el MP4."
                   >
@@ -4310,11 +4311,12 @@ export function TimelineEditor({
                         type="color"
                         className="tl-color"
                         title="El color que se quita"
+                        disabled={capaElegida.bloqueado}
                         value={capaElegida.croma.color}
                         onPointerDown={empezarAjuste}
                         onChange={(e) => deslizar(cambiarCapa(timeline, capaElegida.id, { croma: { ...capaElegida.croma!, color: e.target.value } }, medidas))}
                       />
-                      <button className="btn small ghost" onClick={() => {
+                      <button className="btn small ghost" disabled={capaElegida.bloqueado} onClick={() => {
                           historial.aplicar(cambiarCapa(timeline, capaElegida.id, { croma: undefined }, medidas))
                           if (gotero === capaElegida.id) onGotero(null)
                         }} title="Vuelve a verse todo, el color incluido">
@@ -4342,6 +4344,7 @@ export function TimelineEditor({
                           paso={0.01}
                           formato={(v) => `${Math.round(v * 100)} %`}
                           porDefecto={CROMA_INICIAL[campo]}
+                          desactivado={capaElegida.bloqueado}
                           onEmpezar={empezarAjuste}
                           onCambio={(v) => deslizar(cambiarCapa(timeline, capaElegida.id, { croma: { ...capaElegida.croma!, [campo]: v } }, medidas))}
                         />

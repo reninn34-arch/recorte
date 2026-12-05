@@ -39,7 +39,19 @@ void main() {
     float otros = (q[(k + 1) % 3] + q[(k + 2) % 3]) * 0.5;
     if (q[k] > otros) q[k] -= (q[k] - otros) * derrame.y;
   }
-  color = vec4(q / 255.0, a * c.a);
+  float alfa = a * c.a;
+  color = vec4(q / 255.0 * alfa, alfa); // premultiplicado: se reduce bien al dibujar en el lienzo
+}`
+
+// Segunda pasada: el cuadro ya con el chroma key (a resolución de origen) se reduce al lienzo, como hace el MP4 al escalar.
+const FRAGMENTOS_REDUCIR = `#version 300 es
+precision highp float;
+uniform sampler2D clave;
+in vec2 uv;
+out vec4 color;
+void main() {
+  vec4 c = texture(clave, uv);
+  color = c.a > 0.0 ? vec4(c.rgb / c.a, c.a) : vec4(0.0);
 }`
 
 /** Un cuadro de la capa con el chroma key puesto: lo dibuja con WebGL a partir del video o la foto (que queda oculto). */
@@ -69,71 +81,132 @@ export function LienzoCroma({ croma, fuente, onFallo }: { croma: CromaCapa; fuen
       gl.compileShader(s)
       return s
     }
-    const prog = gl.createProgram()!
-    gl.attachShader(prog, sombra(gl.VERTEX_SHADER, VERTICES))
-    gl.attachShader(prog, sombra(gl.FRAGMENT_SHADER, FRAGMENTOS))
-    gl.linkProgram(prog)
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      c.dataset.error = gl.getProgramInfoLog(prog) ?? 'sin WebGL'
+    // Dos pasadas: la máscara se calcula sobre los píxeles de la fuente (sin mezclar téxeles vecinos), como FFmpeg, y
+    // luego el resultado se reduce al tamaño del lienzo.
+    const crear = (frag: string) => {
+      const pr = gl.createProgram()!
+      gl.attachShader(pr, sombra(gl.VERTEX_SHADER, VERTICES))
+      gl.attachShader(pr, sombra(gl.FRAGMENT_SHADER, frag))
+      gl.linkProgram(pr)
+      return gl.getProgramParameter(pr, gl.LINK_STATUS) ? pr : null
+    }
+    const prog = crear(FRAGMENTOS)
+    const progReducir = crear(FRAGMENTOS_REDUCIR)
+    if (!prog || !progReducir) {
+      c.dataset.error = 'sin WebGL'
       onFalloRef.current?.()
       return
     }
-    gl.useProgram(prog)
     const buf = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, buf)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-    const p = gl.getAttribLocation(prog, 'p')
-    gl.enableVertexAttribArray(p)
-    gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0)
+    const enlazar = (pr: WebGLProgram) => {
+      const p = gl.getAttribLocation(pr, 'p')
+      gl.enableVertexAttribArray(p)
+      gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0)
+    }
     const tex = gl.createTexture()
-    gl.uniform1i(gl.getUniformLocation(prog, 'imagen'), 0)
+    const texClave = gl.createTexture()
+    const fbo = gl.createFramebuffer()
+    let wClave = 0
+    let hClave = 0
     const uClave = gl.getUniformLocation(prog, 'claveUV')
     const uUmbral = gl.getUniformLocation(prog, 'umbral')
     const uDerrame = gl.getUniformLocation(prog, 'derrame')
+    const parametros = (t: WebGLTexture | null, filtro: number) => {
+      gl.bindTexture(gl.TEXTURE_2D, t)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filtro)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filtro)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    }
+    // Si el contexto se pierde o algo falla al dibujar, la capa vuelve a verse sin chroma (no se queda en blanco).
+    let fallo = false
+    const fallar = () => {
+      if (fallo) return
+      fallo = true
+      onFalloRef.current?.()
+    }
+    const alPerder = (e: Event) => {
+      e.preventDefault()
+      fallar()
+    }
+    c.addEventListener('webglcontextlost', alPerder)
 
     const dibujar = () => {
-      if (!vivo) return
+      if (!vivo || fallo) return
       cuadro = requestAnimationFrame(dibujar)
       const el = fuenteRef.current()
       if (!el) return
       const w = el instanceof HTMLVideoElement ? el.videoWidth : el.naturalWidth
       const h = el instanceof HTMLVideoElement ? el.videoHeight : el.naturalHeight
       if (!w || !h || (el instanceof HTMLVideoElement && el.readyState < 2)) return
-      // Tan grande como se ve en pantalla (con un tope): no hace falta más para el monitor.
-      const dpr = Math.min(2, window.devicePixelRatio || 1)
-      const cw = Math.max(2, Math.min(w, Math.round(c.clientWidth * dpr)))
-      const ch = Math.max(2, Math.min(h, Math.round(cw * (h / w))))
-      if (c.width !== cw || c.height !== ch) {
-        c.width = cw
-        c.height = ch
+      try {
+        // El lienzo, tan grande como se ve en pantalla (con un tope).
+        const dpr = Math.min(2, window.devicePixelRatio || 1)
+        const cw = Math.max(2, Math.min(w, Math.round(c.clientWidth * dpr)))
+        const ch = Math.max(2, Math.min(h, Math.round(cw * (h / w))))
+        if (c.width !== cw || c.height !== ch) {
+          c.width = cw
+          c.height = ch
+        }
+        const k = cromaRef.current
+        const [kr, kg, kb] = rgbDeHex(k.color)
+        const [ku, kv] = uvClave(kr, kg, kb)
+        const { similitud, mezcla } = parametrosCroma(k)
+        // Pasada 1: la fuente (téxeles sin mezclar) con el chroma key, a su resolución, en una textura.
+        if (wClave !== w || hClave !== h) {
+          gl.bindTexture(gl.TEXTURE_2D, texClave)
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+          parametros(texClave, gl.LINEAR)
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texClave, 0)
+          wClave = w
+          hClave = h
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('framebuffer incompleto')
+        gl.useProgram(prog)
+        enlazar(prog)
+        gl.viewport(0, 0, w, h)
+        gl.clearColor(0, 0, 0, 0)
+        gl.clear(gl.COLOR_BUFFER_BIT)
+        gl.activeTexture(gl.TEXTURE0)
+        gl.bindTexture(gl.TEXTURE_2D, tex)
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el)
+        parametros(tex, gl.NEAREST)
+        gl.uniform1i(gl.getUniformLocation(prog, 'imagen'), 0)
+        gl.uniform2f(uClave, ku, kv)
+        gl.uniform2f(uUmbral, similitud, mezcla)
+        gl.uniform2f(uDerrame, canalDominante(k), k.derrame)
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+        // Pasada 2: al lienzo, reducido con interpolación.
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+        gl.useProgram(progReducir)
+        enlazar(progReducir)
+        gl.viewport(0, 0, cw, ch)
+        gl.clear(gl.COLOR_BUFFER_BIT)
+        gl.bindTexture(gl.TEXTURE_2D, texClave)
+        parametros(texClave, gl.LINEAR)
+        gl.uniform1i(gl.getUniformLocation(progReducir, 'clave'), 0)
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+        if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) fallar()
+      } catch {
+        fallar()
       }
-      const k = cromaRef.current
-      const [kr, kg, kb] = rgbDeHex(k.color)
-      const [ku, kv] = uvClave(kr, kg, kb)
-      const { similitud, mezcla } = parametrosCroma(k)
-      gl.viewport(0, 0, cw, ch)
-      gl.clearColor(0, 0, 0, 0)
-      gl.clear(gl.COLOR_BUFFER_BIT)
-      gl.activeTexture(gl.TEXTURE0)
-      gl.bindTexture(gl.TEXTURE_2D, tex)
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-      gl.uniform2f(uClave, ku, kv)
-      gl.uniform2f(uUmbral, similitud, mezcla)
-      gl.uniform2f(uDerrame, canalDominante(k), k.derrame)
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     }
     cuadro = requestAnimationFrame(dibujar)
     return () => {
       vivo = false
       cancelAnimationFrame(cuadro)
+      c.removeEventListener('webglcontextlost', alPerder)
       gl.deleteTexture(tex)
+      gl.deleteTexture(texClave)
+      gl.deleteFramebuffer(fbo)
       gl.deleteBuffer(buf)
       gl.deleteProgram(prog)
+      gl.deleteProgram(progReducir)
     }
   }, [])
 
