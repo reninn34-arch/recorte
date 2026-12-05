@@ -1142,9 +1142,11 @@ export function TimelineEditor({
     const soltar = () => {
       window.removeEventListener('pointermove', mover)
       window.removeEventListener('pointerup', soltar)
+      window.removeEventListener('pointercancel', soltar)
     }
     window.addEventListener('pointermove', mover)
     window.addEventListener('pointerup', soltar)
+    window.addEventListener('pointercancel', soltar)
   }
 
   /** Las cuñas de los fundidos y sus manijas, dentro de un sonido o una frase. */
