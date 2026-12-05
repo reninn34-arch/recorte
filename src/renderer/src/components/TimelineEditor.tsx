@@ -460,6 +460,26 @@ export function TimelineEditor({
   const clasePista = (id: PistaId) => `${tl.pistas?.[id]?.bloqueada ? 'is-bloqueada' : ''} ${tl.pistas?.[id]?.oculta ? 'is-oculta' : ''}`
   // ===== Efectos: se aplican al clip elegido con un clic, o a cualquier clip arrastrándolos sobre él =====
   const [buscarEfecto, setBuscarEfecto] = useState('')
+  // El sonido de la biblioteca que se está oyendo (el play de su fila): uno a la vez.
+  const [oyendoSonido, setOyendoSonido] = useState<string | null>(null)
+  const audioSonido = useRef<HTMLAudioElement | null>(null)
+  useEffect(() => () => audioSonido.current?.pause(), [])
+  function oirSonido(id: string): void {
+    audioSonido.current?.pause()
+    audioSonido.current = null
+    if (oyendoSonido === id) return setOyendoSonido(null)
+    const a = new Audio(`recorte-media://sonidos/${id}.wav`)
+    audioSonido.current = a
+    const parar = (): void => {
+      // Un audio viejo que termina tarde no debe borrar el estado del nuevo.
+      if (audioSonido.current !== a) return
+      setOyendoSonido((x) => (x === id ? null : x))
+    }
+    a.onended = parar
+    a.onerror = parar
+    setOyendoSonido(id)
+    a.play().catch(parar)
+  }
   const [cieloElegido, setCieloElegido] = useState('atardecer')
   const coincide = (x: { nombre: string; para?: string }) => {
     const q = buscarEfecto.trim().toLowerCase()
@@ -506,6 +526,20 @@ export function TimelineEditor({
   })
   // La pestaña abierta de la biblioteca.
   const [pestana, setPestana] = useState('medios')
+  // Al irse de la pestaña de audio, el play se queda sin su botón de parar: se corta.
+  useEffect(() => {
+    if (pestana === 'audio') return
+    audioSonido.current?.pause()
+    audioSonido.current = null
+    setOyendoSonido(null)
+  }, [pestana])
+  // Al pasar a pantalla completa la biblioteca queda fuera de vista, con su botón de parar: también se corta.
+  useEffect(() => {
+    if (!pantallaCompleta) return
+    audioSonido.current?.pause()
+    audioSonido.current = null
+    setOyendoSonido(null)
+  }, [pantallaCompleta])
   /** La pista sobre la que se está arrastrando un medio de la biblioteca. */
   const [fantasma, setFantasma] = useState<{ pista: 'video' | 'encima' | 'debajo'; t: number; fila: number } | null>(null)
   const destino = fantasma?.pista ?? null
@@ -1916,6 +1950,8 @@ export function TimelineEditor({
     else if (e.key === 'ArrowDown') saltar(cortes, true)
     else if (e.key === '+' || e.key === '=') setZoom((z) => Math.min(zoomMax, z * 1.25))
     else if (e.key === '-') setZoom((z) => Math.max(1, z * 0.8))
+    // En el play de un sonido, Espacio lo pulsa a él (no al transporte).
+    else if (e.key === ' ' && (e.target as HTMLElement | null)?.closest?.('.ed-oir')) return
     else if (e.key === ' ') {
       // Si un botón tenía el foco, Espacio también lo pulsaría: se le quita el foco.
       if ((e.target as HTMLElement | null)?.tagName === 'BUTTON') (e.target as HTMLElement).blur()
@@ -2233,12 +2269,22 @@ export function TimelineEditor({
                         <Fragment key={g.id}>
                           <span className="ed-seccion">Sonidos · {g.nombre}</span>
                           {SONIDOS_INCLUIDOS.filter((x) => x.tipo === g.id).map((x) => (
-                            <button key={x.id} className="ed-fila" disabled={total <= 0} onClick={() => void accionSonido(x.id)} title={`Lo pone en el cabezal. Para ${x.para}`}>
-                              <Icon name="plus" size={13} />
-                              <span>
-                                {x.nombre} <small>{x.para}</small>
-                              </span>
-                            </button>
+                            <div key={x.id} className="ed-fila-sonido">
+                              <button
+                                className={`ed-oir ${oyendoSonido === x.id ? 'activo' : ''}`}
+                                onClick={() => oirSonido(x.id)}
+                                title={oyendoSonido === x.id ? 'Parar' : `Oír «${x.nombre}»`}
+                                aria-label={oyendoSonido === x.id ? `Parar ${x.nombre}` : `Oír ${x.nombre}`}
+                              >
+                                <Icon name={oyendoSonido === x.id ? 'pause' : 'play'} size={11} />
+                              </button>
+                              <button className="ed-fila" disabled={total <= 0} onClick={() => void accionSonido(x.id)} title={`Lo pone en el cabezal. Para ${x.para}`}>
+                                <Icon name="plus" size={13} />
+                                <span>
+                                  {x.nombre} <small>{x.para}</small>
+                                </span>
+                              </button>
+                            </div>
                           ))}
                         </Fragment>
                       ))}

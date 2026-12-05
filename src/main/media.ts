@@ -71,6 +71,14 @@ export function registrarMedia(proyectos: Proyectos, creaciones: Creaciones, car
       return servirArchivo(join(carpeta, m[2]), request)
     }
 
+    // `sonidos/<id>.wav`: un efecto de sonido de la biblioteca de Recorte, para oírlo antes de ponerlo.
+    if (id === 'sonidos') {
+      if (!/^[a-z0-9][a-z0-9-]{0,40}\.wav$/.test(relativo)) return new Response('Prohibido', { status: 403 })
+      const archivo = join(rutaScriptPython('sonidos'), relativo)
+      if (!existsSync(archivo)) return new Response('No encontrado', { status: 404 })
+      return servirArchivo(archivo, request)
+    }
+
     // `muestras/<voz>.wav`: la muestra de una voz de Gemini, para oírla antes de elegirla.
     if (id === 'muestras' && carpetaMuestras) {
       if (!/^[\w-]{1,40}\.wav$/.test(relativo)) return new Response('Prohibido', { status: 403 })

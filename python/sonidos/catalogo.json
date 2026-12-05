@@ -338,5 +338,245 @@
   "autor": "StarNinjas",
   "licencia": "CC0 1.0",
   "fuente": "https://opengameart.org/content/crowd-shoutingspeaking-ambience"
+ },
+ {
+  "id": "exito",
+  "nombre": "Éxito",
+  "tipo": "interfaz",
+  "para": "una tarea lista, un acierto, un paso que sale bien",
+  "duracion": 1.71,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (success/triad)"
+ },
+ {
+  "id": "error-tono",
+  "nombre": "Error",
+  "tipo": "interfaz",
+  "para": "algo que falla, una respuesta mala, un no",
+  "duracion": 0.52,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (error/fall)"
+ },
+ {
+  "id": "notificacion",
+  "nombre": "Notificación",
+  "tipo": "interfaz",
+  "para": "un aviso, un mensaje nuevo, algo que llega",
+  "duracion": 2.71,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (notify/motif)"
+ },
+ {
+  "id": "nivel-superado",
+  "nombre": "Nivel superado",
+  "tipo": "interfaz",
+  "para": "un logro, subir de nivel, una meta cumplida",
+  "duracion": 2.54,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (level_up/fanfare)"
+ },
+ {
+  "id": "victoria",
+  "nombre": "Victoria",
+  "tipo": "interfaz",
+  "para": "ganar, un triunfo, el final feliz",
+  "duracion": 2.88,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (win/fanfare)"
+ },
+ {
+  "id": "destellos",
+  "nombre": "Destellos",
+  "tipo": "interfaz",
+  "para": "algo brillante o mágico que aparece, un tesoro, una idea",
+  "duracion": 1.02,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (gem/sparkle)"
+ },
+ {
+  "id": "clic-raton",
+  "nombre": "Clic de ratón",
+  "tipo": "interfaz",
+  "para": "pulsar un botón, elegir algo en pantalla",
+  "duracion": 0.33,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (click/mouse)"
+ },
+ {
+  "id": "teclado",
+  "nombre": "Tecla",
+  "tipo": "interfaz",
+  "para": "escribir en el ordenador, un comando, trabajo de oficina",
+  "duracion": 0.3,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (type/mechanical)"
+ },
+ {
+  "id": "obturador",
+  "nombre": "Obturador",
+  "tipo": "objeto",
+  "para": "una foto sacada al instante, un congelado de imagen",
+  "duracion": 0.41,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (camera/shutter)"
+ },
+ {
+  "id": "clapperboard",
+  "nombre": "Claqueta",
+  "tipo": "objeto",
+  "para": "empieza la toma, el inicio de una escena o de un video",
+  "duracion": 0.41,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (clapperboard/clap)"
+ },
+ {
+  "id": "claxon",
+  "nombre": "Claxon",
+  "tipo": "objeto",
+  "para": "un coche que pita, tráfico, una advertencia o una broma",
+  "duracion": 0.53,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (car_horn/honk)"
+ },
+ {
+  "id": "rascado-disco",
+  "nombre": "Disco rayado",
+  "tipo": "objeto",
+  "para": "frenazo cómico: algo inesperado, un «espera, ¿qué?»",
+  "duracion": 0.6,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (record/scratch)"
+ },
+ {
+  "id": "boom",
+  "nombre": "Boom grave",
+  "tipo": "impacto",
+  "para": "un golpe grave y seco: una cifra grande, un título que cae",
+  "duracion": 2.03,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (boom/heavy)"
+ },
+ {
+  "id": "tambor-grave",
+  "nombre": "Tambor grave",
+  "tipo": "impacto",
+  "para": "un golpe de orquesta, una revelación épica",
+  "duracion": 4.51,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (bass_drum/orchestral)"
+ },
+ {
+  "id": "punetazo",
+  "nombre": "Puñetazo",
+  "tipo": "impacto",
+  "para": "un golpe de pelea, algo que pega con fuerza",
+  "duracion": 0.35,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (hit/punch)"
+ },
+ {
+  "id": "chapoteo",
+  "nombre": "Chapoteo",
+  "tipo": "impacto",
+  "para": "algo que cae al agua, una zambullida",
+  "duracion": 1.34,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (splash/big)"
+ },
+ {
+  "id": "laser",
+  "nombre": "Láser",
+  "tipo": "transicion",
+  "para": "un disparo de ciencia ficción, tecnología, un rayo",
+  "duracion": 0.99,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (laser/pulse)"
+ },
+ {
+  "id": "teletransporte",
+  "nombre": "Teletransporte",
+  "tipo": "transicion",
+  "para": "algo que aparece o desaparece con magia, un cambio de lugar",
+  "duracion": 1.28,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (teleport/in)"
+ },
+ {
+  "id": "jadeo",
+  "nombre": "Jadeo",
+  "tipo": "tension",
+  "para": "una sorpresa, algo que asusta, un momento de impacto",
+  "duracion": 0.71,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (gasp/breath)"
+ },
+ {
+  "id": "aplausos",
+  "nombre": "Aplausos",
+  "tipo": "ambiente",
+  "para": "un público que aplaude, un logro, el final de una charla",
+  "duracion": 3.46,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (applause/audience)"
+ },
+ {
+  "id": "ovacion",
+  "nombre": "Ovación",
+  "tipo": "ambiente",
+  "para": "una multitud que vitorea, una victoria, un estadio",
+  "duracion": 4.63,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (crowd/cheer)"
+ },
+ {
+  "id": "risa-publico",
+  "nombre": "Risas del público",
+  "tipo": "ambiente",
+  "para": "un chiste, una situación cómica, un remate",
+  "duracion": 3.05,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (laugh/crowd)"
+ },
+ {
+  "id": "abucheo",
+  "nombre": "Abucheo",
+  "tipo": "ambiente",
+  "para": "un público que desaprueba, un fracaso, una mala idea",
+  "duracion": 4.0,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (crowd/boo)"
+ },
+ {
+  "id": "sirena",
+  "nombre": "Sirena",
+  "tipo": "ambiente",
+  "para": "una emergencia, policía o ambulancia que pasa, un peligro",
+  "duracion": 6.0,
+  "autor": "Recorte (generado con earshot)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/Leonxlnx/earshot (siren/pass)"
  }
 ]
