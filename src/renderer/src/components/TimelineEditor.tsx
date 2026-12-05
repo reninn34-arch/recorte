@@ -533,6 +533,13 @@ export function TimelineEditor({
     audioSonido.current = null
     setOyendoSonido(null)
   }, [pestana])
+  // Al pasar a pantalla completa la biblioteca queda fuera de vista, con su botón de parar: también se corta.
+  useEffect(() => {
+    if (!pantallaCompleta) return
+    audioSonido.current?.pause()
+    audioSonido.current = null
+    setOyendoSonido(null)
+  }, [pantallaCompleta])
   /** La pista sobre la que se está arrastrando un medio de la biblioteca. */
   const [fantasma, setFantasma] = useState<{ pista: 'video' | 'encima' | 'debajo'; t: number; fila: number } | null>(null)
   const destino = fantasma?.pista ?? null
