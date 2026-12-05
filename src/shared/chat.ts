@@ -1523,7 +1523,7 @@ export function describirTimelineParaAgente(
     for (const [id, nombre] of biblioteca) lineas.push(`  ${id}: ${nombre}`)
   }
   if (tl.capas?.length) {
-    lineas.push('Capas (de abajo a arriba; las de pista 0 o negativa van DEBAJO del video principal; x, y = su centro y ancho, en fracción del cuadro):')
+    lineas.push('Capas (el número es el de capa_n; la pista dice cuál tapa a cuál: una pista más alta tapa a las de abajo y las de pista 0 o negativa van DEBAJO del video principal; x, y = su centro y ancho, en fracción del cuadro):')
     tl.capas.forEach((c, i) =>
       lineas.push(
         `  ${i + 1}. ${c.inicio.toFixed(2)}–${(c.inicio + c.duracion).toFixed(2)} ${nombres[c.fuente] ?? c.fuente} (${c.fuente}) en x ${c.x} y ${c.y}, ancho ${c.ancho}${c.giro ? `, giro ${c.giro}°` : ''}${c.ancla ? `, ancla (${c.ancla.x}, ${c.ancla.y})` : ''}, ${c.entrada ?? 'sin entrada'}` +

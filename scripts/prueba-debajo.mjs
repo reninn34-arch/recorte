@@ -69,6 +69,6 @@ assert.ok(negro[0] < 20 && negro[1] < 20 && negro[2] < 20, `sin capas «Debajo»
 const recortado = await exportar(normalizarTimeline({ ...base, clips: [{ id: 'c1', fuente: 'principal', entrada: 0, salida: 3, ajustes: { recorteIzq: 0.5 } }] }, 3, medios), 'salidas-recorte')
 const izq = pixel(recortado, 1, 80, 170)
 const der = pixel(recortado, 1, 560, 170)
-assert.ok(izq[0] > 200 && izq[1] < 90, `a la izquierda (recortada) se ve la capa «Debajo»: ${izq}`)
-assert.ok(der[1] > 120 && der[0] < 60, `a la derecha sigue el video: ${der}`)
+assert.ok(izq[0] > 200 && izq[1] < 90 && izq[2] < 90, `a la izquierda (recortada) se ve la capa «Debajo»: ${izq}`)
+assert.ok(der[1] > 120 && der[0] < 60 && der[2] < 60, `a la derecha sigue el video: ${der}`)
 console.log('capas «Debajo»: por detrás del video principal, visibles solo donde Transformar deja hueco, igual en el MP4 ✓')

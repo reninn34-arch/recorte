@@ -1022,8 +1022,8 @@ export function TimelineEditor({
         if (sobreCarril(videoCarrilRef, ev.clientX, ev.clientY)) {
           const motivoNo = !capaPasaAlVideo(c)
             ? 'Esta capa (animada, gráfico, pieza o recortada) no puede pasar a la pista de video.'
-            : base.pistas?.encima?.oculta || base.pistas?.video?.bloqueada
-              ? 'La pista de video está bloqueada o «Encima» oculta: no puedo pasar la capa.'
+            : (esDebajo(c) ? base.pistas?.debajo?.oculta : base.pistas?.encima?.oculta) || base.pistas?.video?.bloqueada
+              ? 'La pista de video está bloqueada o la pista de la capa está oculta: no puedo pasar la capa.'
               : !((medidas[c.fuente] ?? 0) > 0)
                 ? 'No conozco la duración de este medio: no puedo pasarlo a la pista de video.'
                 : null
