@@ -50,7 +50,8 @@ uniform sampler2D clave;
 in vec2 uv;
 out vec4 color;
 void main() {
-  vec4 c = texture(clave, uv);
+  // La primera pasada dejó la imagen con la fila de arriba al final: se vuelve a dar la vuelta al leerla.
+  vec4 c = texture(clave, vec2(uv.x, 1.0 - uv.y));
   color = c.a > 0.0 ? vec4(c.rgb / c.a, c.a) : vec4(0.0);
 }`
 
@@ -76,7 +77,8 @@ export function LienzoCroma({ croma, fuente, onFallo }: { croma: CromaCapa; fuen
     let vivo = true
     let cuadro = 0
     const sombra = (tipo: number, codigo: string) => {
-      const s = gl.createShader(tipo)!
+      const s = gl.createShader(tipo)
+      if (!s) return null
       gl.shaderSource(s, codigo)
       gl.compileShader(s)
       return s
@@ -84,9 +86,12 @@ export function LienzoCroma({ croma, fuente, onFallo }: { croma: CromaCapa; fuen
     // Dos pasadas: la máscara se calcula sobre los píxeles de la fuente (sin mezclar téxeles vecinos), como FFmpeg, y
     // luego el resultado se reduce al tamaño del lienzo.
     const crear = (frag: string) => {
-      const pr = gl.createProgram()!
-      gl.attachShader(pr, sombra(gl.VERTEX_SHADER, VERTICES))
-      gl.attachShader(pr, sombra(gl.FRAGMENT_SHADER, frag))
+      const pr = gl.createProgram()
+      const v = sombra(gl.VERTEX_SHADER, VERTICES)
+      const f = sombra(gl.FRAGMENT_SHADER, frag)
+      if (!pr || !v || !f) return null
+      gl.attachShader(pr, v)
+      gl.attachShader(pr, f)
       gl.linkProgram(pr)
       return gl.getProgramParameter(pr, gl.LINK_STATUS) ? pr : null
     }
@@ -108,8 +113,14 @@ export function LienzoCroma({ croma, fuente, onFallo }: { croma: CromaCapa; fuen
     const tex = gl.createTexture()
     const texClave = gl.createTexture()
     const fbo = gl.createFramebuffer()
+    if (!buf || !tex || !texClave || !fbo) {
+      onFalloRef.current?.()
+      return
+    }
     let wClave = 0
     let hClave = 0
+    // Lo último que se dibujó: sin cambios (otra foto o cuadro, otros ajustes, otro tamaño del lienzo), no se vuelve a calcular.
+    let huella = ''
     const uClave = gl.getUniformLocation(prog, 'claveUV')
     const uUmbral = gl.getUniformLocation(prog, 'umbral')
     const uDerrame = gl.getUniformLocation(prog, 'derrame')
@@ -151,6 +162,9 @@ export function LienzoCroma({ croma, fuente, onFallo }: { croma: CromaCapa; fuen
           c.height = ch
         }
         const k = cromaRef.current
+        const nueva = `${el instanceof HTMLVideoElement ? el.currentTime : 0}|${el.currentSrc || el.src}|${w}x${h}|${cw}x${ch}|${k.color}|${k.tolerancia}|${k.suavizado}|${k.derrame}`
+        if (nueva === huella) return
+        huella = nueva
         const [kr, kg, kb] = rgbDeHex(k.color)
         const [ku, kv] = uvClave(kr, kg, kb)
         const { similitud, mezcla } = parametrosCroma(k)

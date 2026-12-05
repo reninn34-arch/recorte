@@ -434,6 +434,10 @@ export function TimelineEditor({
     return true
   }
   // Elegir otra cosa con un clic normal (o nada) deshace la selección múltiple.
+  // Una capa que se bloquea con el gotero activo lo deja: el gotero no puede cambiar una capa bloqueada.
+  useEffect(() => {
+    if (gotero && timeline.capas?.find((c) => c.id === gotero)?.bloqueado) onGotero?.(null)
+  }, [gotero, timeline.capas, onGotero])
   useEffect(() => {
     setVarios((antes) => (antes.length && (!elegido || !antes.some((v) => v.id === elegido.id)) ? [] : antes))
   }, [elegido])
