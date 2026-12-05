@@ -201,7 +201,9 @@ function pip(
   args: string[],
   onProgreso: (pct: number, texto: string) => void,
   limite = 30 * 60_000,
-  entornoMinimo = false
+  entornoMinimo = false,
+  /** Se llama una vez cuando el proceso de pip de verdad terminó (aunque el resultado ya se haya devuelto por el plazo). */
+  alTerminar?: () => void
 ): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolver) => {
     // `entornoMinimo`: para instalar código de fuera (el zip de earshot ejecuta su script de instalación): solo lo
@@ -235,9 +237,18 @@ function pip(
       agotado = true
       matarArbol(hijo)
       // Si ni así se cierra (un proceso nieto con la salida abierta), se da por perdido a los 20 s: la espera no es eterna.
+      if (process.platform !== 'win32') setTimeout(() => hijo.kill('SIGKILL'), 5_000).unref?.()
       setTimeout(() => resolver({ ok: false, error: 'pip tardó demasiado (30 min). Revisa tu conexión y prueba otra vez.' }), 20_000).unref?.()
     }, limite)
+    let terminado = false
+    const terminar = (): void => {
+      if (terminado) return
+      terminado = true
+      alTerminar?.()
+    }
+    hijo.on('exit', terminar)
     hijo.on('error', (e) => {
+      terminar()
       clearTimeout(reloj)
       resolver({ ok: false, error: e.message })
     })
@@ -255,6 +266,14 @@ function pip(
  */
 /** Si «Sonidos con IA» o «Oír con IA» se está instalando (los dos escriben en la misma carpeta). */
 let instalandoIA = false
+/** Procesos de pip de «Sonidos con IA» que siguen vivos aunque ya se haya respondido (tras el plazo): el candado sigue puesto. */
+let pipsIAVivos = 0
+const pipIA = (python: { cmd: string; args: string[] }, args: string[], onProgreso: (pct: number, texto: string) => void) => {
+  pipsIAVivos += 1
+  return pip(python, args, onProgreso, undefined, true, () => {
+    pipsIAVivos -= 1
+  })
+}
 
 export async function instalarHerramienta(
   id: string,
@@ -292,8 +311,11 @@ export async function instalarHerramienta(
   }
   if (id === 'sonidos-ia' || id === 'sonidos-ia-oir') {
     // Uno a la vez (los dos escriben en la misma carpeta), y «Oír con IA» solo sobre «Sonidos con IA» ya instalado.
-    if (instalandoIA) return { ok: false, error: 'Ya se está instalando «Sonidos con IA»: espera a que termine.' }
+    if (instalandoIA || pipsIAVivos > 0) return { ok: false, error: 'Ya se está instalando «Sonidos con IA»: espera a que termine.' }
     if (id === 'sonidos-ia-oir' && !estadoSonidosIA().crear) return { ok: false, error: 'Primero activa «Sonidos con IA».' }
+    // Un nivel ya instalado no se reinstala encima: cambiaría sus paquetes bajo lo que ya los usa, y si fallara se perdería.
+    if (id === 'sonidos-ia' && estadoSonidosIA().crear) return { ok: true }
+    if (id === 'sonidos-ia-oir' && estadoSonidosIA().oir) return { ok: true }
     instalandoIA = true // antes de cualquier espera: dos pulsaciones seguidas no pueden pasar las dos
     try {
       const python = await buscarPython()
@@ -308,19 +330,19 @@ export async function instalarHerramienta(
       if (nivel === 'crear') {
         onProgreso(0.05, 'Bajando earshot y sus paquetes (unos minutos)')
         // Del zip de una versión fija (sin necesitar git); los paquetes van a su carpeta, sin tocar el Python.
-        const r = await pip(python, ['install', '--upgrade', '--target', destino, EARSHOT_ZIP, 'librosa>=0.10'], onProgreso, undefined, true)
+        const r = await pipIA(python, ['install', '--upgrade', '--target', destino, EARSHOT_ZIP, 'librosa>=0.10'], onProgreso)
         if (!r.ok) return { ok: false, error: r.error ?? 'No pude instalar earshot.' }
       } else {
         onProgreso(0.05, 'Bajando PyTorch (es grande: unos minutos)')
         // PyTorch solo desde el índice de procesador (la normal trae CUDA y pesa varios GB), y transformers aparte, de PyPI.
-        const t = await pip(python, ['install', '--upgrade', '--target', destino, '--index-url', 'https://download.pytorch.org/whl/cpu', 'torch>=2.6'], (pct, texto) => onProgreso(pct * 0.8, texto), undefined, true)
+        const t = await pipIA(python, ['install', '--upgrade', '--target', destino, '--index-url', 'https://download.pytorch.org/whl/cpu', 'torch>=2.6'], (pct, texto) => onProgreso(pct * 0.8, texto))
         if (!t.ok) return { ok: false, error: t.error ?? 'No pude instalar PyTorch.' }
         if (!torchEsSoloCpu()) {
           rmSync(join(destino, 'torch'), { recursive: true, force: true })
           return { ok: false, error: 'PyTorch no salió en su versión para procesador (la otra pesa varios GB). No lo dejé instalado.' }
         }
         onProgreso(0.8, 'Bajando transformers')
-        const r = await pip(python, ['install', '--upgrade', '--target', destino, 'transformers>=4.40'], (pct, texto) => onProgreso(0.8 + pct * 0.2, texto), undefined, true)
+        const r = await pipIA(python, ['install', '--upgrade', '--target', destino, 'transformers>=4.40'], (pct, texto) => onProgreso(0.8 + pct * 0.2, texto))
         if (!r.ok) return { ok: false, error: r.error ?? 'No pude instalar transformers.' }
       }
       writeFileSync(marcaInstalacionIA(nivel), new Date().toISOString())
