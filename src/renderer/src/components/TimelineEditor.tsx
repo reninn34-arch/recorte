@@ -1,3 +1,4 @@
+import { medioArrastrado } from '../arrastreMedio'
 import React, { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { VistaPrevia } from '../hooks/vistaprevia'
@@ -504,7 +505,20 @@ export function TimelineEditor({
   // La pestaña abierta de la biblioteca.
   const [pestana, setPestana] = useState('medios')
   /** La pista sobre la que se está arrastrando un medio de la biblioteca. */
-  const [destino, setDestino] = useState<'video' | 'encima' | null>(null)
+  const [fantasma, setFantasma] = useState<{ pista: 'video' | 'encima'; t: number; fila: number } | null>(null)
+  const destino = fantasma?.pista ?? null
+  /** Resalta una pista (al arrastrar un clip o una capa de una a otra) o la apaga; sin vista fantasma. */
+  const setDestino = (pista: 'video' | 'encima' | null) => setFantasma((f) => (pista ? (f?.pista === pista ? f : { pista, t: 0, fila: 1 }) : null))
+  // Un arrastre que termina fuera de las pistas (Esc, o suelto en otra parte) apaga la vista fantasma.
+  useEffect(() => {
+    const fin = () => setFantasma(null)
+    window.addEventListener('dragend', fin)
+    window.addEventListener('drop', fin)
+    return () => {
+      window.removeEventListener('dragend', fin)
+      window.removeEventListener('drop', fin)
+    }
+  }, [])
   const [nuevaVoz, setNuevaVoz] = useState(false)
   const [panelExportar, setPanelExportar] = useState(false)
   const [formato, setFormato] = useState<OpcionesExport['formato']>('original')
@@ -1084,6 +1098,12 @@ export function TimelineEditor({
     arrastrar(e, (dx, ev) => cambiarSonido(base, id, { inicio: Math.max(0, iman(s.inicio + dx, puntos)), pista: pistaSonidoEn(ev.clientY) }))
   }
 
+  /** Cuánto dura el medio que se arrastra (una imagen, lo de siempre). */
+  function duracionMedio(m: { fuente: string; tipo: 'video' | 'imagen' }): number {
+    if (m.tipo === 'imagen') return DURACION_IMAGEN
+    return medidas[m.fuente] ?? 3
+  }
+
   /** Pone un medio de la biblioteca encima, en el cabezal (un logo, un ícono, una toma de apoyo). */
   function accionEncima(fuente: string, inicio = tiempo, x = 0.5, y = 0.5, pista = 1) {
     const m = medios?.find((x) => x.id === fuente)
@@ -1092,6 +1112,12 @@ export function TimelineEditor({
     if (r.timeline === timeline) return
     historial.aplicar(pista > 1 ? cambiarCapa(r.timeline, r.id, { pista }, medidas) : r.timeline)
     onElegir({ tipo: 'capa', id: r.id })
+  }
+
+  /** El corte de la pista de video más cercano a `t`: ahí entra un clip soltado, sin partir otro por la mitad. */
+  function corteCercano(t: number): number {
+    const cortes = [0, ...tramos(timeline).map((x) => x.fin)]
+    return cortes.reduce((mejor, c) => (Math.abs(c - t) < Math.abs(mejor - t) ? c : mejor), cortes[cortes.length - 1])
   }
 
   /** Suelta un medio de la biblioteca: en la pista de video entra como clip; en «Encima», como capa. */
@@ -1108,9 +1134,7 @@ export function TimelineEditor({
     const m = medios?.find((x) => x.id === fuente)
     const salida = fuente === 'principal' ? (duracionDe?.('principal') ?? duracionFuente) : m?.tipo === 'imagen' ? DURACION_IMAGEN : (medidas[fuente] ?? 0)
     if (salida <= 0) return
-    // Entra en el corte más cercano al puntero: no parte un clip por la mitad.
-    const cortes = [0, ...tramos(timeline).map((x) => x.fin)]
-    const en = cortes.reduce((mejor, c) => (Math.abs(c - t) < Math.abs(mejor - t) ? c : mejor), cortes[cortes.length - 1])
+    const en = corteCercano(t)
     historial.aplicar(insertarClip(timeline, { fuente, entrada: 0, salida }, en).timeline)
   }
   const receptor = (pista: 'video' | 'encima') => ({
@@ -1118,9 +1142,15 @@ export function TimelineEditor({
       if (!e.dataTransfer.types.includes(TIPO_ARRASTRE_MEDIO)) return
       e.preventDefault()
       e.dataTransfer.dropEffect = 'copy'
-      if (destino !== pista) setDestino(pista)
+      const t = Math.min(total, segundoEn(e.clientX))
+      const fila = pista === 'encima' ? pistaEn(e.clientY) : 1
+      const en = pista === 'video' ? corteCercano(t) : t
+      if (fantasma?.pista !== pista || fantasma.fila !== fila || Math.abs(fantasma.t - en) > 0.005) setFantasma({ pista, t: en, fila })
     },
-    onDragLeave: () => setDestino(null),
+    // Pasar de un hijo a otro de la pista también dispara «leave»: solo se apaga al salir de verdad.
+    onDragLeave: (e: React.DragEvent) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFantasma(null)
+    },
     onDrop: (e: React.DragEvent) => soltarMedio(e, pista)
   })
 
@@ -2738,6 +2768,19 @@ export function TimelineEditor({
               {!tl.capas?.length && (
                 <span className="tl-vacio">Logos, íconos o tomas encima del video: arrástralos desde Medios.</span>
               )}
+              {fantasma?.pista === 'encima' && medioArrastrado() && medioArrastrado()!.fuente !== 'principal' && (
+                <span
+                  className="tl-fantasma"
+                  style={{
+                    left: fantasma.t * pps,
+                    width: Math.max(8, duracionMedio(medioArrastrado()!) * pps),
+                    ...(filasEncima > 1
+                      ? { top: (filasEncima - Math.min(filasEncima, fantasma.fila)) * ALTO_FILA + 3, height: ALTO_FILA - 7 }
+                      : { top: 3, bottom: 3 }),
+                    ...fondoMini(medioArrastrado()!.fuente)
+                  }}
+                />
+              )}
               {(tl.capas ?? []).map((c) => {
                 const anchoCapa = c.duracion * pps
                 const nombre = c.grafico ? `Gráfico · ${resumenGrafico(c.grafico)}` : nombreDe ? nombreDe(c.fuente) : 'Capa'
@@ -2768,6 +2811,7 @@ export function TimelineEditor({
             </div>
 
             <div ref={videoCarrilRef} className={`tl-carril video ${destino === 'video' ? 'is-destino' : ''} ${clasePista('video')}`} onPointerDown={arrastrarCabezal} {...receptor('video')}>
+              {fantasma?.pista === 'video' && medioArrastrado() && <span className="tl-insercion" style={{ left: fantasma.t * pps }} />}
               {lista.length === 0 && <span className="tl-vacio">La timeline está vacía. Deshaz (Ctrl+Z) para recuperar el material.</span>}
               {lista.map((t) => {
                 const anchoClip = (t.fin - t.inicio) * pps
