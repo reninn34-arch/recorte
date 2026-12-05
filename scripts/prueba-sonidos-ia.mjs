@@ -2,7 +2,7 @@
 // por su id (y un id raro nunca sale de la carpeta); con earshot (RECORTE_EARSHOT_PAQUETES = una carpeta con earshot y librosa
 // instalados con `pip install --target`) se busca, crea, mide, lista y borra de verdad. npm run prueba:sonidos-ia
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -39,8 +39,15 @@ try {
   } else {
     mkdirSync(join(datos, 'sonidos-ia'), { recursive: true })
     symlinkSync(paquetes, S.carpetaPaquetesIA(), 'dir')
+    // Sin la marca de «instalación terminada», no cuenta como instalado (una cortada a medias se repite).
+    assert.equal(S.estadoSonidosIA().crear, false)
+    writeFileSync(S.marcaInstalacionIA('crear'), 'ok')
     assert.equal(S.estadoSonidosIA().crear, true)
-    assert.equal(S.estadoSonidosIA().oir, false)
+    // «Oír» solo si la carpeta de prueba trae también torch y transformers (y su marca).
+    const conModelos = existsSync(join(paquetes, 'torch')) && existsSync(join(paquetes, 'transformers'))
+    assert.equal(S.estadoSonidosIA().oir, false, 'sin la marca, oír no está listo')
+    if (conModelos) writeFileSync(S.marcaInstalacionIA('oir'), 'ok')
+    assert.equal(S.estadoSonidosIA().oir, conModelos)
 
     const b = await S.buscarSonidosIA('door shut')
     assert.equal(b.ok, true, b.texto)
@@ -58,6 +65,14 @@ try {
     const c = await S.crearSonidoIA({ nombre: 'Whoosh', tipo: 'transicion', para: 'un pase', pedido: 'a fast whoosh', variante: 5 })
     assert.equal(c.ok, true, c.texto)
     assert.equal(c.id, 'whoosh-2', 'el nombre de uno de Recorte no se pisa')
+    // Dos pedidos a la vez con el mismo nombre: cada uno con su id y su audio, sin pisarse.
+    const [d1, d2] = await Promise.all([
+      S.crearSonidoIA({ nombre: 'Golpe seco', tipo: 'impacto', para: 'un golpe', sonido: 'thump/soft' }),
+      S.crearSonidoIA({ nombre: 'Golpe seco', tipo: 'impacto', para: 'un golpe', sonido: 'thump/soft', variante: 9 })
+    ])
+    assert.ok(d1.ok && d2.ok, `${d1.texto} / ${d2.texto}`)
+    assert.notEqual(d1.id, d2.id, 'ids distintos aunque lleguen a la vez')
+    assert.ok(S.borrarSonidoPropio(d1.id) && S.borrarSonidoPropio(d2.id))
     const lista = S.listarSonidosPropios()
     assert.deepEqual(lista.map((s) => s.id).sort(), ['puerta-pesada', 'whoosh-2'])
     assert.ok(lista.every((s) => s.duracion > 0 && existsSync(S.rutaSonidoPropio(s.id))))
@@ -67,7 +82,7 @@ try {
     const o = await S.oirSonidoIA('puerta-pesada', 'a door closing')
     assert.equal(o.ok, true, o.texto)
     assert.match(o.texto, /LUFS/)
-    assert.match(o.texto, /Oír con IA/, 'sin los modelos, dice cómo activarlos')
+    if (!conModelos) assert.match(o.texto, /Oír con IA/, 'sin los modelos, dice cómo activarlos')
 
     assert.equal(S.borrarSonidoPropio('whoosh'), false, 'los de Recorte no se borran')
     assert.equal(S.borrarSonidoPropio('whoosh-2'), true)

@@ -42,12 +42,43 @@ export interface SonidoPropio {
   creado: number
 }
 
+/** La marca que deja una instalación terminada bien (una cortada a medias no la tiene y se puede repetir). */
+export const marcaInstalacionIA = (nivel: 'crear' | 'oir'): string => join(carpetaPaquetesIA(), `.listo-${nivel}`)
+
 /** Lo que hay instalado: crear y medir (earshot con librosa) y, aparte, oír (torch y transformers). */
 export function estadoSonidosIA(): { crear: boolean; oir: boolean } {
   const p = carpetaPaquetesIA()
   return {
-    crear: existsSync(join(p, 'earshot')) && existsSync(join(p, 'librosa')),
-    oir: existsSync(join(p, 'torch')) && existsSync(join(p, 'transformers'))
+    crear: existsSync(marcaInstalacionIA('crear')) && existsSync(join(p, 'earshot')) && existsSync(join(p, 'librosa')),
+    oir: existsSync(marcaInstalacionIA('oir')) && existsSync(join(p, 'torch')) && existsSync(join(p, 'transformers'))
+  }
+}
+
+/** Si el PyTorch instalado es el de solo procesador (en Mac no hay otro; en Windows y Linux, su versión termina en +cpu). */
+export function torchEsSoloCpu(): boolean {
+  if (process.platform === 'darwin') return existsSync(join(carpetaPaquetesIA(), 'torch'))
+  try {
+    return /__version__\s*=\s*['"][^'"]*\+cpu/.test(readFileSync(join(carpetaPaquetesIA(), 'torch', 'version.py'), 'utf8'))
+  } catch {
+    return false
+  }
+}
+
+/** Solo lo que earshot necesita del entorno: no recibe las llaves ni las cuentas que Recorte pueda tener ahí. */
+function entornoEarshot(): NodeJS.ProcessEnv {
+  const permitidas = ['PATH', 'Path', 'PATHEXT', 'SystemRoot', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'LANG', 'LC_ALL']
+  const env: NodeJS.ProcessEnv = {}
+  for (const k of permitidas) if (process.env[k] !== undefined) env[k] = process.env[k]
+  return {
+    ...env,
+    PATH: pathAmpliado(),
+    PYTHONPATH: carpetaPaquetesIA(),
+    PYTHONIOENCODING: 'utf-8',
+    PYTHONUNBUFFERED: '1',
+    HF_HOME: carpetaModelosIA(),
+    HF_HUB_DISABLE_TELEMETRY: '1',
+    NUMBA_CACHE_DIR: join(raiz(), 'cache'),
+    TOKENIZERS_PARALLELISM: 'false'
   }
 }
 
@@ -101,15 +132,7 @@ async function correrEarshot(args: string[], limite = 2 * 60_000): Promise<{ ok:
     const hijo = spawn(python.cmd, [...python.args, '-m', 'earshot', ...args], {
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        PATH: pathAmpliado(),
-        PYTHONPATH: carpetaPaquetesIA(),
-        PYTHONIOENCODING: 'utf-8',
-        PYTHONUNBUFFERED: '1',
-        HF_HOME: carpetaModelosIA(),
-        TOKENIZERS_PARALLELISM: 'false'
-      }
+      env: entornoEarshot()
     })
     let salida = ''
     let error = ''
@@ -182,7 +205,15 @@ export interface PeticionSonidoIA {
  * Crea un sonido con earshot y lo guarda en la biblioteca propia (WAV mono de 44,1 kHz). Devuelve lo que earshot dice del
  * resultado (duración, volumen, si salió limpio) para que el agente decida si sirve.
  */
-export async function crearSonidoIA(p: PeticionSonidoIA): Promise<{ ok: boolean; texto: string; id?: string }> {
+export function crearSonidoIA(p: PeticionSonidoIA): Promise<{ ok: boolean; texto: string; id?: string }> {
+  // De uno en uno: dos pedidos a la vez no eligen el mismo id ni pisan el audio ni el catálogo del otro.
+  const turno = colaCreacion.then(() => crearUno(p))
+  colaCreacion = turno.then(() => {}, () => {})
+  return turno
+}
+let colaCreacion: Promise<void> = Promise.resolve()
+
+async function crearUno(p: PeticionSonidoIA): Promise<{ ok: boolean; texto: string; id?: string }> {
   if (!estadoSonidosIA().crear) return { ok: false, texto: NO_ACTIVO }
   if (!TIPOS_SONIDO.some((t) => t.id === p.tipo)) return { ok: false, texto: `"tipo" tiene que ser uno de: ${TIPOS_SONIDO.map((t) => t.id).join(', ')}.` }
   if (!p.sonido && !p.pedido) return { ok: false, texto: 'Dime qué sonido: "sonido" (uno del catálogo, búscalo con buscar_sonidos_ia) o "pedido" (en palabras, en inglés).' }
@@ -192,11 +223,14 @@ export async function crearSonidoIA(p: PeticionSonidoIA): Promise<{ ok: boolean;
   for (let n = 2; existentes.has(id); n++) id = `${limpiarId(p.nombre).slice(0, 36)}-${n}`
 
   mkdirSync(carpetaSonidosPropios(), { recursive: true })
-  const crudo = join(carpetaSonidosPropios(), `.${id}.crudo.wav`)
+  const crudo = join(carpetaSonidosPropios(), `.${id}-${Date.now().toString(36)}.crudo.wav`)
   const args = ['make', ...(p.pedido ? [p.pedido] : []), ...(p.sonido ? ['--sound', p.sonido] : []), '--mono', '--seed', String(Math.max(0, Math.min(99, Math.round(p.variante ?? 3)))), '--json', '-o', crudo]
   if (p.duracion !== undefined && p.duracion > 0) args.push('--dur', String(Math.min(30, p.duracion)))
   const r = await correrEarshot(args)
-  if (!r.ok || !existsSync(crudo)) return { ok: false, texto: `earshot no pudo hacerlo: ${r.salida.slice(0, 400)}` }
+  if (!r.ok || !existsSync(crudo)) {
+    rmSync(crudo, { force: true })
+    return { ok: false, texto: `earshot no pudo hacerlo: ${r.salida.slice(0, 400)}` }
+  }
   let resumen = ''
   try {
     resumen = String((JSON.parse(r.salida) as { summary?: string }).summary ?? '')

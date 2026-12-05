@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { exec, spawn } from 'node:child_process'
-import { mkdirSync, statfsSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { cpus, totalmem } from 'node:os'
 import { join } from 'node:path'
@@ -12,7 +12,7 @@ import { edgeExe } from './vozgoogle'
 import { navegadorGoogle } from './edgeperfil'
 import { descargarHerramienta, PUEDE_BAJAR, pythonPropio } from './herramientas'
 import { matarArbol } from './ia'
-import { carpetaPaquetesIA, EARSHOT_ZIP, estadoSonidosIA } from './sonidosia'
+import { carpetaPaquetesIA, EARSHOT_ZIP, estadoSonidosIA, marcaInstalacionIA, torchEsSoloCpu } from './sonidosia'
 
 /**
  * Lo que Ajustes enseña del equipo: el procesador, la memoria y la tarjeta gráfica, el
@@ -240,6 +240,9 @@ function pip(
  * Instala lo que se puede desde la app: baja FFmpeg, Python o Node.js a la carpeta de
  * Recorte (ver herramientas.ts), o instala los paquetes de Python y HyperFrames.
  */
+/** Si «Sonidos con IA» o «Oír con IA» se está instalando (los dos escriben en la misma carpeta). */
+let instalandoIA = false
+
 export async function instalarHerramienta(
   id: string,
   onProgreso: (pct: number, texto: string) => void = () => {}
@@ -275,20 +278,42 @@ export async function instalarHerramienta(
     return pip(python, ['install', '-r', rutaScriptPython('requirements.txt')], onProgreso)
   }
   if (id === 'sonidos-ia' || id === 'sonidos-ia-oir') {
+    // Uno a la vez (los dos escriben en la misma carpeta), y «Oír con IA» solo sobre «Sonidos con IA» ya instalado.
+    if (instalandoIA) return { ok: false, error: 'Ya se está instalando «Sonidos con IA»: espera a que termine.' }
+    if (id === 'sonidos-ia-oir' && !estadoSonidosIA().crear) return { ok: false, error: 'Primero activa «Sonidos con IA».' }
     const python = await buscarPython()
     if (!python) return { ok: false, error: 'Primero descarga Python (justo arriba).' }
     const destino = carpetaPaquetesIA()
-    mkdirSync(destino, { recursive: true })
-    if (id === 'sonidos-ia') {
-      onProgreso(0.05, 'Bajando earshot y sus paquetes (unos minutos)')
-      // Del zip de una versión fija (sin necesitar git); los paquetes van a su carpeta, sin tocar el Python.
-      const r = await pip(python, ['install', '--target', destino, EARSHOT_ZIP, 'librosa>=0.10'], onProgreso)
-      return r.ok && estadoSonidosIA().crear ? { ok: true } : { ok: false, error: r.error ?? 'No pude instalar earshot.' }
+    instalandoIA = true
+    try {
+      mkdirSync(destino, { recursive: true })
+      const nivel = id === 'sonidos-ia' ? 'crear' : 'oir'
+      // Sin marca = no instalado: una instalación cortada a medias se repite sin quedar «lista» por error.
+      rmSync(marcaInstalacionIA(nivel), { force: true })
+      // `--upgrade`: si una instalación anterior quedó a medias, se reemplazan sus carpetas.
+      if (nivel === 'crear') {
+        onProgreso(0.05, 'Bajando earshot y sus paquetes (unos minutos)')
+        // Del zip de una versión fija (sin necesitar git); los paquetes van a su carpeta, sin tocar el Python.
+        const r = await pip(python, ['install', '--upgrade', '--target', destino, EARSHOT_ZIP, 'librosa>=0.10'], onProgreso)
+        if (!r.ok) return { ok: false, error: r.error ?? 'No pude instalar earshot.' }
+      } else {
+        onProgreso(0.05, 'Bajando PyTorch (es grande: unos minutos)')
+        // PyTorch solo desde el índice de procesador (la normal trae CUDA y pesa varios GB), y transformers aparte, de PyPI.
+        const t = await pip(python, ['install', '--upgrade', '--target', destino, '--index-url', 'https://download.pytorch.org/whl/cpu', 'torch>=2.6'], (pct, texto) => onProgreso(pct * 0.8, texto))
+        if (!t.ok) return { ok: false, error: t.error ?? 'No pude instalar PyTorch.' }
+        if (!torchEsSoloCpu()) {
+          rmSync(join(destino, 'torch'), { recursive: true, force: true })
+          return { ok: false, error: 'PyTorch no salió en su versión para procesador (la otra pesa varios GB). No lo dejé instalado.' }
+        }
+        onProgreso(0.8, 'Bajando transformers')
+        const r = await pip(python, ['install', '--upgrade', '--target', destino, 'transformers>=4.40'], (pct, texto) => onProgreso(0.8 + pct * 0.2, texto))
+        if (!r.ok) return { ok: false, error: r.error ?? 'No pude instalar transformers.' }
+      }
+      writeFileSync(marcaInstalacionIA(nivel), new Date().toISOString())
+      return estadoSonidosIA()[nivel] ? { ok: true } : { ok: false, error: 'La instalación no quedó completa. Prueba otra vez.' }
+    } finally {
+      instalandoIA = false
     }
-    onProgreso(0.05, 'Bajando PyTorch y transformers (es grande: unos minutos)')
-    // PyTorch en su versión solo para procesador (la normal trae CUDA y pesa varios GB).
-    const r = await pip(python, ['install', '--target', destino, '--extra-index-url', 'https://download.pytorch.org/whl/cpu', 'torch>=2.6', 'transformers>=4.40'], onProgreso)
-    return r.ok && estadoSonidosIA().oir ? { ok: true } : { ok: false, error: r.error ?? 'No pude instalar los paquetes para oír.' }
   }
   if (id === 'hyperframes') {
     const destino = join(app.getPath('userData'), 'agentes')
