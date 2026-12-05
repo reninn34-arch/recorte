@@ -40,6 +40,33 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.6.7',
+    fecha: '2026-12-04',
+    resumen: 'Fundidos de audio, chroma key con gotero, pistas libres para los textos y clips que pasan de la pista de video a «Encima».',
+    novedades: [
+      {
+        icono: 'music',
+        titulo: 'Fundidos de audio',
+        texto: 'Los sonidos sueltos y las frases de voz entran y salen fundiéndose: arrastra la esquina en la línea de tiempo o ajústalo en el inspector. Suena igual en el monitor y en el MP4.'
+      },
+      {
+        icono: 'sparkles',
+        titulo: 'Chroma key con gotero',
+        texto: 'En una capa con pantalla verde, toca el gotero, haz clic en el color del monitor y se quita al instante. Puedes ajustar la tolerancia, el suavizado del borde y el derrame.'
+      },
+      {
+        icono: 'layers',
+        titulo: 'Pistas libres para los textos',
+        texto: 'Arrastra un texto hacia arriba o abajo y cambia de pista (hasta cuatro): ya no se tapan cuando coinciden en el tiempo.'
+      },
+      {
+        icono: 'film',
+        titulo: 'Del video a «Encima» y de vuelta',
+        texto: 'Arrastra un clip de la pista de video a «Encima» y queda como capa; arrastra una capa a la pista de video y entra como clip en el corte más cercano.'
+      }
+    ]
+  },
+  {
     version: '0.6.6',
     fecha: '2026-12-03',
     resumen: '«Igual que el monitor» exporta más rápido, y exportar un tramo ya no falla si hay que volver al camino de siempre.',
