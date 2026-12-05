@@ -41,7 +41,10 @@ try {
     mkdirSync(S.carpetaPaquetesIA(), { recursive: true })
     for (const nombre of readdirSync(paquetes)) {
       if (nombre.startsWith('.listo-')) continue
-      symlinkSync(resolve(paquetes, nombre), join(S.carpetaPaquetesIA(), nombre))
+      // torch y transformers van a la carpeta de «oír», como en la app.
+      const aOir = nombre === 'torch' || nombre === 'transformers'
+      if (aOir) mkdirSync(S.carpetaPaquetesOirIA(), { recursive: true })
+      symlinkSync(resolve(paquetes, nombre), join(aOir ? S.carpetaPaquetesOirIA() : S.carpetaPaquetesIA(), nombre))
     }
     // Sin la marca de «instalación terminada», no cuenta como instalado (una cortada a medias se repite).
     assert.equal(S.estadoSonidosIA().crear, false)

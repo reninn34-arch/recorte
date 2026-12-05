@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { execFile, spawn } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { promisify } from 'node:util'
 import { SONIDOS_INCLUIDOS, TIPOS_SONIDO, type TipoSonido } from '../shared/timeline'
 import { pathAmpliado } from './binarios'
@@ -25,6 +25,8 @@ export const EARSHOT_ZIP = `https://github.com/Leonxlnx/earshot/archive/${EARSHO
 
 const raiz = (): string => join(app.getPath('userData'), 'sonidos-ia')
 export const carpetaPaquetesIA = (): string => join(raiz(), 'paquetes')
+/** «Oír con IA» (torch, transformers) va en su propia carpeta: instalarla no toca lo que ya usa «Sonidos con IA». */
+export const carpetaPaquetesOirIA = (): string => join(raiz(), 'paquetes-oir')
 /** Dónde guarda Hugging Face los modelos para oír (se bajan la primera vez que se usan). */
 export const carpetaModelosIA = (): string => join(raiz(), 'modelos')
 export const carpetaSonidosPropios = (): string => join(raiz(), 'biblioteca')
@@ -43,22 +45,23 @@ export interface SonidoPropio {
 }
 
 /** La marca que deja una instalación terminada bien (una cortada a medias no la tiene y se puede repetir). */
-export const marcaInstalacionIA = (nivel: 'crear' | 'oir'): string => join(carpetaPaquetesIA(), `.listo-${nivel}`)
+export const marcaInstalacionIA = (nivel: 'crear' | 'oir'): string => join(nivel === 'crear' ? carpetaPaquetesIA() : carpetaPaquetesOirIA(), `.listo-${nivel}`)
 
 /** Lo que hay instalado: crear y medir (earshot con librosa) y, aparte, oír (torch y transformers). */
 export function estadoSonidosIA(): { crear: boolean; oir: boolean } {
   const p = carpetaPaquetesIA()
+  const o = carpetaPaquetesOirIA()
   return {
     crear: existsSync(marcaInstalacionIA('crear')) && existsSync(join(p, 'earshot')) && existsSync(join(p, 'librosa')),
-    oir: existsSync(marcaInstalacionIA('oir')) && existsSync(join(p, 'torch')) && existsSync(join(p, 'transformers'))
+    oir: existsSync(marcaInstalacionIA('oir')) && existsSync(join(o, 'torch')) && existsSync(join(o, 'transformers'))
   }
 }
 
 /** Si el PyTorch instalado es el de solo procesador (en Mac no hay otro; en Windows y Linux, su versión termina en +cpu). */
 export function torchEsSoloCpu(): boolean {
-  if (process.platform === 'darwin') return existsSync(join(carpetaPaquetesIA(), 'torch'))
+  if (process.platform === 'darwin') return existsSync(join(carpetaPaquetesOirIA(), 'torch'))
   try {
-    return /__version__\s*=\s*['"][^'"]*\+cpu/.test(readFileSync(join(carpetaPaquetesIA(), 'torch', 'version.py'), 'utf8'))
+    return /__version__\s*=\s*['"][^'"]*\+cpu/.test(readFileSync(join(carpetaPaquetesOirIA(), 'torch', 'version.py'), 'utf8'))
   } catch {
     return false
   }
@@ -72,7 +75,7 @@ function entornoEarshot(): NodeJS.ProcessEnv {
   return {
     ...env,
     PATH: pathAmpliado(),
-    PYTHONPATH: carpetaPaquetesIA(),
+    PYTHONPATH: [carpetaPaquetesIA(), carpetaPaquetesOirIA()].join(delimiter),
     PYTHONIOENCODING: 'utf-8',
     PYTHONUNBUFFERED: '1',
     HF_HOME: carpetaModelosIA(),

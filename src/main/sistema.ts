@@ -12,7 +12,7 @@ import { edgeExe } from './vozgoogle'
 import { navegadorGoogle } from './edgeperfil'
 import { descargarHerramienta, PUEDE_BAJAR, pythonPropio } from './herramientas'
 import { matarArbol } from './ia'
-import { carpetaPaquetesIA, EARSHOT_ZIP, estadoSonidosIA, marcaInstalacionIA, torchEsSoloCpu } from './sonidosia'
+import { carpetaPaquetesIA, carpetaPaquetesOirIA, EARSHOT_ZIP, estadoSonidosIA, marcaInstalacionIA, torchEsSoloCpu } from './sonidosia'
 
 /**
  * Lo que Ajustes enseña del equipo: el procesador, la memoria y la tarjeta gráfica, el
@@ -298,9 +298,10 @@ export async function instalarHerramienta(
     try {
       const python = await buscarPython()
       if (!python) return { ok: false, error: 'Primero descarga Python (justo arriba).' }
-      const destino = carpetaPaquetesIA()
-      mkdirSync(destino, { recursive: true })
       const nivel = id === 'sonidos-ia' ? 'crear' : 'oir'
+      // Cada nivel en su carpeta: instalar «Oír con IA» no cambia ni rompe lo que usa «Sonidos con IA».
+      const destino = nivel === 'crear' ? carpetaPaquetesIA() : carpetaPaquetesOirIA()
+      mkdirSync(destino, { recursive: true })
       // Sin marca = no instalado: una instalación cortada a medias se repite sin quedar «lista» por error.
       rmSync(marcaInstalacionIA(nivel), { force: true })
       // `--upgrade`: si una instalación anterior quedó a medias, se reemplazan sus carpetas.
