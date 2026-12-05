@@ -281,7 +281,7 @@ async function crearUno(p: PeticionSonidoIA): Promise<{ ok: boolean; texto: stri
   if (!p.sonido && !p.pedido) return { ok: false, texto: 'Dime qué sonido: "sonido" (uno del catálogo, búscalo con buscar_sonidos_ia) o "pedido" (en palabras, en inglés).' }
   if (p.sonido && !/^[a-z0-9_]+\/[a-z0-9_]+$/.test(p.sonido)) return { ok: false, texto: '"sonido" es un nombre del catálogo, como «door/shut» (búscalo con buscar_sonidos_ia).' }
   const catalogo = leerCatalogoCrudo()
-  if (!catalogo) return { ok: false, texto: 'El catálogo de sonidos propios no se puede leer; no lo toco para no perder los sonidos guardados. Revisa o borra sonidos-propios/catalogo.json.' }
+  if (!catalogo) return { ok: false, texto: 'El catálogo de sonidos propios no se puede leer; no lo toco para no perder los sonidos guardados. Revisa o borra ' + rutaCatalogo() + '.' }
   const existentes = new Set([...SONIDOS_INCLUIDOS.map((s) => s.id), ...catalogo.map((s) => s.id)])
   let id = limpiarId(p.nombre)
   for (let n = 2; existentes.has(id); n++) id = `${limpiarId(p.nombre).slice(0, 36)}-${n}`
@@ -306,12 +306,13 @@ async function crearUno(p: PeticionSonidoIA): Promise<{ ok: boolean; texto: stri
     // A WAV mono de 44,1 kHz, como los que trae Recorte.
     await exec(rutaFfmpeg(), ['-v', 'error', '-y', '-i', crudo, '-ac', '1', '-ar', '44100', '-c:a', 'pcm_s16le', destino], { windowsHide: true, timeout: 60_000 })
   } catch (e) {
+    rmSync(destino, { force: true }) // ffmpeg pudo dejar medio archivo
     return { ok: false, texto: `No pude preparar el audio: ${e instanceof Error ? e.message : String(e)}` }
   } finally {
     rmSync(crudo, { force: true })
   }
   const duracion = Math.round((await duracionMedio(destino)) * 100) / 100
-  const propio: SonidoPropio = { id, nombre: p.nombre.slice(0, 60), tipo: p.tipo, para: p.para.slice(0, 200), duracion, pedido: (p.pedido ?? p.sonido ?? '').slice(0, 200), creado: Date.now() }
+  const propio: SonidoPropio = { id, nombre: p.nombre.replace(/\s+/g, ' ').trim().slice(0, 60), tipo: p.tipo, para: p.para.replace(/\s+/g, ' ').trim().slice(0, 200), duracion, pedido: (p.pedido ?? p.sonido ?? '').slice(0, 200), creado: Date.now() }
   try {
     const actual = leerCatalogoCrudo()
     if (!actual) throw new Error('el catálogo no se puede leer')
