@@ -567,9 +567,9 @@ export function TimelineEditor({
   const encimaRef = useRef<HTMLDivElement | null>(null)
   const videoCarrilRef = useRef<HTMLDivElement | null>(null)
   /** Si el puntero está sobre ese carril (para pasar un medio de una pista a otra). */
-  const sobreCarril = (ref: React.RefObject<HTMLDivElement | null>, y: number) => {
+  const sobreCarril = (ref: React.RefObject<HTMLDivElement | null>, x: number, y: number) => {
     const r = ref.current?.getBoundingClientRect()
-    return Boolean(r && y >= r.top && y <= r.bottom)
+    return Boolean(r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
   }
   // Los sonidos también van en varias pistas (las usadas y una libre arriba), para encimar efectos.
   const filasSonidos = Math.min(PISTAS_SONIDOS, Math.max(1, ...(tl.sonidos ?? []).map((s) => s.pista ?? 1)) + (tl.sonidos?.length ? 1 : 0))
@@ -753,7 +753,7 @@ export function TimelineEditor({
     const otros = tramos(base).filter((t) => t.clip.id !== id)
     arrastrar(e, (_dx, ev) => {
       // Llevado hasta «Encima», pasa a ser una capa suya (al soltar).
-      if (sobreCarril(encimaRef, ev.clientY) && !base.pistas?.encima?.bloqueada) {
+      if (sobreCarril(encimaRef, ev.clientX, ev.clientY) && !base.pistas?.encima?.bloqueada) {
         setInsercion(null)
         if (ev.type !== 'pointerup') {
           setDestino('encima')
@@ -948,7 +948,7 @@ export function TimelineEditor({
     arrastrar(e, (dx, ev) => {
       if (modo === 'mover') {
         // Llevada hasta la pista de video, pasa a ser un clip suyo (al soltar).
-        if (sobreCarril(videoCarrilRef, ev.clientY) && capaPasaAlVideo(c) && !base.pistas?.encima?.oculta && !base.pistas?.video?.bloqueada) {
+        if (sobreCarril(videoCarrilRef, ev.clientX, ev.clientY) && capaPasaAlVideo(c) && !base.pistas?.encima?.oculta && !base.pistas?.video?.bloqueada) {
           if (ev.type !== 'pointerup') {
             setDestino('video')
             return base
@@ -957,6 +957,7 @@ export function TimelineEditor({
           const r = capaAClip(base, id, segundoEn(ev.clientX), medidas[c.fuente] ?? 0)
           if (r) {
             onElegir({ tipo: 'clip', id: r.id })
+            onAviso?.('La capa pasó al video: pierde su tamaño, posición y efectos, y queda sin sonido.')
             return r.timeline
           }
           return null

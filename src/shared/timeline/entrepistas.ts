@@ -20,6 +20,8 @@ export function motivoClipNoPasaAEncima(tl: Timeline, clipId: string, conSonido:
   if (clip.rampa?.length) return 'Un clip con rampa de velocidad no puede ir encima.'
   if (tl.clips.filter((c) => c.fuente !== FUENTE_NEGRO).length < 2) return 'Tiene que quedar algún video abajo: este es el único.'
   if (clip.zonas?.length) return 'Un clip con zonas tapadas (difuminado o negro) no puede ir encima: las zonas no pasarían a la capa.'
+  const aj = clip.ajustes
+  if (aj && (aj.recorteIzq || aj.recorteDer || aj.recorteArr || aj.recorteAba)) return 'Un clip con los bordes recortados (Transformar) no puede ir encima: quita el recorte primero.'
   if (conSonido && !clip.mudo) return 'Este clip tiene sonido y «Encima» no suena: sepárale el audio antes (clic derecho › Separar el audio).'
   return null
 }
