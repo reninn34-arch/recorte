@@ -600,6 +600,9 @@ export function TimelineEditor({
   // Las filas de «Debajo» cambian durante el arrastre (aparece una libre al llenarse): el gesto lee siempre las de ahora.
   const filasDebajoRef = useRef(filasDebajo)
   filasDebajoRef.current = filasDebajo
+  // Igual con «Encima»: al llevar una capa a un carril vacío aparece una fila libre arriba, y el gesto cuenta con ella.
+  const filasEncimaRef = useRef(filasEncima)
+  filasEncimaRef.current = filasEncima
   const videoCarrilRef = useRef<HTMLDivElement | null>(null)
   /** Si el puntero está sobre ese carril (para pasar un medio de una pista a otra). */
   const sobreCarril = (ref: React.RefObject<HTMLDivElement | null>, x: number, y: number) => {
@@ -631,7 +634,8 @@ export function TimelineEditor({
   const pistaEn = (clientY: number): number => {
     const caja = encimaRef.current?.getBoundingClientRect()
     if (!caja) return 1
-    return Math.min(filasEncima, Math.max(1, filasEncima - Math.floor((clientY - caja.top) / ALTO_FILA)))
+    const filas = filasEncimaRef.current
+    return Math.min(filas, Math.max(1, filas - Math.floor((clientY - caja.top) / ALTO_FILA)))
   }
   const total = duracionTimeline(tl)
   // La escala no se encoge sola al recortar: saltaría todo bajo el ratón. Crece si la
