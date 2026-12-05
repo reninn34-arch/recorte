@@ -890,8 +890,10 @@ export function TimelineEditor({
     const puntos = puntosIman(base, id)
     const fin = x.inicio + x.duracion
     const y0 = e.clientY
-    // Las filas que se ven al empezar (con una libre arriba): hasta ahí puede subir en este arrastre.
-    const tope = Math.min(PISTAS_TEXTO, Math.max(1, ...base.textos.map((t) => t.pista ?? 1)) + 1)
+    // Hasta dónde puede subir en este arrastre: la fila libre de arriba de lo que se ve, y cada vez que sube aparece otra
+    // (sin pasar de PISTAS_TEXTO), así que el tope sigue a la fila más alta que ya alcanzó.
+    const masAlta = Math.max(1, ...base.textos.map((t) => t.pista ?? 1))
+    let alcanzada = masAlta
     arrastrar(
       e,
       (dx, ev) => {
@@ -903,9 +905,11 @@ export function TimelineEditor({
           else if (pegadoFin !== inicio + x.duracion) inicio = pegadoFin - x.duracion
           // Arriba o abajo cambia de pista de texto: filas que baja o sube el puntero desde donde lo tomó. No depende de
           // cuántas filas se ven (la libre de arriba aparece durante el gesto), así que soltar deja la pista que se vio.
-          if (ev.type === 'pointerup') setFilasTextoFijas(null)
-          else setFilasTextoFijas(tope)
+          const tope = Math.min(PISTAS_TEXTO, alcanzada + 1)
           const pista = Math.min(tope, Math.max(1, (x.pista ?? 1) - Math.round((ev.clientY - y0) / ALTO_FILA)))
+          alcanzada = Math.max(alcanzada, pista)
+          if (ev.type === 'pointerup') setFilasTextoFijas(null)
+          else setFilasTextoFijas(Math.min(PISTAS_TEXTO, alcanzada + 1))
           // Un movimiento casi solo vertical no mueve el rótulo en el tiempo (ni lo pega con el imán).
           if (Math.abs(dx * pps) < 3) inicio = x.inicio
           return cambiarTexto(base, id, { inicio, pista })
