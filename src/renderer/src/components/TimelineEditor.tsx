@@ -948,7 +948,7 @@ export function TimelineEditor({
     arrastrar(e, (dx, ev) => {
       if (modo === 'mover') {
         // Llevada hasta la pista de video, pasa a ser un clip suyo (al soltar).
-        if (sobreCarril(videoCarrilRef, ev.clientY) && capaPasaAlVideo(c) && !base.pistas?.video?.bloqueada) {
+        if (sobreCarril(videoCarrilRef, ev.clientY) && capaPasaAlVideo(c) && !base.pistas?.encima?.oculta && !base.pistas?.video?.bloqueada) {
           if (ev.type !== 'pointerup') {
             setDestino('video')
             return base

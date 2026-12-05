@@ -204,17 +204,24 @@ export function Editor({
       // Sobre la timeline de ahora (no la de antes de esperar), para no pisar lo que se cambió mientras tanto; solo a los
       // clips que siguen igual.
       let tl = timelineRef.current
+      let n = 0
       for (const { c, r } of sacados) {
         const ahora = tl.clips.find((x) => x.id === c.id)
-        if (ahora && ahora.fuente === c.fuente && ahora.entrada === c.entrada && ahora.salida === c.salida && (ahora.velocidad ?? 1) === (c.velocidad ?? 1)) {
+        if (ahora && !ahora.rampa && ahora.fuente === c.fuente && ahora.entrada === c.entrada && ahora.salida === c.salida && (ahora.velocidad ?? 1) === (c.velocidad ?? 1)) {
           tl = separarAudio(tl, c.id, r.archivo, r.nombre, r.duracion)
+          n += 1
         }
       }
       if (tl !== timelineRef.current) historial.aplicar(tl)
-      const n = lista.length - conRampa.length
+      const cambiados = sacados.length - n
+      if (n === 0) {
+        onAviso('No separé el sonido: el clip cambió mientras se sacaba. Vuelve a intentarlo.')
+        return
+      }
       onAviso(
         `Listo: ${n === 1 ? 'el sonido quedó' : `el sonido de los ${n} clips quedó`} aparte en la pista de sonidos. Muévelo o recórtalo sin tocar la imagen` +
-          (conRampa.length ? ` (${conRampa.length} con rampa de velocidad no se separaron).` : '. Clic derecho en él: «Volver a unir al video».')
+          (conRampa.length ? ` (${conRampa.length} con rampa de velocidad no se separaron).` : '. Clic derecho en él: «Volver a unir al video».') +
+          (cambiados ? ` ${cambiados === 1 ? 'Un clip' : `${cambiados} clips`} cambió mientras tanto y no se separó: vuelve a intentarlo.` : '')
       )
     } catch (error) {
       onAviso(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error))
