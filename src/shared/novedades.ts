@@ -40,6 +40,28 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.7.0',
+    fecha: '2026-12-05',
+    resumen: 'Más sonidos, con botón para oírlos antes de usarlos, y el agente puede crear y elegir sonidos a medida.',
+    novedades: [
+      {
+        icono: 'play',
+        titulo: 'Oír antes de usar',
+        texto: 'Cada sonido de la biblioteca tiene un botón de reproducir, para escucharlo antes de ponerlo en la línea de tiempo.'
+      },
+      {
+        icono: 'music',
+        titulo: '24 sonidos nuevos',
+        texto: 'La biblioteca trae 24 sonidos más: golpes, transiciones, avisos y ambientes.'
+      },
+      {
+        icono: 'sparkles',
+        titulo: 'Sonidos con IA (opcional)',
+        texto: 'En Ajustes puedes activar «Sonidos con IA»: el agente crea sonidos a medida, los guarda en tu biblioteca y elige uno distinto para cada momento clave del video, en vez de repetir los genéricos.'
+      }
+    ]
+  },
+  {
     version: '0.6.8',
     fecha: '2026-12-05',
     resumen: 'El panel Medios se maneja como en CapCut: tarjetas limpias y arrastrar a la pista que quieras.',
