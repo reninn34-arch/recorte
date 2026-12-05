@@ -56,6 +56,15 @@ try {
     if (conModelos) writeFileSync(S.marcaInstalacionIA('oir'), 'ok')
     assert.equal(S.estadoSonidosIA().oir, conModelos)
 
+    // La marca anota con qué Python se instaló: con otro, o sin versión, no cuenta como instalado.
+    writeFileSync(S.marcaInstalacionIA('crear'), S.textoMarcaIA('3.11'))
+    assert.equal(S.estadoSonidosIA('3.11').crear, true)
+    assert.equal(S.estadoSonidosIA('3.13').crear, false)
+    writeFileSync(S.marcaInstalacionIA('crear'), 'ok')
+    assert.equal(S.estadoSonidosIA('3.13').crear, false)
+    assert.equal(S.estadoSonidosIA().crear, true)
+    assert.equal(S.menorPython('Python 3.11.5'), '3.11')
+
     const b = await S.buscarSonidosIA('door shut')
     assert.equal(b.ok, true, b.texto)
     assert.match(b.texto, /door\/shut/)

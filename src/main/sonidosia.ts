@@ -71,7 +71,8 @@ export function estadoSonidosIA(pyMenor?: string | null): { crear: boolean; oir:
   const o = carpetaPaquetesOirIA()
   const mismo = (nivel: 'crear' | 'oir'): boolean => {
     const guardada = pythonDeMarca(nivel)
-    return !pyMenor || !guardada || guardada === '?' || guardada === pyMenor
+    // Una marca sin versión (de una instalación anterior) no se puede dar por buena con otro Python: se reinstala.
+    return !pyMenor || guardada === pyMenor
   }
   return {
     crear: existsSync(marcaInstalacionIA('crear')) && existsSync(join(p, 'earshot')) && existsSync(join(p, 'librosa')) && mismo('crear'),
