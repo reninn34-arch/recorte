@@ -57,7 +57,7 @@ export const NOVEDADES: VersionNovedades[] = [
       {
         icono: 'sparkles',
         titulo: 'Sonidos con IA (opcional)',
-        texto: 'En Ajustes puedes activar «Sonidos con IA»: el agente crea sonidos a medida, los guarda en tu biblioteca y elige uno distinto para cada momento clave del video, en vez de repetir los genéricos.'
+        texto: 'En Ajustes puedes activar «Sonidos con IA». Cuando pidas sonidos, el agente decide qué momento clave los necesita, usa los de tu biblioteca y crea uno nuevo solo cuando ninguno encaja; los que crea se quedan guardados en tu biblioteca.'
       }
     ]
   },
