@@ -1,7 +1,7 @@
 import { DURACION_MINIMA } from './base'
 import type { CapaTL } from './capas'
 import type { Timeline } from './documento'
-import { conNegroHasta, FUENTE_NEGRO, insertarClip } from './editar'
+import { conNegroHasta, FUENTE_NEGRO, finSinNegro, insertarClip } from './editar'
 import { tramos } from './leer'
 import { borrarCapa } from './capas'
 
@@ -79,9 +79,8 @@ export function capaAClip(tl: Timeline, capaId: string, en: number, duracionMedi
   // Si a ese clip se le había separado el sonido, el sonido suelto vuelve a quedar ligado al clip nuevo («Volver a unir al video»).
   const antes = capaId.startsWith('capa-') ? capaId.slice('capa-'.length) : null
   const sonidos = antes && r.timeline.sonidos?.some((x) => x.deClip === antes) ? r.timeline.sonidos.map((x) => (x.deClip === antes ? { ...x, deClip: r.id } : x)) : r.timeline.sonidos
-  return {
-    timeline: { ...r.timeline, ...(sonidos ? { sonidos } : {}), clips: r.timeline.clips.map((c) => (c.id === r.id ? { ...c, mudo: true } : c)) },
-    id: r.id
-  }
+  const conClip = { ...r.timeline, ...(sonidos ? { sonidos } : {}), clips: r.timeline.clips.map((c) => (c.id === r.id ? { ...c, mudo: true } : c)) }
+  // El negro que la capa había alargado al salir del video sobra ahora: se queda solo el que hagan falta lo demás de encima.
+  return { timeline: conNegroHasta(conClip, finSinNegro(conClip)), id: r.id }
 }
 

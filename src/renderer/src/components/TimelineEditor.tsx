@@ -4610,7 +4610,8 @@ export function TimelineEditor({
           <>
             <Icon name="sparkles" size={14} />
             <b className="tl-musica-nombre">{sonidoElegido.nombre}</b>
-            <div className="tl-ajuste aj en-linea">
+            <div className="tl-ajustes">
+              <div className="tl-ajuste aj">
               <span>
                 Volumen
                 <ValorArrastrable
@@ -4625,8 +4626,10 @@ export function TimelineEditor({
                   onCambio={(v) => deslizar(cambiarSonido(timeline, sonidoElegido.id, { volumen: v }))}
                 />
               </span>
+              </div>
               {(['entra', 'sale'] as const).map((k) => (
-                <span key={k}>
+                <div className="tl-ajuste aj" key={k}>
+                <span>
                   {k === 'entra' ? 'Entra fundiéndose' : 'Sale fundiéndose'}
                   <ValorArrastrable
                     nombre={k === 'entra' ? 'Entra fundiéndose' : 'Sale fundiéndose'}
@@ -4640,6 +4643,7 @@ export function TimelineEditor({
                     onCambio={(v) => deslizar(cambiarSonido(timeline, sonidoElegido.id, { [k]: v }))}
                   />
                 </span>
+                </div>
               ))}
             </div>
             <span className="tl-dim">

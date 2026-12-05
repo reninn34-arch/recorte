@@ -74,6 +74,14 @@ assert.equal(duracionTimeline(base), 12)
   const zonas = { ...base, clips: base.clips.map((c) => (c.id === 'b' ? { ...c, zonas: [{ id: 'q', x: 0.1, y: 0.1, ancho: 0.2, alto: 0.2, tipo: 'difuminar' }] } : c)) }
   assert.match(motivoClipNoPasaAEncima(zonas, 'b', false), /zonas/)
 }
+// Ida y vuelta: el negro que alargó la capa al salir del video no se queda al volver.
+{
+  const r = clipACapa(base, 'b', 8.5, 1)
+  assert.ok(r)
+  const v = capaAClip(r.timeline, r.id, 8.5, 1)
+  assert.ok(v)
+  assert.equal(v.timeline.clips.some((c) => c.fuente === 'negro'), false)
+}
 console.log('prueba-entre-pistas: todo bien')
 
 // Con el sonido separado: al ir a «Encima» y volver, «Volver a unir al video» sigue funcionando.
