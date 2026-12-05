@@ -78,6 +78,7 @@ import {
   insertarClip,
   TIPO_ARRASTRE_MEDIO,
   SONIDOS_INCLUIDOS,
+  MAX_FUNDIDO_SONIDO,
   TIPOS_SONIDO,
   VOLUMEN_SONIDO,
   cambiarFiltros,
@@ -1121,6 +1122,44 @@ export function TimelineEditor({
     ajustando.current = true
   }
   const empezarAjuste = () => (ajustando.current = false)
+
+  /** Arrastra el fundido de entrada o salida de un sonido o una frase de voz desde su esquina en la línea de tiempo. */
+  function arrastrarFundido(e: React.PointerEvent, tipo: 'sonido' | 'voz', id: string, lado: 'entra' | 'sale') {
+    e.stopPropagation()
+    e.preventDefault()
+    const el = (tipo === 'sonido' ? tl.sonidos : tl.voces)?.find((x) => x.id === id)
+    if (!el) return
+    onElegir({ tipo, id })
+    const x0 = e.clientX
+    const v0 = el[lado] ?? 0
+    const max = Math.min(MAX_FUNDIDO_SONIDO, el.duracion)
+    empezarAjuste()
+    const mover = (ev: PointerEvent) => {
+      const dx = (ev.clientX - x0) / pps
+      const v = Math.round(Math.max(0, Math.min(max, v0 + (lado === 'entra' ? dx : -dx))) * 20) / 20
+      deslizar(tipo === 'sonido' ? cambiarSonido(timeline, id, { [lado]: v }) : cambiarVoz(timeline, id, { [lado]: v }))
+    }
+    const soltar = () => {
+      window.removeEventListener('pointermove', mover)
+      window.removeEventListener('pointerup', soltar)
+      window.removeEventListener('pointercancel', soltar)
+    }
+    window.addEventListener('pointermove', mover)
+    window.addEventListener('pointerup', soltar)
+    window.addEventListener('pointercancel', soltar)
+  }
+
+  /** Las cuñas de los fundidos y sus manijas, dentro de un sonido o una frase. */
+  function fundidosEnLinea(tipo: 'sonido' | 'voz', id: string, entra = 0, sale = 0) {
+    return (
+      <>
+        {entra > 0.005 && <span className="tl-fundido entra" style={{ width: entra * pps }} />}
+        {sale > 0.005 && <span className="tl-fundido sale" style={{ width: sale * pps }} />}
+        <span className="tl-manija-fundido entra" style={{ left: entra * pps }} title="Arrastra para que entre fundiéndose" onPointerDown={(e) => arrastrarFundido(e, tipo, id, 'entra')} />
+        <span className="tl-manija-fundido sale" style={{ right: sale * pps }} title="Arrastra para que salga fundiéndose" onPointerDown={(e) => arrastrarFundido(e, tipo, id, 'sale')} />
+      </>
+    )
+  }
 
   // La curva libre abierta (capa:ajuste:clave): vive aquí porque el rombo se vuelve a crear en cada dibujo.
   const [curvaLibre, setCurvaLibre] = useState<string | null>(null)
@@ -2723,6 +2762,7 @@ export function TimelineEditor({
                         {v.texto || 'Narración'}
                       </span>
                     )}
+                    {fundidosEnLinea('voz', v.id, v.entra, v.sale)}
                     <span className="tl-asa izquierda" onPointerDown={(e) => arrastrarFrase(e, v.id, 'inicio')} />
                     <span className="tl-asa derecha" onPointerDown={(e) => arrastrarFrase(e, v.id, 'fin')} />
                   </div>
@@ -2774,6 +2814,7 @@ export function TimelineEditor({
                   >
                     {urlDe && <Onda url={urlDe(s.archivo)} duracion={s.duracion} desde={s.desde ?? 0} />}
                     {anchoSonido > 30 && <span className="tl-clip-texto">{s.nombre}</span>}
+                    {fundidosEnLinea('sonido', s.id, s.entra, s.sale)}
                     <span className="tl-asa izquierda" onPointerDown={(e) => arrastrarSonido(e, s.id, 'inicio')} />
                     <span className="tl-asa derecha" onPointerDown={(e) => arrastrarSonido(e, s.id, 'fin')} />
                   </div>
@@ -4393,6 +4434,22 @@ export function TimelineEditor({
                   onCambio={(v) => deslizar(cambiarSonido(timeline, sonidoElegido.id, { volumen: v }))}
                 />
               </span>
+              {(['entra', 'sale'] as const).map((k) => (
+                <span key={k}>
+                  {k === 'entra' ? 'Entra fundiéndose' : 'Sale fundiéndose'}
+                  <ValorArrastrable
+                    nombre={k === 'entra' ? 'Entra fundiéndose' : 'Sale fundiéndose'}
+                    valor={sonidoElegido[k] ?? 0}
+                    min={0}
+                    max={Math.min(MAX_FUNDIDO_SONIDO, sonidoElegido.duracion)}
+                    paso={0.05}
+                    formato={(v) => (v ? `${v.toFixed(1)} s` : 'no')}
+                    porDefecto={0}
+                    onEmpezar={empezarAjuste}
+                    onCambio={(v) => deslizar(cambiarSonido(timeline, sonidoElegido.id, { [k]: v }))}
+                  />
+                </span>
+              ))}
             </div>
             <span className="tl-dim">
               {tc(sonidoElegido.inicio)} · {sonidoElegido.duracion.toFixed(1)} s

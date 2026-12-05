@@ -330,6 +330,8 @@ export function normalizarSonidos(entrada: unknown, total: number): SonidoTL[] {
       ...(typeof s.desde === 'number' && s.desde > 0.001 ? { desde: Math.round(s.desde * 1000) / 1000 } : {}),
       ...(typeof s.largo === 'number' && s.largo > 0 ? { largo: Math.round(s.largo * 1000) / 1000 } : {}),
       ...(typeof s.deClip === 'string' && s.deClip ? { deClip: s.deClip } : {}),
+      ...(typeof s.entra === 'number' && s.entra > 0.005 ? { entra: Math.round(pinza(s.entra, 0, Math.min(5, s.duracion)) * 100) / 100 } : {}),
+      ...(typeof s.sale === 'number' && s.sale > 0.005 ? { sale: Math.round(pinza(s.sale, 0, Math.min(5, s.duracion)) * 100) / 100 } : {}),
       ...(typeof s.volumen === 'number' && Number.isFinite(s.volumen) && Math.abs(s.volumen - VOLUMEN_SONIDO) > 1e-3 ? { volumen: pinza(s.volumen, 0, 1.5) } : {})
     })
   }
@@ -350,6 +352,8 @@ export function normalizarVoces(entrada: unknown, total: number): VozTL[] {
       archivo: v.archivo,
       texto: typeof v.texto === 'string' ? v.texto.slice(0, 600) : '',
       ...(typeof v.volumen === 'number' && Number.isFinite(v.volumen) && Math.abs(v.volumen - 1) > 1e-3 ? { volumen: pinza(v.volumen, 0, 1.5) } : {}),
+      ...(typeof v.entra === 'number' && v.entra > 0.005 ? { entra: Math.round(pinza(v.entra, 0, Math.min(5, v.duracion)) * 100) / 100 } : {}),
+      ...(typeof v.sale === 'number' && v.sale > 0.005 ? { sale: Math.round(pinza(v.sale, 0, Math.min(5, v.duracion)) * 100) / 100 } : {}),
       ...(typeof v.voz === 'string' && v.voz ? { voz: v.voz.slice(0, 40) } : {}),
       ...(typeof v.desde === 'number' && v.desde > 0.001 ? { desde: Math.round(v.desde * 1000) / 1000 } : {}),
       ...(typeof v.largo === 'number' && v.largo > 0 ? { largo: Math.round(v.largo * 1000) / 1000 } : {})

@@ -195,6 +195,28 @@ export function InspectorVoz({
               }}
             />
           </label>
+          {(['entra', 'sale'] as const).map((k) => (
+            <label key={k} className="tl-ajuste en-linea">
+              <span>
+                {k === 'entra' ? 'Entra fundiéndose' : 'Sale fundiéndose'} <b>{frase[k] ? `${frase[k]!.toFixed(1)} s` : 'no'}</b>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={Math.min(5, frase.duracion)}
+                step={0.05}
+                value={frase[k] ?? 0}
+                onPointerDown={() => (ajustando.current = false)}
+                onFocus={() => (ajustando.current = false)}
+                onChange={(e) => {
+                  const nueva = cambiarVoz(timeline, frase.id, { [k]: Number(e.target.value) })
+                  if (ajustando.current) historial.reemplazar(nueva)
+                  else historial.aplicar(nueva)
+                  ajustando.current = true
+                }}
+              />
+            </label>
+          ))}
         </>
       ) : (
         <button className="btn small primary" disabled={!texto.trim() || Boolean(ocupado)} onClick={() => void nueva()}>

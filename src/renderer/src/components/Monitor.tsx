@@ -38,6 +38,7 @@ import {
   textosEn,
   ubicar,
   VOLUMEN_SONIDO,
+  gananciaFundido,
   type CapaTL,
   type FiltrosTL,
   type SonidoTL,
@@ -1057,7 +1058,12 @@ function CapaVideo({ capa, url, tiempo, reproduciendo, largo }: { capa: CapaTL; 
 function SonidoVista({ sonido, url, tiempo, reproduciendo }: { sonido: SonidoTL; url: string; tiempo: number; reproduciendo: boolean }) {
   const ref = useRef<HTMLAudioElement>(null)
   const dentro = tiempo >= sonido.inicio && tiempo < sonido.inicio + sonido.duracion
-  useSincronizar(ref, dentro ? tiempo - sonido.inicio + (sonido.desde ?? 0) : null, reproduciendo, sonido.volumen ?? VOLUMEN_SONIDO)
+  useSincronizar(
+    ref,
+    dentro ? tiempo - sonido.inicio + (sonido.desde ?? 0) : null,
+    reproduciendo,
+    (sonido.volumen ?? VOLUMEN_SONIDO) * gananciaFundido(tiempo - sonido.inicio, sonido.duracion, sonido.entra, sonido.sale)
+  )
   return <audio ref={ref} data-pista-audio="sonidos" crossOrigin="anonymous" src={url} preload="auto" />
 }
 
