@@ -87,6 +87,9 @@ export function Editor({
   const elegir = useCallback((e: Elegido) => setElegido(e), [])
   const timeline = proyecto.timeline ?? timelineVacia()
   const historial = useHistorial(timeline, onCambiarTimeline, proyecto.id)
+  /** La timeline de ahora, para lo que termina después de esperar (no la que había al empezar). */
+  const timelineRef = useRef(timeline)
+  timelineRef.current = timeline
   const fuentes = useMemo<FuentesVista>(() => {
     const lista: FuentesVista = { principal: { url: mediaUrl(proyecto.id, proyecto.proxy ?? 'fuente'), tipo: 'video' } }
     for (const m of proyecto.medios ?? []) lista[m.id] = { url: mediaUrl(proyecto.id, `medio/${m.id}`) + (m.proxy ? '?copia=1' : ''), tipo: m.tipo }
@@ -196,16 +199,31 @@ export function Editor({
     }
     setSeparando(true)
     try {
-      let tl = timeline
+      const sacados: { c: (typeof lista)[number]; r: Awaited<ReturnType<typeof window.recorte.extraerAudio>> }[] = []
       for (const c of lista.filter((x) => !x.rampa)) {
-        const r = await window.recorte.extraerAudio(proyecto.id, c.fuente, c.entrada, c.salida, c.velocidad ?? 1)
-        tl = separarAudio(tl, c.id, r.archivo, r.nombre, r.duracion)
+        sacados.push({ c, r: await window.recorte.extraerAudio(proyecto.id, c.fuente, c.entrada, c.salida, c.velocidad ?? 1) })
       }
-      historial.aplicar(tl)
-      const n = lista.length - conRampa.length
+      // Sobre la timeline de ahora (no la de antes de esperar), para no pisar lo que se cambió mientras tanto; solo a los
+      // clips que siguen igual.
+      let tl = timelineRef.current
+      let n = 0
+      for (const { c, r } of sacados) {
+        const ahora = tl.clips.find((x) => x.id === c.id)
+        if (ahora && !ahora.rampa && ahora.fuente === c.fuente && ahora.entrada === c.entrada && ahora.salida === c.salida && (ahora.velocidad ?? 1) === (c.velocidad ?? 1)) {
+          tl = separarAudio(tl, c.id, r.archivo, r.nombre, r.duracion)
+          n += 1
+        }
+      }
+      if (tl !== timelineRef.current) historial.aplicar(tl)
+      const cambiados = sacados.length - n
+      if (n === 0) {
+        onAviso('No separé el sonido: el clip cambió mientras se sacaba. Vuelve a intentarlo.')
+        return
+      }
       onAviso(
         `Listo: ${n === 1 ? 'el sonido quedó' : `el sonido de los ${n} clips quedó`} aparte en la pista de sonidos. Muévelo o recórtalo sin tocar la imagen` +
-          (conRampa.length ? ` (${conRampa.length} con rampa de velocidad no se separaron).` : '. Clic derecho en él: «Volver a unir al video».')
+          (conRampa.length ? ` (${conRampa.length} con rampa de velocidad no se separaron).` : '. Clic derecho en él: «Volver a unir al video».') +
+          (cambiados ? ` ${cambiados === 1 ? 'Un clip' : `${cambiados} clips`} cambió mientras tanto y no se separó: vuelve a intentarlo.` : '')
       )
     } catch (error) {
       onAviso(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error))
@@ -673,6 +691,7 @@ export function Editor({
       />
       <TimelineEditor
         key={proyecto.id}
+        onAviso={onAviso}
         pro={pro}
         vistaPrevia={vistaPrevia}
         fps={proyecto.source.fps > 0 && proyecto.source.fps <= 60 ? proyecto.source.fps : 30}
