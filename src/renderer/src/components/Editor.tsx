@@ -207,7 +207,7 @@ export function Editor({
           onAviso('No saqué el sonido: la capa cambió mientras se sacaba. Vuelve a intentarlo.')
           return
         }
-        historial.aplicar(audioDeCapa(ahora, capa.id, r.archivo, r.nombre, r.duracion))
+        historial.aplicar(audioDeCapa(ahora, capa.id, r.archivo, r.nombre, r.duracion, medio?.duracion || r.duracion))
         onAviso('Listo: el sonido de la capa quedó en la pista de sonidos. Muévelo o recórtalo aparte.')
       } catch (error) {
         onAviso(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error))
