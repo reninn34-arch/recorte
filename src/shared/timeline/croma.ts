@@ -123,6 +123,7 @@ export function cuboDeDerrame(c: CromaCapa, lado = 33): string {
 /** La cadena de FFmpeg del chroma key sobre una entrada rgba (la transparencia y el derrame; a 4:4:4 para que la vecindad 3×3 sea de píxeles). `archivoCubo` es el .cube del derrame. */
 export function filtrosCroma(c: CromaCapa, archivoCubo: string | null): string {
   const { similitud, mezcla } = parametrosCroma(c)
-  const hex = c.color.replace('#', '0x')
+  // Solo un #rrggbb llega al filtro (viene de fuera en la vista previa y en los proyectos): si no, se usa verde.
+  const hex = (/^#[0-9a-f]{6}$/i.test(c.color) ? c.color : CROMA_VERDE).replace('#', '0x')
   return `,format=yuva444p,chromakey=color=${hex}:similarity=${similitud}:blend=${mezcla},format=rgba${archivoCubo ? `,lut3d=file=${archivoCubo}:interp=tetrahedral` : ''}`
 }

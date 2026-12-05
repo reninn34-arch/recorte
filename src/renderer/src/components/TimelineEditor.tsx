@@ -4309,17 +4309,17 @@ export function TimelineEditor({
                   >
                     {gotero === capaElegida.id ? 'Haz clic en el color en el monitor…' : capaElegida.croma ? 'Elegir otro color' : 'Gotero: quitar un color'}
                   </button>
+                  <input
+                    type="color"
+                    className="tl-color"
+                    title="El color que se quita (también se puede elegir a mano)"
+                    disabled={capaElegida.bloqueado}
+                    value={capaElegida.croma?.color ?? '#00ff00'}
+                    onPointerDown={empezarAjuste}
+                    onChange={(e) => deslizar(cambiarCapa(timeline, capaElegida.id, { croma: { ...CROMA_INICIAL, ...capaElegida.croma, color: e.target.value } }, medidas))}
+                  />
                   {capaElegida.croma && (
                     <>
-                      <input
-                        type="color"
-                        className="tl-color"
-                        title="El color que se quita"
-                        disabled={capaElegida.bloqueado}
-                        value={capaElegida.croma.color}
-                        onPointerDown={empezarAjuste}
-                        onChange={(e) => deslizar(cambiarCapa(timeline, capaElegida.id, { croma: { ...capaElegida.croma!, color: e.target.value } }, medidas))}
-                      />
                       <button className="btn small ghost" disabled={capaElegida.bloqueado} onClick={() => {
                           historial.aplicar(cambiarCapa(timeline, capaElegida.id, { croma: undefined }, medidas))
                           if (gotero === capaElegida.id) onGotero(null)

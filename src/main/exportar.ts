@@ -73,6 +73,7 @@ import {
   cuboDeDerrame,
   filtrosCroma,
   hayDerrame,
+  normalizarCroma,
   filtrosSonido,
   zonaColorActiva,
   ajustesDeCapa,
@@ -1090,15 +1091,17 @@ async function exportarTimelineAhora(
     // (lo que ya era transparente, una foto recortada, sigue transparente).
     let inicioCapa = `[${k}:v]setpts=PTS-STARTPTS,fps=${fps},format=rgba`
     // (Una exportación de solo audio no pinta video: no hace falta el chroma.)
-    if (c.croma && !opciones.soloAudio) {
+    // El color pasa por normalizarCroma aquí también: a la cadena de FFmpeg solo llega un #rrggbb válido, venga la timeline de donde venga (también la vista previa).
+    const cromaValido = normalizarCroma(c.croma)
+    if (cromaValido && !opciones.soloAudio) {
       let cubo: string | null = null
-      if (hayDerrame(c.croma)) {
+      if (hayDerrame(cromaValido)) {
         cubo = `croma-${i}.cube`
-        writeFileSync(join(carpeta, cubo), cuboDeDerrame(c.croma), 'utf8')
+        writeFileSync(join(carpeta, cubo), cuboDeDerrame(cromaValido), 'utf8')
       }
       partes.push(`${inicioCapa},split[cro1_${i}][cro2_${i}]`)
       partes.push(`[cro1_${i}]alphaextract[cro3_${i}]`)
-      partes.push(`[cro2_${i}]null${filtrosCroma(c.croma, cubo)},split[cro4_${i}][cro5_${i}]`)
+      partes.push(`[cro2_${i}]null${filtrosCroma(cromaValido, cubo)},split[cro4_${i}][cro5_${i}]`)
       partes.push(`[cro4_${i}]alphaextract[cro6_${i}]`)
       partes.push(`[cro3_${i}][cro6_${i}]blend=all_mode=multiply:shortest=1[cro7_${i}]`)
       partes.push(`[cro5_${i}][cro7_${i}]alphamerge[croF_${i}]`)
