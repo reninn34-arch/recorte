@@ -307,7 +307,7 @@ type CamposCapa = {
   fin?: Partial<FinCapa> | null
   /** null: deja de seguir a la cámara (fija en la pantalla). */
   profundidad?: number | null
-  /** En qué pista de «Encima» va (1 a 3). */
+  /** En qué pista de «Encima» va (1 en adelante, sin límite). */
   pista?: number
   /** Cómo se mezcla con lo de debajo; null vuelve a normal. */
   fusion?: ModoFusion | null
@@ -1523,12 +1523,12 @@ export function describirTimelineParaAgente(
     for (const [id, nombre] of biblioteca) lineas.push(`  ${id}: ${nombre}`)
   }
   if (tl.capas?.length) {
-    lineas.push('Encima del video (capas, de abajo a arriba; x, y = su centro y ancho, en fracción del cuadro):')
+    lineas.push('Capas (el número es el de capa_n; la pista dice cuál tapa a cuál: una pista más alta tapa a las de abajo y las de pista 0 o negativa van DEBAJO del video principal; x, y = su centro y ancho, en fracción del cuadro):')
     tl.capas.forEach((c, i) =>
       lineas.push(
         `  ${i + 1}. ${c.inicio.toFixed(2)}–${(c.inicio + c.duracion).toFixed(2)} ${nombres[c.fuente] ?? c.fuente} (${c.fuente}) en x ${c.x} y ${c.y}, ancho ${c.ancho}${c.giro ? `, giro ${c.giro}°` : ''}${c.ancla ? `, ancla (${c.ancla.x}, ${c.ancla.y})` : ''}, ${c.entrada ?? 'sin entrada'}` +
           (c.profundidad != null ? `, profundidad ${c.profundidad}` : '') +
-          (c.pista ? `, pista ${c.pista}` : '') +
+          (c.pista !== undefined ? `, pista ${c.pista}${c.pista <= 0 ? ' (DEBAJO: por detrás del video principal)' : ''}` : '') +
           (c.desenfoque ? `, desenfoque ${c.desenfoque}` : '') +
           (c.recorte ? `, recorte ${JSON.stringify(c.recorte)}` : '') +
           (c.salida ? `, sale: ${c.salida}` : '') +
@@ -1646,7 +1646,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
   Para que SE MUEVA mientras está, di dónde termina: "fin_x","fin_y","fin_ancho","fin_giro" (lo que no pongas, igual que al empezar; se puede terminar fuera del cuadro, de -0.5 a 1.5). Va suave de un sitio al otro durante toda su duración. Ejemplos: un avión que cruza ("x":-0.2 → "fin_x":1.2), paralaje (un fondo que se desliza 0.04 y crece 1.05), una foto que se acerca ("fin_ancho" 1.3 veces el ancho), algo que gira ("fin_giro":15). Con "quieta":true deja de moverse.
   ESCENA 2.5D: "profundidad" de 0 a 1 hace que la capa siga a la cámara del clip de debajo (su zoom, acercamiento y paneo): 0 se mueve pegada al fondo, 1 (muy cerca) se mueve y crece 2,5 veces más. Así un paisaje armado con recortes (montañas 0.2, una casa 0.5, una bandera 0.6, la persona 0.4) se siente con distancia cuando la cámara se mueve. "profundidad":"fija" la vuelve a pegar a la pantalla (para logos y textos). "desenfoque" de 0 a 1: fuera de foco, para lo que está muy cerca (un primer plano) o muy lejos.
   FUSIÓN: "fusion" mezcla la capa con lo de debajo, como en Premiere: ${MODOS_FUSION.map((m) => `${m.id} (${m.para})`).join(', ')}; "normal" lo quita. Así una textura de papel con multiplicar, o luz, fuego y polvo sobre fondo negro con pantalla, se funden sin recortarlos.
-  PISTAS: "pista" 1 a 3 es en qué pista de video de «Encima» va la capa (sin ella, la 1): las de una pista más alta tapan a las de abajo. Úsalo para apilar varias cosas a la vez (una toma de apoyo en la 1, un marco en la 2 y el logo en la 3).
+  PISTAS: "pista" (1 en adelante, sin límite) es en qué pista de video de «Encima» va la capa (sin ella, la 1): las de una pista más alta tapan a las de abajo. "pista" 0 o negativa (0, -1, -2…) es «Debajo»: va por detrás del video principal y solo se ve donde este deja hueco (un clip achicado, girado o movido con Transformar), como el fondo en CapCut. Úsalo para apilar varias cosas a la vez (una toma de apoyo en la 1, un marco en la 2 y el logo en la 3).
 - {"op":"anadir_grafico","inicio":T,"duracion":S,"x":0.5,"y":0.5,"grafico":{…}}  pone un GRÁFICO EDITABLE: una tarjeta con palabra clave, un rótulo con su caja, un botón de llamada a la acción, un dato, el logo con un texto. Es TEXTO DE VERDAD con su caja diseñada (como los gráficos de Premiere o los textos de CapCut): el usuario cambia después las palabras, la letra y los colores en la pestaña «Gráficos». Úsalo en vez de una imagen hecha con el texto dentro. Entra con pop; lleva "entrada", "salida", "ancho" (sin él, su tamaño de diseño), claves… como cualquier capa.
   "grafico": {"disposicion":"columna|fila","alinear":"izquierda|centro|derecha","separacion":12,"margenX":40,"margenY":28,"ancho":PX opcional,
     "fondo":{"color":"#rrggbb","color2":"#rrggbb" (degradado, opcional),"angulo":90,"radio":24,"opacidad":1,"borde":0,"colorBorde":"#ffffff"} (sin fondo, solo los textos),

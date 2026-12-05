@@ -1,14 +1,14 @@
 import { pinza } from './base'
-import { sinOcultos } from './capas'
+import { esDebajo, sinOcultos } from './capas'
 import type { Timeline } from './documento'
 import { VOLUMEN_SONIDO } from './sonidos'
 import { conSubtitulosAnimados } from './subtitulosAnimados'
 
 // ===== Pistas: ocultar o silenciar, y bloquear =====
 
-export type PistaId = 'ajuste' | 'encima' | 'video' | 'texto' | 'voz' | 'sonidos' | 'musica'
+export type PistaId = 'ajuste' | 'encima' | 'video' | 'debajo' | 'texto' | 'voz' | 'sonidos' | 'musica'
 export interface PistaTL {
-  /** No se ve (Encima, Texto) o no suena (Video, Voz, Sonidos, Música): ni en el monitor ni en el MP4. */
+  /** No se ve (Encima, Debajo, Texto) o no suena (Video, Voz, Sonidos, Música): ni en el monitor ni en el MP4. */
   oculta?: boolean
   /** No se puede tocar en la línea de tiempo. */
   bloqueada?: boolean
@@ -27,6 +27,7 @@ export const PISTAS: { id: PistaId; nombre: string; audio: boolean }[] = [
   { id: 'ajuste', nombre: 'Color', audio: false },
   { id: 'encima', nombre: 'Encima', audio: false },
   { id: 'video', nombre: 'Video', audio: true },
+  { id: 'debajo', nombre: 'Debajo', audio: false },
   { id: 'texto', nombre: 'Texto', audio: false },
   { id: 'voz', nombre: 'Voz', audio: true },
   { id: 'sonidos', nombre: 'Sonidos', audio: true },
@@ -73,6 +74,7 @@ export function timelineActiva(entrada: Timeline, opciones: { conSolo?: boolean 
     : tl.pistas
   if (!p || !PISTAS.some((x) => p[x.id]?.oculta || (p[x.id]?.volumen ?? 1) !== 1)) return tl
   const { capas, voces, sonidos, musica, ajustesCapa, ...resto } = tl
+  const visibles = capas?.filter((c) => (esDebajo(c) ? !p.debajo?.oculta : !p.encima?.oculta))
   // El fader de cada pista multiplica el volumen de todo lo suyo (así el monitor y el MP4 lo oyen igual).
   const fader = (id: PistaId) => p[id]?.volumen ?? 1
   const vVideo = fader('video')
@@ -92,7 +94,7 @@ export function timelineActiva(entrada: Timeline, opciones: { conSolo?: boolean 
     ...resto,
     clips,
     textos: p.texto?.oculta ? [] : tl.textos,
-    ...(capas && !p.encima?.oculta ? { capas } : {}),
+    ...(visibles?.length ? { capas: visibles } : {}),
     ...(ajustesCapa && !p.ajuste?.oculta ? { ajustesCapa } : {}),
     ...(voces && !p.voz?.oculta ? { voces: vVoz !== 1 ? voces.map((v) => ({ ...v, volumen: (v.volumen ?? 1) * vVoz })) : voces } : {}),
     ...(sonidos && !p.sonidos?.oculta

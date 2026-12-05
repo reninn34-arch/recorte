@@ -31,6 +31,7 @@ import {
   cambiarVelocidad,
   PISTAS_ENCIMA,
   pistaDeCapa,
+  esDebajo,
   ajustarSonidoClip,
   sonidoDe,
   LIMITES_VELOCIDAD,
@@ -64,6 +65,7 @@ import {
   tramos,
   vozEnTimeline,
   type PosicionTexto,
+  type CapaTL,
   type Timeline,
   borrarVoz,
   cambiarVoz,
@@ -505,10 +507,10 @@ export function TimelineEditor({
   // La pestaña abierta de la biblioteca.
   const [pestana, setPestana] = useState('medios')
   /** La pista sobre la que se está arrastrando un medio de la biblioteca. */
-  const [fantasma, setFantasma] = useState<{ pista: 'video' | 'encima'; t: number; fila: number } | null>(null)
+  const [fantasma, setFantasma] = useState<{ pista: 'video' | 'encima' | 'debajo'; t: number; fila: number } | null>(null)
   const destino = fantasma?.pista ?? null
   /** Resalta una pista (al arrastrar un clip o una capa de una a otra) o la apaga; sin vista fantasma. */
-  const setDestino = (pista: 'video' | 'encima' | null) => setFantasma((f) => (pista ? (f?.pista === pista ? f : { pista, t: 0, fila: 1 }) : null))
+  const setDestino = (pista: 'video' | 'encima' | 'debajo' | null) => setFantasma((f) => (pista ? (f?.pista === pista ? f : { pista, t: 0, fila: 1 }) : null))
   // Un arrastre que termina fuera de las pistas (Esc, o suelto en otra parte) apaga la vista fantasma.
   useEffect(() => {
     const fin = () => setFantasma(null)
@@ -588,8 +590,19 @@ export function TimelineEditor({
   const tl = borrador ?? timeline
   // «Encima» tiene varias pistas de video: las usadas y una libre arriba (hasta PISTAS_ENCIMA) para subir algo.
   const ALTO_FILA = 30
-  const filasEncima = Math.min(PISTAS_ENCIMA, Math.max(1, ...(tl.capas ?? []).map(pistaDeCapa)) + (tl.capas?.length ? 1 : 0))
+  const capasArriba = (tl.capas ?? []).filter((c) => !esDebajo(c))
+  const capasAbajo = (tl.capas ?? []).filter(esDebajo)
+  const filasEncima = Math.min(PISTAS_ENCIMA, Math.max(1, ...capasArriba.map(pistaDeCapa)) + (capasArriba.length ? 1 : 0))
+  // «Debajo»: pistas por detrás del video principal (la 0, la −1…): las usadas y una libre abajo, para sumar otra.
+  const filasDebajo = Math.min(PISTAS_ENCIMA, Math.max(1, ...capasAbajo.map((c) => 1 - pistaDeCapa(c))) + (capasAbajo.length ? 1 : 0))
   const encimaRef = useRef<HTMLDivElement | null>(null)
+  const debajoRef = useRef<HTMLDivElement | null>(null)
+  // Las filas de «Debajo» cambian durante el arrastre (aparece una libre al llenarse): el gesto lee siempre las de ahora.
+  const filasDebajoRef = useRef(filasDebajo)
+  filasDebajoRef.current = filasDebajo
+  // Igual con «Encima»: al llevar una capa a un carril vacío aparece una fila libre arriba, y el gesto cuenta con ella.
+  const filasEncimaRef = useRef(filasEncima)
+  filasEncimaRef.current = filasEncima
   const videoCarrilRef = useRef<HTMLDivElement | null>(null)
   /** Si el puntero está sobre ese carril (para pasar un medio de una pista a otra). */
   const sobreCarril = (ref: React.RefObject<HTMLDivElement | null>, x: number, y: number) => {
@@ -611,11 +624,18 @@ export function TimelineEditor({
     if (!caja) return 1
     return Math.min(filasSonidos, Math.max(1, filasSonidos - Math.floor((clientY - caja.top) / ALTO_FILA)))
   }
+  /** La pista «Debajo» que hay bajo el puntero: la fila de arriba es la 0 y cada fila más abajo, una menos (−1, −2…). */
+  const pistaDebajoEn = (clientY: number): number => {
+    const caja = debajoRef.current?.getBoundingClientRect()
+    if (!caja) return 0
+    return -Math.min(filasDebajoRef.current - 1, Math.max(0, Math.floor((clientY - caja.top) / ALTO_FILA)))
+  }
   /** La pista de «Encima» que hay bajo el puntero (la de arriba es la más alta). */
   const pistaEn = (clientY: number): number => {
     const caja = encimaRef.current?.getBoundingClientRect()
     if (!caja) return 1
-    return Math.min(filasEncima, Math.max(1, filasEncima - Math.floor((clientY - caja.top) / ALTO_FILA)))
+    const filas = filasEncimaRef.current
+    return Math.min(filas, Math.max(1, filas - Math.floor((clientY - caja.top) / ALTO_FILA)))
   }
   const total = duracionTimeline(tl)
   // La escala no se encoge sola al recortar: saltaría todo bajo el ratón. Crece si la
@@ -1009,8 +1029,8 @@ export function TimelineEditor({
         if (sobreCarril(videoCarrilRef, ev.clientX, ev.clientY)) {
           const motivoNo = !capaPasaAlVideo(c)
             ? 'Esta capa (animada, gráfico, pieza o recortada) no puede pasar a la pista de video.'
-            : base.pistas?.encima?.oculta || base.pistas?.video?.bloqueada
-              ? 'La pista de video está bloqueada o «Encima» oculta: no puedo pasar la capa.'
+            : (esDebajo(c) ? base.pistas?.debajo?.oculta : base.pistas?.encima?.oculta) || base.pistas?.video?.bloqueada
+              ? 'La pista de video está bloqueada o la pista de la capa está oculta: no puedo pasar la capa.'
               : !((medidas[c.fuente] ?? 0) > 0)
                 ? 'No conozco la duración de este medio: no puedo pasarlo a la pista de video.'
                 : null
@@ -1032,9 +1052,25 @@ export function TimelineEditor({
           }
           return null
         }
-        setDestino(null)
+        // Llevada a «Debajo», va por detrás del video principal (la fila de arriba es la 0, las de más abajo, −1, −2…).
+        const abajo = sobreCarril(debajoRef, ev.clientX, ev.clientY)
+        if (abajo && base.pistas?.debajo?.bloqueada) {
+          setDestino(null)
+          if (ev.type === 'pointerup') onAviso?.('La pista «Debajo» está bloqueada: no puedo pasar la capa.')
+          return ev.type === 'pointerup' ? null : base
+        }
+        // Una capa de «Debajo» solo pasa a «Encima» si se suelta sobre ese carril; fuera de los dos, sigue en su pista.
+        const enEncima = sobreCarril(encimaRef, ev.clientX, ev.clientY)
+        const sigueEnSuPista = esDebajo(c) && !abajo && !enEncima
+        // De «Debajo» a «Encima» bloqueada tampoco se pasa.
+        if (esDebajo(c) && enEncima && base.pistas?.encima?.bloqueada) {
+          setDestino(null)
+          if (ev.type === 'pointerup') onAviso?.('La pista «Encima» está bloqueada: no puedo pasar la capa.')
+          return ev.type === 'pointerup' ? null : base
+        }
+        setDestino(abajo && ev.type !== 'pointerup' ? 'debajo' : null)
         // Arriba o abajo cambia de pista (la más alta tapa a las demás).
-        const pista = pistaEn(ev.clientY)
+        const pista = sigueEnSuPista ? pistaDeCapa(c) : abajo ? pistaDebajoEn(ev.clientY) : pistaEn(ev.clientY)
         let inicio = c.inicio + dx
         // Un movimiento casi solo vertical no la mueve en el tiempo (ni la pega con el imán).
         if (Math.abs(dx * pps) >= 3) {
@@ -1110,7 +1146,7 @@ export function TimelineEditor({
     if (!m) return
     const r = capaNueva(timeline, fuente, m.tipo, inicio, medidas, x, y)
     if (r.timeline === timeline) return
-    historial.aplicar(pista > 1 ? cambiarCapa(r.timeline, r.id, { pista }, medidas) : r.timeline)
+    historial.aplicar(pista !== 1 ? cambiarCapa(r.timeline, r.id, { pista }, medidas) : r.timeline)
     onElegir({ tipo: 'capa', id: r.id })
   }
 
@@ -1121,14 +1157,15 @@ export function TimelineEditor({
   }
 
   /** Suelta un medio de la biblioteca: en la pista de video entra como clip; en «Encima», como capa. */
-  function soltarMedio(e: React.DragEvent, pista: 'video' | 'encima') {
+  function soltarMedio(e: React.DragEvent, pista: 'video' | 'encima' | 'debajo') {
     setDestino(null)
     const fuente = e.dataTransfer.getData(TIPO_ARRASTRE_MEDIO)
     if (!fuente) return
     e.preventDefault()
     const t = Math.min(total, segundoEn(e.clientX))
-    if (pista === 'encima') {
-      if (fuente !== 'principal') accionEncima(fuente, t, 0.5, 0.5, pistaEn(e.clientY))
+    if (pista === 'encima' || pista === 'debajo') {
+      if (pista === 'debajo' && tl.pistas?.debajo?.bloqueada) return
+      if (fuente !== 'principal') accionEncima(fuente, t, 0.5, 0.5, pista === 'debajo' ? pistaDebajoEn(e.clientY) : pistaEn(e.clientY))
       return
     }
     const m = medios?.find((x) => x.id === fuente)
@@ -1137,13 +1174,13 @@ export function TimelineEditor({
     const en = corteCercano(t)
     historial.aplicar(insertarClip(timeline, { fuente, entrada: 0, salida }, en).timeline)
   }
-  const receptor = (pista: 'video' | 'encima') => ({
+  const receptor = (pista: 'video' | 'encima' | 'debajo') => ({
     onDragOver: (e: React.DragEvent) => {
       if (!e.dataTransfer.types.includes(TIPO_ARRASTRE_MEDIO)) return
       e.preventDefault()
       e.dataTransfer.dropEffect = 'copy'
       const t = Math.min(total, segundoEn(e.clientX))
-      const fila = pista === 'encima' ? pistaEn(e.clientY) : 1
+      const fila = pista === 'encima' ? pistaEn(e.clientY) : pista === 'debajo' ? 1 - pistaDebajoEn(e.clientY) : 1
       const en = pista === 'video' ? corteCercano(t) : t
       if (fantasma?.pista !== pista || fantasma.fila !== fila || Math.abs(fantasma.t - en) > 0.005) setFantasma({ pista, t: en, fila })
     },
@@ -1945,6 +1982,35 @@ export function TimelineEditor({
   const marcas: number[] = []
   for (let t = 0; t <= total + 1e-6; t += paso) marcas.push(t)
 
+  /** Una capa en su carril (Encima o Debajo); `arriba` es su distancia al borde de arriba del carril, o null si el carril tiene una sola fila. */
+  const bloqueCapa = (c: CapaTL, arriba: number | null) => {
+      const anchoCapa = c.duracion * pps
+      const nombre = c.grafico ? `Gráfico · ${resumenGrafico(c.grafico)}` : nombreDe ? nombreDe(c.fuente) : 'Capa'
+      return (
+        <div
+          key={c.id}
+          className={`tl-rotulo tl-capa ${(elegido?.tipo === 'capa' && elegido.id === c.id) || enVarios(c.id) ? 'is-elegido' : ''} ${c.oculto ? 'is-oculto' : ''} ${c.bloqueado ? 'is-bloqueado' : ''}`}
+          style={{
+            left: c.inicio * pps,
+            width: Math.max(4, anchoCapa),
+            ...(arriba !== null ? { top: arriba, bottom: 'auto', height: ALTO_FILA - 7 } : {}),
+            ...fondoMini(c.fuente)
+          }}
+          onContextMenu={(e) => menuDe(e, { tipo: 'capa', id: c.id })}
+          onPointerDown={(e) => sumar(e, { tipo: 'capa', id: c.id }) || arrastrarCapa(e, c.id, 'mover')}
+          title={`${nombre} · ${c.duracion.toFixed(1)} s`}
+        >
+          <span className="tl-asa izquierda" onPointerDown={(e) => arrastrarCapa(e, c.id, 'inicio')} />
+          {anchoCapa > 30 && <span className="tl-clip-texto">{c.bloqueado ? '🔒 ' : ''}{c.oculto ? '(oculta) ' : ''}{nombre}</span>}
+          {c.claves &&
+            [...new Set(Object.values(c.claves).flatMap((l) => (l ?? []).map((x) => x.f)))].map((f) => (
+              <span key={f} className="tl-clave" style={{ left: f * pps }} />
+            ))}
+          <span className="tl-asa derecha" onPointerDown={(e) => arrastrarCapa(e, c.id, 'fin')} />
+        </div>
+      )
+  }
+
   return (
     <div className="tl">
       {menuCtx}
@@ -2572,7 +2638,7 @@ export function TimelineEditor({
               <span
                 key={p.id}
                 className={`tl-nombre p-${p.id} ${estado?.oculta ? 'is-oculta' : ''}`}
-                style={p.id === 'texto' && filasTexto > 1 ? { height: filasTexto * ALTO_FILA } : p.id === 'encima' && filasEncima > 1 ? { height: filasEncima * ALTO_FILA } : p.id === 'sonidos' && filasSonidos > 1 ? { height: filasSonidos * ALTO_FILA } : undefined}
+                style={p.id === 'texto' && filasTexto > 1 ? { height: filasTexto * ALTO_FILA } : p.id === 'encima' && filasEncima > 1 ? { height: filasEncima * ALTO_FILA } : p.id === 'debajo' && filasDebajo > 1 ? { height: filasDebajo * ALTO_FILA } : p.id === 'sonidos' && filasSonidos > 1 ? { height: filasSonidos * ALTO_FILA } : undefined}
               >
                 {p.id === 'texto' && filasTexto > 1 ? (
                   <span className="tl-nombre-texto tl-nombre-filas" title="Varias pistas de texto: arrastra un rótulo arriba o abajo para encimarlo con otro.">
@@ -2584,6 +2650,12 @@ export function TimelineEditor({
                   <span className="tl-nombre-texto tl-nombre-filas" title="Varias pistas de video encima: arrastra una capa arriba o abajo para cambiarla de pista. La de arriba tapa a las demás.">
                     {Array.from({ length: filasEncima }, (_, i) => (
                       <i key={i}>Encima {filasEncima - i}</i>
+                    ))}
+                  </span>
+                ) : p.id === 'debajo' && filasDebajo > 1 ? (
+                  <span className="tl-nombre-texto tl-nombre-filas" title="Varias pistas por detrás del video: arrastra una capa arriba o abajo para cambiarla de pista. La de arriba tapa a las de abajo.">
+                    {Array.from({ length: filasDebajo }, (_, i) => (
+                      <i key={i}>Debajo {i + 1}</i>
                     ))}
                   </span>
                 ) : p.id === 'sonidos' && filasSonidos > 1 ? (
@@ -2765,7 +2837,7 @@ export function TimelineEditor({
               onPointerDown={arrastrarCabezal}
               {...receptor('encima')}
             >
-              {!tl.capas?.length && (
+              {!capasArriba.length && (
                 <span className="tl-vacio">Logos, íconos o tomas encima del video: arrástralos desde Medios.</span>
               )}
               {fantasma?.pista === 'encima' && medioArrastrado() && medioArrastrado()!.fuente !== 'principal' && (
@@ -2781,33 +2853,7 @@ export function TimelineEditor({
                   }}
                 />
               )}
-              {(tl.capas ?? []).map((c) => {
-                const anchoCapa = c.duracion * pps
-                const nombre = c.grafico ? `Gráfico · ${resumenGrafico(c.grafico)}` : nombreDe ? nombreDe(c.fuente) : 'Capa'
-                return (
-                  <div
-                    key={c.id}
-                    className={`tl-rotulo tl-capa ${(elegido?.tipo === 'capa' && elegido.id === c.id) || enVarios(c.id) ? 'is-elegido' : ''} ${c.oculto ? 'is-oculto' : ''} ${c.bloqueado ? 'is-bloqueado' : ''}`}
-                    style={{
-                      left: c.inicio * pps,
-                      width: Math.max(4, anchoCapa),
-                      ...(filasEncima > 1 ? { top: (filasEncima - Math.min(filasEncima, pistaDeCapa(c))) * ALTO_FILA + 3, bottom: 'auto', height: ALTO_FILA - 7 } : {}),
-                      ...fondoMini(c.fuente)
-                    }}
-                    onContextMenu={(e) => menuDe(e, { tipo: 'capa', id: c.id })}
-                    onPointerDown={(e) => sumar(e, { tipo: 'capa', id: c.id }) || arrastrarCapa(e, c.id, 'mover')}
-                    title={`${nombre} · ${c.duracion.toFixed(1)} s`}
-                  >
-                    <span className="tl-asa izquierda" onPointerDown={(e) => arrastrarCapa(e, c.id, 'inicio')} />
-                    {anchoCapa > 30 && <span className="tl-clip-texto">{c.bloqueado ? '🔒 ' : ''}{c.oculto ? '(oculta) ' : ''}{nombre}</span>}
-                    {c.claves &&
-                      [...new Set(Object.values(c.claves).flatMap((l) => (l ?? []).map((x) => x.f)))].map((f) => (
-                        <span key={f} className="tl-clave" style={{ left: f * pps }} />
-                      ))}
-                    <span className="tl-asa derecha" onPointerDown={(e) => arrastrarCapa(e, c.id, 'fin')} />
-                  </div>
-                )
-              })}
+              {capasArriba.map((c) => bloqueCapa(c, filasEncima > 1 ? (filasEncima - Math.min(filasEncima, pistaDeCapa(c))) * ALTO_FILA + 3 : null))}
             </div>
 
             <div ref={videoCarrilRef} className={`tl-carril video ${destino === 'video' ? 'is-destino' : ''} ${clasePista('video')}`} onPointerDown={arrastrarCabezal} {...receptor('video')}>
@@ -2880,6 +2926,30 @@ export function TimelineEditor({
                   </div>
                 )
               })}
+            </div>
+
+            <div
+              ref={debajoRef}
+              className={`tl-carril debajo ${filasDebajo > 1 ? 'con-filas' : ''} ${destino === 'debajo' ? 'is-destino' : ''} ${clasePista('debajo')}`}
+              style={filasDebajo > 1 ? { height: filasDebajo * ALTO_FILA } : undefined}
+              onPointerDown={arrastrarCabezal}
+              {...receptor('debajo')}
+            >
+              {!capasAbajo.length && (
+                <span className="tl-vacio">Por detrás del video: suelta aquí un medio para el fondo (se ve donde el video se achica con Transformar).</span>
+              )}
+              {fantasma?.pista === 'debajo' && medioArrastrado() && medioArrastrado()!.fuente !== 'principal' && (
+                <span
+                  className="tl-fantasma"
+                  style={{
+                    left: fantasma.t * pps,
+                    width: Math.max(8, duracionMedio(medioArrastrado()!) * pps),
+                    ...(filasDebajo > 1 ? { top: (fantasma.fila - 1) * ALTO_FILA + 3, height: ALTO_FILA - 7 } : { top: 3, bottom: 3 }),
+                    ...fondoMini(medioArrastrado()!.fuente)
+                  }}
+                />
+              )}
+              {capasAbajo.map((c) => bloqueCapa(c, filasDebajo > 1 ? Math.min(filasDebajo - 1, -pistaDeCapa(c)) * ALTO_FILA + 3 : null))}
             </div>
 
             <div

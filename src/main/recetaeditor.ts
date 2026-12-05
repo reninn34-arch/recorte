@@ -10,7 +10,6 @@ import {
   ANIMAR_CAPA,
   ENTRADAS_CAPA,
   MARGEN_ANIMAR,
-  PISTAS_ENCIMA,
   TRANSICIONES,
   type TipoAnimar,
   type TransicionClip,
@@ -722,7 +721,7 @@ export async function proyectoDesdeReceta(
       ancho: 1,
       entrada: 'fundido',
       durEntrada: Math.round(fundidoFinal * 1000) / 1000,
-      pista: PISTAS_ENCIMA
+      pista: 3
     })
   }
   // Los efectos de sonido: los incluidos (kit/sonidos) o los del agente, copiados al proyecto.

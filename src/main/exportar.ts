@@ -11,6 +11,8 @@ import {
   desenfoqueCapa,
   desenfoqueCapaEn,
   capasEnOrden,
+  esDebajo,
+  hayCapasDebajo,
   sonidoDe,
   valorClave,
   desenfoqueDeCampo,
@@ -572,7 +574,8 @@ async function exportarTimelineAhora(
   const conTextos = timeline.textos.some((t) => t.texto.trim())
   // Las letras propias, por el protocolo de la app (como en el monitor: mediaUrl).
   const urlLetras = Object.fromEntries((timeline.letras ?? []).map((l) => [l.archivo, `recorte-media://${proyecto.id}/${l.archivo.split('/').map(encodeURIComponent).join('/')}`]))
-  const puedeMotor = Boolean(opciones.motor) && !sinVideoMotor && !opciones.soloAudio && hayPintorMotor() && faltanEnTimeline(timeline).length === 0
+  // Con capas «Debajo» (por detrás del video), el motor no las pinta: se exporta con FFmpeg.
+  const puedeMotor = Boolean(opciones.motor) && !hayCapasDebajo(timeline) && !sinVideoMotor && !opciones.soloAudio && hayPintorMotor() && faltanEnTimeline(timeline).length === 0
   // Si el motor pinta todo el video (con sus capas), los rótulos van en cada cuadro como una capa más, sin pintarlos
   // antes en un video aparte. No cuando algo va entre ellos y el video (filtros, capas de ajuste, capas que pone FFmpeg).
   const textosVivos =
@@ -700,6 +703,9 @@ async function exportarTimelineAhora(
   const entradas: string[] = []
   const partes: string[] = []
   let n = 0
+  // Capas «Debajo» (por detrás del video principal): se ven donde un clip con Transformar deja hueco. Cada clip así toma su tramo.
+  const conDebajo = hayCapasDebajo(timeline) && !videoMotor
+  const bgClips: { i: number; inicio: number; largo: number }[] = []
   lista.forEach((t, i) => {
     const largo = t.fin - t.inicio
     const f = fuenteDe(t.clip.fuente)!
@@ -909,7 +915,8 @@ async function exportarTimelineAhora(
     else {
       // Recortar y transformar (como en Premiere): los bordes recortados quedan negros y la imagen, escalada, girada y
       // corrida, se pone sobre negro; lo que se sale del cuadro se pierde. El monitor hace lo mismo con CSS.
-      const caja = (x: string, y: string, w: number, h: number) => (w > 0 && h > 0 ? `,drawbox=x=${x}:y=${y}:w=${w}:h=${h}:color=black:t=fill` : '')
+      const caja = (x: string, y: string, w: number, h: number) => (w > 0 && h > 0 ? `,drawbox=x=${x}:y=${y}:w=${w}:h=${h}:${conDebajo ? 'color=black@0:t=fill:replace=1' : 'color=black:t=fill'}` : '')
+      // Con capas «Debajo», lo recortado queda transparente (en RGBA) para que se vea lo que hay por detrás.
       const px = (f: number, lado: number) => Math.round(f * lado)
       const recorte =
         caja('0', '0', px(a.recorteIzq, ancho), alto) +
@@ -932,8 +939,10 @@ async function exportarTimelineAhora(
         : Math.abs(a.giro) > 0.05
           ? `,rotate=${rad.toFixed(5)}:ow='rotw(${rad.toFixed(5)})':oh='roth(${rad.toFixed(5)})':c=none`
           : ''
-      vid.push(`${base}${recorte},format=rgba${escala}${giro}[mv${i}]`)
-      vid.push(`color=c=black:s=${ancho}x${alto}:r=${fps}:d=${largo.toFixed(3)},format=rgba[mf${i}]`)
+      vid.push(`${base}${conDebajo ? ',format=rgba' : ''}${recorte},format=rgba${escala}${giro}[mv${i}]`)
+      // Detrás del clip: el negro de siempre o, con capas «Debajo», lo que ellas pintan en este tramo (como el fondo en CapCut).
+      if (conDebajo) bgClips.push({ i, inicio: t.inicio, largo })
+      else vid.push(`color=c=black:s=${ancho}x${alto}:r=${fps}:d=${largo.toFixed(3)},format=rgba[mf${i}]`)
       vid.push(
         `[mf${i}][mv${i}]overlay=x='(W-w)/2+(${PX})*W':y='(H-h)/2+(${PY})*H':eval=frame:shortest=1,format=yuv420p,settb=AVTB[v${i}]`
       )
@@ -1043,154 +1052,173 @@ async function exportarTimelineAhora(
   }
   // En el orden de sus pistas: las de una pista más alta se pintan después (tapan a las de abajo).
   // Con el motor, las capas ya vienen pintadas en el video.
-  const capas = videoMotor && capasMotor ? [] : capasEnOrden((timeline.capas ?? []).filter((c) => fuenteDe(c.fuente)))
-  // FFmpeg pone las capas en píxeles enteros: una que se mueve o crece despacio temblaría. Con alguna así,
-  // se compone al doble de tamaño y luego se reduce (medio píxel de paso, imperceptible).
-  const sup = capas.some((c) => c.fin || c.claves || c.giro || c.profundidad != null || (c.entrada && !['pop', 'fundido'].includes(c.entrada))) ? 2 : 1
-  const anchoC = ancho * sup
-  const altoC = alto * sup
-  if (sup > 1) {
-    partes.push(`${capaBase}scale=${anchoC}:${altoC}:flags=bicubic[vcatSup]`)
-    capaBase = '[vcatSup]'
-  }
-  capas.forEach((c, i) => {
-    const f = fuenteDe(c.fuente)!
-    if (f.tipo === 'imagen') entradas.push('-loop', '1', '-framerate', String(fps), '-t', c.duracion.toFixed(3), '-i', f.ruta)
-    // Un clip encima se repite si la capa dura más que él; el de WebM, con libvpx para que conserve su transparencia.
-    else entradas.push('-stream_loop', '-1', ...(/\.webm$/i.test(f.ruta) ? ['-c:v', 'libvpx-vp9'] : []), '-ss', (c.desde ?? 0).toFixed(3), '-t', c.duracion.toFixed(3), '-i', f.ruta)
-    const k = n++
-    // Lo mismo que estadoCapa (el monitor), en expresiones de FFmpeg: `T` es el segundo de la capa.
-    const ex = expresionesCapa(c, referenciaParalaje(timeline, c))
-    const en = (expr: string, T: string) => expr.replace(/T/g, T)
-    // La entrada y la salida que se funden (las mismas de animacionCapa).
-    const de = durEntradaCapa(c)
-    const ds = durSalidaCapa(c)
-    const fundido =
-      (c.entrada === 'fundido' ? `,fade=t=in:st=0:d=${n3(de)}:alpha=1` : c.entrada === 'pop' ? `,fade=t=in:st=0:d=${n3((0.08 * de) / 0.24)}:alpha=1` : '') +
-      (c.salida === 'fundido'
-        ? `,fade=t=out:st=${n3(Math.max(0, finReal(c) - ds))}:d=${n3(ds)}:alpha=1`
-        : c.salida === 'encoger'
-          ? `,fade=t=out:st=${n3(Math.max(0, finReal(c) - 0.08))}:d=0.08:alpha=1`
-          : '')
-    // Con giro, la capa va en un lienzo cuadrado fijo (lo que ocupa en su punto más grande y girada).
-    // El punto de anclaje: la capa gira y crece alrededor de él, así que también va en el lienzo (aunque no gire).
-    const ancla = anclaDe(c)
-    const gira = Boolean(c.giro) || Boolean(c.fin?.giro) || Boolean(c.claves?.giro) || Boolean(ancla)
-    // Lo más grande que llega a ser (también por sus fotogramas clave).
-    const anchoMax = Math.max(c.ancho, c.fin?.ancho ?? 0, ...(c.claves?.ancho ?? []).map((x) => x.v))
-    // Esquinas, borde y sombra: la capa se trabaja a un tamaño fijo (el más grande que llega a tener) y luego se escala.
-    const marco = c.redondeo || c.borde || c.sombraCapa ? prepararMarco(c, i, Math.max(64, Math.round(anchoC * anchoMax)), aspectoDe(c.fuente), carpeta, fps) : null
-    for (const png of marco?.imagenes ?? []) entradas.push('-loop', '1', '-framerate', String(fps), '-t', c.duracion.toFixed(3), '-i', png)
-    const indicesMarco = (marco?.imagenes ?? []).map(() => n++)
-    const K = marco?.K ?? 1
-    const lado = Math.ceil((anchoC * anchoMax * K * 1.17 * Math.hypot(1, aspectoDe(c.fuente)) + 4) / 2) * 2
-    // Con anclaje, el lienzo pone ese punto en su centro (por eso es el doble de grande: la capa puede quedar toda a un lado).
-    const ladoLienzo = ancla ? lado * 2 : lado
-    const giro = gira
-      ? `,pad=w=${ladoLienzo}:h=${ladoLienzo}:x='${ancla ? `ow/2-${n3(ancla.x)}*iw` : '(ow-iw)/2'}':y='${ancla ? `oh/2-${n3(ancla.y)}*ih` : '(oh-ih)/2'}':color=black@0:eval=frame,rotate=a='(${en(ex.giro, 't')})*PI/180':c=none:ow=${ladoLienzo}:oh=${ladoLienzo}`
-      : ''
-    // La opacidad y el desenfoque animados: FFmpeg recibe su valor en cada cuadro (sendcmd), sin calcular píxel a píxel.
-    const animados = ordenesCapa(carpeta, timeline, c, i, fps, anchoC)
-    // Chroma key: el color elegido pasa a transparente (chromakey) y se le quita el derrame (lut3d), antes de escalar.
-    // `chromakey` escribe su máscara en el alfa sin mirar el de la capa: el alfa final es el original por la máscara
-    // (lo que ya era transparente, una foto recortada, sigue transparente).
-    let inicioCapa = `[${k}:v]setpts=PTS-STARTPTS,fps=${fps},format=rgba`
-    // (Una exportación de solo audio no pinta video: no hace falta el chroma.)
-    // El color pasa por normalizarCroma aquí también: a la cadena de FFmpeg solo llega un #rrggbb válido, venga la timeline de donde venga (también la vista previa).
-    const cromaValido = normalizarCroma(c.croma)
-    if (cromaValido && !opciones.soloAudio) {
-      let cubo: string | null = null
-      if (hayDerrame(cromaValido)) {
-        cubo = `croma-${i}.cube`
-        writeFileSync(join(carpeta, cubo), cuboDeDerrame(cromaValido), 'utf8')
-      }
-      partes.push(`${inicioCapa},split[cro1_${i}][cro2_${i}]`)
-      partes.push(`[cro1_${i}]alphaextract[cro3_${i}]`)
-      partes.push(`[cro2_${i}]null${filtrosCroma(cromaValido, cubo)},split[cro4_${i}][cro5_${i}]`)
-      partes.push(`[cro4_${i}]alphaextract[cro6_${i}]`)
-      partes.push(`[cro3_${i}][cro6_${i}]blend=all_mode=multiply:shortest=1[cro7_${i}]`)
-      partes.push(`[cro5_${i}][cro7_${i}]alphamerge[croF_${i}]`)
-      inicioCapa = `[croF_${i}]format=rgba`
+  const capas = videoMotor && capasMotor ? [] : capasEnOrden((timeline.capas ?? []).filter((c) => !esDebajo(c) && fuenteDe(c.fuente)))
+  /**
+   * Pone `lista` (capas ya en orden) sobre `baseInicial` y devuelve la etiqueta del resultado. `desfase` y `sufijo` evitan que
+   * se repitan las etiquetas cuando se llama dos veces (las de encima y las de «Debajo»).
+   */
+  const componerCapas = (lista: CapaTL[], baseInicial: string, desfase: number, sufijo: string): string => {
+    let capaBase = baseInicial
+    // FFmpeg pone las capas en píxeles enteros: una que se mueve o crece despacio temblaría. Con alguna así,
+    // se compone al doble de tamaño y luego se reduce (medio píxel de paso, imperceptible).
+    const sup = lista.some((c) => c.fin || c.claves || c.giro || c.profundidad != null || (c.entrada && !['pop', 'fundido'].includes(c.entrada))) ? 2 : 1
+    const anchoC = ancho * sup
+    const altoC = alto * sup
+    if (sup > 1) {
+      partes.push(`${capaBase}scale=${anchoC}:${altoC}:flags=bicubic[vcatSup${sufijo}]`)
+      capaBase = `[vcatSup${sufijo}]`
     }
-    // Volteada (espejo) y recortada: lo recortado queda transparente, con la capa del mismo tamaño (como el monitor).
-    const voltear = `${c.voltearH ? ',hflip' : ''}${c.voltearV ? ',vflip' : ''}`
-    const rc = c.recorte
-    const recorte = rc
-      ? [
-          rc.izq > 0 ? `drawbox=x=0:y=0:w='ceil(iw*${rc.izq})':h=ih:color=black@0:t=fill:replace=1` : '',
-          rc.der > 0 ? `drawbox=x='iw-ceil(iw*${rc.der})':y=0:w='ceil(iw*${rc.der})':h=ih:color=black@0:t=fill:replace=1` : '',
-          rc.arriba > 0 ? `drawbox=x=0:y=0:w=iw:h='ceil(ih*${rc.arriba})':color=black@0:t=fill:replace=1` : '',
-          rc.abajo > 0 ? `drawbox=x=0:y='ih-ceil(ih*${rc.abajo})':w=iw:h='ceil(ih*${rc.abajo})':color=black@0:t=fill:replace=1` : ''
-        ]
-          .filter(Boolean)
-          .map((x) => `,${x}`)
-          .join('')
-      : ''
-    // El fundido va antes de escalar: con «pop» o fotogramas clave el tamaño cambia en cada cuadro, y desde FFmpeg 9
-    // `fade` no acepta cuadros que cambian de tamaño («Frame size or format changed without filter graph
-    // reinitialization»). Da lo mismo antes que después: solo multiplica la transparencia.
-    const despues = `${giro}${animados.opacidad}${animados.desenfoque ?? desenfoque(desenfoqueCapa(timeline, c), anchoC)},setpts=PTS+${c.inicio.toFixed(3)}/TB[capa${i}]`
-    if (!marco) {
-      partes.push(
-        `${inicioCapa}${animados.ordenes}${voltear}${fundido},scale=w='max(2,trunc(${anchoC}*${en(ex.ancho, 't')}*${en(ex.escala, 't')}/2)*2)':h=-2:eval=frame:flags=bicubic${recorte}${despues}`
-      )
-    } else {
-      // A su tamaño de trabajo, volteada y recortada; con sus esquinas, su borde y su sombra; y luego a su tamaño.
-      partes.push(`${inicioCapa}${animados.ordenes}${voltear},scale=${marco.W}:${marco.H}:flags=bicubic${recorte}[mpre${i}]`)
-      let etiqueta = `mpre${i}`
-      let j = 0
-      if (marco.mascara) {
-        const km = indicesMarco[j++]
-        partes.push(`[mpre${i}]split[mb1_${i}][mb2_${i}]`)
-        partes.push(`[mb1_${i}]alphaextract[mal${i}]`)
-        partes.push(`[${km}:v]format=gray[mmk${i}]`)
-        partes.push(`[mal${i}][mmk${i}]blend=all_mode=multiply:shortest=1[mal2_${i}]`)
-        partes.push(`[mb2_${i}][mal2_${i}]alphamerge[mred${i}]`)
-        etiqueta = `mred${i}`
+    lista.forEach((c, i0) => {
+      // Las etiquetas y los archivos de cada capa llevan su número (el de las de «Debajo» sigue al de las de encima).
+      const i = i0 + desfase
+      const f = fuenteDe(c.fuente)!
+      if (f.tipo === 'imagen') entradas.push('-loop', '1', '-framerate', String(fps), '-t', c.duracion.toFixed(3), '-i', f.ruta)
+      // Un clip encima se repite si la capa dura más que él; el de WebM, con libvpx para que conserve su transparencia.
+      else entradas.push('-stream_loop', '-1', ...(/\.webm$/i.test(f.ruta) ? ['-c:v', 'libvpx-vp9'] : []), '-ss', (c.desde ?? 0).toFixed(3), '-t', c.duracion.toFixed(3), '-i', f.ruta)
+      const k = n++
+      // Lo mismo que estadoCapa (el monitor), en expresiones de FFmpeg: `T` es el segundo de la capa.
+      const ex = expresionesCapa(c, referenciaParalaje(timeline, c))
+      const en = (expr: string, T: string) => expr.replace(/T/g, T)
+      // La entrada y la salida que se funden (las mismas de animacionCapa).
+      const de = durEntradaCapa(c)
+      const ds = durSalidaCapa(c)
+      const fundido =
+        (c.entrada === 'fundido' ? `,fade=t=in:st=0:d=${n3(de)}:alpha=1` : c.entrada === 'pop' ? `,fade=t=in:st=0:d=${n3((0.08 * de) / 0.24)}:alpha=1` : '') +
+        (c.salida === 'fundido'
+          ? `,fade=t=out:st=${n3(Math.max(0, finReal(c) - ds))}:d=${n3(ds)}:alpha=1`
+          : c.salida === 'encoger'
+            ? `,fade=t=out:st=${n3(Math.max(0, finReal(c) - 0.08))}:d=0.08:alpha=1`
+            : '')
+      // Con giro, la capa va en un lienzo cuadrado fijo (lo que ocupa en su punto más grande y girada).
+      // El punto de anclaje: la capa gira y crece alrededor de él, así que también va en el lienzo (aunque no gire).
+      const ancla = anclaDe(c)
+      const gira = Boolean(c.giro) || Boolean(c.fin?.giro) || Boolean(c.claves?.giro) || Boolean(ancla)
+      // Lo más grande que llega a ser (también por sus fotogramas clave).
+      const anchoMax = Math.max(c.ancho, c.fin?.ancho ?? 0, ...(c.claves?.ancho ?? []).map((x) => x.v))
+      // Esquinas, borde y sombra: la capa se trabaja a un tamaño fijo (el más grande que llega a tener) y luego se escala.
+      const marco = c.redondeo || c.borde || c.sombraCapa ? prepararMarco(c, i, Math.max(64, Math.round(anchoC * anchoMax)), aspectoDe(c.fuente), carpeta, fps) : null
+      for (const png of marco?.imagenes ?? []) entradas.push('-loop', '1', '-framerate', String(fps), '-t', c.duracion.toFixed(3), '-i', png)
+      const indicesMarco = (marco?.imagenes ?? []).map(() => n++)
+      const K = marco?.K ?? 1
+      const lado = Math.ceil((anchoC * anchoMax * K * 1.17 * Math.hypot(1, aspectoDe(c.fuente)) + 4) / 2) * 2
+      // Con anclaje, el lienzo pone ese punto en su centro (por eso es el doble de grande: la capa puede quedar toda a un lado).
+      const ladoLienzo = ancla ? lado * 2 : lado
+      const giro = gira
+        ? `,pad=w=${ladoLienzo}:h=${ladoLienzo}:x='${ancla ? `ow/2-${n3(ancla.x)}*iw` : '(ow-iw)/2'}':y='${ancla ? `oh/2-${n3(ancla.y)}*ih` : '(oh-ih)/2'}':color=black@0:eval=frame,rotate=a='(${en(ex.giro, 't')})*PI/180':c=none:ow=${ladoLienzo}:oh=${ladoLienzo}`
+        : ''
+      // La opacidad y el desenfoque animados: FFmpeg recibe su valor en cada cuadro (sendcmd), sin calcular píxel a píxel.
+      const animados = ordenesCapa(carpeta, timeline, c, i, fps, anchoC)
+      // Chroma key: el color elegido pasa a transparente (chromakey) y se le quita el derrame (lut3d), antes de escalar.
+      // `chromakey` escribe su máscara en el alfa sin mirar el de la capa: el alfa final es el original por la máscara
+      // (lo que ya era transparente, una foto recortada, sigue transparente).
+      let inicioCapa = `[${k}:v]setpts=PTS-STARTPTS,fps=${fps},format=rgba`
+      // (Una exportación de solo audio no pinta video: no hace falta el chroma.)
+      // El color pasa por normalizarCroma aquí también: a la cadena de FFmpeg solo llega un #rrggbb válido, venga la timeline de donde venga (también la vista previa).
+      const cromaValido = normalizarCroma(c.croma)
+      if (cromaValido && !opciones.soloAudio) {
+        let cubo: string | null = null
+        if (hayDerrame(cromaValido)) {
+          cubo = `croma-${i}.cube`
+          writeFileSync(join(carpeta, cubo), cuboDeDerrame(cromaValido), 'utf8')
+        }
+        partes.push(`${inicioCapa},split[cro1_${i}][cro2_${i}]`)
+        partes.push(`[cro1_${i}]alphaextract[cro3_${i}]`)
+        partes.push(`[cro2_${i}]null${filtrosCroma(cromaValido, cubo)},split[cro4_${i}][cro5_${i}]`)
+        partes.push(`[cro4_${i}]alphaextract[cro6_${i}]`)
+        partes.push(`[cro3_${i}][cro6_${i}]blend=all_mode=multiply:shortest=1[cro7_${i}]`)
+        partes.push(`[cro5_${i}][cro7_${i}]alphamerge[croF_${i}]`)
+        inicioCapa = `[croF_${i}]format=rgba`
       }
-      if (marco.anillo) {
-        const kr = indicesMarco[j++]
-        partes.push(`[${kr}:v]format=rgba[man${i}]`)
-        partes.push(`[${etiqueta}][man${i}]overlay=format=auto:shortest=1,format=rgba[mbor${i}]`)
-        etiqueta = `mbor${i}`
-      }
-      if (marco.sombra) {
-        const s = marco.sombra
-        partes.push(`[${etiqueta}]pad=w=iw+${2 * s.margen}:h=ih+${2 * s.margen}:x=${s.margen}:y=${s.margen}:color=black@0,split[mq1_${i}][mq2_${i}]`)
+      // Volteada (espejo) y recortada: lo recortado queda transparente, con la capa del mismo tamaño (como el monitor).
+      const voltear = `${c.voltearH ? ',hflip' : ''}${c.voltearV ? ',vflip' : ''}`
+      const rc = c.recorte
+      const recorte = rc
+        ? [
+            rc.izq > 0 ? `drawbox=x=0:y=0:w='ceil(iw*${rc.izq})':h=ih:color=black@0:t=fill:replace=1` : '',
+            rc.der > 0 ? `drawbox=x='iw-ceil(iw*${rc.der})':y=0:w='ceil(iw*${rc.der})':h=ih:color=black@0:t=fill:replace=1` : '',
+            rc.arriba > 0 ? `drawbox=x=0:y=0:w=iw:h='ceil(ih*${rc.arriba})':color=black@0:t=fill:replace=1` : '',
+            rc.abajo > 0 ? `drawbox=x=0:y='ih-ceil(ih*${rc.abajo})':w=iw:h='ceil(ih*${rc.abajo})':color=black@0:t=fill:replace=1` : ''
+          ]
+            .filter(Boolean)
+            .map((x) => `,${x}`)
+            .join('')
+        : ''
+      // El fundido va antes de escalar: con «pop» o fotogramas clave el tamaño cambia en cada cuadro, y desde FFmpeg 9
+      // `fade` no acepta cuadros que cambian de tamaño («Frame size or format changed without filter graph
+      // reinitialization»). Da lo mismo antes que después: solo multiplica la transparencia.
+      const despues = `${giro}${animados.opacidad}${animados.desenfoque ?? desenfoque(desenfoqueCapa(timeline, c), anchoC)},setpts=PTS+${c.inicio.toFixed(3)}/TB[capa${i}]`
+      if (!marco) {
         partes.push(
-          `[mq1_${i}]lutrgb=r=${s.r}:g=${s.g}:b=${s.b},gblur=sigma=${n3(s.sigma)},colorchannelmixer=aa=${SOMBRA_CAPA.opacidad},pad=w=iw+${s.corre}:h=ih+${s.corre}:x=${s.corre}:y=${s.corre}:color=black@0,crop=w=iw-${s.corre}:h=ih-${s.corre}:x=0:y=0[msh${i}]`
+          `${inicioCapa}${animados.ordenes}${voltear}${fundido},scale=w='max(2,trunc(${anchoC}*${en(ex.ancho, 't')}*${en(ex.escala, 't')}/2)*2)':h=-2:eval=frame:flags=bicubic${recorte}${despues}`
         )
-        partes.push(`[msh${i}][mq2_${i}]overlay=format=auto,format=rgba[msom${i}]`)
-        etiqueta = `msom${i}`
+      } else {
+        // A su tamaño de trabajo, volteada y recortada; con sus esquinas, su borde y su sombra; y luego a su tamaño.
+        partes.push(`${inicioCapa}${animados.ordenes}${voltear},scale=${marco.W}:${marco.H}:flags=bicubic${recorte}[mpre${i}]`)
+        let etiqueta = `mpre${i}`
+        let j = 0
+        if (marco.mascara) {
+          const km = indicesMarco[j++]
+          partes.push(`[mpre${i}]split[mb1_${i}][mb2_${i}]`)
+          partes.push(`[mb1_${i}]alphaextract[mal${i}]`)
+          partes.push(`[${km}:v]format=gray[mmk${i}]`)
+          partes.push(`[mal${i}][mmk${i}]blend=all_mode=multiply:shortest=1[mal2_${i}]`)
+          partes.push(`[mb2_${i}][mal2_${i}]alphamerge[mred${i}]`)
+          etiqueta = `mred${i}`
+        }
+        if (marco.anillo) {
+          const kr = indicesMarco[j++]
+          partes.push(`[${kr}:v]format=rgba[man${i}]`)
+          partes.push(`[${etiqueta}][man${i}]overlay=format=auto:shortest=1,format=rgba[mbor${i}]`)
+          etiqueta = `mbor${i}`
+        }
+        if (marco.sombra) {
+          const s = marco.sombra
+          partes.push(`[${etiqueta}]pad=w=iw+${2 * s.margen}:h=ih+${2 * s.margen}:x=${s.margen}:y=${s.margen}:color=black@0,split[mq1_${i}][mq2_${i}]`)
+          partes.push(
+            `[mq1_${i}]lutrgb=r=${s.r}:g=${s.g}:b=${s.b},gblur=sigma=${n3(s.sigma)},colorchannelmixer=aa=${SOMBRA_CAPA.opacidad},pad=w=iw+${s.corre}:h=ih+${s.corre}:x=${s.corre}:y=${s.corre}:color=black@0,crop=w=iw-${s.corre}:h=ih-${s.corre}:x=0:y=0[msh${i}]`
+          )
+          partes.push(`[msh${i}][mq2_${i}]overlay=format=auto,format=rgba[msom${i}]`)
+          etiqueta = `msom${i}`
+        }
+        partes.push(`[${etiqueta}]format=rgba${fundido},scale=w='max(2,trunc(${anchoC}*${en(ex.ancho, 't')}*${en(ex.escala, 't')}*${n3(K)}/2)*2)':h=-2:eval=frame:flags=bicubic${despues}`)
       }
-      partes.push(`[${etiqueta}]format=rgba${fundido},scale=w='max(2,trunc(${anchoC}*${en(ex.ancho, 't')}*${en(ex.escala, 't')}*${n3(K)}/2)*2)':h=-2:eval=frame:flags=bicubic${despues}`)
+      const salida = `[conCapa${i}]`
+      const T = `(t-${c.inicio.toFixed(3)})`
+      // Con anclaje, el lienzo está centrado en ese punto: donde queda al medir la capa por su ancho (sin su escala, que crece desde él).
+      const dx = ancla ? `+${n3(ancla.x - 0.5)}*${anchoC}*${en(ex.ancho, T)}` : ''
+      const dy = ancla ? `+${n3(ancla.y - 0.5)}*${anchoC}*${en(ex.ancho, T)}*${n3(aspectoDe(c.fuente))}` : ''
+      const donde = `x='${anchoC}*${en(ex.x, T)}${dx}-w/2':y='${altoC}*${en(ex.y, T)}${dy}-h/2':eval=frame:eof_action=pass:enable='between(t,${c.inicio.toFixed(3)},${(c.inicio + c.duracion).toFixed(3)})'`
+      const modo = c.fusion ? MODOS_FUSION.find((m) => m.id === c.fusion) : undefined
+      if (!modo) partes.push(`${capaBase}[capa${i}]overlay=${donde}${salida}`)
+      else {
+        // Modo de fusión: la capa en un lienzo transparente del tamaño del cuadro, mezclada con lo de debajo (blend) y
+        // puesta encima solo donde está la capa (su transparencia), como mix-blend-mode en el monitor.
+        partes.push(`color=c=black@0:s=${anchoC}x${altoC}:r=${fps}:d=${duracion.toFixed(3)},format=rgba[lz${i}]`)
+        partes.push(`[lz${i}][capa${i}]overlay=${donde}:format=auto,format=rgba,split[ca${i}][cb${i}]`)
+        partes.push(`[cb${i}]alphaextract[cm${i}]`)
+        partes.push(`${capaBase}split[ba${i}][bb${i}]`)
+        partes.push(`[ba${i}]format=gbrp[bg${i}]`)
+        partes.push(`[ca${i}]format=gbrp[tg${i}]`)
+        partes.push(`[bg${i}][tg${i}]blend=all_mode=${modo.ffmpeg}:shortest=1,format=rgba[bl${i}]`)
+        partes.push(`[bl${i}][cm${i}]alphamerge[bm${i}]`)
+        partes.push(`[bb${i}][bm${i}]overlay=eof_action=pass:format=auto${salida}`)
+      }
+      capaBase = salida
+    })
+    if (sup > 1) {
+      partes.push(`${capaBase}scale=${ancho}:${alto}:flags=area[capasJuntas${sufijo}]`)
+      capaBase = `[capasJuntas${sufijo}]`
     }
-    const salida = `[conCapa${i}]`
-    const T = `(t-${c.inicio.toFixed(3)})`
-    // Con anclaje, el lienzo está centrado en ese punto: donde queda al medir la capa por su ancho (sin su escala, que crece desde él).
-    const dx = ancla ? `+${n3(ancla.x - 0.5)}*${anchoC}*${en(ex.ancho, T)}` : ''
-    const dy = ancla ? `+${n3(ancla.y - 0.5)}*${anchoC}*${en(ex.ancho, T)}*${n3(aspectoDe(c.fuente))}` : ''
-    const donde = `x='${anchoC}*${en(ex.x, T)}${dx}-w/2':y='${altoC}*${en(ex.y, T)}${dy}-h/2':eval=frame:eof_action=pass:enable='between(t,${c.inicio.toFixed(3)},${(c.inicio + c.duracion).toFixed(3)})'`
-    const modo = c.fusion ? MODOS_FUSION.find((m) => m.id === c.fusion) : undefined
-    if (!modo) partes.push(`${capaBase}[capa${i}]overlay=${donde}${salida}`)
-    else {
-      // Modo de fusión: la capa en un lienzo transparente del tamaño del cuadro, mezclada con lo de debajo (blend) y
-      // puesta encima solo donde está la capa (su transparencia), como mix-blend-mode en el monitor.
-      partes.push(`color=c=black@0:s=${anchoC}x${altoC}:r=${fps}:d=${duracion.toFixed(3)},format=rgba[lz${i}]`)
-      partes.push(`[lz${i}][capa${i}]overlay=${donde}:format=auto,format=rgba,split[ca${i}][cb${i}]`)
-      partes.push(`[cb${i}]alphaextract[cm${i}]`)
-      partes.push(`${capaBase}split[ba${i}][bb${i}]`)
-      partes.push(`[ba${i}]format=gbrp[bg${i}]`)
-      partes.push(`[ca${i}]format=gbrp[tg${i}]`)
-      partes.push(`[bg${i}][tg${i}]blend=all_mode=${modo.ffmpeg}:shortest=1,format=rgba[bl${i}]`)
-      partes.push(`[bl${i}][cm${i}]alphamerge[bm${i}]`)
-      partes.push(`[bb${i}][bm${i}]overlay=eof_action=pass:format=auto${salida}`)
-    }
-    capaBase = salida
-  })
-  if (sup > 1) {
-    partes.push(`${capaBase}scale=${ancho}:${alto}:flags=area[capasJuntas]`)
-    capaBase = '[capasJuntas]'
+    return capaBase
+  }
+  capaBase = componerCapas(capas, capaBase, 0, '')
+  if (bgClips.length) {
+    // El fondo de los clips con Transformar: las capas «Debajo» sobre negro, componidas igual que las de encima, y de ahí su tramo a cada clip.
+    const debajo = capasEnOrden((timeline.capas ?? []).filter((c) => esDebajo(c) && fuenteDe(c.fuente)))
+    partes.push(`color=c=black:s=${ancho}x${alto}:r=${fps}:d=${duracion.toFixed(3)},format=yuv420p[vbajoBase]`)
+    const bajo = debajo.length ? componerCapas(debajo, '[vbajoBase]', capas.length, 'Bajo') : '[vbajoBase]'
+    partes.push(`${bajo}split=${bgClips.length}${bgClips.map((x) => `[vbd${x.i}]`).join('')}`)
+    for (const x of bgClips) partes.push(`[vbd${x.i}]trim=start=${x.inicio.toFixed(3)}:duration=${x.largo.toFixed(3)},setpts=PTS-STARTPTS,fps=${fps},format=rgba[mf${x.i}]`)
   }
   // Las capas de ajuste: en su tramo, el color y el desenfoque valen para el video y las capas (no para los textos).
   for (const [k, x] of (timeline.ajustesCapa ?? []).entries()) {
