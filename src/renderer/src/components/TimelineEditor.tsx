@@ -597,6 +597,9 @@ export function TimelineEditor({
   const filasDebajo = Math.min(PISTAS_ENCIMA, Math.max(1, ...capasAbajo.map((c) => 1 - pistaDeCapa(c))) + (capasAbajo.length ? 1 : 0))
   const encimaRef = useRef<HTMLDivElement | null>(null)
   const debajoRef = useRef<HTMLDivElement | null>(null)
+  // Las filas de «Debajo» cambian durante el arrastre (aparece una libre al llenarse): el gesto lee siempre las de ahora.
+  const filasDebajoRef = useRef(filasDebajo)
+  filasDebajoRef.current = filasDebajo
   const videoCarrilRef = useRef<HTMLDivElement | null>(null)
   /** Si el puntero está sobre ese carril (para pasar un medio de una pista a otra). */
   const sobreCarril = (ref: React.RefObject<HTMLDivElement | null>, x: number, y: number) => {
@@ -622,7 +625,7 @@ export function TimelineEditor({
   const pistaDebajoEn = (clientY: number): number => {
     const caja = debajoRef.current?.getBoundingClientRect()
     if (!caja) return 0
-    return -Math.min(filasDebajo - 1, Math.max(0, Math.floor((clientY - caja.top) / ALTO_FILA)))
+    return -Math.min(filasDebajoRef.current - 1, Math.max(0, Math.floor((clientY - caja.top) / ALTO_FILA)))
   }
   /** La pista de «Encima» que hay bajo el puntero (la de arriba es la más alta). */
   const pistaEn = (clientY: number): number => {
@@ -1052,15 +1055,18 @@ export function TimelineEditor({
           if (ev.type === 'pointerup') onAviso?.('La pista «Debajo» está bloqueada: no puedo pasar la capa.')
           return ev.type === 'pointerup' ? null : base
         }
+        // Una capa de «Debajo» solo pasa a «Encima» si se suelta sobre ese carril; fuera de los dos, sigue en su pista.
+        const enEncima = sobreCarril(encimaRef, ev.clientX, ev.clientY)
+        const sigueEnSuPista = esDebajo(c) && !abajo && !enEncima
         // De «Debajo» a «Encima» bloqueada tampoco se pasa.
-        if (!abajo && esDebajo(c) && base.pistas?.encima?.bloqueada) {
+        if (esDebajo(c) && enEncima && base.pistas?.encima?.bloqueada) {
           setDestino(null)
           if (ev.type === 'pointerup') onAviso?.('La pista «Encima» está bloqueada: no puedo pasar la capa.')
           return ev.type === 'pointerup' ? null : base
         }
         setDestino(abajo && ev.type !== 'pointerup' ? 'debajo' : null)
         // Arriba o abajo cambia de pista (la más alta tapa a las demás).
-        const pista = abajo ? pistaDebajoEn(ev.clientY) : pistaEn(ev.clientY)
+        const pista = sigueEnSuPista ? pistaDeCapa(c) : abajo ? pistaDebajoEn(ev.clientY) : pistaEn(ev.clientY)
         let inicio = c.inicio + dx
         // Un movimiento casi solo vertical no la mueve en el tiempo (ni la pega con el imán).
         if (Math.abs(dx * pps) >= 3) {
