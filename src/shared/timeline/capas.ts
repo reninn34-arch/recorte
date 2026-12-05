@@ -112,8 +112,8 @@ export interface CapaTL {
   /** Fotogramas clave: el valor de x, y, ancho, giro u opacidad en ciertos segundos desde que aparece la capa. Mandan sobre `fin`. */
   claves?: ClavesCapa
   /**
-   * En qué pista va: 1 en adelante, sin límite, encima del video (sin ella, la 1; las de una pista más alta tapan a las de
-   * abajo); 0 y negativas (0, −1, −2…) son pistas «Debajo»: van por detrás del video principal y se ven donde este deja
+   * En qué pista va: de 1 a PISTAS_ENCIMA (99), encima del video (sin ella, la 1; las de una pista más alta tapan a las de
+   * abajo; más de 99 se queda en 99); 0 y negativas (0, −1, −2… hasta −98) son pistas «Debajo»: van por detrás del video principal y se ven donde este deja
    * hueco (un clip achicado, girado o movido con Transformar), como en CapCut.
    */
   pista?: number

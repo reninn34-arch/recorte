@@ -89,7 +89,7 @@ export function conSubtitulosAnimados(tl: Timeline): Timeline {
     ancho: 1,
     desde: 0,
     // Encima de todo: una pista más arriba que la más alta que use el usuario (como mínimo, la 3).
-    pista: Math.max(3, ...(tl.capas ?? []).map(pistaDeCapa)) + 1
+    pista: (tl.capas ?? []).reduce((m, c) => Math.max(m, pistaDeCapa(c)), 3) + 1
   }
   // Con la pista de textos oculta, tampoco se ven.
   const oculta = tl.pistas?.texto?.oculta
