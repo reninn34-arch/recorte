@@ -189,6 +189,45 @@ export function separarAudio(tl: Timeline, id: string, archivo: string, nombre: 
 }
 
 /**
+ * Sacar el sonido de un video que está en «Encima» o «Debajo» (esas capas son silenciosas): pasa a ser un sonido suelto
+ * desde donde empieza la capa. `archivo` es el sonido ya sacado de su tramo; la capa no cambia.
+ */
+export function audioDeCapa(tl: Timeline, id: string, archivo: string, nombre: string, largo: number, periodo: number = largo): Timeline {
+  const capa = tl.capas?.find((c) => c.id === id)
+  if (!capa || !(largo > 0)) return tl
+  // `archivo` es el sonido de TODO el medio y dura `largo` s (puede ser menos que el video: `periodo`, lo que dura el medio).
+  // La capa lo ve desde `desde` y, si es más larga, vuelve al principio del medio cada `periodo`: el sonido hace lo mismo,
+  // en pedazos pegados, y el tramo del video que ya no tiene audio queda en silencio.
+  const per = Math.max(periodo, largo)
+  const fin = capa.inicio + capa.duracion
+  let sonidos = tl.sonidos ?? []
+  let inicio = capa.inicio
+  let desde = Math.max(0, capa.desde ?? 0) % per
+  for (let i = 0; i < 500 && fin - inicio > 1e-6; i++) {
+    const hastaPeriodo = per - desde
+    const dur = Math.min(Math.max(0, largo - desde), fin - inicio)
+    if (dur > 0) {
+      const pista = pistaSonidoLibre({ ...tl, sonidos }, inicio, inicio + dur)
+      const sonido: SonidoTL = {
+        id: nuevoId('sonido'),
+        inicio,
+        duracion: dur,
+        largo,
+        archivo,
+        nombre,
+        volumen: 1,
+        ...(desde > 0.001 ? { desde } : {}),
+        ...(pista > 1 ? { pista } : {})
+      }
+      sonidos = [...sonidos, sonido]
+    }
+    inicio += hastaPeriodo
+    desde = 0
+  }
+  return { ...tl, sonidos: normalizarSonidos(sonidos, duracionTimeline(tl)) }
+}
+
+/**
  * Multicámara con un solo sonido: todos los clips de las tomas quedan mudos y suena `archivo` (el sonido de una toma,
  * desde el principio de la escena) de principio a fin, como cuando en Premiere se usa el audio de una sola cámara.
  */
