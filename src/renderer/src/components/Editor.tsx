@@ -669,6 +669,7 @@ export function Editor({
       />
       <TimelineEditor
         key={proyecto.id}
+        onAviso={onAviso}
         pro={pro}
         vistaPrevia={vistaPrevia}
         fps={proyecto.source.fps > 0 && proyecto.source.fps <= 60 ? proyecto.source.fps : 30}
