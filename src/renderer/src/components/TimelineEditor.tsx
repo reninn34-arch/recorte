@@ -470,7 +470,11 @@ export function TimelineEditor({
     if (oyendoSonido === id) return setOyendoSonido(null)
     const a = new Audio(`recorte-media://sonidos/${id}.wav`)
     audioSonido.current = a
-    const parar = (): void => setOyendoSonido((x) => (x === id ? null : x))
+    const parar = (): void => {
+      // Un audio viejo que termina tarde no debe borrar el estado del nuevo.
+      if (audioSonido.current !== a) return
+      setOyendoSonido((x) => (x === id ? null : x))
+    }
     a.onended = parar
     a.onerror = parar
     setOyendoSonido(id)
@@ -522,6 +526,13 @@ export function TimelineEditor({
   })
   // La pestaña abierta de la biblioteca.
   const [pestana, setPestana] = useState('medios')
+  // Al irse de la pestaña de audio, el play se queda sin su botón de parar: se corta.
+  useEffect(() => {
+    if (pestana === 'audio') return
+    audioSonido.current?.pause()
+    audioSonido.current = null
+    setOyendoSonido(null)
+  }, [pestana])
   /** La pista sobre la que se está arrastrando un medio de la biblioteca. */
   const [fantasma, setFantasma] = useState<{ pista: 'video' | 'encima' | 'debajo'; t: number; fila: number } | null>(null)
   const destino = fantasma?.pista ?? null
@@ -1932,6 +1943,8 @@ export function TimelineEditor({
     else if (e.key === 'ArrowDown') saltar(cortes, true)
     else if (e.key === '+' || e.key === '=') setZoom((z) => Math.min(zoomMax, z * 1.25))
     else if (e.key === '-') setZoom((z) => Math.max(1, z * 0.8))
+    // En el play de un sonido, Espacio lo pulsa a él (no al transporte).
+    else if (e.key === ' ' && (e.target as HTMLElement | null)?.closest?.('.ed-oir')) return
     else if (e.key === ' ') {
       // Si un botón tenía el foco, Espacio también lo pulsaría: se le quita el foco.
       if ((e.target as HTMLElement | null)?.tagName === 'BUTTON') (e.target as HTMLElement).blur()
