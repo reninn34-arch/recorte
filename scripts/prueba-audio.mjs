@@ -140,6 +140,14 @@ try {
   assert.equal(divF.timeline.sonidos[0].sale, undefined)
   assert.equal(divF.timeline.sonidos[1].entra, undefined)
   assert.equal(divF.timeline.sonidos[1].sale, 4 > 2 ? 2 : 4)
+  const vozF = TF.normalizarTimeline({ version: 1, clips: [{ id: 'c', fuente: 'principal', entrada: 0, salida: 10 }], textos: [],
+    voces: [{ id: 'v', inicio: 1, duracion: 4, archivo: 'media/v.wav', texto: 'hola', entra: 0.5, sale: 1 }] }, 10)
+  assert.equal(vozF.voces[0].entra, 0.5)
+  const vDiv = TF.dividirVoz(vozF, 'v', 3)
+  assert.equal(vDiv.timeline.voces[0].sale, undefined)
+  assert.equal(vDiv.timeline.voces[1].entra, undefined)
+  assert.equal(vDiv.timeline.voces[1].sale, 1)
+  console.log('fundidos de la voz ✓')
   console.log('fundidos del sonido suelto ✓')
   console.log('prueba audio: ok')
 } finally {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { duracionTimeline, tramos, tramosDeVoces, tramosMusica, ubicar, vozEnTimeline, type Timeline , velocidadDe, clipEnFuente, velocidadEnFuente } from '../../../shared/timeline'
+import { duracionTimeline, tramos, tramosDeVoces, tramosMusica, ubicar, vozEnTimeline, type Timeline , velocidadDe, clipEnFuente, velocidadEnFuente, gananciaFundido } from '../../../shared/timeline'
 import type { TranscriptSegment } from '../../../shared/types'
 
 const LIMITE_HISTORIAL = 200
@@ -483,7 +483,7 @@ export function useVoces(timeline: Timeline, reproductor: Reproductor, urlDe: (a
     } else if (Math.abs(audio.currentTime - esperado) > 0.3) {
       audio.currentTime = esperado
     }
-    audio.volume = Math.max(0, Math.min(1, frase.volumen ?? 1))
+    audio.volume = Math.max(0, Math.min(1, (frase.volumen ?? 1) * gananciaFundido(tiempo - frase.inicio, frase.duracion, frase.entra, frase.sale)))
     if (reproduciendo) {
       if (audio.paused) void audio.play().catch(() => {})
     } else if (!audio.paused) audio.pause()

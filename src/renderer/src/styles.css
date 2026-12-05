@@ -1104,6 +1104,30 @@ button { cursor: pointer; }
   cursor: ew-resize;
   z-index: 1;
 }
+.tl-fundido {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #00000055;
+  pointer-events: none;
+}
+.tl-fundido.entra { left: 0; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.tl-fundido.sale { right: 0; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.tl-manija-fundido {
+  position: absolute;
+  top: 1px;
+  width: 9px;
+  height: 9px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid var(--accent);
+  opacity: 0;
+  cursor: ew-resize;
+  z-index: 2;
+}
+.tl-manija-fundido.sale { margin-left: 0; margin-right: -4px; }
+.tl-voz:hover .tl-manija-fundido, .is-elegido .tl-manija-fundido { opacity: 0.9; }
 .tl-asa.izquierda { left: 0; }
 .tl-asa.derecha { right: 0; }
 .tl-clip:hover .tl-asa, .tl-rotulo:hover .tl-asa, .is-elegido .tl-asa { background: #ffffff30; }

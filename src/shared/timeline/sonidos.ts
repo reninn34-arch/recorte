@@ -192,6 +192,20 @@ export function ventanaTimeline(tl: Timeline, desde: number, hasta: number): Tim
     const d = dentro(x)
     return d && x.inicio < a ? { ...d, desde: (x.desde ?? 0) + (a - x.inicio) } : d
   }
+  // Los fundidos siguen a la timeline original: el de entrada se acorta si la ventana se come su principio, y el de
+  // salida solo queda si el audio acaba dentro de la ventana.
+  const dentroFundidos = <T extends { inicio: number; duracion: number; desde?: number; entra?: number; sale?: number }>(x: T): T | null => {
+    const d = dentroAudio(x)
+    if (!d) return null
+    const { entra, sale, ...resto } = d
+    const entraNueva = entra !== undefined && x.inicio < a ? entra - (a - x.inicio) : entra
+    const acabaDentro = x.inicio + x.duracion <= b + 1e-6
+    return {
+      ...resto,
+      ...(entraNueva !== undefined && entraNueva > 0.005 ? { entra: entraNueva } : {}),
+      ...(sale !== undefined && acabaDentro ? { sale } : {})
+    } as T
+  }
   const capas = (tl.capas ?? []).map((c) => {
     const d = dentro(c)
     if (!d) return null
@@ -229,25 +243,12 @@ export function ventanaTimeline(tl: Timeline, desde: number, hasta: number): Tim
         return textoYaEmpezado(d, a - x.inicio, x)
       })
       .filter((x): x is TextoTL => x !== null),
-    ...(tl.voces?.length ? { voces: tl.voces.map(dentroAudio).filter((x): x is VozTL => x !== null) } : {}),
+    ...(tl.voces?.length ? { voces: tl.voces.map(dentroFundidos).filter((x): x is VozTL => x !== null) } : {}),
     capas: capas.filter((x): x is CapaTL => x !== null),
     ...(tl.sonidos?.length
       ? {
           sonidos: tl.sonidos
-            .map((x) => {
-              const d = dentroAudio(x)
-              if (!d) return null
-              // Los fundidos siguen a la timeline original: el de entrada se acorta si la ventana se come su principio, y el de
-              // salida solo queda si el sonido acaba dentro de la ventana.
-              const { entra, sale, ...resto } = d
-              const entraNueva = entra !== undefined && x.inicio < a ? entra - (a - x.inicio) : entra
-              const acabaDentro = x.inicio + x.duracion <= b + 1e-6
-              return {
-                ...resto,
-                ...(entraNueva !== undefined && entraNueva > 0.005 ? { entra: entraNueva } : {}),
-                ...(sale !== undefined && acabaDentro ? { sale } : {})
-              }
-            })
+            .map(dentroFundidos)
             .filter((x): x is SonidoTL => x !== null)
         }
       : {})

@@ -1006,7 +1006,7 @@ async function exportarTimelineAhora(
       entradas.push('-i', join(carpeta, v.archivo))
       partes.push(
         // Su tramo del archivo (si se dividió o recortó), a su volumen y en su segundo.
-        `[${n++}:a]${v.desde !== undefined || v.largo !== undefined ? `atrim=start=${(v.desde ?? 0).toFixed(3)}:duration=${v.duracion.toFixed(3)},asetpts=PTS-STARTPTS,` : ''}aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${(v.volumen ?? 1).toFixed(3)},adelay=${Math.round(v.inicio * 1000)}:all=1[fr${i}]`
+        `[${n++}:a]${v.desde !== undefined || v.largo !== undefined ? `atrim=start=${(v.desde ?? 0).toFixed(3)}:duration=${v.duracion.toFixed(3)},asetpts=PTS-STARTPTS,` : ''}aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${(v.volumen ?? 1).toFixed(3)}${typeof v.entra === 'number' && v.entra > 0.005 ? `,afade=t=in:st=0:d=${v.entra.toFixed(3)}` : ''}${typeof v.sale === 'number' && v.sale > 0.005 ? `,afade=t=out:st=${Math.max(0, v.duracion - v.sale).toFixed(3)}:d=${v.sale.toFixed(3)}` : ''},adelay=${Math.round(v.inicio * 1000)}:all=1[fr${i}]`
       )
       etiquetas.push(`[fr${i}]`)
     })

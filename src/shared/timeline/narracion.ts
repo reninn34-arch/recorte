@@ -27,6 +27,9 @@ export interface VozTL {
   desde?: number
   /** Lo que dura el archivo entero (hasta dónde se puede volver a alargar); sin él, desde + duracion. */
   largo?: number
+  /** Segundos en que entra subiendo desde el silencio / sale bajando al silencio (0 a 5); sin ellos, de golpe. */
+  entra?: number
+  sale?: number
 }
 
 // ===== La narración =====
@@ -50,9 +53,12 @@ export function dividirVoz(tl: Timeline, id: string, t: number): { timeline: Tim
   const primero = t - v.inicio
   if (primero < DURACION_MINIMA || v.duracion - primero < DURACION_MINIMA) return { timeline: tl }
   const largo = v.largo ?? (v.desde ?? 0) + v.duracion
-  const nuevo: VozTL = { ...v, id: nuevoId('voz'), inicio: t, duracion: v.duracion - primero, desde: (v.desde ?? 0) + primero, largo }
+  // La entrada se queda en el primer pedazo y la salida en el segundo.
+  const { sale: _sale, ...sinSale } = v
+  const { entra: _entra, ...sinEntra } = v
+  const nuevo: VozTL = { ...sinEntra, id: nuevoId('voz'), inicio: t, duracion: v.duracion - primero, desde: (v.desde ?? 0) + primero, largo }
   const voces = normalizarVoces(
-    tl.voces!.flatMap((x) => (x.id === id ? [{ ...x, duracion: primero, largo }, nuevo] : [x])),
+    tl.voces!.flatMap((x) => (x.id === id ? [{ ...sinSale, duracion: primero, largo }, nuevo] : [x])),
     duracionTimeline(tl)
   )
   return { timeline: { ...tl, voces }, id: nuevo.id }
