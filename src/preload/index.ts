@@ -97,6 +97,7 @@ const api: RecorteApi = {
     return () => ipcRenderer.removeListener('creacion:abrir-externa', listener)
   },
   ponerSonido: (id, incluido) => ipcRenderer.invoke('proyecto:poner-sonido', id, incluido),
+  sonidosPropios: () => ipcRenderer.invoke('sonidos:propios'),
   elegirAdjuntos: () => ipcRenderer.invoke('dialog:open-adjuntos'),
   elegirCarpeta: () => ipcRenderer.invoke('dialog:open-carpeta'),
   creacionesListar: () => ipcRenderer.invoke('creacion:listar'),

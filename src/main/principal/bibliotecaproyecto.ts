@@ -3,11 +3,10 @@ import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { leerCube as leerCubeLut } from '../../shared/lut'
-import { SONIDOS_INCLUIDOS } from '../../shared/timeline'
 import type { Project } from '../../shared/types'
 import { crearMiniatura, duracionMedio, probeVideo } from '../ffmpeg'
 import { prepararProxysDeMedios } from '../proxysmedios'
-import { rutaScriptPython } from '../transcribir'
+import { listarSonidosPropios, rutaSonidoPorId } from '../sonidosia'
 import { ajustes, enviarProgreso, proyectos } from './estado'
 
 /** La biblioteca de un proyecto: agregar videos, imágenes y audios, y los LUT, la música y los sonidos. */
@@ -86,14 +85,14 @@ async function copiarAudio(id: string, origen: string): Promise<{ archivo: strin
 
 /** Copia un efecto de sonido incluido a `media/` del proyecto. Sin audio, devuelve null. */
 export async function copiarSonidoIncluido(id: string, sonido: string): Promise<{ archivo: string; duracion: number; nombre: string } | null> {
-  const s = SONIDOS_INCLUIDOS.find((x) => x.id === sonido)
-  const origen = s ? rutaScriptPython(join('sonidos', `${s.id}.wav`)) : ''
-  if (!s || !existsSync(origen)) return null
+  // Uno de los que trae Recorte o uno de los que se crearon con IA (la biblioteca propia).
+  const s = rutaSonidoPorId(sonido)
+  if (!s) return null
   try {
     const media = join(proyectos.carpeta(id), 'media')
     mkdirSync(media, { recursive: true })
-    const nombre = `sonido-${s.id}-${randomUUID().slice(0, 8)}.wav`
-    copyFileSync(origen, join(media, nombre))
+    const nombre = `sonido-${sonido}-${randomUUID().slice(0, 8)}.wav`
+    copyFileSync(s.ruta, join(media, nombre))
     return { archivo: `media/${nombre}`, duracion: Math.round((await duracionMedio(join(media, nombre))) * 100) / 100 || 0.5, nombre: s.nombre }
   } catch {
     return null
@@ -198,6 +197,9 @@ export function registrarBibliotecaProyecto(): void {
     }
   })
 
+  // Los sonidos que el agente creó con IA (la biblioteca propia), para el menú «Sonido».
+  ipcMain.handle('sonidos:propios', () => listarSonidosPropios().map(({ id, nombre, tipo, para, duracion }) => ({ id, nombre, tipo, para, duracion })))
+
   // Un efecto de sonido para la pista de sonidos: uno de los incluidos o uno del equipo.
   ipcMain.handle('proyecto:poner-sonido', async (_evento, id: unknown, incluido: unknown) => {
     if (typeof id !== 'string') return { ok: false, error: 'Proyecto inválido.' }
@@ -205,9 +207,9 @@ export function registrarBibliotecaProyecto(): void {
     let origen: string
     let nombre: string
     if (typeof incluido === 'string') {
-      const s = SONIDOS_INCLUIDOS.find((x) => x.id === incluido)
+      const s = rutaSonidoPorId(incluido)
       if (!s) return { ok: false, error: 'Ese sonido no existe.' }
-      origen = rutaScriptPython(join('sonidos', `${s.id}.wav`))
+      origen = s.ruta
       nombre = s.nombre
     } else {
       const eleccion = await dialog.showOpenDialog({

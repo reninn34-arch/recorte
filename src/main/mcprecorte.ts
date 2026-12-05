@@ -7,10 +7,11 @@ import { aplicarOperaciones, describirTimelineParaAgente, OPERACIONES_DOC, valid
 import type { EstadoUso, RenderResultado, TranscripcionResultado } from '../shared/api'
 import { COSTO_CLIP, ID_SEGURO, MAX_CLIPS_VEO, textoMuestra, VOCES_GEMINI, type Creacion, type PeticionCreacion } from '../shared/creacion'
 import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, MODELO_EDITAR_VIDEO, MODELOS_IMAGEN, modelosVideoVigentes, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
-import { tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, type LetraTL, type Timeline, type TipoAnimar } from '../shared/timeline'
+import { tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
 import type { Project } from '../shared/types'
 import { prepararGraficos, type Grafico } from '../shared/grafico'
 import { ESTILOS } from '../shared/estilos'
+import { buscarSonidosIA, crearSonidoIA, estadoActualIA, oirSonidoIA, textoSonidosDisponibles } from './sonidosia'
 
 /** Lo que se añade a un pedido de imagen o clip «para recortar» (lo mismo que PARA_RECORTAR del kit). */
 const PARA_RECORTAR =
@@ -805,6 +806,91 @@ export function herramientasRecorte(ctx: ContextoMcp): HerramientaMcp[] {
           `Lo que sonaba mal:\n${lista}\nArreglé ${hechos}. ` +
             (quedan.length ? `Queda (sin arreglo automático o para mirar):\n${quedan.map((x) => `- [${NOMBRE_PROBLEMA[x.tipo]}] ${x.texto}`).join('\n')}` : 'Ahora suena bien.')
         )
+      }
+    },
+    {
+      nombre: 'ver_sonidos',
+      descripcion:
+        'Los efectos de sonido que puedes poner con editar_timeline (anadir_sonido, por su id): los que trae Recorte y los que se crearon con IA, ' +
+        'agrupados por uso, con para qué sirve cada uno. Mírala antes de decidir los sonidos de un video. Dice también si «Sonidos con IA» está activo ' +
+        '(para crear sonidos a medida con crear_sonido y escucharlos con oir_sonido).',
+      esquema: { type: 'object', properties: {} },
+      soloLee: true,
+      correr: async () => {
+        const e = await estadoActualIA()
+        return ok(
+          `${textoSonidosDisponibles()}\n\n` +
+            (e.crear
+              ? `Sonidos con IA está activo${e.oir ? ' (y puedes oír con modelos)' : ''}: si ninguno encaja con el momento, crea uno a medida con buscar_sonidos_ia y crear_sonido; queda en la biblioteca.`
+              : 'Sonidos con IA no está activo (el usuario lo activa en Ajustes → Herramientas de video): solo puedes usar los de arriba.')
+        )
+      }
+    },
+    {
+      nombre: 'buscar_sonidos_ia',
+      descripcion:
+        'Busca en el catálogo de earshot (más de 900 sonidos que se fabrican con código: puertas, pasos, golpes, notificaciones, multitudes, ambientes…) ' +
+        'por palabras EN INGLÉS («door», «whoosh», «applause», «glass»). Devuelve nombres como «door/shut» para usar en crear_sonido. Necesita «Sonidos con IA» activo.',
+      esquema: { type: 'object', properties: { consulta: { type: 'string', description: 'Palabras en inglés.' } }, required: ['consulta'] },
+      soloLee: true,
+      correr: async (args) => {
+        const r = await buscarSonidosIA(typeof args.consulta === 'string' ? args.consulta : '')
+        return r.ok ? ok(r.texto) : fallo(r.texto)
+      }
+    },
+    {
+      nombre: 'crear_sonido',
+      descripcion:
+        'Crea un efecto de sonido NUEVO a medida con earshot (en el equipo del usuario, sin gastar créditos) y lo guarda en la biblioteca de sonidos, ' +
+        'para este y los demás proyectos. Dos formas: "sonido" (uno del catálogo, de buscar_sonidos_ia, como «door/shut») o "pedido" (lo que quieres, en ' +
+        'inglés y concreto: «a soft success sound for a finance app», «a heavy wooden door slam»). Pon "nombre" (en español, corto), "tipo" y "para" (cuándo usarlo). ' +
+        'Después escúchalo con oir_sonido y, si no suena como querías, hazlo otra vez con otra "variante". No crees uno si ya hay uno que sirve (ver_sonidos). ' +
+        'Necesita «Sonidos con IA» activo. Luego se pone con editar_timeline (anadir_sonido) usando el id que devuelve.',
+      esquema: {
+        type: 'object',
+        properties: {
+          nombre: { type: 'string', description: 'Nombre corto en español («Puerta pesada»).' },
+          tipo: { type: 'string', enum: ['transicion', 'interfaz', 'impacto', 'tension', 'objeto', 'ambiente'], description: 'En qué grupo del menú va.' },
+          para: { type: 'string', description: 'Para qué momento sirve, en una frase («un final, una etapa que se cierra»).' },
+          sonido: { type: 'string', description: 'Un sonido del catálogo de earshot, como «door/shut».' },
+          pedido: { type: 'string', description: 'O lo que quieres, en inglés.' },
+          duracion: { type: 'number', description: 'Segundos (opcional).' },
+          variante: { type: 'number', description: 'Otra versión del mismo sonido (0 a 99; por defecto 3).' }
+        },
+        required: ['nombre', 'tipo', 'para']
+      },
+      correr: async (args) => {
+        const texto = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+        const r = await crearSonidoIA({
+          nombre: texto(args.nombre, 60) || 'Sonido',
+          tipo: texto(args.tipo, 20) as TipoSonido,
+          para: texto(args.para, 200),
+          ...(texto(args.sonido, 60) ? { sonido: texto(args.sonido, 60) } : {}),
+          ...(texto(args.pedido, 200) ? { pedido: texto(args.pedido, 200) } : {}),
+          ...(typeof args.duracion === 'number' && Number.isFinite(args.duracion) ? { duracion: args.duracion } : {}),
+          ...(typeof args.variante === 'number' && Number.isFinite(args.variante) ? { variante: args.variante } : {})
+        })
+        return r.ok ? ok(r.texto) : fallo(r.texto)
+      }
+    },
+    {
+      nombre: 'oir_sonido',
+      descripcion:
+        '«Escucha» un sonido de la biblioteca (uno de Recorte o uno creado con IA) y te dice cómo es: duración, volumen, ataque, brillo y ruido; y, si el ' +
+        'usuario activó «Oír con IA», a qué suena y qué tanto encaja con la descripción que le des. Úsalo para comprobar un sonido recién creado y para ' +
+        'elegir entre varios antes de ponerlo. Con «Oír con IA», la primera vez baja los modelos y tarda; se hace de uno en uno. Necesita «Sonidos con IA» activo.',
+      esquema: {
+        type: 'object',
+        properties: {
+          sonido: { type: 'string', description: 'El id del sonido (de ver_sonidos).' },
+          descripcion: { type: 'string', description: 'Cómo debería sonar, en inglés (opcional): «a short dry wooden knock».' }
+        },
+        required: ['sonido']
+      },
+      soloLee: true,
+      correr: async (args) => {
+        const r = await oirSonidoIA(typeof args.sonido === 'string' ? args.sonido : '', typeof args.descripcion === 'string' ? args.descripcion : undefined)
+        return r.ok ? ok(r.texto) : fallo(r.texto)
       }
     },
     {

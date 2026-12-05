@@ -1,6 +1,7 @@
 import { carpetaDePieza } from './piezas'
 import { carpetaEstiloCatalogo } from './estiloscatalogo'
 import { rutaScriptPython } from './transcribir'
+import { rutaSonidoPorId } from './sonidosia'
 import { protocol } from 'electron'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { extname, join, resolve, sep } from 'node:path'
@@ -74,8 +75,9 @@ export function registrarMedia(proyectos: Proyectos, creaciones: Creaciones, car
     // `sonidos/<id>.wav`: un efecto de sonido de la biblioteca de Recorte, para oírlo antes de ponerlo.
     if (id === 'sonidos') {
       if (!/^[a-z0-9][a-z0-9-]{0,40}\.wav$/.test(relativo)) return new Response('Prohibido', { status: 403 })
-      const archivo = join(rutaScriptPython('sonidos'), relativo)
-      if (!existsSync(archivo)) return new Response('No encontrado', { status: 404 })
+      // Uno de los que trae Recorte o uno de los que se crearon con IA.
+      const archivo = rutaSonidoPorId(relativo.replace(/\.wav$/, ''))?.ruta
+      if (!archivo) return new Response('No encontrado', { status: 404 })
       return servirArchivo(archivo, request)
     }
 

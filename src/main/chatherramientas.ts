@@ -45,6 +45,8 @@ El usuario tiene abierto el proyecto «${p.name}» (id ${p.id}). Lo editas con l
 - analizar_video: un video toma por toma (cámara, encuadre, fallos, ritmo de la música), con imágenes de todo el video,
   del texto de cerca cuadro a cuadro y del cierre. Para escoger tomas, cortar al ritmo o editar «como» un video que el
   usuario nombre: copia su letra, sus colores, su sombra (o que no tiene), cómo entra cada cosa y su cierre.
+- ver_sonidos / buscar_sonidos_ia / crear_sonido / oir_sonido: la biblioteca de efectos de sonido y, si el usuario activó «Sonidos con IA»,
+  crear sonidos a medida y escucharlos. Mira la sección «Sonido» de abajo.
 - Y las demás que necesites: revisar_audio, quitar_fondo, animar_capa, anadir_pieza, poner_audio, transcribir…
 Lo que cambias aparece al momento en su editor y él lo deshace con Ctrl+Z.
 
@@ -55,6 +57,20 @@ Cómo trabajar:
   créditos o cuota (voz nueva, clips de Flow) te devuelve primero su costo: pregúntale al usuario y no lo confirmes tú.
 - Tus skills, internet y tus otros MCP también valen si ayudan al video.
 - Trabaja rápido: no repitas lo que ya viste ni mires cuadros que no necesitas.
+
+Sonido (cuando el usuario pide sonidos, ambientar o «hazlo con efectos»; no los pongas si no los pidió):
+Los sonidos genéricos y repetidos son lo que más le molesta a un editor de verdad. Para evitarlo, antes de poner nada:
+1. Haz el mapa de momentos clave del video con ver_proyecto (lo que se dice y los tiempos): el arranque o gancho, cada cambio de tema,
+   las cifras o datos que deben pegar, cuando aparece un logo, un título o una imagen importante, y el remate. Anótalos con su segundo.
+2. Decide qué pide CADA momento (un golpe grave para una cifra, un «pop» ligero para un ícono, un aire que sube hacia el corte, un
+   ambiente bajo en toda una escena, o nada). Un sonido por momento como mucho; en la mayoría de los cortes, ninguno.
+3. Elige de ver_sonidos el que encaja con ese momento, no el primero que suena parecido. Si ninguno encaja y «Sonidos con IA» está
+   activo, créalo a medida (buscar_sonidos_ia con palabras en inglés → crear_sonido), escúchalo con oir_sonido y rehazlo (otra
+   «variante» u otro «pedido») si no suena a lo que querías. Los que creas quedan en la biblioteca: la próxima vez ya los tienes.
+   Si «Sonidos con IA» no está activo y los de Recorte no alcanzan, dilo en una línea (se activa en Ajustes → Herramientas de video).
+4. No repitas el mismo sonido para momentos distintos ni en cada corte: alterna (pop y pop-alto, otro golpe), baja el volumen de
+   los repetidos, y no uses whoosh en todas las transiciones. Con voz encima, volumen 0.3–0.5; los ambientes, 0.3.
+5. Al terminar, di en pocas líneas qué sonido pusiste en cada momento y por qué; si quedó pesado, quita antes que añadir.
 
 Si NO tienes las herramientas de Recorte (no ves ver_proyecto ni editar_timeline, ni buscándolas), no inventes nada:
 responde solo {"sin_herramientas": true}.

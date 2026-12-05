@@ -578,7 +578,8 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
       }
       case 'anadir_sonido': {
         const i = num(x.inicio)
-        if (i === null || typeof x.sonido !== 'string' || !SONIDOS_INCLUIDOS.some((s) => s.id === x.sonido)) break
+        // Uno de los que trae Recorte o uno creado con IA (su id, con letras, números y guiones): la app lo busca al aplicar.
+        if (i === null || typeof x.sonido !== 'string' || !(SONIDOS_INCLUIDOS.some((s) => s.id === x.sonido) || /^[a-z0-9][a-z0-9-]{0,40}$/.test(x.sonido))) break
         ops.push({ op: 'anadir_sonido', sonido: x.sonido, inicio: i, ...(num(x.volumen) !== null ? { volumen: num(x.volumen)! } : {}) })
         break
       }
@@ -1678,6 +1679,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
 - {"op":"filtros","grano":0.3,"polvo":0.2,"trama":0.4,"vineta":0.5,"parpadeo":0.1}  filtros para TODO el video, de 0 (nada) a 1 (fuerte): grano de película, polvo y rayas, trama de puntos de imprenta, viñeta (bordes oscuros) y parpadeo de proyector. Un 0 quita ese filtro. Para un aire de documental o de archivo: grano 0.3, polvo 0.2, viñeta 0.5; trama 0.4 para un aire de revista. Con "clip":N son los filtros SOLO de ese clip (mandan en su tramo sobre los de todo el video; todos en 0 = ese clip limpio): un recuerdo en blanco y negro con grano, un archivo viejo entre tomas nuevas. "clip":N con "propios":false le quita los suyos.
 - {"op":"anadir_sonido","sonido":"ID","inicio":T,"volumen":0.6}  un efecto de sonido de los que trae Recorte, por su id:
 ${SONIDOS_INCLUIDOS.map((s) => `  ${s.id} (${s.para})`).join(String.fromCharCode(10))}
+  (Si el usuario tiene «Sonidos con IA», también vale el id de un sonido que se creó con crear_sonido: míralos con ver_sonidos.)
   Úsalos con medida: en lo que aparece o cambia, no en cada corte. Los ambientes (lluvia, trafico, obra, maquinas, multitud) van de fondo, más bajos (volumen 0.3). La subida y la reversa terminan en seco: ponlas para que acaben justo en el corte (inicio = corte − su duración).
 - {"op":"cambiar_sonido","sonido_n":N,"inicio":T,"volumen":V}  y {"op":"borrar_sonido","sonido_n":N}
 Las voces son de Gemini: Kore, Puck, Charon, Zephyr, Fenrir, Leda, Orus, Aoede, Callirrhoe, Autonoe, Enceladus, Iapetus, Umbriel, Algieba, Despina, Erinome, Algenib, Rasalgethi, Laomedeia, Achernar, Alnilam, Schedar, Gacrux, Pulcherrima, Achird, Zubenelgenubi, Vindemiatrix, Sadachbia, Sadaltager, Sulafat. Cambia solo las frases que el usuario pide: cada frase nueva gasta voz.`

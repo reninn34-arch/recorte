@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { exec, spawn } from 'node:child_process'
-import { mkdirSync, statfsSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { cpus, totalmem } from 'node:os'
 import { join } from 'node:path'
@@ -12,6 +12,7 @@ import { edgeExe } from './vozgoogle'
 import { navegadorGoogle } from './edgeperfil'
 import { descargarHerramienta, PUEDE_BAJAR, pythonPropio } from './herramientas'
 import { matarArbol } from './ia'
+import { carpetaPaquetesIA, carpetaPaquetesOirIA, EARSHOT_ZIP, estadoSonidosIA, marcaInstalacionIA, menorPython, textoMarcaIA, torchEsSoloCpu, versionMenorPython } from './sonidosia'
 
 /**
  * Lo que Ajustes enseña del equipo: el procesador, la memoria y la tarjeta gráfica, el
@@ -80,6 +81,7 @@ async function herramientas(): Promise<Herramienta[]> {
     correr('npm --version')
   ])
   const faltan = /FALTAN:(.*)/.exec(paquetes.salida)?.[1]?.trim() ?? null
+  const sonidosIA = estadoSonidosIA(py.ok ? menorPython(py.salida) : null)
   const nombresPaquetes: Record<string, string> = { faster_whisper: 'faster-whisper', numpy: 'NumPy', cv2: 'OpenCV' }
 
   return [
@@ -111,6 +113,24 @@ async function herramientas(): Promise<Herramienta[]> {
       detalle:
         faltan && faltan !== '' ? `Faltan ${faltan.split(',').map((m) => nombresPaquetes[m] ?? m).join(', ')}` : !comandoPython ? 'Primero instala Python' : undefined,
       instalable: Boolean(comandoPython) && faltan !== ''
+    },
+    {
+      id: 'sonidos-ia',
+      nombre: 'Sonidos con IA',
+      descripcion: 'Opcional: el agente crea sonidos a medida para tu video con earshot (MIT), los mide y los guarda en tu biblioteca. Baja unos 450 MB.',
+      estado: sonidosIA.crear ? 'ok' : 'opcional',
+      version: sonidosIA.crear ? 'Listo' : null,
+      detalle: !comandoPython ? 'Primero instala Python' : undefined,
+      instalable: Boolean(comandoPython) && !sonidosIA.crear
+    },
+    {
+      id: 'sonidos-ia-oir',
+      nombre: 'Oír con IA',
+      descripcion: 'Opcional: deja que el agente escuche qué suena en un sonido y si encaja con lo que busca. Baja unos 1,5 GB (PyTorch y modelos) y necesita «Sonidos con IA».',
+      estado: sonidosIA.oir ? 'ok' : 'opcional',
+      version: sonidosIA.oir ? 'Listo' : null,
+      detalle: !sonidosIA.crear ? 'Primero activa «Sonidos con IA»' : undefined,
+      instalable: Boolean(comandoPython) && sonidosIA.crear && !sonidosIA.oir
     },
     {
       id: 'hyperframes',
@@ -180,13 +200,23 @@ function pip(
   python: { cmd: string; args: string[] },
   args: string[],
   onProgreso: (pct: number, texto: string) => void,
-  limite = 30 * 60_000
+  limite = 30 * 60_000,
+  entornoMinimo = false,
+  /** Se llama una vez cuando el proceso de pip de verdad terminó (aunque el resultado ya se haya devuelto por el plazo). */
+  alTerminar?: () => void
 ): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolver) => {
+    // `entornoMinimo`: para instalar código de fuera (el zip de earshot ejecuta su script de instalación): solo lo
+    // imprescindible, sin las claves y tokens que pueda haber en el entorno de la app.
+    const base: NodeJS.ProcessEnv = entornoMinimo ? {} : { ...process.env }
+    if (entornoMinimo) {
+      for (const k of ['PATH', 'Path', 'PATHEXT', 'SystemRoot', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'LANG', 'LC_ALL', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'SSL_CERT_FILE', 'REQUESTS_CA_BUNDLE', 'PIP_CERT'])
+        if (process.env[k] !== undefined) base[k] = process.env[k]
+    }
     const hijo = spawn(
       python.cmd,
       [...python.args, '-m', 'pip', ...args, '--disable-pip-version-check', '--no-input', '--progress-bar', 'off', '--no-warn-script-location'],
-      { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: pathAmpliado(), PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' } }
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...base, PATH: pathAmpliado(), PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' } }
     )
     let salida = ''
     let vistos = 0
@@ -201,16 +231,31 @@ function pip(
     }
     hijo.stdout.on('data', leer)
     hijo.stderr.on('data', leer)
+    let agotado = false
     const reloj = setTimeout(() => {
+      // No se da por terminado hasta que el proceso de verdad se cierre (si no, un reintento chocaría con él).
+      agotado = true
       matarArbol(hijo)
-      resolver({ ok: false, error: 'pip tardó demasiado (30 min). Revisa tu conexión y prueba otra vez.' })
+      // Si ni así se cierra (un proceso nieto con la salida abierta), se da por perdido a los 20 s: la espera no es eterna.
+      if (process.platform !== 'win32') setTimeout(() => hijo.kill('SIGKILL'), 5_000).unref?.()
+      setTimeout(() => resolver({ ok: false, error: 'pip tardó demasiado (30 min). Revisa tu conexión y prueba otra vez.' }), 20_000).unref?.()
     }, limite)
+    let terminado = false
+    const terminar = (): void => {
+      if (terminado) return
+      terminado = true
+      alTerminar?.()
+    }
+    hijo.on('exit', terminar)
     hijo.on('error', (e) => {
+      // Si pip llegó a arrancar, un error (p. ej. al mandarle una señal) no dice que haya terminado: eso lo dice 'exit'.
+      if (hijo.pid === undefined) terminar()
       clearTimeout(reloj)
       resolver({ ok: false, error: e.message })
     })
     hijo.on('close', (codigo) => {
       clearTimeout(reloj)
+      if (agotado) return resolver({ ok: false, error: 'pip tardó demasiado (30 min). Revisa tu conexión y prueba otra vez.' })
       resolver(codigo === 0 ? { ok: true } : { ok: false, error: salida.trim().split(/\r?\n/).slice(-4).join(' ').slice(-300) })
     })
   })
@@ -220,6 +265,17 @@ function pip(
  * Instala lo que se puede desde la app: baja FFmpeg, Python o Node.js a la carpeta de
  * Recorte (ver herramientas.ts), o instala los paquetes de Python y HyperFrames.
  */
+/** Si «Sonidos con IA» o «Oír con IA» se está instalando (los dos escriben en la misma carpeta). */
+let instalandoIA = false
+/** Procesos de pip de «Sonidos con IA» que siguen vivos aunque ya se haya respondido (tras el plazo): el candado sigue puesto. */
+let pipsIAVivos = 0
+const pipIA = (python: { cmd: string; args: string[] }, args: string[], onProgreso: (pct: number, texto: string) => void) => {
+  pipsIAVivos += 1
+  return pip(python, args, onProgreso, undefined, true, () => {
+    pipsIAVivos -= 1
+  })
+}
+
 export async function instalarHerramienta(
   id: string,
   onProgreso: (pct: number, texto: string) => void = () => {}
@@ -253,6 +309,51 @@ export async function instalarHerramienta(
     if (!python) return { ok: false, error: 'Primero descarga Python (justo arriba).' }
     onProgreso(0.05, 'Preparando faster-whisper, NumPy y OpenCV (unos minutos)')
     return pip(python, ['install', '-r', rutaScriptPython('requirements.txt')], onProgreso)
+  }
+  if (id === 'sonidos-ia' || id === 'sonidos-ia-oir') {
+    // Uno a la vez (los dos escriben en la misma carpeta), y «Oír con IA» solo sobre «Sonidos con IA» ya instalado.
+    if (instalandoIA || pipsIAVivos > 0) return { ok: false, error: 'Ya se está instalando «Sonidos con IA»: espera a que termine.' }
+    if (id === 'sonidos-ia-oir' && !estadoSonidosIA().crear) return { ok: false, error: 'Primero activa «Sonidos con IA».' }
+    instalandoIA = true // antes de cualquier espera: dos pulsaciones seguidas no pueden pasar las dos
+    try {
+      const python = await buscarPython()
+      if (!python) return { ok: false, error: 'Primero descarga Python (justo arriba).' }
+      const nivel = id === 'sonidos-ia' ? 'crear' : 'oir'
+      const menor = await versionMenorPython(python, true)
+      if (!menor) return { ok: false, error: 'No pude saber qué versión de Python es. Revisa Python en Ajustes y prueba otra vez.' }
+      // Un nivel ya instalado con este mismo Python no se reinstala encima (cambiaría sus paquetes bajo lo que ya los usa);
+      // si el Python es otro, sí: sus módulos compilados no valen y hay que ponerlos de nuevo.
+      if (estadoSonidosIA(menor)[nivel]) return { ok: true }
+      if (nivel === 'oir' && !estadoSonidosIA(menor).crear) return { ok: false, error: 'Primero vuelve a instalar «Sonidos con IA» (cambió el Python).' }
+      // Cada nivel en su carpeta: instalar «Oír con IA» no cambia ni rompe lo que usa «Sonidos con IA».
+      const destino = nivel === 'crear' ? carpetaPaquetesIA() : carpetaPaquetesOirIA()
+      mkdirSync(destino, { recursive: true })
+      // Sin marca = no instalado: una instalación cortada a medias se repite sin quedar «lista» por error.
+      rmSync(marcaInstalacionIA(nivel), { force: true })
+      // `--upgrade`: si una instalación anterior quedó a medias, se reemplazan sus carpetas.
+      if (nivel === 'crear') {
+        onProgreso(0.05, 'Bajando earshot y sus paquetes (unos minutos)')
+        // Del zip de una versión fija (sin necesitar git); los paquetes van a su carpeta, sin tocar el Python.
+        const r = await pipIA(python, ['install', '--upgrade', '--target', destino, EARSHOT_ZIP, 'librosa>=0.10'], onProgreso)
+        if (!r.ok) return { ok: false, error: r.error ?? 'No pude instalar earshot.' }
+      } else {
+        onProgreso(0.05, 'Bajando PyTorch (es grande: unos minutos)')
+        // PyTorch solo desde el índice de procesador (la normal trae CUDA y pesa varios GB), y transformers aparte, de PyPI.
+        const t = await pipIA(python, ['install', '--upgrade', '--target', destino, '--index-url', 'https://download.pytorch.org/whl/cpu', 'torch>=2.6'], (pct, texto) => onProgreso(pct * 0.8, texto))
+        if (!t.ok) return { ok: false, error: t.error ?? 'No pude instalar PyTorch.' }
+        if (!torchEsSoloCpu()) {
+          rmSync(join(destino, 'torch'), { recursive: true, force: true })
+          return { ok: false, error: 'PyTorch no salió en su versión para procesador (la otra pesa varios GB). No lo dejé instalado.' }
+        }
+        onProgreso(0.8, 'Bajando transformers')
+        const r = await pipIA(python, ['install', '--upgrade', '--target', destino, 'transformers>=4.40'], (pct, texto) => onProgreso(0.8 + pct * 0.2, texto))
+        if (!r.ok) return { ok: false, error: r.error ?? 'No pude instalar transformers.' }
+      }
+      writeFileSync(marcaInstalacionIA(nivel), textoMarcaIA(menor))
+      return estadoSonidosIA(menor)[nivel] ? { ok: true } : { ok: false, error: 'La instalación no quedó completa. Prueba otra vez.' }
+    } finally {
+      instalandoIA = false
+    }
   }
   if (id === 'hyperframes') {
     const destino = join(app.getPath('userData'), 'agentes')

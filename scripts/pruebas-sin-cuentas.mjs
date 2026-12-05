@@ -55,6 +55,7 @@ const PRUEBAS = [
   'mcp-puerto',
   'adaptadores',
   'habilidades',
+  'sonidos-ia',
   'estilos',
   'modelos',
   'uso',
