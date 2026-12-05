@@ -76,6 +76,12 @@ export function capaAClip(tl: Timeline, capaId: string, en: number, duracionMedi
   const donde = cortes.reduce((mejor, c) => (Math.abs(c - en) < Math.abs(mejor - en) ? c : mejor), cortes[cortes.length - 1])
   const r = insertarClip(sin, { fuente: capa.fuente, entrada, salida }, donde)
   // «Encima» no suena: el clip nace mudo para que el sonido del medio no aparezca de golpe (se le quita el mudo si se quiere).
-  return { timeline: { ...r.timeline, clips: r.timeline.clips.map((c) => (c.id === r.id ? { ...c, mudo: true } : c)) }, id: r.id }
+  // Si a ese clip se le había separado el sonido, el sonido suelto vuelve a quedar ligado al clip nuevo («Volver a unir al video»).
+  const antes = capaId.startsWith('capa-') ? capaId.slice('capa-'.length) : null
+  const sonidos = antes && r.timeline.sonidos?.some((x) => x.deClip === antes) ? r.timeline.sonidos.map((x) => (x.deClip === antes ? { ...x, deClip: r.id } : x)) : r.timeline.sonidos
+  return {
+    timeline: { ...r.timeline, ...(sonidos ? { sonidos } : {}), clips: r.timeline.clips.map((c) => (c.id === r.id ? { ...c, mudo: true } : c)) },
+    id: r.id
+  }
 }
 

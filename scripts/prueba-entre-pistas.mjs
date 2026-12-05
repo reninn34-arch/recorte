@@ -1,7 +1,7 @@
 // Pasar un medio de la pista de video a «Encima» y de «Encima» al video (el modelo, sin ventana).
 // node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs scripts/prueba-entre-pistas.mjs
 import assert from 'node:assert/strict'
-import { capaAClip, clipACapa, motivoClipNoPasaAEncima, normalizarTimeline, tramos, duracionTimeline } from '../src/shared/timeline.ts'
+import { capaAClip, clipACapa, motivoClipNoPasaAEncima, normalizarTimeline, tramos, duracionTimeline, unirAudio } from '../src/shared/timeline.ts'
 
 const medios = { principal: 10, m1: 4, foto: 20 }
 const base = normalizarTimeline(
@@ -75,3 +75,21 @@ assert.equal(duracionTimeline(base), 12)
   assert.match(motivoClipNoPasaAEncima(zonas, 'b', false), /zonas/)
 }
 console.log('prueba-entre-pistas: todo bien')
+
+// Con el sonido separado: al ir a «Encima» y volver, «Volver a unir al video» sigue funcionando.
+{
+  const conSonido = {
+    ...base,
+    clips: base.clips.map((c) => (c.id === 'b' ? { ...c, mudo: true } : c)),
+    sonidos: [{ id: 's1', fuente: 'm1', inicio: 6, duracion: 3, deClip: 'b' }]
+  }
+  const r = clipACapa(conSonido, 'b', 2, 2)
+  assert.ok(r)
+  const v = capaAClip(r.timeline, r.id, 5.5, 4)
+  assert.ok(v)
+  assert.equal(v.timeline.sonidos.find((x) => x.id === 's1').deClip, v.id)
+  const unido = unirAudio(v.timeline, 's1')
+  assert.equal(unido.sonidos?.length ?? 0, 0)
+  assert.ok(!unido.clips.find((c) => c.id === v.id).mudo)
+}
+console.log('prueba-entre-pistas: sonido separado ok')
