@@ -2,7 +2,7 @@
 // por su id (y un id raro nunca sale de la carpeta); con earshot (RECORTE_EARSHOT_PAQUETES = una carpeta con earshot y librosa
 // instalados con `pip install --target`) se busca, crea, mide, lista y borra de verdad. npm run prueba:sonidos-ia
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -37,8 +37,12 @@ try {
   if (!paquetes || !existsSync(join(paquetes, 'earshot'))) {
     console.log('con earshot: se salta (sin RECORTE_EARSHOT_PAQUETES)')
   } else {
-    mkdirSync(join(datos, 'sonidos-ia'), { recursive: true })
-    symlinkSync(paquetes, S.carpetaPaquetesIA(), 'dir')
+    // Carpeta propia de la prueba con un enlace por cada paquete: las marcas se escriben aquí, nunca en la carpeta externa.
+    mkdirSync(S.carpetaPaquetesIA(), { recursive: true })
+    for (const nombre of readdirSync(paquetes)) {
+      if (nombre.startsWith('.listo-')) continue
+      symlinkSync(join(paquetes, nombre), join(S.carpetaPaquetesIA(), nombre))
+    }
     // Sin la marca de «instalación terminada», no cuenta como instalado (una cortada a medias se repite).
     assert.equal(S.estadoSonidosIA().crear, false)
     writeFileSync(S.marcaInstalacionIA('crear'), 'ok')

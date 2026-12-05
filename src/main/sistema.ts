@@ -200,13 +200,21 @@ function pip(
   python: { cmd: string; args: string[] },
   args: string[],
   onProgreso: (pct: number, texto: string) => void,
-  limite = 30 * 60_000
+  limite = 30 * 60_000,
+  entornoMinimo = false
 ): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolver) => {
+    // `entornoMinimo`: para instalar código de fuera (el zip de earshot ejecuta su script de instalación): solo lo
+    // imprescindible, sin las claves y tokens que pueda haber en el entorno de la app.
+    const base: NodeJS.ProcessEnv = entornoMinimo ? {} : { ...process.env }
+    if (entornoMinimo) {
+      for (const k of ['PATH', 'Path', 'PATHEXT', 'SystemRoot', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'LANG', 'LC_ALL', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'SSL_CERT_FILE', 'REQUESTS_CA_BUNDLE', 'PIP_CERT'])
+        if (process.env[k] !== undefined) base[k] = process.env[k]
+    }
     const hijo = spawn(
       python.cmd,
       [...python.args, '-m', 'pip', ...args, '--disable-pip-version-check', '--no-input', '--progress-bar', 'off', '--no-warn-script-location'],
-      { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: pathAmpliado(), PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' } }
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...base, PATH: pathAmpliado(), PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' } }
     )
     let salida = ''
     let vistos = 0
@@ -221,9 +229,11 @@ function pip(
     }
     hijo.stdout.on('data', leer)
     hijo.stderr.on('data', leer)
+    let agotado = false
     const reloj = setTimeout(() => {
+      // No se da por terminado hasta que el proceso de verdad se cierre (si no, un reintento chocaría con él).
+      agotado = true
       matarArbol(hijo)
-      resolver({ ok: false, error: 'pip tardó demasiado (30 min). Revisa tu conexión y prueba otra vez.' })
     }, limite)
     hijo.on('error', (e) => {
       clearTimeout(reloj)
@@ -231,6 +241,7 @@ function pip(
     })
     hijo.on('close', (codigo) => {
       clearTimeout(reloj)
+      if (agotado) return resolver({ ok: false, error: 'pip tardó demasiado (30 min). Revisa tu conexión y prueba otra vez.' })
       resolver(codigo === 0 ? { ok: true } : { ok: false, error: salida.trim().split(/\r?\n/).slice(-4).join(' ').slice(-300) })
     })
   })
@@ -281,11 +292,11 @@ export async function instalarHerramienta(
     // Uno a la vez (los dos escriben en la misma carpeta), y «Oír con IA» solo sobre «Sonidos con IA» ya instalado.
     if (instalandoIA) return { ok: false, error: 'Ya se está instalando «Sonidos con IA»: espera a que termine.' }
     if (id === 'sonidos-ia-oir' && !estadoSonidosIA().crear) return { ok: false, error: 'Primero activa «Sonidos con IA».' }
-    const python = await buscarPython()
-    if (!python) return { ok: false, error: 'Primero descarga Python (justo arriba).' }
-    const destino = carpetaPaquetesIA()
-    instalandoIA = true
+    instalandoIA = true // antes de cualquier espera: dos pulsaciones seguidas no pueden pasar las dos
     try {
+      const python = await buscarPython()
+      if (!python) return { ok: false, error: 'Primero descarga Python (justo arriba).' }
+      const destino = carpetaPaquetesIA()
       mkdirSync(destino, { recursive: true })
       const nivel = id === 'sonidos-ia' ? 'crear' : 'oir'
       // Sin marca = no instalado: una instalación cortada a medias se repite sin quedar «lista» por error.
@@ -294,19 +305,19 @@ export async function instalarHerramienta(
       if (nivel === 'crear') {
         onProgreso(0.05, 'Bajando earshot y sus paquetes (unos minutos)')
         // Del zip de una versión fija (sin necesitar git); los paquetes van a su carpeta, sin tocar el Python.
-        const r = await pip(python, ['install', '--upgrade', '--target', destino, EARSHOT_ZIP, 'librosa>=0.10'], onProgreso)
+        const r = await pip(python, ['install', '--upgrade', '--target', destino, EARSHOT_ZIP, 'librosa>=0.10'], onProgreso, undefined, true)
         if (!r.ok) return { ok: false, error: r.error ?? 'No pude instalar earshot.' }
       } else {
         onProgreso(0.05, 'Bajando PyTorch (es grande: unos minutos)')
         // PyTorch solo desde el índice de procesador (la normal trae CUDA y pesa varios GB), y transformers aparte, de PyPI.
-        const t = await pip(python, ['install', '--upgrade', '--target', destino, '--index-url', 'https://download.pytorch.org/whl/cpu', 'torch>=2.6'], (pct, texto) => onProgreso(pct * 0.8, texto))
+        const t = await pip(python, ['install', '--upgrade', '--target', destino, '--index-url', 'https://download.pytorch.org/whl/cpu', 'torch>=2.6'], (pct, texto) => onProgreso(pct * 0.8, texto), undefined, true)
         if (!t.ok) return { ok: false, error: t.error ?? 'No pude instalar PyTorch.' }
         if (!torchEsSoloCpu()) {
           rmSync(join(destino, 'torch'), { recursive: true, force: true })
           return { ok: false, error: 'PyTorch no salió en su versión para procesador (la otra pesa varios GB). No lo dejé instalado.' }
         }
         onProgreso(0.8, 'Bajando transformers')
-        const r = await pip(python, ['install', '--upgrade', '--target', destino, 'transformers>=4.40'], (pct, texto) => onProgreso(0.8 + pct * 0.2, texto))
+        const r = await pip(python, ['install', '--upgrade', '--target', destino, 'transformers>=4.40'], (pct, texto) => onProgreso(0.8 + pct * 0.2, texto), undefined, true)
         if (!r.ok) return { ok: false, error: r.error ?? 'No pude instalar transformers.' }
       }
       writeFileSync(marcaInstalacionIA(nivel), new Date().toISOString())
