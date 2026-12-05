@@ -131,6 +131,11 @@ import {
  * con `concat` y se queman los rótulos (y, si se pide, los subtítulos de la voz) con ASS.
  */
 
+/** Un fundido de sonido o voz seguro para FFmpeg: número finito, de 0 a 5 s y sin pasar de lo que dura. */
+function fundidoValido(x: unknown, duracion: number): number {
+  return typeof x === 'number' && Number.isFinite(x) && Number.isFinite(duracion) ? Math.max(0, Math.min(x, 5, duracion)) : 0
+}
+
 export type { OpcionesExport }
 type FormatoExport = OpcionesExport['formato']
 
@@ -1006,7 +1011,7 @@ async function exportarTimelineAhora(
       entradas.push('-i', join(carpeta, v.archivo))
       partes.push(
         // Su tramo del archivo (si se dividió o recortó), a su volumen y en su segundo.
-        `[${n++}:a]${v.desde !== undefined || v.largo !== undefined ? `atrim=start=${(v.desde ?? 0).toFixed(3)}:duration=${v.duracion.toFixed(3)},asetpts=PTS-STARTPTS,` : ''}aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${(v.volumen ?? 1).toFixed(3)}${typeof v.entra === 'number' && Number.isFinite(v.entra) && v.entra > 0.005 ? `,afade=t=in:st=0:d=${v.entra.toFixed(3)}` : ''}${typeof v.sale === 'number' && Number.isFinite(v.sale) && v.sale > 0.005 ? `,afade=t=out:st=${Math.max(0, v.duracion - v.sale).toFixed(3)}:d=${v.sale.toFixed(3)}` : ''},adelay=${Math.round(v.inicio * 1000)}:all=1[fr${i}]`
+        `[${n++}:a]${v.desde !== undefined || v.largo !== undefined ? `atrim=start=${(v.desde ?? 0).toFixed(3)}:duration=${v.duracion.toFixed(3)},asetpts=PTS-STARTPTS,` : ''}aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${(v.volumen ?? 1).toFixed(3)}${fundidoValido(v.entra, v.duracion) > 0.005 ? `,afade=t=in:st=0:d=${fundidoValido(v.entra, v.duracion).toFixed(3)}` : ''}${fundidoValido(v.sale, v.duracion) > 0.005 ? `,afade=t=out:st=${Math.max(0, v.duracion - fundidoValido(v.sale, v.duracion)).toFixed(3)}:d=${fundidoValido(v.sale, v.duracion).toFixed(3)}` : ''},adelay=${Math.round(v.inicio * 1000)}:all=1[fr${i}]`
       )
       etiquetas.push(`[fr${i}]`)
     })
@@ -1014,7 +1019,7 @@ async function exportarTimelineAhora(
       entradas.push('-i', join(carpeta, s.archivo))
       partes.push(
         // Su tramo del archivo (recortado por los bordes), a su volumen y en su segundo.
-        `[${n++}:a]atrim=start=${(s.desde ?? 0).toFixed(3)}:duration=${s.duracion.toFixed(3)},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${(s.volumen ?? VOLUMEN_SONIDO).toFixed(3)}${typeof s.entra === 'number' && Number.isFinite(s.entra) && s.entra > 0.005 ? `,afade=t=in:st=0:d=${s.entra.toFixed(3)}` : ''}${typeof s.sale === 'number' && Number.isFinite(s.sale) && s.sale > 0.005 ? `,afade=t=out:st=${Math.max(0, s.duracion - s.sale).toFixed(3)}:d=${s.sale.toFixed(3)}` : ''},adelay=${Math.round(s.inicio * 1000)}:all=1[ef${i}]`
+        `[${n++}:a]atrim=start=${(s.desde ?? 0).toFixed(3)}:duration=${s.duracion.toFixed(3)},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${(s.volumen ?? VOLUMEN_SONIDO).toFixed(3)}${fundidoValido(s.entra, s.duracion) > 0.005 ? `,afade=t=in:st=0:d=${fundidoValido(s.entra, s.duracion).toFixed(3)}` : ''}${fundidoValido(s.sale, s.duracion) > 0.005 ? `,afade=t=out:st=${Math.max(0, s.duracion - fundidoValido(s.sale, s.duracion)).toFixed(3)}:d=${fundidoValido(s.sale, s.duracion).toFixed(3)}` : ''},adelay=${Math.round(s.inicio * 1000)}:all=1[ef${i}]`
       )
       etiquetas.push(`[ef${i}]`)
     })
