@@ -200,7 +200,8 @@ export function Editor({
       try {
         const r = await window.recorte.extraerAudio(proyecto.id, capa.fuente, capa.desde ?? 0, (capa.desde ?? 0) + capa.duracion, 1)
         const ahora = timelineRef.current
-        if (!ahora.capas?.some((x) => x.id === capa.id)) {
+        const hoy = ahora.capas?.find((x) => x.id === capa.id)
+        if (!hoy || hoy.fuente !== capa.fuente || (hoy.desde ?? 0) !== (capa.desde ?? 0) || Math.abs(hoy.duracion - capa.duracion) > 1e-3) {
           onAviso('No saqué el sonido: la capa cambió mientras se sacaba. Vuelve a intentarlo.')
           return
         }

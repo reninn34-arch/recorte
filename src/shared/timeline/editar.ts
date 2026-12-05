@@ -194,19 +194,28 @@ export function separarAudio(tl: Timeline, id: string, archivo: string, nombre: 
  */
 export function audioDeCapa(tl: Timeline, id: string, archivo: string, nombre: string, duracion: number): Timeline {
   const capa = tl.capas?.find((c) => c.id === id)
-  if (!capa) return tl
-  const pista = pistaSonidoLibre(tl, capa.inicio, capa.inicio + duracion)
-  const sonido: SonidoTL = {
-    id: nuevoId('sonido'),
-    inicio: capa.inicio,
-    duracion,
-    largo: duracion,
-    archivo,
-    nombre,
-    volumen: 1,
-    ...(pista > 1 ? { pista } : {})
+  if (!capa || !(duracion > 0)) return tl
+  // Una capa más larga que su medio repite el video: el sonido se repite igual, pegado, hasta cubrir la capa.
+  const veces = Math.min(20, Math.max(1, Math.ceil((capa.duracion - 1e-3) / duracion)))
+  let sonidos = tl.sonidos ?? []
+  for (let i = 0; i < veces; i++) {
+    const inicio = capa.inicio + i * duracion
+    const dur = Math.min(duracion, capa.inicio + capa.duracion - inicio)
+    if (dur < 0.05) break
+    const pista = pistaSonidoLibre({ ...tl, sonidos }, inicio, inicio + dur)
+    const sonido: SonidoTL = {
+      id: nuevoId('sonido'),
+      inicio,
+      duracion: dur,
+      largo: duracion,
+      archivo,
+      nombre,
+      volumen: 1,
+      ...(pista > 1 ? { pista } : {})
+    }
+    sonidos = [...sonidos, sonido]
   }
-  return { ...tl, sonidos: normalizarSonidos([...(tl.sonidos ?? []), sonido], duracionTimeline(tl)) }
+  return { ...tl, sonidos: normalizarSonidos(sonidos, duracionTimeline(tl)) }
 }
 
 /**
