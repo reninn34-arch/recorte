@@ -1704,6 +1704,13 @@ export function TimelineEditor({
       ...(cual.tipo === 'texto' || cual.tipo === 'capa' || cual.tipo === 'sonido'
         ? [{ nombre: 'Pegar en el cabezal', atajo: 'Ctrl+V', desactivada: !portapapeles.current, accion: () => acciones.current.accionPegar() }]
         : []),
+      ...(() => {
+        // Un video en Encima/Debajo no suena: se puede sacar su sonido a la pista de sonidos.
+        if (cual.tipo !== 'capa' || !onSepararAudio) return []
+        const x = tl.capas?.find((c) => c.id === cual.id)
+        if (!x || x.grafico || x.animada || x.pieza || !esVideo(x.fuente) || !conSonido(x.fuente)) return []
+        return [{ nombre: 'Separar audio', accion: () => onSepararAudio(x.id) }]
+      })(),
       ...(cual.tipo === 'capa' ? [{ nombre: 'Ir a su principio', accion: () => onBuscar(tl.capas?.find((x) => x.id === cual.id)?.inicio ?? tiempo) }] : []),
       ...(() => {
         // Capas y textos: duplicar, el estilo, el orden (capas), ocultar y bloquear.

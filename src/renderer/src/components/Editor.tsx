@@ -17,7 +17,7 @@ const CLAVE_ALTO_TL = 'recorte.altoLineaDeTiempo'
 import { mediaUrl } from '../media'
 import { describirDonde } from '../donde'
 import { useVistaPrevia } from '../hooks/vistaprevia'
-import { ajustarClip, anadirCapa, borrarCapa, duracionesDeMedios, ponerMusica, anadirSonido, sobrescribirClip, separarAudio, sonidoUnicoMulticam, inicioEscenaMulticam, anidarClips, clipsSeguidos, cambiarATramo, ubicar, capaNueva, cambiarCapa, cambiarFuente, escalaAnimada, type TipoAnimar, duracionTimeline, DURACION_IMAGEN, insertarClip, MAX_IMAGEN, FUENTE_NEGRO, quitarFuente, timelineInicial, timelineVacia, timelineActiva, type Timeline } from '../../../shared/timeline'
+import { ajustarClip, anadirCapa, borrarCapa, duracionesDeMedios, ponerMusica, anadirSonido, sobrescribirClip, separarAudio, audioDeCapa, sonidoUnicoMulticam, inicioEscenaMulticam, anidarClips, clipsSeguidos, cambiarATramo, ubicar, capaNueva, cambiarCapa, cambiarFuente, escalaAnimada, type TipoAnimar, duracionTimeline, DURACION_IMAGEN, insertarClip, MAX_IMAGEN, FUENTE_NEGRO, quitarFuente, timelineInicial, timelineVacia, timelineActiva, type Timeline } from '../../../shared/timeline'
 import { useHistorial, useReproductor, type FuentesVista } from '../hooks/timeline'
 import { Monitor } from './Monitor'
 import { MediosPanel } from './MediosPanel'
@@ -190,7 +190,30 @@ export function Editor({
   const [separando, setSeparando] = useState(false)
   /** Separa el sonido de uno o varios clips de video (con su velocidad) en la pista de sonidos, en un solo paso. */
   async function separarAudioDe(ids: string | string[]) {
-    const lista = (Array.isArray(ids) ? ids : [ids]).map((id) => timeline.clips.find((x) => x.id === id)).filter((c): c is NonNullable<typeof c> => !!c)
+    const pedidos = Array.isArray(ids) ? ids : [ids]
+    // Un video en «Encima» o «Debajo» (capa): su sonido se saca a la pista de sonidos; la capa queda como estaba.
+    const capaId = pedidos.length === 1 ? pedidos[0] : undefined
+    const capa = capaId ? timeline.capas?.find((x) => x.id === capaId) : undefined
+    if (capa && !timeline.clips.some((x) => x.id === capa.id)) {
+      if (separando) return
+      setSeparando(true)
+      try {
+        const r = await window.recorte.extraerAudio(proyecto.id, capa.fuente, capa.desde ?? 0, (capa.desde ?? 0) + capa.duracion, 1)
+        const ahora = timelineRef.current
+        if (!ahora.capas?.some((x) => x.id === capa.id)) {
+          onAviso('No saqué el sonido: la capa cambió mientras se sacaba. Vuelve a intentarlo.')
+          return
+        }
+        historial.aplicar(audioDeCapa(ahora, capa.id, r.archivo, r.nombre, r.duracion))
+        onAviso('Listo: el sonido de la capa quedó en la pista de sonidos. Muévelo o recórtalo aparte.')
+      } catch (error) {
+        onAviso(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error))
+      } finally {
+        setSeparando(false)
+      }
+      return
+    }
+    const lista = pedidos.map((id) => timeline.clips.find((x) => x.id === id)).filter((c): c is NonNullable<typeof c> => !!c)
     if (!lista.length || separando) return
     const conRampa = lista.filter((c) => c.rampa)
     if (conRampa.length === lista.length) {

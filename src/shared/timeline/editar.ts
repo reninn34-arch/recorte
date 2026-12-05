@@ -189,6 +189,27 @@ export function separarAudio(tl: Timeline, id: string, archivo: string, nombre: 
 }
 
 /**
+ * Sacar el sonido de un video que está en «Encima» o «Debajo» (esas capas son silenciosas): pasa a ser un sonido suelto
+ * desde donde empieza la capa. `archivo` es el sonido ya sacado de su tramo; la capa no cambia.
+ */
+export function audioDeCapa(tl: Timeline, id: string, archivo: string, nombre: string, duracion: number): Timeline {
+  const capa = tl.capas?.find((c) => c.id === id)
+  if (!capa) return tl
+  const pista = pistaSonidoLibre(tl, capa.inicio, capa.inicio + duracion)
+  const sonido: SonidoTL = {
+    id: nuevoId('sonido'),
+    inicio: capa.inicio,
+    duracion,
+    largo: duracion,
+    archivo,
+    nombre,
+    volumen: 1,
+    ...(pista > 1 ? { pista } : {})
+  }
+  return { ...tl, sonidos: normalizarSonidos([...(tl.sonidos ?? []), sonido], duracionTimeline(tl)) }
+}
+
+/**
  * Multicámara con un solo sonido: todos los clips de las tomas quedan mudos y suena `archivo` (el sonido de una toma,
  * desde el principio de la escena) de principio a fin, como cuando en Premiere se usa el audio de una sola cámara.
  */
