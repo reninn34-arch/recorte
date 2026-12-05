@@ -234,6 +234,8 @@ function pip(
       // No se da por terminado hasta que el proceso de verdad se cierre (si no, un reintento chocaría con él).
       agotado = true
       matarArbol(hijo)
+      // Si ni así se cierra (un proceso nieto con la salida abierta), se da por perdido a los 20 s: la espera no es eterna.
+      setTimeout(() => resolver({ ok: false, error: 'pip tardó demasiado (30 min). Revisa tu conexión y prueba otra vez.' }), 20_000).unref?.()
     }, limite)
     hijo.on('error', (e) => {
       clearTimeout(reloj)

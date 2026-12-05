@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 const datos = mkdtempSync(join(tmpdir(), 'recorte-sonidos-ia-'))
 process.env.RECORTE_USERDATA = datos
@@ -41,7 +41,7 @@ try {
     mkdirSync(S.carpetaPaquetesIA(), { recursive: true })
     for (const nombre of readdirSync(paquetes)) {
       if (nombre.startsWith('.listo-')) continue
-      symlinkSync(join(paquetes, nombre), join(S.carpetaPaquetesIA(), nombre))
+      symlinkSync(resolve(paquetes, nombre), join(S.carpetaPaquetesIA(), nombre))
     }
     // Sin la marca de «instalación terminada», no cuenta como instalado (una cortada a medias se repite).
     assert.equal(S.estadoSonidosIA().crear, false)
