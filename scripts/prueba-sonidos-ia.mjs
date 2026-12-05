@@ -46,6 +46,8 @@ try {
       if (aOir) mkdirSync(S.carpetaPaquetesOirIA(), { recursive: true })
       symlinkSync(resolve(paquetes, nombre), join(aOir ? S.carpetaPaquetesOirIA() : S.carpetaPaquetesIA(), nombre))
     }
+    const menorAhora = await S.versionMenorPython()
+    assert.ok(menorAhora, 'sabe qué versión de Python es')
     // Sin la marca de «instalación terminada», no cuenta como instalado (una cortada a medias se repite).
     assert.equal(S.estadoSonidosIA().crear, false)
     writeFileSync(S.marcaInstalacionIA('crear'), 'ok')
@@ -53,7 +55,7 @@ try {
     // «Oír» solo si la carpeta de prueba trae también torch y transformers (y su marca).
     const conModelos = existsSync(join(paquetes, 'torch')) && existsSync(join(paquetes, 'transformers'))
     assert.equal(S.estadoSonidosIA().oir, false, 'sin la marca, oír no está listo')
-    if (conModelos) writeFileSync(S.marcaInstalacionIA('oir'), 'ok')
+    if (conModelos) writeFileSync(S.marcaInstalacionIA('oir'), S.textoMarcaIA(menorAhora))
     assert.equal(S.estadoSonidosIA().oir, conModelos)
 
     // La marca anota con qué Python se instaló: con otro, o sin versión, no cuenta como instalado.
@@ -64,6 +66,11 @@ try {
     assert.equal(S.estadoSonidosIA('3.13').crear, false)
     assert.equal(S.estadoSonidosIA().crear, true)
     assert.equal(S.menorPython('Python 3.11.5'), '3.11')
+    // Con el Python de verdad (el de esta prueba) y su marca, está listo; con una marca de otro Python, no.
+    writeFileSync(S.marcaInstalacionIA('crear'), S.textoMarcaIA('2.7'))
+    assert.equal((await S.estadoActualIA()).crear, false)
+    writeFileSync(S.marcaInstalacionIA('crear'), S.textoMarcaIA(menorAhora))
+    assert.equal((await S.estadoActualIA()).crear, true)
 
     const b = await S.buscarSonidosIA('door shut')
     assert.equal(b.ok, true, b.texto)

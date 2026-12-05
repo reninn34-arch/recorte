@@ -80,6 +80,28 @@ export function estadoSonidosIA(pyMenor?: string | null): { crear: boolean; oir:
   }
 }
 
+let cacheVersionPython: { clave: string; menor: string; hasta: number } | null = null
+/** La versión menor del Python que se usa ahora («3.11»), sin pasar por un intérprete de comandos; null si no se puede saber. */
+export async function versionMenorPython(): Promise<string | null> {
+  const python = await buscarPython()
+  if (!python) return null
+  const clave = [python.cmd, ...python.args].join('\0')
+  if (cacheVersionPython && cacheVersionPython.clave === clave && cacheVersionPython.hasta > Date.now()) return cacheVersionPython.menor
+  try {
+    const { stdout, stderr } = await exec(python.cmd, [...python.args, '--version'], { windowsHide: true, timeout: 15_000, env: { ...process.env, PATH: pathAmpliado() } })
+    const menor = menorPython(`${stdout}${stderr}`)
+    if (menor) cacheVersionPython = { clave, menor, hasta: Date.now() + 30_000 }
+    return menor
+  } catch {
+    return null
+  }
+}
+
+/** Lo instalado, contando con el Python de ahora: si cambió de versión, lo de antes no vale (sus módulos compilados son de otra). */
+export async function estadoActualIA(): Promise<{ crear: boolean; oir: boolean }> {
+  return estadoSonidosIA(await versionMenorPython())
+}
+
 /** Si el PyTorch instalado es el de solo procesador (en Mac no hay otro; en Windows y Linux, su versión termina en +cpu). */
 export function torchEsSoloCpu(): boolean {
   if (process.platform === 'darwin') return existsSync(join(carpetaPaquetesOirIA(), 'torch'))
@@ -164,9 +186,13 @@ async function correrEarshot(args: string[], limite = 2 * 60_000): Promise<{ ok:
     let error = ''
     hijo.stdout.on('data', (b: Buffer) => (salida = (salida + b.toString('utf8')).slice(-400_000)))
     hijo.stderr.on('data', (b: Buffer) => (error = (error + b.toString('utf8')).slice(-8000)))
+    let agotado = false
     const reloj = setTimeout(() => {
+      // Se espera a que el proceso de verdad termine (con un límite corto) antes de dar paso al siguiente.
+      agotado = true
       matarArbol(hijo)
-      resolver({ ok: false, salida: 'earshot tardó demasiado.' })
+      if (process.platform !== 'win32') setTimeout(() => hijo.kill('SIGKILL'), 3_000).unref?.()
+      setTimeout(() => resolver({ ok: false, salida: 'earshot tardó demasiado.' }), 10_000).unref?.()
     }, limite)
     hijo.on('error', (e) => {
       clearTimeout(reloj)
@@ -174,6 +200,7 @@ async function correrEarshot(args: string[], limite = 2 * 60_000): Promise<{ ok:
     })
     hijo.on('close', (codigo) => {
       clearTimeout(reloj)
+      if (agotado) return resolver({ ok: false, salida: 'earshot tardó demasiado.' })
       resolver(codigo === 0 ? { ok: true, salida } : { ok: false, salida: (error || salida).trim().split(/\r?\n/).slice(-6).join('\n').slice(-600) })
     })
   })
@@ -184,7 +211,7 @@ const NO_ACTIVO = 'Sonidos con IA no está activo: el usuario tiene que activarl
 /** Las líneas del catálogo de earshot («success/rise  0.73 s  descripción») que traen las palabras buscadas. */
 let catalogoEarshot: string[] | null = null
 export async function buscarSonidosIA(consulta: string): Promise<{ ok: boolean; texto: string }> {
-  if (!estadoSonidosIA().crear) return { ok: false, texto: NO_ACTIVO }
+  if (!(await estadoActualIA()).crear) return { ok: false, texto: NO_ACTIVO }
   if (!catalogoEarshot) {
     const r = await correrEarshot(['sounds'])
     if (!r.ok) return { ok: false, texto: `No pude leer el catálogo de earshot: ${r.salida}` }
@@ -240,7 +267,7 @@ export function crearSonidoIA(p: PeticionSonidoIA): Promise<{ ok: boolean; texto
 let colaCreacion: Promise<void> = Promise.resolve()
 
 async function crearUno(p: PeticionSonidoIA): Promise<{ ok: boolean; texto: string; id?: string }> {
-  if (!estadoSonidosIA().crear) return { ok: false, texto: NO_ACTIVO }
+  if (!(await estadoActualIA()).crear) return { ok: false, texto: NO_ACTIVO }
   if (!TIPOS_SONIDO.some((t) => t.id === p.tipo)) return { ok: false, texto: `"tipo" tiene que ser uno de: ${TIPOS_SONIDO.map((t) => t.id).join(', ')}.` }
   if (!p.sonido && !p.pedido) return { ok: false, texto: 'Dime qué sonido: "sonido" (uno del catálogo, búscalo con buscar_sonidos_ia) o "pedido" (en palabras, en inglés).' }
   if (p.sonido && !/^[a-z0-9_]+\/[a-z0-9_]+$/.test(p.sonido)) return { ok: false, texto: '"sonido" es un nombre del catálogo, como «door/shut» (búscalo con buscar_sonidos_ia).' }
@@ -311,17 +338,18 @@ export function oirSonidoIA(id: string, descripcion?: string): Promise<{ ok: boo
 let colaOir: Promise<void> = Promise.resolve()
 
 async function oirUno(id: string, descripcion?: string): Promise<{ ok: boolean; texto: string }> {
-  const e = estadoSonidosIA()
+  const e = await estadoActualIA()
   if (!e.crear) return { ok: false, texto: NO_ACTIVO }
   const s = rutaSonidoPorId(id)
   if (!s) return { ok: false, texto: `No existe el sonido «${id}». Mira ver_sonidos.` }
   const medida = await correrEarshot(['measure', '--light', s.ruta])
   const partes = [`«${s.nombre}» (${id}) — medidas: ${medida.ok ? medida.salida.trim().replace(/^[^:]*:\s*/, '') : `no pude medirlo (${medida.salida})`}`]
   // Los modelos solo si la medida salió bien: si no, no hay nada que describir y no se gasta ni se baja nada.
-  if (e.oir && medida.ok) {
+  // Antes de cada paso con modelos se vuelve a mirar que sigan en pie (una reinstalación pudo empezar mientras tanto).
+  if (e.oir && medida.ok && (await estadoActualIA()).oir) {
     const d = await correrEarshot(['describe', '--top', '5', s.ruta], 15 * 60_000)
     partes.push(d.ok ? `A qué suena (modelo de oír): ${d.salida.trim().split(/\r?\n/).slice(0, 14).join('\n')}` : `No pude describirlo (${d.salida})`)
-    if (descripcion?.trim()) {
+    if (descripcion?.trim() && (await estadoActualIA()).oir) {
       const m = await correrEarshot(['match', s.ruta, descripcion.trim().slice(0, 200)], 15 * 60_000)
       partes.push(m.ok ? `Encaje con «${descripcion.trim().slice(0, 200)}»: ${m.salida.trim().split(/\r?\n/).slice(0, 6).join('\n')}` : `No pude comparar con la descripción (${m.salida})`)
     }

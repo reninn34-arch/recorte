@@ -12,7 +12,7 @@ import { edgeExe } from './vozgoogle'
 import { navegadorGoogle } from './edgeperfil'
 import { descargarHerramienta, PUEDE_BAJAR, pythonPropio } from './herramientas'
 import { matarArbol } from './ia'
-import { carpetaPaquetesIA, carpetaPaquetesOirIA, EARSHOT_ZIP, estadoSonidosIA, marcaInstalacionIA, menorPython, textoMarcaIA, torchEsSoloCpu } from './sonidosia'
+import { carpetaPaquetesIA, carpetaPaquetesOirIA, EARSHOT_ZIP, estadoSonidosIA, marcaInstalacionIA, menorPython, textoMarcaIA, torchEsSoloCpu, versionMenorPython } from './sonidosia'
 
 /**
  * Lo que Ajustes enseña del equipo: el procesador, la memoria y la tarjeta gráfica, el
@@ -319,8 +319,8 @@ export async function instalarHerramienta(
       const python = await buscarPython()
       if (!python) return { ok: false, error: 'Primero descarga Python (justo arriba).' }
       const nivel = id === 'sonidos-ia' ? 'crear' : 'oir'
-      const comando = [python.cmd, ...python.args].map((x) => (x.includes(' ') ? `"${x}"` : x)).join(' ')
-      const menor = menorPython((await correr(`${comando} --version`)).salida)
+      const menor = await versionMenorPython()
+      if (!menor) return { ok: false, error: 'No pude saber qué versión de Python es. Revisa Python en Ajustes y prueba otra vez.' }
       // Un nivel ya instalado con este mismo Python no se reinstala encima (cambiaría sus paquetes bajo lo que ya los usa);
       // si el Python es otro, sí: sus módulos compilados no valen y hay que ponerlos de nuevo.
       if (estadoSonidosIA(menor)[nivel]) return { ok: true }

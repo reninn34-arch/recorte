@@ -11,7 +11,7 @@ import { tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, cambiarCapa, d
 import type { Project } from '../shared/types'
 import { prepararGraficos, type Grafico } from '../shared/grafico'
 import { ESTILOS } from '../shared/estilos'
-import { buscarSonidosIA, crearSonidoIA, estadoSonidosIA, oirSonidoIA, textoSonidosDisponibles } from './sonidosia'
+import { buscarSonidosIA, crearSonidoIA, estadoActualIA, oirSonidoIA, textoSonidosDisponibles } from './sonidosia'
 
 /** Lo que se añade a un pedido de imagen o clip «para recortar» (lo mismo que PARA_RECORTAR del kit). */
 const PARA_RECORTAR =
@@ -817,7 +817,7 @@ export function herramientasRecorte(ctx: ContextoMcp): HerramientaMcp[] {
       esquema: { type: 'object', properties: {} },
       soloLee: true,
       correr: async () => {
-        const e = estadoSonidosIA()
+        const e = await estadoActualIA()
         return ok(
           `${textoSonidosDisponibles()}\n\n` +
             (e.crear
