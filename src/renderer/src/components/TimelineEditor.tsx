@@ -83,6 +83,7 @@ import {
   SONIDOS_INCLUIDOS,
   MAX_FUNDIDO_SONIDO,
   TIPOS_SONIDO,
+  type TipoSonido,
   VOLUMEN_SONIDO,
   cambiarFiltros,
   cambiarFiltrosClip,
@@ -462,6 +463,8 @@ export function TimelineEditor({
   const [buscarEfecto, setBuscarEfecto] = useState('')
   // El sonido de la biblioteca que se está oyendo (el play de su fila): uno a la vez.
   const [oyendoSonido, setOyendoSonido] = useState<string | null>(null)
+  // Los sonidos que el agente creó con IA: se leen al abrir la pestaña de audio (pueden haber cambiado mientras trabajaba).
+  const [sonidosPropios, setSonidosPropios] = useState<{ id: string; nombre: string; tipo: TipoSonido; para: string }[]>([])
   const audioSonido = useRef<HTMLAudioElement | null>(null)
   useEffect(() => () => audioSonido.current?.pause(), [])
   function oirSonido(id: string): void {
@@ -532,6 +535,10 @@ export function TimelineEditor({
     audioSonido.current?.pause()
     audioSonido.current = null
     setOyendoSonido(null)
+  }, [pestana])
+  useEffect(() => {
+    if (pestana !== 'audio') return
+    void window.recorte.sonidosPropios().then((l) => setSonidosPropios(l as typeof sonidosPropios)).catch(() => {})
   }, [pestana])
   // Al pasar a pantalla completa la biblioteca queda fuera de vista, con su botón de parar: también se corta.
   useEffect(() => {
@@ -2268,7 +2275,7 @@ export function TimelineEditor({
                       {TIPOS_SONIDO.map((g) => (
                         <Fragment key={g.id}>
                           <span className="ed-seccion">Sonidos · {g.nombre}</span>
-                          {SONIDOS_INCLUIDOS.filter((x) => x.tipo === g.id).map((x) => (
+                          {[...SONIDOS_INCLUIDOS, ...sonidosPropios].filter((x) => x.tipo === g.id).map((x) => (
                             <div key={x.id} className="ed-fila-sonido">
                               <button
                                 className={`ed-oir ${oyendoSonido === x.id ? 'activo' : ''}`}
@@ -2281,7 +2288,8 @@ export function TimelineEditor({
                               <button className="ed-fila" disabled={total <= 0} onClick={() => void accionSonido(x.id)} title={`Lo pone en el cabezal. Para ${x.para}`}>
                                 <Icon name="plus" size={13} />
                                 <span>
-                                  {x.nombre} <small>{x.para}</small>
+                                  {x.nombre}
+                                  {sonidosPropios.some((p) => p.id === x.id) && <em className="ed-ia"> con IA</em>} <small>{x.para}</small>
                                 </span>
                               </button>
                             </div>

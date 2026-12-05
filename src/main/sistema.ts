@@ -12,6 +12,7 @@ import { edgeExe } from './vozgoogle'
 import { navegadorGoogle } from './edgeperfil'
 import { descargarHerramienta, PUEDE_BAJAR, pythonPropio } from './herramientas'
 import { matarArbol } from './ia'
+import { carpetaPaquetesIA, EARSHOT_ZIP, estadoSonidosIA } from './sonidosia'
 
 /**
  * Lo que Ajustes enseña del equipo: el procesador, la memoria y la tarjeta gráfica, el
@@ -80,6 +81,7 @@ async function herramientas(): Promise<Herramienta[]> {
     correr('npm --version')
   ])
   const faltan = /FALTAN:(.*)/.exec(paquetes.salida)?.[1]?.trim() ?? null
+  const sonidosIA = estadoSonidosIA()
   const nombresPaquetes: Record<string, string> = { faster_whisper: 'faster-whisper', numpy: 'NumPy', cv2: 'OpenCV' }
 
   return [
@@ -111,6 +113,24 @@ async function herramientas(): Promise<Herramienta[]> {
       detalle:
         faltan && faltan !== '' ? `Faltan ${faltan.split(',').map((m) => nombresPaquetes[m] ?? m).join(', ')}` : !comandoPython ? 'Primero instala Python' : undefined,
       instalable: Boolean(comandoPython) && faltan !== ''
+    },
+    {
+      id: 'sonidos-ia',
+      nombre: 'Sonidos con IA',
+      descripcion: 'Opcional: el agente crea sonidos a medida para tu video con earshot (MIT), los mide y los guarda en tu biblioteca. Baja unos 450 MB.',
+      estado: sonidosIA.crear ? 'ok' : 'opcional',
+      version: sonidosIA.crear ? 'Listo' : null,
+      detalle: !comandoPython ? 'Primero instala Python' : undefined,
+      instalable: Boolean(comandoPython) && !sonidosIA.crear
+    },
+    {
+      id: 'sonidos-ia-oir',
+      nombre: 'Oír con IA',
+      descripcion: 'Opcional: deja que el agente escuche qué suena en un sonido y si encaja con lo que busca. Baja unos 1,5 GB (PyTorch y modelos) y necesita «Sonidos con IA».',
+      estado: sonidosIA.oir ? 'ok' : 'opcional',
+      version: sonidosIA.oir ? 'Listo' : null,
+      detalle: !sonidosIA.crear ? 'Primero activa «Sonidos con IA»' : undefined,
+      instalable: Boolean(comandoPython) && sonidosIA.crear && !sonidosIA.oir
     },
     {
       id: 'hyperframes',
@@ -253,6 +273,22 @@ export async function instalarHerramienta(
     if (!python) return { ok: false, error: 'Primero descarga Python (justo arriba).' }
     onProgreso(0.05, 'Preparando faster-whisper, NumPy y OpenCV (unos minutos)')
     return pip(python, ['install', '-r', rutaScriptPython('requirements.txt')], onProgreso)
+  }
+  if (id === 'sonidos-ia' || id === 'sonidos-ia-oir') {
+    const python = await buscarPython()
+    if (!python) return { ok: false, error: 'Primero descarga Python (justo arriba).' }
+    const destino = carpetaPaquetesIA()
+    mkdirSync(destino, { recursive: true })
+    if (id === 'sonidos-ia') {
+      onProgreso(0.05, 'Bajando earshot y sus paquetes (unos minutos)')
+      // Del zip de una versión fija (sin necesitar git); los paquetes van a su carpeta, sin tocar el Python.
+      const r = await pip(python, ['install', '--target', destino, EARSHOT_ZIP, 'librosa>=0.10'], onProgreso)
+      return r.ok && estadoSonidosIA().crear ? { ok: true } : { ok: false, error: r.error ?? 'No pude instalar earshot.' }
+    }
+    onProgreso(0.05, 'Bajando PyTorch y transformers (es grande: unos minutos)')
+    // PyTorch en su versión solo para procesador (la normal trae CUDA y pesa varios GB).
+    const r = await pip(python, ['install', '--target', destino, '--extra-index-url', 'https://download.pytorch.org/whl/cpu', 'torch>=2.6', 'transformers>=4.40'], onProgreso)
+    return r.ok && estadoSonidosIA().oir ? { ok: true } : { ok: false, error: r.error ?? 'No pude instalar los paquetes para oír.' }
   }
   if (id === 'hyperframes') {
     const destino = join(app.getPath('userData'), 'agentes')

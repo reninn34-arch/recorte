@@ -2282,6 +2282,7 @@ button { cursor: pointer; }
 .ed-fila small { display: block; color: var(--dim); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ed-fila-sonido { display: flex; align-items: stretch; gap: 4px; }
 .ed-fila-sonido > .ed-fila { flex: 1; min-width: 0; width: auto; }
+.ed-ia { color: var(--accent, var(--muted)); font-size: 10px; font-style: normal; }
 .ed-oir { flex-shrink: 0; width: 28px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 7px; background: var(--panel-2); color: var(--muted); }
 .ed-oir:hover, .ed-oir.activo { border-color: var(--line-2); background: var(--panel-3); color: var(--text); }
 .ed-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }

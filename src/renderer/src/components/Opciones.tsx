@@ -164,9 +164,9 @@ function FilaHerramienta({
       <div className="op-fila-lado">
         <span className="ag-estado">
           <span className={`agente-punto ${h.estado === 'ok' ? 'ok' : h.estado === 'falta' ? 'aviso' : ''}`} />
-          {h.estado === 'ok' ? h.version : h.estado === 'opcional' ? 'Opcional' : (h.detalle ?? 'No está')}
+          {h.estado === 'ok' ? h.version : h.estado === 'opcional' ? (h.detalle ?? 'Opcional') : (h.detalle ?? 'No está')}
         </span>
-        {h.estado === 'falta' && (h.instalable || h.descargable) && (
+        {(h.estado === 'falta' || h.estado === 'opcional') && (h.instalable || h.descargable) && (
           <button className="btn small primary" onClick={onInstalar} disabled={instalando}>
             {instalando
               ? progreso && progreso.pct > 0 && progreso.pct < 1

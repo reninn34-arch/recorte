@@ -1,0 +1,271 @@
+import { app } from 'electron'
+import { execFile, spawn } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { SONIDOS_INCLUIDOS, TIPOS_SONIDO, type TipoSonido } from '../shared/timeline'
+import { pathAmpliado } from './binarios'
+import { duracionMedio, rutaFfmpeg } from './ffmpeg'
+import { matarArbol } from './ia'
+import { buscarPython, rutaScriptPython } from './transcribir'
+
+/**
+ * «Sonidos con IA»: earshot (https://github.com/Leonxlnx/earshot, licencia MIT) fabrica efectos de sonido con código, sin
+ * grabaciones ni modelos, y puede medir y (con sus modelos) describir lo que suena. No va dentro del instalador: se baja
+ * la primera vez que el usuario lo activa en Ajustes (ver `instalarSonidosIA` en sistema.ts) a `<userData>/sonidos-ia/`.
+ * Lo que el agente crea se guarda en `sonidos-ia/biblioteca/` (con su catálogo) y sale en el menú «Sonido» y para el agente,
+ * en cualquier proyecto, igual que los que trae Recorte.
+ */
+
+const exec = promisify(execFile)
+
+/** La versión de earshot que se baja (fija: el código que corre en el equipo del usuario es el que se revisó). */
+export const EARSHOT_COMMIT = '7a7f7c5c70d4a763a1eca4b3666af7c77e313f97'
+export const EARSHOT_ZIP = `https://github.com/Leonxlnx/earshot/archive/${EARSHOT_COMMIT}.zip`
+
+const raiz = (): string => join(app.getPath('userData'), 'sonidos-ia')
+export const carpetaPaquetesIA = (): string => join(raiz(), 'paquetes')
+/** Dónde guarda Hugging Face los modelos para oír (se bajan la primera vez que se usan). */
+export const carpetaModelosIA = (): string => join(raiz(), 'modelos')
+export const carpetaSonidosPropios = (): string => join(raiz(), 'biblioteca')
+const rutaCatalogo = (): string => join(carpetaSonidosPropios(), 'catalogo.json')
+
+export interface SonidoPropio {
+  id: string
+  nombre: string
+  tipo: TipoSonido
+  para: string
+  duracion: number
+  /** Lo que se le pidió a earshot (en inglés), para poder rehacerlo parecido. */
+  pedido: string
+  /** Cuándo se creó (ms). */
+  creado: number
+}
+
+/** Lo que hay instalado: crear y medir (earshot con librosa) y, aparte, oír (torch y transformers). */
+export function estadoSonidosIA(): { crear: boolean; oir: boolean } {
+  const p = carpetaPaquetesIA()
+  return {
+    crear: existsSync(join(p, 'earshot')) && existsSync(join(p, 'librosa')),
+    oir: existsSync(join(p, 'torch')) && existsSync(join(p, 'transformers'))
+  }
+}
+
+export function listarSonidosPropios(): SonidoPropio[] {
+  try {
+    const lista = JSON.parse(readFileSync(rutaCatalogo(), 'utf8')) as SonidoPropio[]
+    return Array.isArray(lista) ? lista.filter((s) => s && typeof s.id === 'string' && existsSync(rutaSonidoPropio(s.id))) : []
+  } catch {
+    return []
+  }
+}
+
+/** La ruta del WAV de un sonido propio. El id solo lleva letras, números y guiones (nunca una ruta). */
+export function rutaSonidoPropio(id: string): string {
+  return join(carpetaSonidosPropios(), `${id.replace(/[^a-z0-9-]/g, '')}.wav`)
+}
+
+/** Dónde está el audio de un sonido por su id: uno de los que trae Recorte o uno propio. Si no existe, null. */
+export function rutaSonidoPorId(id: string): { ruta: string; nombre: string } | null {
+  const incluido = SONIDOS_INCLUIDOS.find((s) => s.id === id)
+  if (incluido) {
+    const ruta = rutaScriptPython(join('sonidos', `${incluido.id}.wav`))
+    return existsSync(ruta) ? { ruta, nombre: incluido.nombre } : null
+  }
+  const propio = listarSonidosPropios().find((s) => s.id === id)
+  return propio ? { ruta: rutaSonidoPropio(propio.id), nombre: propio.nombre } : null
+}
+
+/** Todos los sonidos que el agente puede poner, en palabras: los de Recorte y los propios, con para qué sirve cada uno. */
+export function textoSonidosDisponibles(): string {
+  const propios = listarSonidosPropios()
+  const grupos = TIPOS_SONIDO.map((g) => {
+    const lineas = [
+      ...SONIDOS_INCLUIDOS.filter((s) => s.tipo === g.id).map((s) => `  ${s.id}: ${s.para}`),
+      ...propios.filter((s) => s.tipo === g.id).map((s) => `  ${s.id} (creado con IA, ${s.duracion.toFixed(1)} s): ${s.para}`)
+    ]
+    return lineas.length ? `${g.nombre}:\n${lineas.join('\n')}` : ''
+  }).filter(Boolean)
+  return grupos.join('\n')
+}
+
+// ---------------------------------------------------------------------------
+// Correr earshot
+// ---------------------------------------------------------------------------
+
+/** Corre `python -m earshot …` con lo bajado. Devuelve su salida; si falla, el final de lo que dijo. */
+async function correrEarshot(args: string[], limite = 2 * 60_000): Promise<{ ok: boolean; salida: string }> {
+  const python = await buscarPython()
+  if (!python) return { ok: false, salida: 'No encuentro Python (Ajustes → Herramientas de video).' }
+  return new Promise((resolver) => {
+    const hijo = spawn(python.cmd, [...python.args, '-m', 'earshot', ...args], {
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: {
+        ...process.env,
+        PATH: pathAmpliado(),
+        PYTHONPATH: carpetaPaquetesIA(),
+        PYTHONIOENCODING: 'utf-8',
+        PYTHONUNBUFFERED: '1',
+        HF_HOME: carpetaModelosIA(),
+        TOKENIZERS_PARALLELISM: 'false'
+      }
+    })
+    let salida = ''
+    let error = ''
+    hijo.stdout.on('data', (b: Buffer) => (salida = (salida + b.toString('utf8')).slice(-400_000)))
+    hijo.stderr.on('data', (b: Buffer) => (error = (error + b.toString('utf8')).slice(-8000)))
+    const reloj = setTimeout(() => {
+      matarArbol(hijo)
+      resolver({ ok: false, salida: 'earshot tardó demasiado.' })
+    }, limite)
+    hijo.on('error', (e) => {
+      clearTimeout(reloj)
+      resolver({ ok: false, salida: e.message })
+    })
+    hijo.on('close', (codigo) => {
+      clearTimeout(reloj)
+      resolver(codigo === 0 ? { ok: true, salida } : { ok: false, salida: (error || salida).trim().split(/\r?\n/).slice(-6).join('\n').slice(-600) })
+    })
+  })
+}
+
+const NO_ACTIVO = 'Sonidos con IA no está activo: el usuario tiene que activarlo en Ajustes → Herramientas de video → «Sonidos con IA» (Instalar).'
+
+/** Las líneas del catálogo de earshot («success/rise  0.73 s  descripción») que traen las palabras buscadas. */
+let catalogoEarshot: string[] | null = null
+export async function buscarSonidosIA(consulta: string): Promise<{ ok: boolean; texto: string }> {
+  if (!estadoSonidosIA().crear) return { ok: false, texto: NO_ACTIVO }
+  if (!catalogoEarshot) {
+    const r = await correrEarshot(['sounds'])
+    if (!r.ok) return { ok: false, texto: `No pude leer el catálogo de earshot: ${r.salida}` }
+    catalogoEarshot = r.salida.split(/\r?\n/).filter((l) => /^[a-z0-9_]+\/[a-z0-9_]+\s/.test(l))
+  }
+  const palabras = consulta.toLowerCase().split(/[^a-z0-9_]+/).filter((p) => p.length > 1)
+  if (!palabras.length) return { ok: false, texto: 'Escribe qué buscas, en inglés (por ejemplo «door», «whoosh», «applause»).' }
+  const puntuadas = catalogoEarshot
+    .map((l) => ({ l, n: palabras.filter((p) => l.toLowerCase().includes(p)).length }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 30)
+  if (!puntuadas.length) return { ok: true, texto: `Ningún sonido de earshot trae «${consulta}». Prueba con otra palabra en inglés, o descríbelo con "pedido" en crear_sonido.` }
+  return { ok: true, texto: `Sonidos de earshot (usa el nombre de la izquierda en "sonido"):\n${puntuadas.map((x) => x.l.replace(/\s+/g, ' ')).join('\n')}` }
+}
+
+function limpiarId(texto: string): string {
+  return (
+    texto
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'sonido'
+  )
+}
+
+export interface PeticionSonidoIA {
+  nombre: string
+  tipo: TipoSonido
+  para: string
+  /** Un sonido del catálogo de earshot por su nombre («door/shut»). */
+  sonido?: string
+  /** O lo que se quiere, en palabras (en inglés): «a soft success sound for a finance app». */
+  pedido?: string
+  /** Segundos de duración, si se quiere una distinta. */
+  duracion?: number
+  /** Otra versión del mismo sonido (0 a 99). */
+  variante?: number
+}
+
+/**
+ * Crea un sonido con earshot y lo guarda en la biblioteca propia (WAV mono de 44,1 kHz). Devuelve lo que earshot dice del
+ * resultado (duración, volumen, si salió limpio) para que el agente decida si sirve.
+ */
+export async function crearSonidoIA(p: PeticionSonidoIA): Promise<{ ok: boolean; texto: string; id?: string }> {
+  if (!estadoSonidosIA().crear) return { ok: false, texto: NO_ACTIVO }
+  if (!TIPOS_SONIDO.some((t) => t.id === p.tipo)) return { ok: false, texto: `"tipo" tiene que ser uno de: ${TIPOS_SONIDO.map((t) => t.id).join(', ')}.` }
+  if (!p.sonido && !p.pedido) return { ok: false, texto: 'Dime qué sonido: "sonido" (uno del catálogo, búscalo con buscar_sonidos_ia) o "pedido" (en palabras, en inglés).' }
+  if (p.sonido && !/^[a-z0-9_]+\/[a-z0-9_]+$/.test(p.sonido)) return { ok: false, texto: '"sonido" es un nombre del catálogo, como «door/shut» (búscalo con buscar_sonidos_ia).' }
+  const existentes = new Set([...SONIDOS_INCLUIDOS.map((s) => s.id), ...listarSonidosPropios().map((s) => s.id)])
+  let id = limpiarId(p.nombre)
+  for (let n = 2; existentes.has(id); n++) id = `${limpiarId(p.nombre).slice(0, 36)}-${n}`
+
+  mkdirSync(carpetaSonidosPropios(), { recursive: true })
+  const crudo = join(carpetaSonidosPropios(), `.${id}.crudo.wav`)
+  const args = ['make', ...(p.pedido ? [p.pedido] : []), ...(p.sonido ? ['--sound', p.sonido] : []), '--mono', '--seed', String(Math.max(0, Math.min(99, Math.round(p.variante ?? 3)))), '--json', '-o', crudo]
+  if (p.duracion !== undefined && p.duracion > 0) args.push('--dur', String(Math.min(30, p.duracion)))
+  const r = await correrEarshot(args)
+  if (!r.ok || !existsSync(crudo)) return { ok: false, texto: `earshot no pudo hacerlo: ${r.salida.slice(0, 400)}` }
+  let resumen = ''
+  try {
+    resumen = String((JSON.parse(r.salida) as { summary?: string }).summary ?? '')
+  } catch {
+    resumen = r.salida.slice(0, 300)
+  }
+  const destino = rutaSonidoPropio(id)
+  try {
+    // A WAV mono de 44,1 kHz, como los que trae Recorte.
+    await exec(rutaFfmpeg(), ['-v', 'error', '-y', '-i', crudo, '-ac', '1', '-ar', '44100', '-c:a', 'pcm_s16le', destino], { windowsHide: true, timeout: 60_000 })
+  } catch (e) {
+    return { ok: false, texto: `No pude preparar el audio: ${e instanceof Error ? e.message : String(e)}` }
+  } finally {
+    rmSync(crudo, { force: true })
+  }
+  const duracion = Math.round((await duracionMedio(destino)) * 100) / 100
+  const propio: SonidoPropio = { id, nombre: p.nombre.slice(0, 60), tipo: p.tipo, para: p.para.slice(0, 200), duracion, pedido: (p.pedido ?? p.sonido ?? '').slice(0, 200), creado: Date.now() }
+  guardarCatalogo([...listarSonidosPropios(), propio])
+  return {
+    ok: true,
+    id,
+    texto: `Creé «${propio.nombre}» (id ${id}, ${duracion.toFixed(2)} s) y quedó en la biblioteca de sonidos para todos los proyectos. earshot dice: ${resumen}\nÚsalo con editar_timeline (anadir_sonido, "sonido":"${id}"). Escúchalo antes con oir_sonido; si no suena como querías, créalo otra vez con otra "variante" o con otro "pedido".`
+  }
+}
+
+function guardarCatalogo(lista: SonidoPropio[]): void {
+  mkdirSync(carpetaSonidosPropios(), { recursive: true })
+  const tmp = `${rutaCatalogo()}.tmp`
+  writeFileSync(tmp, JSON.stringify(lista, null, 1), 'utf8')
+  renameSync(tmp, rutaCatalogo())
+}
+
+/** Quita un sonido propio de la biblioteca (los que trae Recorte no se tocan). */
+export function borrarSonidoPropio(id: string): boolean {
+  const lista = listarSonidosPropios()
+  if (!lista.some((s) => s.id === id)) return false
+  rmSync(rutaSonidoPropio(id), { force: true })
+  guardarCatalogo(lista.filter((s) => s.id !== id))
+  return true
+}
+
+/**
+ * «Escucha» un sonido (de Recorte o propio): lo mide (duración, volumen, ataque, brillo, ruido) y, si están los modelos de oír,
+ * dice qué parece y qué tanto encaja con la descripción dada.
+ */
+export async function oirSonidoIA(id: string, descripcion?: string): Promise<{ ok: boolean; texto: string }> {
+  const e = estadoSonidosIA()
+  if (!e.crear) return { ok: false, texto: NO_ACTIVO }
+  const s = rutaSonidoPorId(id)
+  if (!s) return { ok: false, texto: `No existe el sonido «${id}». Mira ver_sonidos.` }
+  const medida = await correrEarshot(['measure', '--light', s.ruta])
+  const partes = [`«${s.nombre}» (${id}) — medidas: ${medida.ok ? medida.salida.trim().replace(/^[^:]*:\s*/, '') : `no pude medirlo (${medida.salida})`}`]
+  if (e.oir) {
+    const d = await correrEarshot(['describe', '--top', '5', s.ruta], 15 * 60_000)
+    partes.push(d.ok ? `A qué suena (modelo de oír): ${d.salida.trim().split(/\r?\n/).slice(0, 14).join('\n')}` : `No pude describirlo (${d.salida})`)
+    if (descripcion?.trim()) {
+      const m = await correrEarshot(['match', s.ruta, descripcion.trim().slice(0, 200)], 15 * 60_000)
+      partes.push(m.ok ? `Encaje con «${descripcion.trim().slice(0, 200)}»: ${m.salida.trim().split(/\r?\n/).slice(0, 6).join('\n')}` : `No pude comparar con la descripción (${m.salida})`)
+    }
+  } else {
+    partes.push('(Para saber a qué suena y si encaja con una descripción, el usuario puede activar «Oír con IA» en Ajustes → Herramientas de video.)')
+  }
+  return { ok: true, texto: partes.join('\n') }
+}
+
+/** Copia a otra ruta el audio de un sonido propio (para usarlo en un proyecto). Devuelve false si no existe. */
+export function copiarSonidoPropioA(id: string, destino: string): boolean {
+  const s = listarSonidosPropios().find((x) => x.id === id)
+  if (!s) return false
+  copyFileSync(rutaSonidoPropio(s.id), destino)
+  return true
+}

@@ -419,6 +419,8 @@ export interface RecorteApi {
   onAbrirProyecto: (cb: (id: string) => void) => () => void
   /** Un agente de fuera (MCP) pide enseñar una creación con su chat. */
   onAbrirCreacion: (cb: (id: string) => void) => () => void
+  /** Los sonidos que el agente creó con IA (la biblioteca propia). */
+  sonidosPropios: () => Promise<{ id: string; nombre: string; tipo: string; para: string; duracion: number }[]>
   ponerSonido: (id: string, incluido?: string) => Promise<{ ok: boolean; sonido?: { archivo: string; nombre: string; duracion: number }; error?: string } | null>
   /** Crear con IA: videos desde cero, sin material importado. */
   elegirAdjuntos: () => Promise<string[]>
