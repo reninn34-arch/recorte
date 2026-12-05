@@ -6,8 +6,13 @@ import { cambiarTexto } from './editar'
 
 export type PosicionTexto = 'arriba' | 'centro' | 'abajo'
 
+/** Cuántas pistas de texto puede haber (para encimar rótulos que se pisan en el tiempo). */
+export const PISTAS_TEXTO = 4
+
 export interface TextoTL {
   id: string
+  /** En qué pista de texto va (1 a PISTAS_TEXTO), solo para ordenarlos en la línea de tiempo; sin ella, la 1. */
+  pista?: number
   /** Segundo de la timeline donde aparece. */
   inicio: number
   duracion: number

@@ -127,6 +127,7 @@ import {
   quitarClaveVolumen,
   valorClave,
   PISTAS_SONIDOS,
+  PISTAS_TEXTO,
   deslizarContenido,
   desplazarClip,
   type ColorMarcador, unirAudio, dividirSonido, dividirVoz, dividirMusica, cambiarTramoMusica, borrarTramoMusica, tramosMusica,
@@ -562,6 +563,11 @@ export function TimelineEditor({
   // Los sonidos también van en varias pistas (las usadas y una libre arriba), para encimar efectos.
   const filasSonidos = Math.min(PISTAS_SONIDOS, Math.max(1, ...(tl.sonidos ?? []).map((s) => s.pista ?? 1)) + (tl.sonidos?.length ? 1 : 0))
   const sonidosRef = useRef<HTMLDivElement | null>(null)
+  // Los textos también van en varias pistas (las usadas y una libre arriba), para encimar rótulos.
+  // Durante un arrastre de texto las filas se quedan como estaban al empezar: así el carril no crece bajo el puntero.
+  const [filasTextoFijas, setFilasTextoFijas] = useState<number | null>(null)
+  const filasTexto = filasTextoFijas ?? Math.min(PISTAS_TEXTO, Math.max(1, ...tl.textos.map((x) => x.pista ?? 1)) + (tl.textos.length ? 1 : 0))
+  const textoCarrilRef = useRef<HTMLDivElement | null>(null)
   const pistaSonidoEn = (clientY: number): number => {
     const caja = sonidosRef.current?.getBoundingClientRect()
     if (!caja) return 1
@@ -674,17 +680,19 @@ export function TimelineEditor({
   function arrastrar(
     e: React.PointerEvent,
     mover: (dx: number, ev: PointerEvent) => Timeline | null,
-    alClic?: () => void
+    alClic?: () => void,
+    conVertical = false
   ) {
     if (e.button !== 0) return
     e.preventDefault()
     e.stopPropagation()
     const x0 = e.clientX
+    const y0 = e.clientY
     let movido = false
     let ultimo: Timeline | null = null
 
     const alMover = (ev: PointerEvent) => {
-      if (!movido && Math.abs(ev.clientX - x0) < 3) return
+      if (!movido && Math.abs(ev.clientX - x0) < 3 && !(conVertical && Math.abs(ev.clientY - y0) >= 6)) return
       movido = true
       ultimo = mover((ev.clientX - x0) / pps, ev)
       setBorrador(ultimo)
@@ -826,16 +834,26 @@ export function TimelineEditor({
     if (!x || x.bloqueado) return
     const puntos = puntosIman(base, id)
     const fin = x.inicio + x.duracion
+    const y0 = e.clientY
+    // Las filas que se ven al empezar (con una libre arriba): hasta ahí puede subir en este arrastre.
+    const tope = Math.min(PISTAS_TEXTO, Math.max(1, ...base.textos.map((t) => t.pista ?? 1)) + 1)
     arrastrar(
       e,
-      (dx) => {
+      (dx, ev) => {
         if (modo === 'mover') {
           let inicio = x.inicio + dx
           const pegadoInicio = iman(inicio, puntos)
           const pegadoFin = iman(inicio + x.duracion, puntos)
           if (pegadoInicio !== inicio) inicio = pegadoInicio
           else if (pegadoFin !== inicio + x.duracion) inicio = pegadoFin - x.duracion
-          return cambiarTexto(base, id, { inicio })
+          // Arriba o abajo cambia de pista de texto: filas que baja o sube el puntero desde donde lo tomó. No depende de
+          // cuántas filas se ven (la libre de arriba aparece durante el gesto), así que soltar deja la pista que se vio.
+          if (ev.type === 'pointerup') setFilasTextoFijas(null)
+          else setFilasTextoFijas(tope)
+          const pista = Math.min(tope, Math.max(1, (x.pista ?? 1) - Math.round((ev.clientY - y0) / ALTO_FILA)))
+          // Un movimiento casi solo vertical no mueve el rótulo en el tiempo (ni lo pega con el imán).
+          if (Math.abs(dx * pps) < 3) inicio = x.inicio
+          return cambiarTexto(base, id, { inicio, pista })
         }
         if (modo === 'inicio') {
           const inicio = Math.min(iman(x.inicio + dx, puntos), fin - DURACION_MINIMA)
@@ -843,7 +861,8 @@ export function TimelineEditor({
         }
         return cambiarTexto(base, id, { duracion: iman(fin + dx, puntos) - x.inicio })
       },
-      undefined
+      undefined,
+      modo === 'mover'
     )
   }
 
@@ -2428,9 +2447,15 @@ export function TimelineEditor({
               <span
                 key={p.id}
                 className={`tl-nombre p-${p.id} ${estado?.oculta ? 'is-oculta' : ''}`}
-                style={p.id === 'encima' && filasEncima > 1 ? { height: filasEncima * ALTO_FILA } : p.id === 'sonidos' && filasSonidos > 1 ? { height: filasSonidos * ALTO_FILA } : undefined}
+                style={p.id === 'texto' && filasTexto > 1 ? { height: filasTexto * ALTO_FILA } : p.id === 'encima' && filasEncima > 1 ? { height: filasEncima * ALTO_FILA } : p.id === 'sonidos' && filasSonidos > 1 ? { height: filasSonidos * ALTO_FILA } : undefined}
               >
-                {p.id === 'encima' && filasEncima > 1 ? (
+                {p.id === 'texto' && filasTexto > 1 ? (
+                  <span className="tl-nombre-texto tl-nombre-filas" title="Varias pistas de texto: arrastra un rótulo arriba o abajo para encimarlo con otro.">
+                    {Array.from({ length: filasTexto }, (_, i) => (
+                      <i key={i}>Texto {filasTexto - i}</i>
+                    ))}
+                  </span>
+                ) : p.id === 'encima' && filasEncima > 1 ? (
                   <span className="tl-nombre-texto tl-nombre-filas" title="Varias pistas de video encima: arrastra una capa arriba o abajo para cambiarla de pista. La de arriba tapa a las demás.">
                     {Array.from({ length: filasEncima }, (_, i) => (
                       <i key={i}>Encima {filasEncima - i}</i>
@@ -2718,12 +2743,21 @@ export function TimelineEditor({
               })}
             </div>
 
-            <div className={`tl-carril texto ${clasePista('texto')}`} onPointerDown={arrastrarCabezal}>
+            <div
+              ref={textoCarrilRef}
+              className={`tl-carril texto ${filasTexto > 1 ? 'con-filas' : ''} ${clasePista('texto')}`}
+              style={filasTexto > 1 ? { height: filasTexto * ALTO_FILA } : undefined}
+              onPointerDown={arrastrarCabezal}
+            >
               {tl.textos.map((x) => (
                 <div
                   key={x.id}
                   className={`tl-rotulo ${elegido?.id === x.id || enVarios(x.id) ? 'is-elegido' : ''} ${x.oculto ? 'is-oculto' : ''} ${x.bloqueado ? 'is-bloqueado' : ''}`}
-                  style={{ left: x.inicio * pps, width: Math.max(4, x.duracion * pps) }}
+                  style={{
+                    left: x.inicio * pps,
+                    width: Math.max(4, x.duracion * pps),
+                    ...(filasTexto > 1 ? { top: (filasTexto - Math.min(filasTexto, x.pista ?? 1)) * ALTO_FILA + 3, bottom: 'auto', height: ALTO_FILA - 7 } : {})
+                  }}
                   onContextMenu={(e) => menuDe(e, { tipo: 'texto', id: x.id })}
                     onPointerDown={(e) => sumar(e, { tipo: 'texto', id: x.id }) || arrastrarTexto(e, x.id, 'mover')}
                   onDoubleClick={() => textoRef.current?.select()}

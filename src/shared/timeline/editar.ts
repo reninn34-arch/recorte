@@ -9,7 +9,7 @@ import { type MusicaTL, normalizarMusica } from './musica'
 import { normalizarSonidos2, silenciarClip } from './narracion'
 import { fuenteEnClip, velocidadEnFuente } from './rampas'
 import { PISTAS_SONIDOS, type SonidoTL } from './sonidos'
-import { CAMPOS_ESTILO_TEXTO, estiloTexto, normalizarTiempos, type TextoTL } from './textos'
+import { CAMPOS_ESTILO_TEXTO, estiloTexto, normalizarTiempos, PISTAS_TEXTO, type TextoTL } from './textos'
 
 // ===== Editar =====
 
@@ -445,6 +445,8 @@ export function cambiarTexto(tl: Timeline, id: string, cambio: Partial<Omit<Text
       if (claves) nuevo.claves = claves
       else delete nuevo.claves
       if (!nuevo.bloqueado) delete nuevo.bloqueado
+      if (typeof nuevo.pista === 'number' && Math.round(nuevo.pista) >= 2) nuevo.pista = Math.min(PISTAS_TEXTO, Math.round(nuevo.pista))
+      else delete nuevo.pista
       // El giro y la alineación van sobre su punto de anclaje: sin posición libre no hay.
       if (typeof nuevo.x !== 'number') {
         delete nuevo.giro

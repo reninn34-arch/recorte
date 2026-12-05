@@ -12,7 +12,7 @@ import { normalizarClavesVolumen, normalizarSonidoClip, type VozTL } from './nar
 import { normalizarPistas } from './pistas'
 import { normalizarRampa } from './rampas'
 import { PISTAS_SONIDOS, type SonidoTL, VOLUMEN_SONIDO } from './sonidos'
-import { estiloTexto, normalizarLetras, normalizarTiempos, type TextoTL } from './textos'
+import { estiloTexto, normalizarLetras, normalizarTiempos, PISTAS_TEXTO, type TextoTL } from './textos'
 
 // ===== Crear =====
 
@@ -108,6 +108,7 @@ export function normalizarTimeline(entrada: unknown, duracionFuente: number, otr
       ...(t.detras === true ? { detras: true } : {}),
       ...(t.oculto === true ? { oculto: true } : {}),
       ...(t.bloqueado === true ? { bloqueado: true } : {}),
+      ...(typeof t.pista === 'number' && Math.round(t.pista) >= 2 ? { pista: Math.min(PISTAS_TEXTO, Math.round(t.pista)) } : {}),
       ...(normalizarClavesTexto(t.claves, duracion) ? { claves: normalizarClavesTexto(t.claves, duracion) } : {}),
       ...estiloTexto(t),
       ...posicionLibre(t),
