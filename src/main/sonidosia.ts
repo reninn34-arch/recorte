@@ -281,10 +281,10 @@ async function crearUno(p: PeticionSonidoIA): Promise<{ ok: boolean; texto: stri
   if (!p.sonido && !p.pedido) return { ok: false, texto: 'Dime qué sonido: "sonido" (uno del catálogo, búscalo con buscar_sonidos_ia) o "pedido" (en palabras, en inglés).' }
   if (p.sonido && !/^[a-z0-9_]+\/[a-z0-9_]+$/.test(p.sonido)) return { ok: false, texto: '"sonido" es un nombre del catálogo, como «door/shut» (búscalo con buscar_sonidos_ia).' }
   const catalogo = leerCatalogoCrudo()
-  if (!catalogo) return { ok: false, texto: 'El catálogo de sonidos propios no se puede leer; no lo toco para no perder los sonidos guardados. Revisa o borra ' + rutaCatalogo() + '.' }
+  if (!catalogo) return { ok: false, texto: 'El catálogo de sonidos propios no se puede leer; no lo toco para no perder los sonidos guardados. Revisa los permisos o restaura ' + rutaCatalogo() + ' (guarda una copia antes de tocarlo).' }
   const existentes = new Set([...SONIDOS_INCLUIDOS.map((s) => s.id), ...catalogo.map((s) => s.id)])
   let id = limpiarId(p.nombre)
-  for (let n = 2; existentes.has(id); n++) id = `${limpiarId(p.nombre).slice(0, 36)}-${n}`
+  for (let n = 2; existentes.has(id) || existsSync(rutaSonidoPropio(id)); n++) id = `${limpiarId(p.nombre).slice(0, 36)}-${n}`
 
   mkdirSync(carpetaSonidosPropios(), { recursive: true })
   const crudo = join(carpetaSonidosPropios(), `.${id}-${Date.now().toString(36)}.crudo.wav`)
