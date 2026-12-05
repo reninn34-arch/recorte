@@ -34,6 +34,8 @@ import {
   TIPO_ARRASTRE_MEDIO,
   cambiarCapa,
   cambiarTexto,
+  capasDebajoEn,
+  hayCapasDebajo,
   capasEn,
   FUENTES_TEXTO,
   textosEn,
@@ -413,6 +415,8 @@ export function Monitor({
   // Con el motor solo cuando pinta este momento igual que el MP4: un clip sin transición, sin zonas, sin LUT…
   const usaMotor =
     !falloMotor &&
+    // Con capas «Debajo» el motor no las pinta (el MP4 tampoco): el monitor se ve como siempre.
+    !hayCapasDebajo(vista) &&
     !vacia &&
     !vistaAhora &&
     // En una transición, con el último cuadro ya hecho del clip que sale (hasta tenerlo, se ve como siempre).
@@ -422,6 +426,7 @@ export function Monitor({
     cw > 0 &&
     escenaMotorMonitor(vista, reproductor.tiempo, { ancho: Math.round(cw), alto: Math.round(ch), medidas: medidasMotor, fps: fpsMotor, conPrevio: Boolean(salidaLista) }) !== null
   const capas = vistaAhora ? [] : capasEn(vista, reproductor.tiempo)
+  const capasDebajo = vistaAhora ? [] : capasDebajoEn(vista, reproductor.tiempo)
   const [soltando, setSoltando] = useState(false)
 
   /** El gotero: el color del punto donde se hizo clic en la capa (de su video o foto, sin el chroma key) es el que se quita. */
@@ -660,6 +665,131 @@ export function Monitor({
     window.addEventListener('pointerup', alSoltar)
   }
 
+  /** Una capa (de encima o «Debajo») con sus tiradores: lo mismo para las dos, solo cambia en qué cuadro va. */
+  const pintarCapa = (c: CapaTL) => {
+            const f = fuentes[c.fuente]
+            if (!f) return null
+            const elegida = elegido?.tipo === 'capa' && elegido.id === c.id
+            // Elegida y en pausa, una capa que se mueve se ve en su sitio de INICIO (sólida) y en el
+            // de FIN (silueta punteada), las dos para arrastrarlas. Si no, donde va en este momento.
+            const editando = elegida && !reproductor.reproduciendo
+            const b = borrador?.tipo === 'capa' && borrador.id === c.id ? borrador : null
+            const e0 = editando && !c.claves ? estadoCapa(c, 0, false) : estadoCapa(c, reproductor.tiempo - c.inicio, reproductor.reproduciendo)
+            // Escena 2.5D: con profundidad, la capa sigue a la cámara del clip de debajo (más cuanto más cerca).
+            const ref = editando ? null : referenciaParalaje(timeline, c)
+            const e = ref ? { ...e0, ...aplicarParalaje(ref, c.profundidad ?? 0, c.inicio, reproductor.tiempo, e0) } : e0
+            const x = b && !b.fin ? b.x : e.x
+            const y = b && !b.fin ? b.y : e.y
+            const ancho = b && !b.fin ? (b.ancho ?? e.ancho) : e.ancho
+            const fin = editando && c.fin && !c.claves ? { ...c.fin, ...(b?.fin ? { x: b.x, y: b.y, ancho: b.ancho ?? c.fin.ancho } : {}) } : null
+            // Las esquinas, el borde y la sombra, en píxeles de lo que se ve de ella (como el MP4).
+            const rc = b?.recorte ?? c.recorte ?? { izq: 0, der: 0, arriba: 0, abajo: 0 }
+            const medio = proyecto.medios?.find((m) => m.id === c.fuente)
+            const aspecto = medio?.ancho && medio.alto ? medio.alto / medio.ancho : 1
+            const marco = marcoCapa(c, ancho * cw * (1 - rc.izq - rc.der), ancho * cw * aspecto * (1 - rc.arriba - rc.abajo))
+            const sombra = c.sombraCapa ? `drop-shadow(${marco.corre.toFixed(2)}px ${marco.corre.toFixed(2)}px ${(marco.sigma * 2).toFixed(2)}px ${conAlfa(c.colorSombraCapa ?? '#000000', SOMBRA_CAPA.opacidad)})` : ''
+            const borrosa = desenfoqueCapaEn(timeline, c, reproductor.tiempo - c.inicio)
+            return (
+              <div
+                key={c.id}
+                className="monitor-capa-grupo"
+                // Los subtítulos animados y la persona recortada ocupan todo el cuadro: no se agarran (se eligen en la timeline).
+                style={{ ...(filtroAjuste ? { filter: filtroAjuste } : {}), ...(c.id === CAPA_SUBTITULOS || c.persona || c.borrado || c.cielo || c.roto ? { pointerEvents: 'none' } : {}) }}
+              >
+                {fin && (
+                  <>
+                    <svg className="monitor-recorrido" viewBox="0 0 100 100" preserveAspectRatio="none">
+                      <line x1={x * 100} y1={y * 100} x2={fin.x * 100} y2={fin.y * 100} />
+                    </svg>
+                    <div
+                      className="monitor-capa is-fin"
+                      title="Dónde termina: arrástrala"
+                      style={{ left: `${fin.x * 100}%`, top: `${fin.y * 100}%`, width: `${fin.ancho * 100}%`, transform: `translate(-50%, -50%) rotate(${fin.giro}deg)` }}
+                      onClick={(ev) => ev.stopPropagation()}
+                      onPointerDown={(ev) => arrastrar(ev, 'capa', c.id, { x: c.fin!.x, y: c.fin!.y, ancho: c.fin!.ancho }, 'mover', true)}
+                    >
+                      {f.tipo === 'imagen' ? <img src={f.url} alt="" draggable={false} /> : <span className="monitor-capa-hueco" />}
+                      <span
+                        className="monitor-capa-esquina"
+                        title="Arrastra para cambiar el tamaño final"
+                        onPointerDown={(ev) => arrastrar(ev, 'capa', c.id, { x: c.fin!.x, y: c.fin!.y, ancho: c.fin!.ancho }, 'ancho', true)}
+                      />
+                    </div>
+                  </>
+                )}
+              <div
+                className={`monitor-capa ${elegida ? 'is-elegida' : ''} ${enGrupo(c.id) ? 'en-grupo' : ''}`}
+                data-capa={c.id}
+                style={{
+                  ...corrido(c.id),
+                  left: `${x * 100}%`,
+                  top: `${y * 100}%`,
+                  width: `${ancho * 100}%`,
+                  transform: `translate(-50%, -50%) rotate(${b && !b.fin && b.giro !== undefined ? b.giro : e.giro}deg) scale(${e.escala})`,
+                  // El punto de anclaje: la capa gira y crece alrededor de él (sin él, de su centro).
+                  ...(anclaDe(c) ? { transformOrigin: `${anclaDe(c)!.x * 100}% ${anclaDe(c)!.y * 100}%` } : {}),
+                  opacity: e.opacidad,
+                  mixBlendMode: (MODOS_FUSION.find((m) => m.id === c.fusion)?.css ?? undefined) as React.CSSProperties['mixBlendMode'],
+                  filter: `${sombra}${borrosa > 0.005 ? ` blur(${(borrosa * DESENFOQUE_MAX * cw).toFixed(2)}px)` : ''}`.trim() || undefined
+                }}
+                onClick={(ev) => ev.stopPropagation()}
+                onPointerDown={(ev) => (gotero === c.id ? elegirColorCroma(ev, c, b && !b.fin && b.giro !== undefined ? b.giro : e.giro, e.escala) : arrastrar(ev, 'capa', c.id, { x: c.x, y: c.y, ancho: c.ancho }))}
+              >
+                {/* Lo recortado no se ve y la imagen va volteada si lo pide: lo mismo que el MP4 (drawbox, hflip, vflip). */}
+                <div className="monitor-capa-medio" style={estiloMedioCapa(c, b?.recorte, marco.radio)}>
+                  {c.croma ? (
+                    <CapaCroma capa={c} url={f.url} esImagen={f.tipo === 'imagen'} tiempo={reproductor.tiempo} reproduciendo={reproductor.reproduciendo} largo={medios[c.fuente]} />
+                  ) : f.tipo === 'imagen' ? (
+                    <img src={f.url} alt="" draggable={false} crossOrigin="anonymous" data-fuente-capa="" />
+                  ) : (
+                    <CapaVideo capa={c} url={f.url} tiempo={reproductor.tiempo} reproduciendo={reproductor.reproduciendo} largo={medios[c.fuente]} />
+                  )}
+                </div>
+                {/* El borde, por dentro de lo que se ve y con sus mismas esquinas. */}
+                {marco.borde > 0 && (
+                  <span
+                    className="monitor-capa-borde"
+                    style={{
+                      left: `${rc.izq * 100}%`,
+                      right: `${rc.der * 100}%`,
+                      top: `${rc.arriba * 100}%`,
+                      bottom: `${rc.abajo * 100}%`,
+                      borderWidth: `${marco.borde.toFixed(2)}px`,
+                      borderColor: c.colorBorde ?? '#ffffff',
+                      borderRadius: `${marco.radio.toFixed(2)}px`
+                    }}
+                  />
+                )}
+                {/* El punto de anclaje (con la capa elegida): arrástralo y la capa gira y crece desde ahí. */}
+                {elegida && !reproductor.reproduciendo && !c.bloqueado && !(c.redondeo || c.borde || c.sombraCapa) && (
+                  <PuntoAncla
+                    ancla={anclaDe(c) ?? { x: 0.5, y: 0.5 }}
+                    giro={b && !b.fin && b.giro !== undefined ? b.giro : e.giro}
+                    escala={e.escala}
+                    onCambio={(a, primero) => {
+                      const nueva = cambiarCapa(timeline, c.id, { ancla: a }, medios)
+                      if (primero) historial.aplicar(nueva)
+                      else historial.reemplazar(nueva)
+                    }}
+                  />
+                )}
+                {/* El marco de lo que se ve de la capa (sirve al imán aunque no esté elegida); con ella elegida, sus tiradores. */}
+                {(
+                  <TiradoresCapa
+                    recorte={b?.recorte ?? c.recorte}
+                    elegida={elegida}
+                    editable={elegida && !reproductor.reproduciendo && !c.bloqueado}
+                    giro={b && !b.fin ? b.giro : undefined}
+                    onArrastrar={(ev, modo) =>
+                      arrastrar(ev, 'capa', c.id, modo === 'mover' ? { x: c.x, y: c.y, ancho: c.ancho } : { x, y, ancho, giro: e.giro, recorte: c.recorte }, modo)
+                    }
+                  />
+                )}
+              </div>
+              </div>
+            )
+  }
+
   return (
     <div
       className={`monitor ${soltando ? 'is-destino' : ''}`}
@@ -678,6 +808,12 @@ export function Monitor({
         <>
           {/* El video va en un lienzo del tamaño exacto del cuadro y que recorta lo que sobra: así el zoom y las
               transiciones (un barrido, el círculo) se mueven dentro del cuadro y no por el negro de los lados. */}
+          {/* Las capas «Debajo»: por detrás del video principal; se ven donde este deja hueco (Transformar). */}
+          {cw > 0 && capasDebajo.length > 0 && (
+            <div className="monitor-cuadro monitor-cuadro-debajo" style={{ width: cw, height: ch, ['--rotulo' as string]: `${letra.toFixed(1)}px` }}>
+              {capasDebajo.map(pintarCapa)}
+            </div>
+          )}
           <div className="monitor-lienzo" style={cw > 0 ? { width: cw, height: ch, filter: filtroAjuste } : undefined}>
             {/* Con el motor: el clip pintado por la tarjeta gráfica, debajo de lo demás (el video y la foto, ocultos). */}
             {usaMotor && (
@@ -831,129 +967,7 @@ export function Monitor({
       ) : null}
       {cw > 0 && (
         <div className={`monitor-cuadro${gotero ? ' con-gotero' : ''}`} style={{ width: cw, height: ch, ['--rotulo' as string]: `${letra.toFixed(1)}px` }}>
-          {capas.map((c) => {
-            const f = fuentes[c.fuente]
-            if (!f) return null
-            const elegida = elegido?.tipo === 'capa' && elegido.id === c.id
-            // Elegida y en pausa, una capa que se mueve se ve en su sitio de INICIO (sólida) y en el
-            // de FIN (silueta punteada), las dos para arrastrarlas. Si no, donde va en este momento.
-            const editando = elegida && !reproductor.reproduciendo
-            const b = borrador?.tipo === 'capa' && borrador.id === c.id ? borrador : null
-            const e0 = editando && !c.claves ? estadoCapa(c, 0, false) : estadoCapa(c, reproductor.tiempo - c.inicio, reproductor.reproduciendo)
-            // Escena 2.5D: con profundidad, la capa sigue a la cámara del clip de debajo (más cuanto más cerca).
-            const ref = editando ? null : referenciaParalaje(timeline, c)
-            const e = ref ? { ...e0, ...aplicarParalaje(ref, c.profundidad ?? 0, c.inicio, reproductor.tiempo, e0) } : e0
-            const x = b && !b.fin ? b.x : e.x
-            const y = b && !b.fin ? b.y : e.y
-            const ancho = b && !b.fin ? (b.ancho ?? e.ancho) : e.ancho
-            const fin = editando && c.fin && !c.claves ? { ...c.fin, ...(b?.fin ? { x: b.x, y: b.y, ancho: b.ancho ?? c.fin.ancho } : {}) } : null
-            // Las esquinas, el borde y la sombra, en píxeles de lo que se ve de ella (como el MP4).
-            const rc = b?.recorte ?? c.recorte ?? { izq: 0, der: 0, arriba: 0, abajo: 0 }
-            const medio = proyecto.medios?.find((m) => m.id === c.fuente)
-            const aspecto = medio?.ancho && medio.alto ? medio.alto / medio.ancho : 1
-            const marco = marcoCapa(c, ancho * cw * (1 - rc.izq - rc.der), ancho * cw * aspecto * (1 - rc.arriba - rc.abajo))
-            const sombra = c.sombraCapa ? `drop-shadow(${marco.corre.toFixed(2)}px ${marco.corre.toFixed(2)}px ${(marco.sigma * 2).toFixed(2)}px ${conAlfa(c.colorSombraCapa ?? '#000000', SOMBRA_CAPA.opacidad)})` : ''
-            const borrosa = desenfoqueCapaEn(timeline, c, reproductor.tiempo - c.inicio)
-            return (
-              <div
-                key={c.id}
-                className="monitor-capa-grupo"
-                // Los subtítulos animados y la persona recortada ocupan todo el cuadro: no se agarran (se eligen en la timeline).
-                style={{ ...(filtroAjuste ? { filter: filtroAjuste } : {}), ...(c.id === CAPA_SUBTITULOS || c.persona || c.borrado || c.cielo || c.roto ? { pointerEvents: 'none' } : {}) }}
-              >
-                {fin && (
-                  <>
-                    <svg className="monitor-recorrido" viewBox="0 0 100 100" preserveAspectRatio="none">
-                      <line x1={x * 100} y1={y * 100} x2={fin.x * 100} y2={fin.y * 100} />
-                    </svg>
-                    <div
-                      className="monitor-capa is-fin"
-                      title="Dónde termina: arrástrala"
-                      style={{ left: `${fin.x * 100}%`, top: `${fin.y * 100}%`, width: `${fin.ancho * 100}%`, transform: `translate(-50%, -50%) rotate(${fin.giro}deg)` }}
-                      onClick={(ev) => ev.stopPropagation()}
-                      onPointerDown={(ev) => arrastrar(ev, 'capa', c.id, { x: c.fin!.x, y: c.fin!.y, ancho: c.fin!.ancho }, 'mover', true)}
-                    >
-                      {f.tipo === 'imagen' ? <img src={f.url} alt="" draggable={false} /> : <span className="monitor-capa-hueco" />}
-                      <span
-                        className="monitor-capa-esquina"
-                        title="Arrastra para cambiar el tamaño final"
-                        onPointerDown={(ev) => arrastrar(ev, 'capa', c.id, { x: c.fin!.x, y: c.fin!.y, ancho: c.fin!.ancho }, 'ancho', true)}
-                      />
-                    </div>
-                  </>
-                )}
-              <div
-                className={`monitor-capa ${elegida ? 'is-elegida' : ''} ${enGrupo(c.id) ? 'en-grupo' : ''}`}
-                data-capa={c.id}
-                style={{
-                  ...corrido(c.id),
-                  left: `${x * 100}%`,
-                  top: `${y * 100}%`,
-                  width: `${ancho * 100}%`,
-                  transform: `translate(-50%, -50%) rotate(${b && !b.fin && b.giro !== undefined ? b.giro : e.giro}deg) scale(${e.escala})`,
-                  // El punto de anclaje: la capa gira y crece alrededor de él (sin él, de su centro).
-                  ...(anclaDe(c) ? { transformOrigin: `${anclaDe(c)!.x * 100}% ${anclaDe(c)!.y * 100}%` } : {}),
-                  opacity: e.opacidad,
-                  mixBlendMode: (MODOS_FUSION.find((m) => m.id === c.fusion)?.css ?? undefined) as React.CSSProperties['mixBlendMode'],
-                  filter: `${sombra}${borrosa > 0.005 ? ` blur(${(borrosa * DESENFOQUE_MAX * cw).toFixed(2)}px)` : ''}`.trim() || undefined
-                }}
-                onClick={(ev) => ev.stopPropagation()}
-                onPointerDown={(ev) => (gotero === c.id ? elegirColorCroma(ev, c, b && !b.fin && b.giro !== undefined ? b.giro : e.giro, e.escala) : arrastrar(ev, 'capa', c.id, { x: c.x, y: c.y, ancho: c.ancho }))}
-              >
-                {/* Lo recortado no se ve y la imagen va volteada si lo pide: lo mismo que el MP4 (drawbox, hflip, vflip). */}
-                <div className="monitor-capa-medio" style={estiloMedioCapa(c, b?.recorte, marco.radio)}>
-                  {c.croma ? (
-                    <CapaCroma capa={c} url={f.url} esImagen={f.tipo === 'imagen'} tiempo={reproductor.tiempo} reproduciendo={reproductor.reproduciendo} largo={medios[c.fuente]} />
-                  ) : f.tipo === 'imagen' ? (
-                    <img src={f.url} alt="" draggable={false} crossOrigin="anonymous" data-fuente-capa="" />
-                  ) : (
-                    <CapaVideo capa={c} url={f.url} tiempo={reproductor.tiempo} reproduciendo={reproductor.reproduciendo} largo={medios[c.fuente]} />
-                  )}
-                </div>
-                {/* El borde, por dentro de lo que se ve y con sus mismas esquinas. */}
-                {marco.borde > 0 && (
-                  <span
-                    className="monitor-capa-borde"
-                    style={{
-                      left: `${rc.izq * 100}%`,
-                      right: `${rc.der * 100}%`,
-                      top: `${rc.arriba * 100}%`,
-                      bottom: `${rc.abajo * 100}%`,
-                      borderWidth: `${marco.borde.toFixed(2)}px`,
-                      borderColor: c.colorBorde ?? '#ffffff',
-                      borderRadius: `${marco.radio.toFixed(2)}px`
-                    }}
-                  />
-                )}
-                {/* El punto de anclaje (con la capa elegida): arrástralo y la capa gira y crece desde ahí. */}
-                {elegida && !reproductor.reproduciendo && !c.bloqueado && !(c.redondeo || c.borde || c.sombraCapa) && (
-                  <PuntoAncla
-                    ancla={anclaDe(c) ?? { x: 0.5, y: 0.5 }}
-                    giro={b && !b.fin && b.giro !== undefined ? b.giro : e.giro}
-                    escala={e.escala}
-                    onCambio={(a, primero) => {
-                      const nueva = cambiarCapa(timeline, c.id, { ancla: a }, medios)
-                      if (primero) historial.aplicar(nueva)
-                      else historial.reemplazar(nueva)
-                    }}
-                  />
-                )}
-                {/* El marco de lo que se ve de la capa (sirve al imán aunque no esté elegida); con ella elegida, sus tiradores. */}
-                {(
-                  <TiradoresCapa
-                    recorte={b?.recorte ?? c.recorte}
-                    elegida={elegida}
-                    editable={elegida && !reproductor.reproduciendo && !c.bloqueado}
-                    giro={b && !b.fin ? b.giro : undefined}
-                    onArrastrar={(ev, modo) =>
-                      arrastrar(ev, 'capa', c.id, modo === 'mover' ? { x: c.x, y: c.y, ancho: c.ancho } : { x, y, ancho, giro: e.giro, recorte: c.recorte }, modo)
-                    }
-                  />
-                )}
-              </div>
-              </div>
-            )
-          })}
+          {capas.map(pintarCapa)}
           {/* Los rótulos van debajo de los filtros (el grano y el polvo también los gastan, como en el kit); los
               subtítulos, encima y limpios. Igual que el MP4. */}
           {[...rotulos.filter((r) => !r.subtitulo), 'filtros' as const, ...rotulos.filter((r) => r.subtitulo)].map((r) => {

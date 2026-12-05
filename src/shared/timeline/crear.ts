@@ -255,7 +255,8 @@ export function normalizarCapas(entrada: unknown, total: number, medios: Record<
       ...(c.salida && SALIDAS_CAPA.includes(c.salida) ? { salida: c.salida } : {}),
       ...(c.entrada && typeof c.durEntrada === 'number' && Number.isFinite(c.durEntrada) ? { durEntrada: Math.round(pinza(c.durEntrada, DURACIONES_ANIMACION[0], DURACIONES_ANIMACION[1]) * 100) / 100 } : {}),
       ...(c.salida && typeof c.durSalida === 'number' && Number.isFinite(c.durSalida) ? { durSalida: Math.round(pinza(c.durSalida, DURACIONES_ANIMACION[0], DURACIONES_ANIMACION[1]) * 100) / 100 } : {}),
-      ...(typeof c.pista === 'number' && Math.round(c.pista) >= 2 ? { pista: Math.min(PISTAS_ENCIMA, Math.round(c.pista)) } : {}),
+      // Pista 1 no se guarda; 2 en adelante, encima del video; 0 y negativas, «Debajo» (por detrás del video principal).
+      ...(typeof c.pista === 'number' && Number.isFinite(c.pista) && Math.round(c.pista) !== 1 ? { pista: pinza(Math.round(c.pista), -(PISTAS_ENCIMA - 1), PISTAS_ENCIMA) } : {}),
       ...(typeof c.desde === 'number' && c.desde > 0 ? { desde: Math.min(c.desde, Math.max(0, medios[c.fuente] - DURACION_MINIMA)) } : {}),
       ...(Math.abs(num(c.giro, 0)) > 0.05 ? { giro: Math.round(pinza(num(c.giro, 0), -720, 720) * 10) / 10 } : {}),
       ...(c.fin && typeof c.fin === 'object'

@@ -111,7 +111,11 @@ export interface CapaTL {
   desenfoque?: number
   /** Fotogramas clave: el valor de x, y, ancho, giro u opacidad en ciertos segundos desde que aparece la capa. Mandan sobre `fin`. */
   claves?: ClavesCapa
-  /** En qué pista de «Encima» va, 1 en adelante, sin límite (sin ella, la 1). Las de una pista más alta tapan a las de abajo. */
+  /**
+   * En qué pista va: 1 en adelante, sin límite, encima del video (sin ella, la 1; las de una pista más alta tapan a las de
+   * abajo); 0 y negativas (0, −1, −2…) son pistas «Debajo»: van por detrás del video principal y se ven donde este deja
+   * hueco (un clip achicado, girado o movido con Transformar), como en CapCut.
+   */
   pista?: number
   /** Chroma key: quita un color (pantalla verde, elegido con el gotero) y deja transparente. Igual en el monitor y en el MP4. */
   croma?: CromaCapa
@@ -272,6 +276,8 @@ export function sinOcultos(tl: Timeline): Timeline {
 /** La pista de «Encima» más alta que se admite (sin límite práctico). */
 export const PISTAS_ENCIMA = LIMITE_PISTAS
 export const pistaDeCapa = (c: Pick<CapaTL, 'pista'>): number => c.pista ?? 1
+/** Si la capa va por detrás del video principal (pista 0 o negativa). */
+export const esDebajo = (c: Pick<CapaTL, 'pista'>): boolean => pistaDeCapa(c) <= 0
 /** Las capas en el orden en que se pintan: primero las de la pista 1 y encima las de las pistas más altas. */
 export function capasEnOrden<T extends Pick<CapaTL, 'pista' | 'orden'>>(capas: T[]): T[] {
   return capas
@@ -400,10 +406,18 @@ export function escalaAnimada(c: Pick<CapaTL, 'animada'>): number {
 
 // ===== Lo que va encima del video (capas) =====
 
-/** Las capas visibles en el segundo `t`, de abajo a arriba. */
+/** Las capas de encima del video visibles en el segundo `t`, de abajo a arriba. */
 export function capasEn(tl: Timeline, t: number): CapaTL[] {
-  return capasEnOrden((tl.capas ?? []).filter((c) => t >= c.inicio && t < c.inicio + c.duracion))
+  return capasEnOrden((tl.capas ?? []).filter((c) => !esDebajo(c) && t >= c.inicio && t < c.inicio + c.duracion))
 }
+
+/** Las capas «Debajo» (por detrás del video principal) visibles en el segundo `t`, de abajo a arriba. */
+export function capasDebajoEn(tl: Timeline, t: number): CapaTL[] {
+  return capasEnOrden((tl.capas ?? []).filter((c) => esDebajo(c) && t >= c.inicio && t < c.inicio + c.duracion))
+}
+
+/** Si hay alguna capa «Debajo» (sin mirar el segundo). */
+export const hayCapasDebajo = (tl: Pick<Timeline, 'capas'>): boolean => (tl.capas ?? []).some(esDebajo)
 
 /** Pone un medio encima del video. `medios`: lo que dura cada uno (para validar). */
 export function anadirCapa(tl: Timeline, capa: Omit<CapaTL, 'id'>, medios: Record<string, number>): { timeline: Timeline; id: string } {
