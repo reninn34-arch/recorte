@@ -569,7 +569,9 @@ export function TimelineEditor({
   /** Si el puntero está sobre ese carril (para pasar un medio de una pista a otra). */
   const sobreCarril = (ref: React.RefObject<HTMLDivElement | null>, x: number, y: number) => {
     const r = ref.current?.getBoundingClientRect()
-    return Boolean(r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
+    const vis = scrollRef.current?.getBoundingClientRect()
+    if (!r || !vis) return false
+    return x >= Math.max(r.left, vis.left) && x <= Math.min(r.right, vis.right) && y >= Math.max(r.top, vis.top) && y <= Math.min(r.bottom, vis.bottom)
   }
   // Los sonidos también van en varias pistas (las usadas y una libre arriba), para encimar efectos.
   const filasSonidos = Math.min(PISTAS_SONIDOS, Math.max(1, ...(tl.sonidos ?? []).map((s) => s.pista ?? 1)) + (tl.sonidos?.length ? 1 : 0))
@@ -948,12 +950,24 @@ export function TimelineEditor({
     arrastrar(e, (dx, ev) => {
       if (modo === 'mover') {
         // Llevada hasta la pista de video, pasa a ser un clip suyo (al soltar).
-        if (sobreCarril(videoCarrilRef, ev.clientX, ev.clientY) && capaPasaAlVideo(c) && !base.pistas?.encima?.oculta && !base.pistas?.video?.bloqueada) {
+        if (sobreCarril(videoCarrilRef, ev.clientX, ev.clientY)) {
+          const motivoNo = !capaPasaAlVideo(c)
+            ? 'Esta capa (animada, gráfico, pieza o recortada) no puede pasar a la pista de video.'
+            : base.pistas?.encima?.oculta || base.pistas?.video?.bloqueada
+              ? 'La pista de video está bloqueada o «Encima» oculta: no puedo pasar la capa.'
+              : !((medidas[c.fuente] ?? 0) > 0)
+                ? 'No conozco la duración de este medio: no puedo pasarlo a la pista de video.'
+                : null
           if (ev.type !== 'pointerup') {
-            setDestino('video')
+            if (!motivoNo) setDestino('video')
+            else setDestino(null)
             return base
           }
           setDestino(null)
+          if (motivoNo) {
+            onAviso?.(motivoNo)
+            return null
+          }
           const r = capaAClip(base, id, segundoEn(ev.clientX), medidas[c.fuente] ?? 0)
           if (r) {
             onElegir({ tipo: 'clip', id: r.id })
