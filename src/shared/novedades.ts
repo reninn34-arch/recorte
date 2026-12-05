@@ -40,6 +40,23 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.6.8',
+    fecha: '2026-12-05',
+    resumen: 'El panel Medios se maneja como en CapCut: tarjetas limpias y arrastrar a la pista que quieras.',
+    novedades: [
+      {
+        icono: 'film',
+        titulo: 'Medios más limpios',
+        texto: 'Las tarjetas muestran solo la miniatura, la duración y el nombre. Al pasar el mouse sale un «+» para ponerlo en el cabezal; lo demás está en el clic derecho.'
+      },
+      {
+        icono: 'layers',
+        titulo: 'Arrastrar con vista previa',
+        texto: 'Arrastra un video o una imagen a la pista de video o a «Encima»: la pista se resalta y ves un fantasma con el largo del medio y el lugar exacto donde va a caer.'
+      }
+    ]
+  },
+  {
     version: '0.6.7',
     fecha: '2026-12-04',
     resumen: 'Fundidos de audio, chroma key con gotero, pistas libres para los textos y clips que pasan de la pista de video a «Encima».',
