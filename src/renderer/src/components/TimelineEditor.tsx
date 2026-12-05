@@ -4318,6 +4318,16 @@ export function TimelineEditor({
                     onPointerDown={empezarAjuste}
                     onChange={(e) => deslizar(cambiarCapa(timeline, capaElegida.id, { croma: { ...CROMA_INICIAL, ...capaElegida.croma, color: e.target.value } }, medidas))}
                   />
+                  {!capaElegida.croma && (
+                    <button
+                      className="btn small ghost"
+                      disabled={capaElegida.bloqueado}
+                      onClick={() => historial.aplicar(cambiarCapa(timeline, capaElegida.id, { croma: { ...CROMA_INICIAL, color: '#00ff00' } }, medidas))}
+                      title="Quita el verde puro de una pantalla verde, sin elegir el color"
+                    >
+                      Quitar el verde
+                    </button>
+                  )}
                   {capaElegida.croma && (
                     <>
                       <button className="btn small ghost" disabled={capaElegida.bloqueado} onClick={() => {
