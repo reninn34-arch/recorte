@@ -248,7 +248,8 @@ function pip(
     }
     hijo.on('exit', terminar)
     hijo.on('error', (e) => {
-      terminar()
+      // Si pip llegó a arrancar, un error (p. ej. al mandarle una señal) no dice que haya terminado: eso lo dice 'exit'.
+      if (hijo.pid === undefined) terminar()
       clearTimeout(reloj)
       resolver({ ok: false, error: e.message })
     })
