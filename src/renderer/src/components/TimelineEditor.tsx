@@ -753,7 +753,7 @@ export function TimelineEditor({
     const otros = tramos(base).filter((t) => t.clip.id !== id)
     arrastrar(e, (_dx, ev) => {
       // Llevado hasta «Encima», pasa a ser una capa suya (al soltar).
-      if (sobreCarril(encimaRef, ev.clientY)) {
+      if (sobreCarril(encimaRef, ev.clientY) && !base.pistas?.encima?.bloqueada) {
         setInsercion(null)
         if (ev.type !== 'pointerup') {
           setDestino('encima')
@@ -772,6 +772,11 @@ export function TimelineEditor({
         return r.timeline
       }
       setDestino(null)
+      // Un movimiento casi solo vertical que no llega a otra pista no reordena el clip.
+      if (Math.abs(_dx * pps) < 3) {
+        setInsercion(null)
+        return null
+      }
       const t = segundoEn(ev.clientX)
       // El destino es cuántos de los otros clips quedan a la izquierda del puntero.
       let destino = 0
@@ -943,7 +948,7 @@ export function TimelineEditor({
     arrastrar(e, (dx, ev) => {
       if (modo === 'mover') {
         // Llevada hasta la pista de video, pasa a ser un clip suyo (al soltar).
-        if (sobreCarril(videoCarrilRef, ev.clientY) && capaPasaAlVideo(c)) {
+        if (sobreCarril(videoCarrilRef, ev.clientY) && capaPasaAlVideo(c) && !base.pistas?.video?.bloqueada) {
           if (ev.type !== 'pointerup') {
             setDestino('video')
             return base

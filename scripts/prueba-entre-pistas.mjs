@@ -60,4 +60,18 @@ assert.equal(duracionTimeline(base), 12)
   const g = { ...base, capas: [{ id: 'k', fuente: 'foto', inicio: 0, duracion: 3, x: 0.5, y: 0.5, ancho: 0.3, grafico: { tipo: 'x' } }] }
   assert.equal(capaAClip(g, 'k', 0, 20), null)
 }
+// Las demás capas de Encima no se pierden aunque el video de abajo se acorte, y el clip que vuelve nace mudo.
+{
+  const con = { ...base, capas: [{ id: 'z', fuente: 'foto', inicio: 10, duracion: 2, x: 0.5, y: 0.5, ancho: 0.3 }] }
+  const r = clipACapa(con, 'b', 0, 1)
+  assert.ok(r)
+  assert.ok(r.timeline.capas.some((c) => c.id === 'z' && c.inicio === 10 && c.duracion === 2))
+  assert.equal(duracionTimeline(r.timeline) >= 12, true)
+  const v = capaAClip(r.timeline, r.id, 0, 4)
+  assert.equal(tramos(v.timeline).find((x) => x.clip.id === v.id).clip.mudo, true)
+  // Una capa oculta o bloqueada no pasa al video; un clip con zonas tapadas no pasa a Encima.
+  assert.equal(capaAClip({ ...r.timeline, capas: r.timeline.capas.map((c) => (c.id === r.id ? { ...c, oculto: true } : c)) }, r.id, 0, 4), null)
+  const zonas = { ...base, clips: base.clips.map((c) => (c.id === 'b' ? { ...c, zonas: [{ id: 'q', x: 0.1, y: 0.1, ancho: 0.2, alto: 0.2, tipo: 'difuminar' }] } : c)) }
+  assert.match(motivoClipNoPasaAEncima(zonas, 'b', false), /zonas/)
+}
 console.log('prueba-entre-pistas: todo bien')

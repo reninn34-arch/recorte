@@ -1,7 +1,7 @@
 import { DURACION_MINIMA } from './base'
 import type { CapaTL } from './capas'
 import type { Timeline } from './documento'
-import { borrarClip, conNegroHasta, FUENTE_NEGRO, insertarClip } from './editar'
+import { conNegroHasta, FUENTE_NEGRO, insertarClip } from './editar'
 import { tramos } from './leer'
 import { borrarCapa } from './capas'
 
@@ -19,6 +19,7 @@ export function motivoClipNoPasaAEncima(tl: Timeline, clipId: string, conSonido:
   if (clip.velocidad && clip.velocidad !== 1) return 'Un clip con la velocidad cambiada no puede ir encima.'
   if (clip.rampa?.length) return 'Un clip con rampa de velocidad no puede ir encima.'
   if (tl.clips.filter((c) => c.fuente !== FUENTE_NEGRO).length < 2) return 'Tiene que quedar algún video abajo: este es el único.'
+  if (clip.zonas?.length) return 'Un clip con zonas tapadas (difuminado o negro) no puede ir encima: las zonas no pasarían a la capa.'
   if (conSonido && !clip.mudo) return 'Este clip tiene sonido y «Encima» no suena: sepárale el audio antes (clic derecho › Separar el audio).'
   return null
 }
@@ -33,7 +34,8 @@ export function clipACapa(tl: Timeline, clipId: string, inicio: number, pista: n
   if (!tramo) return null
   const clip = tramo.clip
   const duracion = tramo.fin - tramo.inicio
-  const sin = borrarClip(tl, clipId)
+  // Se saca el clip sin tocar lo demás: las capas, los textos y los audios de después no se recortan ni se pierden.
+  const sin: Timeline = { ...tl, clips: tl.clips.filter((c) => c.id !== clipId) }
   if (!sin.clips.length) return null
   const id = `capa-${clipId}`
   const capa: CapaTL = {
@@ -51,9 +53,9 @@ export function clipACapa(tl: Timeline, clipId: string, inicio: number, pista: n
   return { timeline: conNegroHasta(conCapa, capa.inicio + duracion), id }
 }
 
-/** Una capa de un medio sin más (sin animación, pieza, gráfico ni recortes de un clip) es la que puede pasar al video. */
+/** Una capa visible y suelta de un medio sin más (sin animación, pieza, gráfico ni recortes de un clip) es la que puede pasar al video. */
 export function capaPasaAlVideo(c: CapaTL): boolean {
-  return !(c.grafico || c.animada || c.pieza || c.persona || c.borrado || c.cielo || c.roto) && c.fuente !== FUENTE_NEGRO
+  return !(c.oculto || c.bloqueado || c.grafico || c.animada || c.pieza || c.persona || c.borrado || c.cielo || c.roto) && c.fuente !== FUENTE_NEGRO
 }
 
 /**
@@ -71,6 +73,7 @@ export function capaAClip(tl: Timeline, capaId: string, en: number, duracionMedi
   const cortes = [0, ...tramos(sin).map((t) => t.fin)]
   const donde = cortes.reduce((mejor, c) => (Math.abs(c - en) < Math.abs(mejor - en) ? c : mejor), cortes[cortes.length - 1])
   const r = insertarClip(sin, { fuente: capa.fuente, entrada, salida }, donde)
-  return r
+  // «Encima» no suena: el clip nace mudo para que el sonido del medio no aparezca de golpe (se le quita el mudo si se quiere).
+  return { timeline: { ...r.timeline, clips: r.timeline.clips.map((c) => (c.id === r.id ? { ...c, mudo: true } : c)) }, id: r.id }
 }
 
