@@ -563,7 +563,9 @@ export function TimelineEditor({
   const filasSonidos = Math.min(PISTAS_SONIDOS, Math.max(1, ...(tl.sonidos ?? []).map((s) => s.pista ?? 1)) + (tl.sonidos?.length ? 1 : 0))
   const sonidosRef = useRef<HTMLDivElement | null>(null)
   // Los textos también van en varias pistas (las usadas y una libre arriba), para encimar rótulos.
-  const filasTexto = Math.min(PISTAS_TEXTO, Math.max(1, ...tl.textos.map((x) => x.pista ?? 1)) + (tl.textos.length ? 1 : 0))
+  // Durante un arrastre de texto las filas se quedan como estaban al empezar: así el carril no crece bajo el puntero.
+  const [filasTextoFijas, setFilasTextoFijas] = useState<number | null>(null)
+  const filasTexto = filasTextoFijas ?? Math.min(PISTAS_TEXTO, Math.max(1, ...tl.textos.map((x) => x.pista ?? 1)) + (tl.textos.length ? 1 : 0))
   const textoCarrilRef = useRef<HTMLDivElement | null>(null)
   const pistaSonidoEn = (clientY: number): number => {
     const caja = sonidosRef.current?.getBoundingClientRect()
@@ -832,7 +834,7 @@ export function TimelineEditor({
     const puntos = puntosIman(base, id)
     const fin = x.inicio + x.duracion
     const y0 = e.clientY
-    // La pista más alta a la que puede subir: una libre sobre las que ya se usan (incluida la suya).
+    // Las filas que se ven al empezar (con una libre arriba): hasta ahí puede subir en este arrastre.
     const tope = Math.min(PISTAS_TEXTO, Math.max(1, ...base.textos.map((t) => t.pista ?? 1)) + 1)
     arrastrar(
       e,
@@ -845,6 +847,8 @@ export function TimelineEditor({
           else if (pegadoFin !== inicio + x.duracion) inicio = pegadoFin - x.duracion
           // Arriba o abajo cambia de pista de texto: filas que baja o sube el puntero desde donde lo tomó. No depende de
           // cuántas filas se ven (la libre de arriba aparece durante el gesto), así que soltar deja la pista que se vio.
+          if (ev.type === 'pointerup') setFilasTextoFijas(null)
+          else setFilasTextoFijas(tope)
           const pista = Math.min(tope, Math.max(1, (x.pista ?? 1) - Math.round((ev.clientY - y0) / ALTO_FILA)))
           // Un movimiento casi solo vertical no mueve el rótulo en el tiempo (ni lo pega con el imán).
           if (Math.abs(dx * pps) < 3) inicio = x.inicio

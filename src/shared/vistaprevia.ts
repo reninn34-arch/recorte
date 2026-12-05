@@ -63,7 +63,8 @@ export function tramosVista(timeline: Timeline, firma: string): TramoVista[] {
       .slice(Math.max(0, k - 1))
       .filter((t) => t.inicio < hasta)
       .map((t) => [t.clip, +(t.inicio - desde).toFixed(4), +(t.fin - desde).toFixed(4)])
-    const textos = enTramo(tl.textos, desde, hasta)
+    // La pista de texto solo ordena la línea de tiempo: no cambia la imagen, así que no entra en la clave.
+    const textos = enTramo(tl.textos, desde, hasta).map(({ pista: _pista, ...t }) => t)
     const capas = enTramo(tl.capas, desde, hasta)
     const ajustes = enTramo(tl.ajustesCapa, desde, hasta)
     const pesado = Boolean(capas.length || ajustes.length || tl.filtros || lista.some((t) => t.inicio < hasta && t.fin > desde && t.clip.filtros) || textos.some((t) => t.animacion) || lista.some((t) => t.inicio < hasta && t.fin > desde && (t.clip.zonas?.length || zonaColorActiva(ajustesDe(t.clip)))))
