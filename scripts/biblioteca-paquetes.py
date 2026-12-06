@@ -48,12 +48,12 @@ OTRAS = {
     'Alien': 'Alienígenas', 'Arcade': 'Arcade', 'Ball': 'Pelotas', 'Bolt': 'Tornillos', 'Bowling': 'Bolos', 'Brick': 'Ladrillos',
     'Broom': 'Escobas', 'Bubbles': 'Burbujas', 'Cable': 'Cables', 'Cards': 'Cartas', 'Cartoon': 'Dibujos animados',
     'Cartoonish': 'Dibujos animados', 'Chain': 'Cadenas', 'Chalkboard': 'Pizarra', 'Champagne': 'Champán', 'Coin': 'Monedas',
-    'Crash': 'Choques', 'Creak': 'Crujidos', 'DVD & CD': 'DVD y CD', 'Dice': 'Dados', 'Discord': 'Discord',
+    'Crash': 'Choques', 'Creak': 'Crujidos', 'DVD & CD': 'DVD y CD', 'Dice': 'Dados', 'Discord': 'Chat y avisos',
     'Door': 'Puertas', 'Drawer': 'Cajones', 'Duffle Bag': 'Bolsos', 'Electric Timer': 'Temporizadores', 'Golf': 'Golf',
-    'Hatch': 'Escotillas', 'Hinge': 'Bisagras', 'Lego': 'Lego', 'Lever': 'Palancas', 'Light': 'Luces', 'Magic': 'Magia',
+    'Hatch': 'Escotillas', 'Hinge': 'Bisagras', 'Lego': 'Bloques', 'Lever': 'Palancas', 'Light': 'Luces', 'Magic': 'Magia',
     'Marker': 'Marcadores', 'Metal': 'Metal', 'Mud': 'Barro', 'PC Mouse': 'Ratón', 'Paper & book': 'Papel y libros',
     'Pay Phone': 'Teléfono público', 'Pen': 'Bolígrafos', 'Poker Chips': 'Fichas de póker', 'Pop': 'Pops', 'Punch': 'Puñetazos',
-    'Radio': 'Radio', 'Register': 'Caja registradora', 'Roblox': 'Roblox', 'Spongebob': 'Bob Esponja', 'Writing': 'Escritura',
+    'Radio': 'Radio', 'Register': 'Caja registradora', 'Roblox': 'Videojuegos en línea', 'Spongebob': 'Dibujos animados', 'Writing': 'Escritura',
     '_Unorganised': 'Variados'
 }
 
@@ -164,6 +164,11 @@ PALABRAS = {
     'grip': 'agarre', 'twist': 'giro', 'tie': 'atar', 'knot': 'nudo', 'funny': 'gracioso', 'ski': 'esquí', 'cock': 'gallo', 'dog': 'perro',
     'horn': 'bocina', 'mechanical': 'mecánico', 'prel': 'preliminar'
 }
+# Subcategorías con nombre de juego (carpetas de «Games»).
+SUBS = {'Among Us': 'Juego de sospechosos', 'GTA': 'Videojuego de acción', 'Mario': 'Videojuego retro'}
+# Palabras de marca que no se guardan ni como alias de búsqueda en inglés.
+MARCAS = re.compile(r'\b(?:apple(?=\s+(?:mouse|keyboard))|mario|gta|zelda|minecraft|pokemon|spongebob|roblox|discord|windows|fnaf|among\s+us|amogus|microsoft|samsonite|inception|lockheed|aston|mgs|jontron|gmod|call\s+of\s+duty|fortnite|legos?|mortal\s+kombat|samsung|taco\s+bell|pac\s?man)\b', re.I)
+
 # Expresiones que no se traducen palabra por palabra («fire truck» no es «fuego camión»).
 FRASES = {
     ('fire', 'truck'): 'camión de bomberos', ('fire', 'engine'): 'autobomba', ('fire', 'alarm'): 'alarma de incendio',
@@ -205,7 +210,7 @@ NEUTROS = [
     (r'yoshi', 'Lengüetazo'), (r'triggered', 'Enojo'), (r'gmod|ragdoll', 'Cuerpo cayendo'), (r'nope construction', 'Nope obrero'),
     (r'extreme slurp', 'Sorbo fuerte'), (r'screamingpain', 'Grito de dolor'), (r'bass boost', 'Boom bajo'),
     (r'mortal kombat', 'Remate de pelea'), (r'samsung', 'Aviso de móvil'), (r'epic shock doom', 'Descarga épica'),
-    (r'taco bell', 'Bong de campana'), (r'f ck boi', 'Meme rápido'), (r'lightsaber', 'Sable de luz'),
+    (r'taco bell', 'Bong de campana'), (r'pac ?man', 'Muerte retro'), (r'f ck boi', 'Meme rápido'), (r'lightsaber', 'Sable de luz'),
 ]
 # Restos de sitios de descargas al principio del nombre («y 2mate com …», «yt 1s com …»).
 SITIOS = re.compile(r'^(?:y\s+2mate\s+(?:com|is)|yt\s+1s\s+com)\s+', re.I)
@@ -320,7 +325,7 @@ def recoger(carpeta_pack, carpeta_rensei):
                 sub = ''
             else:
                 categoria = CATEGORIAS.get(cat, cat)
-                sub = partes[0] if partes else ''
+                sub = SUBS.get(partes[0], partes[0]) if partes else ''
             for a in sorted(archivos):
                 if os.path.splitext(a)[1].lower() in EXT:
                     salida.append((os.path.join(dirpath, a), categoria, sub, 'SFX Pack'))
@@ -416,8 +421,10 @@ def main():
         if e['sub']:
             item['sub'] = e['sub']
         item['duracion'] = dur
-        if e['original'].lower() != e['nombre'].lower() and e['original'] and not e['neutro']:
-            item['en'] = e['original']
+        # El nombre original (en inglés) para buscar; sin palabras de marca. Si queda vacío o igual, no se guarda.
+        en = re.sub(r'\s+', ' ', MARCAS.sub('', e['original'])).strip()
+        if en and en.lower() != e['nombre'].lower() and not (e['neutro'] and en.lower() == e['original'].lower()):
+            item['en'] = en
         catalogo.append(item)
     catalogo.sort(key=lambda x: (x['categoria'], x['sub'] if 'sub' in x else '', x['nombre']))
     with open(os.path.join(TEMPORAL, 'catalogo.json'), 'w', encoding='utf8') as f:

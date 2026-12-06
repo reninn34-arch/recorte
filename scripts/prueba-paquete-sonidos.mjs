@@ -26,9 +26,9 @@ for (const s of catalogo) {
   assert.ok(existsSync(join(carpeta, `${s.id}.mp3`)), `falta el audio de ${s.id}`)
   assert.ok(!SONIDOS_INCLUIDOS.some((x) => x.id === s.id), `${s.id} choca con un sonido de siempre`)
 }
-// Sin nombres de marcas, juegos ni sitios de descargas (ni en el nombre, ni en el id, ni en el original que se guarda para buscar).
-const MARCAS = /mario|gta|2mate|yt-?1s|zelda|minecraft|pokemon|spongebob|roblox|discord|windows|fnaf|among ?us|amogus|microsoft|samsonite|inception|lockheed|aston martin|mgs|jontron|gmod|call of duty|fortnite|lego|mortal kombat|samsung|taco bell|youtube/i
-for (const s of catalogo) assert.ok(!MARCAS.test(`${s.id} ${s.nombre} ${s.en ?? ''}`), `nombre con marca: ${s.id}`)
+// Sin nombres de marcas, juegos ni sitios de descargas (ni en el nombre, el id, la categoría, la subcategoría ni el original que se guarda para buscar).
+const MARCAS = /mario|gta|2mate|yt-?1s|zelda|minecraft|pokemon|spongebob|roblox|discord|windows|fnaf|among ?us|amogus|microsoft|samsonite|inception|lockheed|aston martin|mgs|jontron|gmod|call of duty|fortnite|lego|mortal kombat|samsung|taco bell|youtube|pac ?man|bob esponja|apple (mouse|keyboard)/i
+for (const s of catalogo) assert.ok(!MARCAS.test(`${s.id} ${s.nombre} ${s.categoria} ${s.sub ?? ''} ${s.en ?? ''}`), `marca en ${s.id}`)
 const mp3 = readdirSync(carpeta).filter((a) => a.endsWith('.mp3'))
 assert.equal(mp3.length, catalogo.length, 'ni un audio sin catálogo')
 console.log(`${catalogo.length} sonidos, ${(mp3.reduce((n, a) => n + statSync(join(carpeta, a)).size, 0) / 1e6).toFixed(1)} MB ✓`)
