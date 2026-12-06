@@ -164,6 +164,9 @@ PALABRAS = {
     'grip': 'agarre', 'twist': 'giro', 'tie': 'atar', 'knot': 'nudo', 'funny': 'gracioso', 'ski': 'esquí', 'cock': 'gallo', 'dog': 'perro',
     'horn': 'bocina', 'mechanical': 'mecánico', 'prel': 'preliminar'
 }
+# Palabras que algunos archivos traen cortadas («BUTTON MECHANI»): se completan para que el alias en inglés sirva al buscar.
+TRUNCADAS = {'mechani': 'Mechanical', 'notifica': 'Notification', 'prel': 'Prelude'}
+
 # Subcategorías con nombre de juego (carpetas de «Games»).
 SUBS = {'Among Us': 'Juego de sospechosos', 'GTA': 'Videojuego de acción', 'Mario': 'Videojuego retro'}
 # Palabras de marca que no se guardan ni como alias de búsqueda en inglés.
@@ -257,7 +260,7 @@ def limpiar_original(archivo):
     base = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', base)  # GearMetal → Gear Metal
     base = re.sub(r'(?<=[A-Za-z])(?=\d)', ' ', base)
     base = re.sub(r'[^\w&]+', ' ', base, flags=re.UNICODE)
-    palabras = [p for p in base.split() if p.lower() not in SOBRAN and not CODIGO.match(p)]
+    palabras = [TRUNCADAS.get(p.lower(), p) for p in base.split() if p.lower() not in SOBRAN and not CODIGO.match(p)]
     return ' '.join(palabras).strip()
 
 
