@@ -120,3 +120,7 @@ ok('mover una zona que sigue algo traslada su recorrido', () => {
   const r = aplicar(tl, [{ op: 'tapar', clip: 1, zona_n: 1, x: 0.3 }])
   assert.deepEqual(r.timeline.clips[0].zonas[0].recorrido.map((p) => p.x), [0.3, 0.5])
 })
+ok('la rampa redondea cada punto antes de fusionar los cercanos', () => {
+  const r = aplicar(base(), [{ op: 'rampa', clip: 2, puntos: [{ en: 7.03449, velocidad: 0.1 }, { en: 7, velocidad: 4 }] }])
+  assert.deepEqual(r.timeline.clips[1].rampa, [{ f: 7, v: 4 }])
+})

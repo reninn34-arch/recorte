@@ -216,6 +216,8 @@ export async function seguirZona(id: string, fuente: string, q: PedidoSeguir): P
   if (!p) throw new Error('El proyecto ya no existe.')
   const ruta = fuente === 'principal' ? p.source.path : p.medios?.find((m) => m.id === fuente && m.tipo === 'video')?.ruta
   if (!ruta) throw new Error('Solo se sigue algo dentro de un video.')
+  // El seguidor se lanza con una línea de comandos: un nombre con comillas, $, ` o % no se puede pasar sin riesgo.
+  if (/["`$%\r\n]/.test(ruta)) throw new Error('El nombre de ese video tiene caracteres que no puedo pasar al seguidor (comillas, $, % o similares): cámbiale el nombre.')
   const py = await buscarPython()
   const script = rutaScriptPython('seguir.py')
   if (!py || !existsSync(script)) throw new Error('Hace falta Python para seguir una zona (Ajustes › Sistema).')

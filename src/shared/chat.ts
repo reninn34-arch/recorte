@@ -1347,7 +1347,8 @@ export function aplicarOperaciones(
             fallos.push(`El punto en ${p.en} s (de la fuente) está fuera del clip ${o.clip} (${d.entrada.toFixed(1)}–${d.salida.toFixed(1)} s).`)
             continue
           }
-          lista = [...lista.filter((x) => Math.abs(x.f - p.en) >= 0.034), { f: p.en, v: p.velocidad }]
+          const f = Math.round(p.en * 1000) / 1000
+          lista = [...lista.filter((x) => Math.abs(x.f - f) >= 0.034), { f, v: p.velocidad }]
           puestas++
         }
         const rampa = puestas ? normalizarRampa(lista) : undefined
@@ -1395,7 +1396,7 @@ export function aplicarOperaciones(
             fallos.push(`El clip ${o.clip} no tiene la zona ${o.zona_n}.`)
             break
           }
-          const lista = (d.zonas ?? []).map((q, k) => (k === i ? { ...q, ...(o.x !== undefined ? { x: o.x } : {}), ...(o.y !== undefined ? { y: o.y } : {}), ...(q.recorrido ? { recorrido: q.recorrido.map((pt) => ({ ...pt, x: pt.x + (o.x !== undefined ? o.x - q.x : 0), y: pt.y + (o.y !== undefined ? o.y - q.y : 0) })) } : {}), ...(o.ancho !== undefined ? { ancho: o.ancho } : {}), ...(o.alto !== undefined ? { alto: o.alto } : {}), ...(o.modo ? { modo: o.modo } : {}), ...(o.fuerza !== undefined ? { fuerza: o.fuerza } : {}) } : q))
+          const lista = (d.zonas ?? []).map((q, k) => (k === i ? { ...q, ...(o.x !== undefined ? { x: o.x } : {}), ...(o.y !== undefined ? { y: o.y } : {}), ...(q.recorrido?.length ? { recorrido: q.recorrido.map((pt) => ({ ...pt, x: pt.x + (o.x !== undefined ? o.x - q.recorrido![0].x : 0), y: pt.y + (o.y !== undefined ? o.y - q.recorrido![0].y : 0) })) } : {}), ...(o.ancho !== undefined ? { ancho: o.ancho } : {}), ...(o.alto !== undefined ? { alto: o.alto } : {}), ...(o.modo ? { modo: o.modo } : {}), ...(o.fuerza !== undefined ? { fuerza: o.fuerza } : {}) } : q))
           tl = cambiarZonas(tl, d.id, lista)
           cambios.push(`Cambié la zona ${o.zona_n} del clip ${o.clip}`)
           break

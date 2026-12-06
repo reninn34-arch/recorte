@@ -1049,7 +1049,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       correr: async (args, sesion) => {
         const p = buscar(args.proyecto)
         const nums = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
-        const desde = nums(args.desde)
+        const desde = nums(args.desde) === undefined ? undefined : Math.max(0, nums(args.desde)!)
         const hasta = nums(args.hasta)
         if ((desde !== undefined || hasta !== undefined) && !(desde !== undefined && hasta !== undefined && hasta - desde >= 0.1)) return fallo('Para exportar un tramo hacen falta "desde" y "hasta", con al menos 0,1 s entre los dos.')
         const opcionesExport: OpcionesExport = {
@@ -1110,15 +1110,22 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         const c = timelineDe(p).clips[n - 1]
         if (!c) return fallo(`No existe el clip ${args.clip}.`)
         if (c.fuente === FUENTE_NEGRO) return fallo('Ese clip es negro de relleno.')
+        if (c.zonas?.length) return fallo('Ese clip tiene zonas tapadas: estabilizar mueve y recorta la imagen y las zonas ya no caerían donde tapan. Quítalas antes (tapar con "quitar") y vuelve a ponerlas después.')
         if (c.fuente !== 'principal' && p.medios?.find((m) => m.id === c.fuente)?.tipo !== 'video') return fallo('Solo se estabiliza un clip de video.')
         try {
           const r = await ctx.clip.estabilizar(p.id, c.fuente, c.entrada, c.salida)
           const actual = ctx.proyectos.get(p.id) ?? p
           const tlActual = timelineDe(actual)
           const ahora = tlActual.clips.find((x) => x.id === c.id)
-          if (!ahora) return fallo('El clip ya no está en la timeline: la toma estabilizada quedó en la biblioteca.')
+          if (!ahora) {
+            ctx.avisarCambio(r.project, sesion.cliente)
+            return fallo('El clip ya no está en la timeline: la toma estabilizada quedó en la biblioteca.')
+          }
           // El archivo estabilizado cubre el tramo de antes (con un segundo de margen): si el clip cambió, no cabría.
-          if (ahora.fuente !== c.fuente || ahora.entrada < r.desde || ahora.salida > c.salida + 1) return fallo('El clip cambió mientras se estabilizaba: la toma estabilizada quedó en la biblioteca; vuelve a pedirlo.')
+          if (ahora.fuente !== c.fuente || ahora.entrada < r.desde || ahora.salida > c.salida + 1) {
+            ctx.avisarCambio(r.project, sesion.cliente)
+            return fallo('El clip cambió mientras se estabilizaba: la toma estabilizada quedó en la biblioteca; vuelve a pedirlo.')
+          }
           const tl = cambiarATramo(tlActual, c.id, r.medio, r.desde)
           actual.timeline = tl
           delete actual.timelinePendiente
@@ -1161,7 +1168,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const actual = ctx.proyectos.get(p.id) ?? p
           const tl0 = timelineDe(actual)
           const clip = tl0.clips.find((x) => x.id === c.id)
-          if (!clip?.zonas?.[k]) return fallo('El clip cambió mientras la seguía: vuelve a pedirlo.')
+          if (!clip?.zonas?.[k] || clip.fuente !== c.fuente || clip.entrada !== c.entrada || clip.salida !== c.salida) return fallo('El clip cambió mientras la seguía: vuelve a pedirlo.')
           const ahora = clip.zonas[k]
           if (ahora.x !== z.x || ahora.y !== z.y || ahora.ancho !== z.ancho || ahora.alto !== z.alto || ahora.modo !== z.modo) return fallo('La zona cambió mientras la seguía: vuelve a pedirlo.')
           actual.timeline = cambiarZonas(tl0, c.id, clip.zonas.map((x, j) => (j === k ? { ...x, recorrido: r.recorrido } : x)))
