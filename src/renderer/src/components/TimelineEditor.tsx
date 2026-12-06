@@ -880,13 +880,10 @@ export function TimelineEditor({
         ev.stopImmediatePropagation()
         ev.preventDefault()
         cancelar()
-      } else if (ev.key === 'Delete' || ev.key === 'Backspace' || ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'x')) {
-        // Mientras el recuadro está a medias, la selección es provisional: no se borra ni se corta nada con ella.
+      } else if (!['Shift', 'Control', 'Meta', 'Alt'].includes(ev.key)) {
+        // Mientras el recuadro está a medias la selección es provisional: ningún atajo (borrar, cortar, duplicar, elegir todo…) actúa sobre ella.
         ev.stopImmediatePropagation()
         ev.preventDefault()
-      } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'a') {
-        // Otro comando elige por su lado: el gesto se suelta sin pisar esa elección.
-        cerrar()
       }
     }
     const alSoltar = (ev: PointerEvent) => {
