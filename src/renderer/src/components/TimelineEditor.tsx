@@ -824,6 +824,9 @@ export function TimelineEditor({
     const sumando = e.ctrlKey || e.metaKey || e.shiftKey
     const previo = sumando ? (varios.length ? varios : elegido && elegido.tipo !== 'musica' ? [elegido] : []) : []
     const puntero = e.pointerId
+    // Lo elegido al empezar: si el gesto se cancela, se vuelve a esto.
+    const eraElegido = elegido
+    const eranVarios = varios
     let activo = false
     const alMover = (ev: PointerEvent) => {
       if (ev.pointerId !== puntero) return
@@ -832,9 +835,12 @@ export function TimelineEditor({
       const r = { x: Math.min(x0, ev.clientX), y: Math.min(y0, ev.clientY), w: Math.abs(ev.clientX - x0), h: Math.abs(ev.clientY - y0) }
       setRecuadro(r)
       const dentro: NonNullable<Elegido>[] = []
+      // Solo cuenta lo que se ve: lo que queda fuera del área visible de las pistas no se elige.
+      const visible = (lienzoRef.current?.closest('.tl-scroll') ?? document.body).getBoundingClientRect()
       document.querySelectorAll<HTMLElement>('.tl-lienzo [data-sel-clip]').forEach((el) => {
-        const b = el.getBoundingClientRect()
-        if (b.right >= r.x && b.left <= r.x + r.w && b.bottom >= r.y && b.top <= r.y + r.h) dentro.push({ tipo: 'clip', id: el.dataset.selClip! })
+        const caja = el.getBoundingClientRect()
+        const b = { left: Math.max(caja.left, visible.left), right: Math.min(caja.right, visible.right), top: Math.max(caja.top, visible.top), bottom: Math.min(caja.bottom, visible.bottom) }
+        if (b.right > b.left && b.bottom > b.top && b.right >= r.x && b.left <= r.x + r.w && b.bottom >= r.y && b.top <= r.y + r.h) dentro.push({ tipo: 'clip', id: el.dataset.selClip! })
       })
       const todos = [...previo, ...dentro.filter((d) => !previo.some((v) => v.id === d.id))]
       setVarios(todos.length > 1 ? todos : [])
@@ -844,12 +850,22 @@ export function TimelineEditor({
       window.removeEventListener('pointermove', alMover)
       window.removeEventListener('pointerup', alSoltar)
       window.removeEventListener('pointercancel', alSoltar)
+      window.removeEventListener('keydown', alTecla, true)
       cierreRecuadro.current = null
       setRecuadro(null)
+    }
+    // Escape termina el gesto (y lo suyo, soltar la selección, lo hace el manejador de teclas de siempre).
+    const alTecla = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') cerrar()
     }
     const alSoltar = (ev: PointerEvent) => {
       if (ev.pointerId !== puntero) return
       cerrar()
+      // Cancelado a medias (el sistema quitó el puntero): no queda una selección sin terminar.
+      if (ev.type === 'pointercancel' && activo) {
+        setVarios(eranVarios)
+        onElegir(eraElegido)
+      }
       // Un clic (sin arrastre) en el fondo mueve el cabezal; un recuadro no.
       if (!activo && ev.type === 'pointerup') onBuscar(Math.min(total, segundoEn(ev.clientX)))
     }
@@ -858,6 +874,7 @@ export function TimelineEditor({
     window.addEventListener('pointermove', alMover)
     window.addEventListener('pointerup', alSoltar)
     window.addEventListener('pointercancel', alSoltar)
+    window.addEventListener('keydown', alTecla, true)
   }
 
   function arrastrarCabezal(e: React.PointerEvent) {
