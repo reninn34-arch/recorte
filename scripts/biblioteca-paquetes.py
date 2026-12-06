@@ -101,12 +101,71 @@ PALABRAS = {
     'zip': 'cremallera', 'zoom': 'zoom', 'single': 'simple', 'multi': 'múltiple', 'percussion': 'percusión',
     'percussive': 'percusivo', 'telephone': 'teléfono', 'newspaper': 'periódico', 'guitar': 'guitarra', 'pedal': 'pedal', 'bar': 'barra',
     'rotary': 'de disco', 'shutdown': 'apagado', 'startup': 'encendido', 'time': 'tiempo', 'high': 'alto', 'tech': 'tecnológico',
-    'alert': 'alerta', 'sci': 'ciencia', 'fi': 'ficción', 'fire': 'fuego', 'kettle': 'timbal', 'hit': 'golpe', 'flash': 'flash'
+    'alert': 'alerta', 'sci': 'ciencia', 'fi': 'ficción', 'fire': 'fuego', 'kettle': 'timbal', 'hit': 'golpe', 'flash': 'flash',
+    'steampunk': 'steampunk', 'mechanical': 'mecánico', 'mechani': 'mecánico', 'cell': 'celda', 'inquiry': 'consulta', 'wind': 'viento',
+    'tone': 'tono', 'insect': 'insecto', 'producer': 'productor', 'claw': 'garra', 'typewriter': 'máquina de escribir', 'turn': 'giro',
+    'crunch': 'crujido', 'signal': 'señal', 'movement': 'movimiento', 'action': 'acción', 'suspense': 'suspenso', 'monster': 'monstruo',
+    'clicks': 'clics', 'mud': 'barro', 'snow': 'nieve', 'whistle': 'silbato', 'paper': 'papel', 'suction': 'succión', 'sword': 'espada',
+    'ice': 'hielo', 'low': 'bajo', 'delay': 'retardo', 'set': 'puesta', 'computer': 'computadora', 'bottle': 'botella', 'humans': 'humanos',
+    'scissors': 'tijeras', 'gurgle': 'gorgoteo', 'forest': 'bosque', 'handgun': 'pistola', 'roll': 'rodar', 'tape': 'cinta', 'rope': 'cuerda',
+    'throw': 'lanzar', 'drip': 'goteo', 'alien': 'alienígena', 'bells': 'campanas', 'bright': 'brillante', 'player': 'reproductor',
+    'accent': 'acento', 'communication': 'comunicación', 'write': 'escribir', 'record': 'disco', 'electrical': 'eléctrico', 'data': 'datos',
+    'rip': 'desgarro', 'lock': 'cerradura', 'keystroke': 'tecla', 'call': 'llamada', 'body': 'cuerpo', 'wet': 'mojado', 'scrape': 'raspado',
+    'chirp': 'pío', 'dial': 'marcar', 'blips': 'blips', 'special': 'especial', 'television': 'televisión', 'auto': 'auto', 'fly': 'mosca',
+    'readout': 'lectura', 'telemetry': 'telemetría', 'kart': 'kart', 'strike': 'golpe', 'flesh': 'carne', 'block': 'bloque', 'smash': 'aplastar',
+    'pour': 'verter', 'horse': 'caballo', 'debris': 'escombros', 'ray': 'rayo', 'crank': 'manivela', 'dramatic': 'dramático', 'bass': 'bajo',
+    'axe': 'hacha', 'chop': 'tajo', 'pig': 'cerdo', 'shooting': 'disparos', 'shotgun': 'escopeta', 'erase': 'borrar', 'key': 'tecla',
+    'video': 'video', 'beam': 'haz', 'tray': 'bandeja', 'ping': 'ping', 'sweep': 'barrido', 'spell': 'hechizo', 'measure': 'medir',
+    'handle': 'manija', 'page': 'página', 'cover': 'tapa', 'hotel': 'hotel', 'gaming': 'juegos', 'stab': 'puñalada', 'splat': 'chafado',
+    'bite': 'mordida', 'dinosaur': 'dinosaurio', 'rattle': 'traqueteo', 'pull': 'tirar', 'hand': 'mano', 'ding': 'ding', 'burst': 'ráfaga',
+    'twinkle': 'destello', 'cork': 'corcho', 'apple': 'manzana', 'crumple': 'arrugar', 'shutter': 'obturador', 'for': 'para', 'evil': 'maligno',
+    'swing': 'balanceo', 'grab': 'agarrar', 'pinch': 'pellizco', 'off': 'apagar', 'object': 'objeto', 'cloth': 'tela', 'rocket': 'cohete',
+    'meme': 'meme', 'shock': 'descarga', 'gas': 'gas', 'locker': 'casillero', 'engine': 'motor', 'pneumatic': 'neumático', 'servo': 'servo',
+    'staple': 'grapa', 'face': 'cara', 'pick': 'elegir', 'balloon': 'globo', 'drips': 'goteos', 'screech': 'chirrido', 'cow': 'vaca',
+    'crickets': 'grillos', 'grunt': 'gruñido', 'race': 'carrera', 'rifle': 'rifle', 'submachine': 'subfusil', 'sting': 'aguijón',
+    'party': 'fiesta', 'dry': 'seco', 'bleep': 'bip', 'jukebox': 'rocola', 'rollover': 'rodar', 'wine': 'vino', 'bonk': 'bonk', 'editing': 'edición',
+    'cup': 'taza', 'pencil': 'lápiz', 'torch': 'antorcha', 'legos': 'lego', 'show': 'mostrar', 'quick': 'rápido', 'cinder': 'ceniza',
+    'wrench': 'llave', 'mini': 'mini', 'manual': 'manual', 'reverb': 'reverberación', 'bongo': 'bongó', 'tympani': 'timbales', 'static': 'estática',
+    'tear': 'rasgar', 'boots': 'botas', 'rev': 'acelerón', 'epic': 'épico', 'flashlight': 'linterna', 'noise': 'ruido', 'remote': 'remoto',
+    'control': 'control', 'sand': 'arena', 'icy': 'helado', 'siren': 'sirena', 'what': 'qué', 'brake': 'freno', 'battle': 'batalla',
+    'board': 'tablero', 'finger': 'dedo', 'pickaxe': 'pico', 'foot': 'pie', 'cave': 'cueva', 'walking': 'caminando', 'vocal': 'vocal',
+    'honk': 'claxon', 'birds': 'pájaros', 'flap': 'aleteo', 'large': 'grande', 'double': 'doble', 'laptop': 'portátil', 'boxing': 'boxeo',
+    'desk': 'escritorio', 'elevator': 'ascensor', 'ship': 'barco', 'store': 'tienda', 'muted': 'apagado', 'doorbell': 'timbre', 'melody': 'melodía',
+    'ceramic': 'cerámica', 'film': 'película', 'projector': 'proyector', 'slate': 'claqueta', 'tire': 'neumático', 'teeth': 'dientes',
+    'falling': 'cayendo', 'running': 'corriendo', 'xylophone': 'xilófono', 'tin': 'lata', 'insert': 'insertar', 'wire': 'alambre',
+    'ratchet': 'matraca', 'latch': 'pestillo', 'hatch': 'escotilla', 'clown': 'payaso', 'club': 'club', 'bee': 'abeja', 'squish': 'aplastado',
+    'plug': 'enchufe', 'belt': 'cinturón', 'spring': 'resorte', 'paperback': 'libro de bolsillo', 'with': 'con', 'cymbal': 'platillo',
+    'jingle': 'cascabeles', 'tambourine': 'pandereta', 'snare': 'caja', 'watch': 'reloj', 'toaster': 'tostadora', 'scroll': 'desplazar',
+    'footstep': 'paso', 'stretch': 'estirar', 'devil': 'diablo', 'choir': 'coro', 'the': '', 'squeeze': 'apretar', 'that': 'eso', 'remove': 'quitar',
+    'pieces': 'piezas', 'printer': 'impresora', 'lighter': 'encendedor', 'mission': 'misión', 'police': 'policía', 'launch': 'lanzamiento',
+    'security': 'seguridad', 'space': 'espacio', 'stone': 'piedra', 'suitcase': 'maleta', 'dispenser': 'dispensador', 'speaker': 'altavoz',
+    'steam': 'vapor', 'dragster': 'dragster', 'helicopter': 'helicóptero', 'motorcycle': 'moto', 'heels': 'tacones', 'bow': 'arco',
+    'crypt': 'cripta', 'dart': 'dardo', 'celery': 'apio', 'head': 'cabeza', 'helmet': 'casco', 'visor': 'visera', 'can': 'lata', 'juicy': 'jugoso',
+    'gravel': 'grava', 'pile': 'montón', 'trash': 'basura', 'ninja': 'ninja', 'star': 'estrella', 'muddy': 'embarrado', 'stream': 'arroyo',
+    'jungle': 'selva', 'goose': 'ganso', 'squawk': 'graznido', 'demon': 'demonio', 'bleat': 'balido', 'wings': 'alas', 'fog': 'niebla',
+    'pin': 'alfiler', 'eraser': 'borrador', 'bump': 'choque', 'dark': 'oscuro', 'toy': 'juguete', 'antique': 'antiguo', 'wireless': 'inalámbrico',
+    'smart': 'inteligente', 'microwave': 'microondas', 'clerk': 'empleado', 'church': 'iglesia', 'sweeper': 'barredora', 'logo': 'logo',
+    'full': 'completo', 'shimmer': 'brillo', 'shuffle': 'barajar', 'playing': 'jugando', 'mix': 'mezcla', 'laboratory': 'laboratorio',
+    'cannon': 'cañón', 'spacey': 'espacial', 'baseball': 'béisbol', 'chomp': 'mordisco', 'basket': 'canasta', 'hockey': 'hockey',
+    'slap': 'bofetada', 'bamboo': 'bambú', 'chattering': 'castañeteo', 'dizzy': 'mareo', 'ricochet': 'rebote de bala', 'change': 'cambio',
+    'mute': 'silenciar', 'phonograph': 'fonógrafo', 'globe': 'globo terráqueo', 'broom': 'escoba', 'ballpoint': 'bolígrafo', 'black': 'negro',
+    'firecracker': 'petardo', 'bang': 'estruendo', 'arm': 'brazo', 'larva': 'larva', 'breaker': 'rompedor', 'cord': 'cordón', 'nail': 'clavo',
+    'bathroom': 'baño', 'knob': 'perilla', 'rat': 'rata', 'together': 'juntos', 'bulb': 'bombilla', 'wand': 'varita', 'cast': 'lanzar',
+    'conveyor': 'cinta transportadora', 'sparkle': 'destello', 'electro': 'electro', 'over': 'sobre', 'chisel': 'cincel', 'welder': 'soldador',
+    'hydraulics': 'hidráulica', 'lawn': 'césped', 'mower': 'cortadora', 'clutch': 'embrague', 'hitting': 'golpeando', 'magazine': 'revista',
+    'floor': 'suelo', 'tribal': 'tribal', 'beeps': 'pitidos', 'morse': 'morse', 'code': 'código', 'descend': 'baja', 'sonar': 'sonar',
+    'mouth': 'boca', 'cap': 'tapa', 'office': 'oficina', 'out': 'fuera', 'kick': 'patada', 'sharp': 'agudo', 'pay': 'pagar', 'boulder': 'roca',
+    'burp': 'eructo', 'breaking': 'rompiendo', 'faucet': 'grifo', 'cowboy': 'vaquero', 'dolphin': 'delfín', 'filter': 'filtro', 'fax': 'fax',
+    'flight': 'vuelo', 'gate': 'portón', 'band': 'banda', 'handheld': 'portátil', 'counter': 'mostrador', 'get': 'conseguir', 'steady': 'constante',
+    'robotic': 'robótico', 'marbles': 'canicas', 'mic': 'micrófono', 'fake': 'falso', 'gasp': 'jadeo', 'hell': 'infierno', 'popper': 'estallido',
+    'pong': 'pong', 'paddle': 'pala', 'plunger': 'destapacaños', 'pool': 'piscina', 'read': 'leer', 'ticking': 'tic tac', 'river': 'río',
+    'grip': 'agarre', 'twist': 'giro', 'tie': 'atar', 'knot': 'nudo', 'funny': 'gracioso', 'ski': 'esquí', 'cock': 'gallo', 'dog': 'perro',
+    'horn': 'bocina', 'mechanical': 'mecánico', 'prel': 'preliminar'
 }
 # Palabras que sobran en el nombre (de dónde se bajó, la marca del banco de sonidos…).
 SOBRAN = {
     'sound', 'sounds', 'effect', 'effects', 'sfx', 'hd', 'free', 'download', 'no', 'copyright', 'mp3', 'wav', 'i', 'audio',
-    'extracted', 'nikko', 'hunts', 'essentials', 'wyx', 'motion', 'mmfx'
+    'extracted', 'bwu', 'nikko', 'hunts', 'essentials', 'wyx', 'motion', 'mmfx'
 }
 CODIGO = re.compile(r'^(?:S\d{1,3}[A-Z]{1,3}|[A-Z]{1,4}\d{1,3}[A-Z]{0,3}|SB\d+|AP\d+)$')
 # Nombres que no se incluyen (insultos en el título del archivo).
@@ -154,7 +213,7 @@ def traducir(original):
     for p in original.split():
         # Lo que no se traduce conserva sus mayúsculas si son siglas (MGS, XP); si no, va en minúscula.
         t = PALABRAS.get(p.lower(), p if (p.isupper() and len(p) <= 4) or p[:1].isdigit() else p.lower())
-        if t not in palabras[-1:]:
+        if t and t not in palabras[-1:]:
             palabras.append(t)
     texto = ' '.join(palabras).strip()
     return (texto[:1].upper() + texto[1:]) if texto else ''
