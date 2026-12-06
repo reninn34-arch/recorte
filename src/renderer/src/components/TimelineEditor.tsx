@@ -441,6 +441,11 @@ export function TimelineEditor({
   const enVarios = (id: string) => varios.some((v) => v.id === id)
   const cierreRecuadro = useRef<(() => void) | null>(null)
   useEffect(() => () => cierreRecuadro.current?.(), [])
+  // Si el Editor reemplaza la línea de tiempo (cambios del agente), el recuadro en curso se suelta sin restaurar la selección vieja.
+  const soltarRecuadro = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    soltarRecuadro.current?.()
+  }, [difAgente])
   const [recuadro, setRecuadro] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
   /** Con Ctrl o Mayús, el clic suma o quita de la selección en vez de elegir. Devuelve si lo hizo. */
   function sumar(e: React.PointerEvent, cual: NonNullable<Elegido>): boolean {
@@ -864,6 +869,7 @@ export function TimelineEditor({
       window.removeEventListener('pointercancel', alSoltar)
       window.removeEventListener('keydown', alTecla, true)
       cierreRecuadro.current = null
+      soltarRecuadro.current = null
       setRecuadro(null)
     }
     // Cancelar (Escape o el sistema quita el puntero): se vuelve a lo que estaba elegido al empezar.
@@ -899,6 +905,7 @@ export function TimelineEditor({
       if (!activo) onBuscar(Math.min(total, segundoEn(ev.clientX)))
     }
     cierreRecuadro.current = cancelar
+    soltarRecuadro.current = cerrar
     window.addEventListener('pointermove', alMover)
     window.addEventListener('pointerup', alSoltar)
     window.addEventListener('pointercancel', alSoltar)
@@ -1362,6 +1369,8 @@ export function TimelineEditor({
   }
 
   function accionBorrar() {
+    // Con el recuadro a medias la selección es provisional: ni botones ni menús editan con ella.
+    if (cierreRecuadro.current) return
     if (varios.length > 1) {
       // Varios a la vez: un solo paso de deshacer.
       let nueva = timeline
@@ -1574,6 +1583,7 @@ export function TimelineEditor({
   }
 
   function accionDuplicar() {
+    if (cierreRecuadro.current) return
     if (elegido?.tipo === 'clip') historial.aplicar(duplicarClip(timeline, elegido.id))
     else if (elegido?.tipo === 'capa' || elegido?.tipo === 'texto') {
       const r = elegido.tipo === 'capa' ? duplicarCapa(timeline, elegido.id, medidas) : duplicarTexto(timeline, elegido.id)
