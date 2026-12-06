@@ -82,7 +82,9 @@ export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
       const tmp = mkdtempSync(join(tmpdir(), 'recorte-vista-'))
       try {
         const r = await pedirFlow({ tipo: 'video', prompt: promptVistaEfecto(e), formato: '16:9', modelo, tope: costo }, tmp)
-        if (guardarVista(e.id, r.archivo)) listas++
+        // Si no se puede guardar, se para el lote: seguir gastaría créditos de los demás sin dejar ninguna vista.
+        if (!(await guardarVista(e.id, r.archivo))) throw new Error('Flow generó la vista, pero no pude guardarla en tu equipo.')
+        listas++
       } catch (err) {
         ultimoError = err instanceof Error ? err.message : String(err)
         break

@@ -1928,6 +1928,8 @@ export function TimelineEditor({
   const teclas = useRef<(e: KeyboardEvent) => void>(() => {})
   teclas.current = (e: KeyboardEvent) => {
     if (esCampoDeTexto(e.target)) return
+    // Con la ventana de Efectos o de cámara abierta, Supr, Espacio y demás no tocan la timeline de detrás.
+    if (document.querySelector('.ef-ventana')) return
     const ctrl = e.ctrlKey || e.metaKey
     // Sin Ctrl ni Alt, una letra cambiada vale como la de siempre (y la de siempre, si se fue a otra, no hace nada).
     const tecla = ctrl || e.altKey ? e.key.toLowerCase() : traducirTecla(e.key.toLowerCase(), atajos.current)

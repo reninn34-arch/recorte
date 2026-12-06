@@ -1434,14 +1434,18 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             // El pedido como lo entiende mejor Omni: qué cambiar, qué conservar y que no toque lo demás.
             const pedido = pedidoDeEfecto(cambio, conservar)
             const formato = p.source.height > p.source.width ? '9:16' : '16:9'
-            const r = await ctx.flow.generar({ tipo: 'video', prompt: pedido, formato, modelo: MODELO_EDITAR_VIDEO, video: tramoArchivo, tope: estimado + 6 }, tmp)
+            // El video editado queda en la carpeta del proyecto (la biblioteca apunta a ese archivo); `tmp` es solo para el tramo.
+            const salida = join(ctx.proyectos.carpeta(p.id), 'flow')
+            mkdirSync(salida, { recursive: true })
+            const r = await ctx.flow.generar({ tipo: 'video', prompt: pedido, formato, modelo: MODELO_EDITAR_VIDEO, video: tramoArchivo, tope: estimado + 6 }, salida)
             const agregado = await ctx.agregarRutas(p.id, [r.archivo])
             ctx.avisarCambio(agregado.project, sesion.cliente)
             const medio = (agregado.project.medios ?? []).find((m) => agregado.agregados.includes(m.id))
             if (!medio) return fallo(`Flow lo editó pero no pude agregarlo: ${agregado.fallos.join(', ') || 'archivo inválido'}.`)
             const gasto = r.creditos ? ` Gastó ${r.creditos} puntos de ${r.correo}.` : ''
             // El primer resultado real de un efecto sin vista previa pasa a ser su vista (un video corto, en el equipo del usuario).
-            if (efecto && !vistasHechas().includes(efecto.id)) guardarVista(efecto.id, r.archivo)
+            // Es un extra: si no se puede guardar, el efecto igual se aplica (Flow ya gastó los puntos).
+            if (efecto && !vistasHechas().includes(efecto.id)) await guardarVista(efecto.id, r.archivo).catch(() => false)
             if (enTimeline === null) return ok(`Listo: ${medio.id} = el video editado («${medio.nombre}»).${gasto} Úsalo con editar_timeline.`)
             // Encima del tramo que se editó, a todo el cuadro: tapa el original y el sonido sigue siendo el del clip.
             const actual = ctx.proyectos.get(p.id)!
@@ -1554,9 +1558,11 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const clave = `camara:${p.id}:${m.id}:${movimiento}:${velocidad}:${modelo}:${escena}`
           if (!confirmado(clave, args)) return pedirPermiso(clave, `un clip de ${modelo} en Google Flow (cámara «${movimiento}»): unos ${costo} créditos de tus cuentas.`)
           const formato = p.source.height > p.source.width ? '9:16' : '16:9'
-          const tmp = mkdtempSync(join(tmpdir(), 'recorte-camara-'))
           try {
-            const r = await ctx.flow.generar({ tipo: 'video', prompt: promptCamara(movimiento, velocidad, escena), formato, modelo, tope: costo, referencias: [m.ruta] }, tmp)
+            // El clip queda en la carpeta del proyecto: la biblioteca apunta a ese archivo, no se puede borrar después.
+            const salida = join(ctx.proyectos.carpeta(p.id), 'flow')
+            mkdirSync(salida, { recursive: true })
+            const r = await ctx.flow.generar({ tipo: 'video', prompt: promptCamara(movimiento, velocidad, escena), formato, modelo, tope: costo, referencias: [m.ruta] }, salida)
             const agregado = await ctx.agregarRutas(p.id, [r.archivo])
             ctx.avisarCambio(agregado.project, sesion.cliente)
             const medio = (agregado.project.medios ?? []).find((x) => agregado.agregados.includes(x.id))
@@ -1564,8 +1570,6 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             return ok(`Listo: ${medio.id} = clip «${medio.nombre}»${r.creditos ? ` (gastó ${r.creditos} créditos de ${r.correo})` : ''}. Úsalo con editar_timeline.`)
           } catch (e) {
             return fallo(`Flow no pudo: ${e instanceof Error ? e.message : String(e)}`)
-          } finally {
-            rmSync(tmp, { recursive: true, force: true })
           }
         }
       }

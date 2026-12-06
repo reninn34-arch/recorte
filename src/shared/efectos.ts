@@ -69,7 +69,7 @@ export const EFECTOS_LISTOS: Efecto[] = [
   { id: 'pelicula-antigua', nombre: 'Película antigua', categoria: 'Estilo', descripcion: 'Grano, rayas y blanco y negro.', cambio: 'the whole video looks like old black and white film stock, with grain, scratches, dust and slight flicker' },
   { id: 'dibujo-animado', nombre: 'Dibujo animado', categoria: 'Estilo', descripcion: 'Todo se ve como animación en colores planos.', cambio: 'the whole video is restyled as a colorful 3D cartoon animation with flat bold colors and clean outlines' },
   { id: 'neon', nombre: 'Neón nocturno', categoria: 'Estilo', descripcion: 'Ciudad nocturna con luces de neón.', cambio: 'the scene becomes a night city with vivid pink and cyan neon lights and reflections' },
-  { id: 'tiempo-detenido', nombre: 'Tiempo detenido', categoria: 'Cámara', descripcion: 'Todo se congela y la cámara gira.', cambio: 'time freezes: everything stops in mid-motion while the camera slowly circles around the frozen moment' }
+  { id: 'tiempo-detenido', nombre: 'Tiempo detenido', categoria: 'Cámara', descripcion: 'Todo se congela y la cámara gira.', cambio: 'time freezes: everything stops in mid-motion while the camera slowly circles around the frozen moment', conservar: 'the look, clothing and faces of the people and the setting' }
 ]
 
 /** Un efecto que el usuario crea o copia de uno listo: se guarda en su equipo y vale para todos sus proyectos. */

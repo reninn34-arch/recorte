@@ -299,6 +299,15 @@ export function Editor({
   /** Las ventanas de Flow: movimiento de cámara para una imagen y efectos para un clip. */
   const [camaraDe, setCamaraDe] = useState<MedioProyecto | null>(null)
   const [efectosDe, setEfectosDe] = useState<{ clip: string; inicio: number; fin: number } | null>(null)
+  // Si la timeline cambia por fuera con «Efectos» abierto (el clip se movió o ya no está), la ventana se cierra: no aplica a otro tramo.
+  useEffect(() => {
+    if (!efectosDe) return
+    const t = tramos(timeline).find((x) => x.clip.id === efectosDe.clip)
+    if (!t || Math.abs(t.inicio - efectosDe.inicio) > 0.001 || Math.abs(t.fin - efectosDe.fin) > 0.001) {
+      setEfectosDe(null)
+      onAviso('El clip cambió mientras tenías «Efectos» abierto: ábrelo de nuevo para aplicar al tramo de ahora.')
+    }
+  }, [timeline, efectosDe, onAviso])
   async function estabilizar(clipId: string) {
     const c = timeline.clips.find((x) => x.id === clipId)
     if (!c || estabilizando) return

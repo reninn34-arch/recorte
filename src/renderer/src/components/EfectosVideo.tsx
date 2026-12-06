@@ -63,6 +63,7 @@ export function EfectosVideo({
   const [sel, setSel] = useState('')
   const [borrador, setBorrador] = useState<Borrador | null>(null)
   const [trabajando, setTrabajando] = useState<'aplicar' | 'vistas' | null>(null)
+  const [guardando, setGuardando] = useState(false)
   const [confirmarVistas, setConfirmarVistas] = useState(false)
   const [error, setError] = useState('')
 
@@ -83,11 +84,13 @@ export function EfectosVideo({
 
   const todos: Array<(Efecto | EfectoPropio) & { mio: boolean }> = datos ? [...datos.listos.map((e) => ({ ...e, mio: false })), ...datos.propios.map((e) => ({ ...e, mio: true }))] : []
   const visibles = todos.filter((e) => (cat === 'Todos' ? !e.mio : cat === 'Mis efectos' ? e.mio : !e.mio && e.categoria === cat))
-  const elegido = todos.find((e) => e.id === sel) ?? visibles[0]
+  // Solo vale lo que se ve en la categoría elegida: si no hay nada visible, no hay qué aplicar.
+  const elegido = visibles.find((e) => e.id === sel) ?? visibles[0]
   const hayVista = (id: string) => Boolean(datos?.vistas.includes(id))
 
   async function aplicar() {
-    if (!elegido) return
+    if (!elegido || trabajando) return
+    setConfirmarVistas(false)
     setTrabajando('aplicar')
     setError('')
     try {
@@ -99,7 +102,8 @@ export function EfectosVideo({
     }
   }
   async function guardar() {
-    if (!borrador) return
+    if (!borrador || guardando) return
+    setGuardando(true)
     setError('')
     try {
       const e = await window.recorte.efectosGuardar({ ...(borrador.id ? { id: borrador.id } : {}), nombre: borrador.nombre, categoria: borrador.categoria, cambio: borrador.cambio, ...(borrador.conservar.trim() ? { conservar: borrador.conservar } : {}), ...(borrador.copiaDe ? { copiaDe: borrador.copiaDe } : {}) })
@@ -109,6 +113,8 @@ export function EfectosVideo({
       await recargar()
     } catch (e) {
       setError(limpiar(e))
+    } finally {
+      setGuardando(false)
     }
   }
   async function borrar(id: string) {
@@ -117,6 +123,7 @@ export function EfectosVideo({
     await recargar()
   }
   async function hacerVistas() {
+    if (trabajando) return
     setTrabajando('vistas')
     setConfirmarVistas(false)
     setError('')
@@ -167,7 +174,7 @@ export function EfectosVideo({
                         <button className="btn small ghost" onClick={() => setConfirmarVistas(false)}>
                           No
                         </button>
-                        <button className="btn small primary" onClick={() => void hacerVistas()}>
+                        <button className="btn small primary" disabled={trabajando !== null} onClick={() => void hacerVistas()}>
                           Hacerlas
                         </button>
                       </span>
@@ -256,10 +263,10 @@ export function EfectosVideo({
             <>
               <span className="tl-dim">No gasta nada: solo se guarda.</span>
               <span className="ef-botones">
-                <button className="btn small ghost" onClick={() => setBorrador(null)}>
+                <button className="btn small ghost" disabled={guardando} onClick={() => setBorrador(null)}>
                   Cancelar
                 </button>
-                <button className="btn small primary" disabled={!borrador?.nombre.trim() || !borrador.cambio.trim()} onClick={() => void guardar()}>
+                <button className="btn small primary" disabled={guardando || !borrador?.nombre.trim() || !borrador.cambio.trim()} onClick={() => void guardar()}>
                   Guardar efecto
                 </button>
               </span>
