@@ -193,6 +193,7 @@ FRASES = {
 # Sonidos de marcas, juegos, series o memes (por su nombre): no se incluyen (decisión del dueño del proyecto, para no infringir
 # derechos de autor). La segunda columna solo indica de qué es cada patrón.
 EXCLUIDOS = [
+    (r'ambatu|baba ?booey|keemstar|mrbeast|idubbbz|jimmy neutron|mr\.? ?krabs|dio za warudo|law and order|pyrocynical|hells? kitchen|spiderman|ff ?7|squid game|knuckles|mutahar|edp|sickomode|skibidi|kobe|rizz|thug life|illuminati|gangsta paradise|damn son|my name is jeff|jeff|yamete|bruh|noice|yeet|why (we still|you bully)|sike|lost connection|funk|undertaker|een e subaluwa|globo boy|negro|earrape|ez easy|remember to like|hey btch|like ya|dun dunnn|oh shit|god please|qu[eé] perro|stupid (gag|joke)|you just have|sleeping mimi|wasted|prison|eshop|hunts|mintyy|scarlet|otis|chinese|how.?d (you|eso)|rata', 'meme'),
     (r'mario.*jump', 'Salto retro'), (r'mario.*di(e|es)\b', 'Derrota retro'), (r'mario.*coin', 'Moneda retro'),
     (r'gta.*(wasted|busted)|ah shit here we go', 'Derrota de videojuego'), (r'mission passed', 'Misión cumplida'),
     (r'among us.*emergency', 'Botón de emergencia'), (r'among us.*kill', 'Eliminación'), (r'among us.*report', 'Aviso de cuerpo'),
@@ -217,6 +218,9 @@ EXCLUIDOS = [
 ]
 # Restos de sitios de descargas al principio del nombre («y 2mate com …», «yt 1s com …»).
 SITIOS = re.compile(r'^(?:y\s+2mate\s+(?:com|is)|yt\s+1s\s+com)\s+', re.I)
+# Sonidos de bancos comerciales (el código del banco va en el nombre del archivo: «_S011SF.8», «_BWU11.261», «_AP1.453»,
+# «S.D.Essentials»): no se incluyen (decisión del dueño del proyecto, para no infringir derechos de autor).
+BANCOS = re.compile(r'[_ -][A-Z]{1,4}\d{1,3}[A-Z]{0,3}\.\d+(?:\s*\(\d+\))?\.\w+$|S\.D\.Essentials|Nikko[_ ]Hunts|^MMFX', re.I)
 # Archivos bajados de YouTube con un convertidor (por el nombre del archivo): no se incluyen.
 DESCARGADOS = re.compile(r'2mate|yt-?1s|ytmp3|y2mate|savefrom', re.I)
 
@@ -351,7 +355,7 @@ def main():
         hashes = list(pool.map(lambda e: md5(e[0]), entradas))
     vistos_md5, vistos_nombre = set(), set()
     elegidos = []
-    descartes = {'repetido': 0, 'largo': 0, 'corto': 0, 'nombre': 0, 'marca': 0}
+    descartes = {'repetido': 0, 'largo': 0, 'corto': 0, 'nombre': 0, 'marca': 0, 'banco': 0}
     for (ruta, cat, sub, paquete), dur, h in zip(entradas, durs, hashes):
         archivo = os.path.basename(ruta)
         if PROHIBIDO.search(archivo):
@@ -364,6 +368,9 @@ def main():
             descartes['corto'] += 1
             continue
         original = SITIOS.sub('', limpiar_original(archivo)).strip()
+        if BANCOS.search(archivo):
+            descartes['banco'] += 1
+            continue
         if DESCARGADOS.search(archivo) or any(re.search(r'\b(?:' + rx + ')', original.lower()) for rx, _ in EXCLUIDOS):
             descartes['marca'] += 1
             continue
@@ -441,7 +448,8 @@ def main():
             'Paquete de sonidos de Recorte: efectos aportados por el dueño del proyecto (dos carpetas: «SFX Pack» y «SFX Rensei uses the\n'
             'most»). Los archivos originales no traían licencia ni autor: su origen y sus derechos NO están verificados (a diferencia de\n'
             'los de python/sonidos/, que son todos CC0). El dueño del proyecto (erik) afirma que todos son libres de licencia; no hay documento\n'
-            'que lo compruebe. Se dejaron fuera los sonidos de marcas, juegos, series y memes y los bajados de YouTube con convertidores.\n'
+            'que lo compruebe. Se dejaron fuera los sonidos de marcas, juegos, series y memes, los bajados de YouTube con convertidores y los\n'
+            'de bancos de sonido comerciales (los que llevan el código del banco en el nombre del archivo).\n'
             'Se pasaron a MP3 mono (scripts/biblioteca-paquetes.py); los nombres y categorías están en catalogo.json.\n'
         )
     # Solo se reemplaza lo anterior si salió (casi) todo: cada conversión fallida se cuenta y más de un 2 % cancela.
