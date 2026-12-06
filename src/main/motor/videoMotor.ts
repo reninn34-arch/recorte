@@ -372,10 +372,17 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
   // entrega a FFmpeg.
   const enVuelo: Promise<Uint8Array | null>[] = []
   let entregando: Promise<void> = Promise.resolve()
+  let trozosPendientes = 0
+  let falloEscritura: Error | null = null
   const entregarUno = async () => {
     const cuadro = await enVuelo.shift()!
-    // Con el codificador de la tarjeta no vuelve ningún cuadro: lo que sale es H.264, y va solo a FFmpeg.
-    if (!cuadro) return
+    // Con el codificador de la tarjeta no vuelve ningún cuadro: lo que sale es H.264, y va solo a FFmpeg. Si una escritura
+    // falló, se corta ya; y si FFmpeg va atrasado, se espera a que reciba lo pendiente (la memoria no crece sin límite).
+    if (!cuadro) {
+      if (falloEscritura) throw falloEscritura
+      if (trozosPendientes > MAX_TROZOS_PENDIENTES) await entregando
+      return
+    }
     if (cuadro.length !== bytesCuadro) throw new Error('El motor devolvió un cuadro de otro tamaño.')
     await entregando
     entregando = escribir(cuadro)
@@ -384,7 +391,14 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
   try {
     if (gpu) {
       const codec = await pintor.abrirCodificador!(gpu, (datos) => {
-        entregando = entregando.then(() => escribir(datos))
+        trozosPendientes += datos.length
+        entregando = entregando
+          .then(() => escribir(datos))
+          .catch((e) => {
+            falloEscritura ??= e instanceof Error ? e : new Error(String(e))
+            throw e
+          })
+          .finally(() => (trozosPendientes -= datos.length))
         entregando.catch(() => {})
       })
       if (!codec) throw new Error('La tarjeta gráfica no pudo abrir el codificador.')
@@ -461,6 +475,9 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
   const codigo = await cerrado
   if (codigo !== 0) throw new Error(errorFfmpeg.trim() || `FFmpeg terminó con código ${codigo}.`)
 }
+
+/** Cuánto H.264 puede esperar a que FFmpeg lo reciba antes de frenar los cuadros (unos MB: son pocos segundos de video). */
+const MAX_TROZOS_PENDIENTES = 8 * 1024 * 1024
 
 /** Cuántos cuadros se piden a la tarjeta antes de esperar el primero. */
 const EN_VUELO = 3

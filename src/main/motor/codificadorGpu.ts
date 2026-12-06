@@ -43,6 +43,8 @@ const COLORES: [number, number, number][] = [
   [100, 90, 200],
   [180, 150, 100]
 ]
+/** Cuántos cuadros se codifican en la comprobación. */
+const CUADROS_PRUEBA = 8
 /** Cuánto puede alejarse lo que sale de lo que entró (el codificador comprime: en un color plano son uno o dos puntos). */
 const TOLERANCIA = 6
 
@@ -119,9 +121,11 @@ export function codificadorGpuListo(cfg: ConfigCodificador): Promise<boolean> {
     try {
       pintor = await abrirPintorMotor()
       if (!pintor.probarCodificador) return false
-      const r = await pintor.probarCodificador(cfg, COLORES)
+      // Pocos cuadros: a 4K, cientos de cuadros decodificados ocuparían gigas en la memoria de la app.
+      const prueba = { ...cfg, claveCada: CUADROS_PRUEBA }
+      const r = await pintor.probarCodificador(prueba, COLORES)
       if (!r) return false
-      const problema = await revisarPrueba(r.datos, cfg)
+      const problema = await revisarPrueba(r.datos, prueba)
       if (problema) {
         console.warn(`[motor] el codificador de la tarjeta no sirve (${r.codec}): ${problema}`)
         return false

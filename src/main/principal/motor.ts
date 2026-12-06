@@ -1,5 +1,5 @@
 import { BrowserWindow, ipcMain, type IpcMainEvent } from 'electron'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Escena } from '../../shared/motor/escena'
@@ -48,11 +48,25 @@ async function abrirPintor(): Promise<PintorMotor> {
     else o.rechazar(new Error(`El codificador de la tarjeta falló: ${error ?? 'sin motivo'}`))
   }
   ipcMain.on('motor:cod', alCodificar)
+  // Si el codificador deja de contestar (con la ventana abierta), la orden falla y la exportación sigue por el camino de siempre.
   const ordenar = <T>(tipo: string, ...args: unknown[]) =>
     new Promise<T>((resolver, rechazar) => {
       if (ventana.isDestroyed()) return rechazar(new Error('Se cerró el motor.'))
       const id = siguienteOrden++
-      ordenes.set(id, { resolver: resolver as (v: unknown) => void, rechazar })
+      const reloj = setTimeout(() => {
+        ordenes.delete(id)
+        rechazar(new Error(`El codificador de la tarjeta no contestó (${tipo}).`))
+      }, tipo === 'probar' ? 30_000 : 120_000)
+      ordenes.set(id, {
+        resolver: (v) => {
+          clearTimeout(reloj)
+          resolver(v as T)
+        },
+        rechazar: (e) => {
+          clearTimeout(reloj)
+          rechazar(e)
+        }
+      })
       wc.send('motor:cod-orden', id, tipo, ...args)
     })
   const listo = new Promise<void>((resolver, rechazar) => {
@@ -68,8 +82,8 @@ async function abrirPintor(): Promise<PintorMotor> {
     }, 20_000)
   })
   // Desde un archivo y no desde una URL «data:»: WebCodecs (VideoEncoder) solo existe en una página de contexto seguro.
-  const carpeta = join(tmpdir(), 'recorte-motor')
-  mkdirSync(carpeta, { recursive: true })
+  // En una carpeta nueva y privada (solo de este usuario) y no en una ruta fija de la carpeta temporal compartida.
+  const carpeta = mkdtempSync(join(tmpdir(), 'recorte-motor-'))
   const pagina = join(carpeta, 'motor.html')
   writeFileSync(pagina, '<!doctype html><title>motor</title>', 'utf8')
   await ventana.loadFile(pagina)
@@ -81,6 +95,7 @@ async function abrirPintor(): Promise<PintorMotor> {
     pendientes.clear()
     for (const o of ordenes.values()) o.rechazar(new Error('Se cerró el motor.'))
     ordenes.clear()
+    rmSync(carpeta, { recursive: true, force: true })
     if (!ventana.isDestroyed()) ventana.destroy()
   }
   ventana.on('closed', () => cerrar())

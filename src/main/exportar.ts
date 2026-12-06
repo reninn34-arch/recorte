@@ -1367,9 +1367,10 @@ async function exportarTimelineAhora(
     // Con el motor: FFmpeg recibe la imagen pintada por su entrada estándar mientras exporta. Si el motor falla, se
     // corta y se exporta otra vez sin él.
     let falloMotor: unknown = null
+    let productor: Promise<void> = Promise.resolve()
     if (motor) {
       hijo.stdin.on('error', () => {})
-      pintarVideoMotor({ ...motor, ...(gpu ? { gpu } : {}), salida: hijo.stdin }).catch((e) => {
+      productor = pintarVideoMotor({ ...motor, ...(gpu ? { gpu } : {}), salida: hijo.stdin }).catch((e) => {
         falloMotor = e
         // Sin esperar a que FFmpeg cierre por su cuenta (con la entrada abierta, se quedaría esperando cuadros).
         hijo.stdin.destroy()
@@ -1408,9 +1409,15 @@ async function exportarTimelineAhora(
       if (falloMotor || (gpu && codigo !== 0)) {
         console.warn(gpu ? '[motor] no pude codificar con la tarjeta; el motor pinta y FFmpeg codifica:' : '[motor] no pude pintar con el motor; exporto como siempre:', falloMotor ?? error.trim())
         for (const ruta of Object.values(capasTexto)) rmSync(ruta, { force: true })
-        rmSync(salida, { force: true })
+        // Si el motor falló, FFmpeg dejó un MP4 a medias; si fue FFmpeg, el archivo puede ser una exportación anterior y la
+        // segunda vuelta lo reemplaza de todos modos.
+        if (falloMotor) rmSync(salida, { force: true })
+        // Antes de la segunda vuelta, el motor de esta (su ventana y sus lectores) tiene que haber terminado.
         // Si fue la tarjeta, la segunda vuelta sigue pintando con el motor; si fue el motor, va todo por FFmpeg.
-        void exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, !gpu, true).then(terminar)
+        void productor.then(
+          () => exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, !gpu, true).then(terminar),
+          () => exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, !gpu, true).then(terminar)
+        )
         return
       }
       for (const ruta of Object.values(capasTexto)) rmSync(ruta, { force: true })
