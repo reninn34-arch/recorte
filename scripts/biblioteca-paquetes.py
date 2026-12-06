@@ -190,9 +190,9 @@ FRASES = {
     ('wind', 'chimes'): 'campanillas de viento', ('swiss', 'army'): 'navaja suiza', ('boxing', 'bell'): 'campana de boxeo'
 }
 
-# Nombres con marca, juego o sitio de descargas: se sustituyen por uno descriptivo y neutro (el dueño del proyecto afirma que
-# todos los sonidos son libres de licencia; aun así el catálogo no lleva nombres de marcas). Primera que coincide.
-NEUTROS = [
+# Sonidos de marcas, juegos, series o memes (por su nombre): no se incluyen (decisión del dueño del proyecto, para no infringir
+# derechos de autor). La segunda columna solo indica de qué es cada patrón.
+EXCLUIDOS = [
     (r'mario.*jump', 'Salto retro'), (r'mario.*di(e|es)\b', 'Derrota retro'), (r'mario.*coin', 'Moneda retro'),
     (r'gta.*(wasted|busted)|ah shit here we go', 'Derrota de videojuego'), (r'mission passed', 'Misión cumplida'),
     (r'among us.*emergency', 'Botón de emergencia'), (r'among us.*kill', 'Eliminación'), (r'among us.*report', 'Aviso de cuerpo'),
@@ -217,6 +217,8 @@ NEUTROS = [
 ]
 # Restos de sitios de descargas al principio del nombre («y 2mate com …», «yt 1s com …»).
 SITIOS = re.compile(r'^(?:y\s+2mate\s+(?:com|is)|yt\s+1s\s+com)\s+', re.I)
+# Archivos bajados de YouTube con un convertidor (por el nombre del archivo): no se incluyen.
+DESCARGADOS = re.compile(r'2mate|yt-?1s|ytmp3|y2mate|savefrom', re.I)
 
 # Palabras que sobran en el nombre (de dónde se bajó, la marca del banco de sonidos…).
 SOBRAN = {
@@ -349,7 +351,7 @@ def main():
         hashes = list(pool.map(lambda e: md5(e[0]), entradas))
     vistos_md5, vistos_nombre = set(), set()
     elegidos = []
-    descartes = {'repetido': 0, 'largo': 0, 'corto': 0, 'nombre': 0}
+    descartes = {'repetido': 0, 'largo': 0, 'corto': 0, 'nombre': 0, 'marca': 0}
     for (ruta, cat, sub, paquete), dur, h in zip(entradas, durs, hashes):
         archivo = os.path.basename(ruta)
         if PROHIBIDO.search(archivo):
@@ -362,7 +364,9 @@ def main():
             descartes['corto'] += 1
             continue
         original = SITIOS.sub('', limpiar_original(archivo)).strip()
-        neutro = next((n for r, n in NEUTROS if re.search(r'\b(?:' + r + ')', original.lower())), None)
+        if DESCARGADOS.search(archivo) or any(re.search(r'\b(?:' + rx + ')', original.lower()) for rx, _ in EXCLUIDOS):
+            descartes['marca'] += 1
+            continue
         if not original:
             original = 'Sonido'
         if paquete == 'Rensei':
@@ -374,13 +378,13 @@ def main():
             continue
         vistos_md5.add(h)
         vistos_nombre.add(clave_nombre)
-        elegidos.append({'ruta': ruta, 'categoria': cat, 'sub': sub, 'original': original, 'dur': dur, 'neutro': neutro})
+        elegidos.append({'ruta': ruta, 'categoria': cat, 'sub': sub, 'original': original, 'dur': dur})
     print(f'{len(elegidos)} se quedan; descartados: {descartes}')
 
     # Nombres: en español y, si se repite en su categoría, con número («Engranaje metal 3»).
     grupos = {}
     for e in elegidos:
-        e['base'] = e['neutro'] or traducir(e['original']) or e['original']
+        e['base'] = traducir(e['original']) or e['original']
         grupos.setdefault((e['categoria'], e['sub'], e['base'].lower()), []).append(e)
     for lista in grupos.values():
         for i, e in enumerate(lista, 1):
@@ -426,7 +430,7 @@ def main():
         item['duracion'] = dur
         # El nombre original (en inglés) para buscar; sin palabras de marca. Si queda vacío o igual, no se guarda.
         en = re.sub(r'\s+', ' ', MARCAS.sub('', e['original'])).strip()
-        if en and en.lower() != e['nombre'].lower() and not (e['neutro'] and en.lower() == e['original'].lower()):
+        if en and en.lower() != e['nombre'].lower():
             item['en'] = en
         catalogo.append(item)
     catalogo.sort(key=lambda x: (x['categoria'], x['sub'] if 'sub' in x else '', x['nombre']))
@@ -437,7 +441,7 @@ def main():
             'Paquete de sonidos de Recorte: efectos aportados por el dueño del proyecto (dos carpetas: «SFX Pack» y «SFX Rensei uses the\n'
             'most»). Los archivos originales no traían licencia ni autor: su origen y sus derechos NO están verificados (a diferencia de\n'
             'los de python/sonidos/, que son todos CC0). El dueño del proyecto (erik) afirma que todos son libres de licencia; no hay documento\n'
-            'que lo compruebe. Los nombres de marcas, juegos y sitios de descargas se cambiaron por nombres descriptivos.\n'
+            'que lo compruebe. Se dejaron fuera los sonidos de marcas, juegos, series y memes y los bajados de YouTube con convertidores.\n'
             'Se pasaron a MP3 mono (scripts/biblioteca-paquetes.py); los nombres y categorías están en catalogo.json.\n'
         )
     # Solo se reemplaza lo anterior si salió (casi) todo: cada conversión fallida se cuenta y más de un 2 % cancela.
