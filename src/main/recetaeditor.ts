@@ -729,7 +729,7 @@ export async function proyectoDesdeReceta(
   const sonidos: SonidoTL[] = []
   for (const [i, x] of sonidosReceta.entries()) {
     // Los incluidos están en Recorte (las creaciones viejas los tenían copiados en kit/sonidos).
-    const id = typeof x.sonido === 'string' && /^[\w-]{1,30}$/.test(x.sonido) ? x.sonido : null
+    const id = typeof x.sonido === 'string' && /^[\w-]{1,41}$/.test(x.sonido) ? x.sonido : null
     const enRecorte = id ? rutaScriptPython(join('sonidos', `${id}.wav`)) : ''
     const incluido = id ? (existsSync(enRecorte) ? enRecorte : (rutaSonidoPaquete(id)?.ruta ?? dentro(trabajo, `kit/sonidos/${id}.wav`))) : null
     const ruta = incluido ?? dentro(trabajo, x.archivo)

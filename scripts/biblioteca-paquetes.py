@@ -23,6 +23,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DESTINO = os.path.join(RAIZ, 'python', 'sonidos-paquetes')
+# Se genera aquí y solo al terminar bien reemplaza a DESTINO (una regeneración fallida no borra lo que ya funcionaba).
+TEMPORAL = DESTINO + '.nuevo'
 FFMPEG = shutil.which('ffmpeg') or 'ffmpeg'
 FFPROBE = shutil.which('ffprobe') or 'ffprobe'
 MAX_SEG = 30.0
@@ -162,6 +164,24 @@ PALABRAS = {
     'grip': 'agarre', 'twist': 'giro', 'tie': 'atar', 'knot': 'nudo', 'funny': 'gracioso', 'ski': 'esquí', 'cock': 'gallo', 'dog': 'perro',
     'horn': 'bocina', 'mechanical': 'mecánico', 'prel': 'preliminar'
 }
+# Expresiones que no se traducen palabra por palabra («fire truck» no es «fuego camión»).
+FRASES = {
+    ('fire', 'truck'): 'camión de bomberos', ('fire', 'engine'): 'autobomba', ('fire', 'alarm'): 'alarma de incendio',
+    ('fire', 'extinguisher'): 'extintor', ('fire', 'department'): 'bomberos', ('police', 'car'): 'patrulla', ('police', 'siren'): 'sirena de policía',
+    ('door', 'bell'): 'timbre', ('doorbell',): 'timbre', ('light', 'switch'): 'interruptor de luz', ('cell', 'phone'): 'celular',
+    ('phone', 'call'): 'llamada', ('pay', 'phone'): 'teléfono público', ('time', 'bomb'): 'bomba de tiempo', ('hot', 'dog'): 'perrito caliente',
+    ('video', 'game'): 'videojuego', ('game', 'over'): 'fin del juego', ('power', 'up'): 'potenciador', ('power', 'down'): 'apagado de energía',
+    ('sci', 'fi'): 'ciencia ficción', ('car', 'horn'): 'claxon', ('air', 'horn'): 'bocina de aire', ('fog', 'horn'): 'sirena de niebla',
+    ('foot', 'steps'): 'pasos', ('ice', 'cream'): 'helado', ('machine', 'gun'): 'ametralladora', ('hand', 'gun'): 'pistola',
+    ('heart', 'beat'): 'latido', ('typing', 'machine'): 'máquina de escribir', ('cash', 'register'): 'caja registradora',
+    ('slot', 'machine'): 'tragamonedas', ('washing', 'machine'): 'lavadora', ('sewing', 'machine'): 'máquina de coser',
+    ('garbage', 'truck'): 'camión de basura', ('dump', 'truck'): 'camión volquete', ('ice', 'cube'): 'cubito de hielo',
+    ('light', 'bulb'): 'bombilla', ('door', 'knock'): 'toque en la puerta', ('door', 'slam'): 'portazo', ('glass', 'break'): 'vidrio roto',
+    ('water', 'drop'): 'gota de agua', ('rain', 'drop'): 'gota de lluvia', ('train', 'horn'): 'bocina de tren', ('ship', 'horn'): 'sirena de barco',
+    ('bike', 'bell'): 'timbre de bici', ('bicycle', 'bell'): 'timbre de bici', ('wind', 'chime'): 'campanilla de viento',
+    ('wind', 'chimes'): 'campanillas de viento', ('swiss', 'army'): 'navaja suiza', ('boxing', 'bell'): 'campana de boxeo'
+}
+
 # Palabras que sobran en el nombre (de dónde se bajó, la marca del banco de sonidos…).
 SOBRAN = {
     'sound', 'sounds', 'effect', 'effects', 'sfx', 'hd', 'free', 'download', 'no', 'copyright', 'mp3', 'wav', 'i', 'audio',
@@ -210,7 +230,24 @@ def limpiar_original(archivo):
 
 def traducir(original):
     palabras = []
-    for p in original.split():
+    crudas = original.split()
+    # Primero las expresiones de 2 o 3 palabras («Fire Truck» → «camión de bomberos»).
+    salida = []
+    i = 0
+    while i < len(crudas):
+        for n in (3, 2, 1):
+            clave = tuple(w.lower() for w in crudas[i:i + n])
+            if len(clave) == n and clave in FRASES:
+                salida.append(('\0', FRASES[clave]))
+                i += n
+                break
+        else:
+            salida.append(('', crudas[i]))
+            i += 1
+    for marca, p in salida:
+        if marca:
+            palabras.append(p)
+            continue
         # Lo que no se traduce conserva sus mayúsculas si son siglas (MGS, XP); si no, va en minúscula.
         t = PALABRAS.get(p.lower(), p if (p.isupper() and len(p) <= 4) or p[:1].isdigit() else p.lower())
         if t and t not in palabras[-1:]:
@@ -323,17 +360,17 @@ def main():
         usados.add(id_)
         e['id'] = id_
 
-    if os.path.isdir(DESTINO):
-        shutil.rmtree(DESTINO)
-    os.makedirs(DESTINO)
+    if os.path.isdir(TEMPORAL):
+        shutil.rmtree(TEMPORAL)
+    os.makedirs(TEMPORAL)
 
     def convertir(e):
         r = ejecutar([
             FFMPEG, '-v', 'error', '-y', '-i', e['ruta'], '-vn', '-ac', '1', '-ar', '44100',
             '-af', 'silenceremove=start_periods=1:start_threshold=-55dB:start_silence=0.02', '-c:a', 'libmp3lame', '-q:a', '5',
-            os.path.join(DESTINO, e['id'] + '.mp3')
+            os.path.join(TEMPORAL, e['id'] + '.mp3')
         ])
-        return r.returncode == 0 and os.path.exists(os.path.join(DESTINO, e['id'] + '.mp3'))
+        return r.returncode == 0 and os.path.exists(os.path.join(TEMPORAL, e['id'] + '.mp3'))
 
     with ThreadPoolExecutor(8) as pool:
         ok = list(pool.map(convertir, elegidos))
@@ -342,9 +379,9 @@ def main():
         if not bien:
             print('No se pudo convertir:', e['ruta'])
             continue
-        dur = round(duracion(os.path.join(DESTINO, e['id'] + '.mp3')), 2)
+        dur = round(duracion(os.path.join(TEMPORAL, e['id'] + '.mp3')), 2)
         if dur < MIN_SEG:
-            os.remove(os.path.join(DESTINO, e['id'] + '.mp3'))
+            os.remove(os.path.join(TEMPORAL, e['id'] + '.mp3'))
             continue
         item = {'id': e['id'], 'nombre': e['nombre'], 'categoria': e['categoria']}
         if e['sub']:
@@ -354,15 +391,23 @@ def main():
             item['en'] = e['original']
         catalogo.append(item)
     catalogo.sort(key=lambda x: (x['categoria'], x['sub'] if 'sub' in x else '', x['nombre']))
-    with open(os.path.join(DESTINO, 'catalogo.json'), 'w', encoding='utf8') as f:
+    with open(os.path.join(TEMPORAL, 'catalogo.json'), 'w', encoding='utf8') as f:
         json.dump(catalogo, f, ensure_ascii=False, separators=(',', ':'))
-    with open(os.path.join(DESTINO, 'LICENCIAS.txt'), 'w', encoding='utf8') as f:
+    with open(os.path.join(TEMPORAL, 'LICENCIAS.txt'), 'w', encoding='utf8') as f:
         f.write(
             'Paquete de sonidos de Recorte: efectos aportados por el dueño del proyecto (dos carpetas: «SFX Pack» y «SFX Rensei uses the\n'
             'most»). Los archivos originales no traían licencia ni autor: su origen y sus derechos NO están verificados (a diferencia de\n'
             'los de python/sonidos/, que son todos CC0). Quien publique o reparta Recorte debe comprobar que puede hacerlo con cada uno.\n'
             'Se pasaron a MP3 mono (scripts/biblioteca-paquetes.py); los nombres y categorías están en catalogo.json.\n'
         )
+    # Solo se reemplaza lo anterior si salió (casi) todo: cada conversión fallida se cuenta y más de un 2 % cancela.
+    fallos = len(elegidos) - len(catalogo)
+    if not catalogo or fallos > len(elegidos) * 0.02:
+        shutil.rmtree(TEMPORAL, ignore_errors=True)
+        sys.exit(f'Falló la conversión de {fallos} de {len(elegidos)} sonidos: se conserva el paquete anterior.')
+    if os.path.isdir(DESTINO):
+        shutil.rmtree(DESTINO)
+    os.rename(TEMPORAL, DESTINO)
     total = sum(os.path.getsize(os.path.join(DESTINO, a)) for a in os.listdir(DESTINO))
     print(f'{len(catalogo)} sonidos, {total / 1e6:.1f} MB')
 
