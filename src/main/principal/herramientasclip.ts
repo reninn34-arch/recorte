@@ -5,7 +5,7 @@ import { basename, extname, join } from 'node:path'
 import { ANIMAR_CAPA, duracionesDeMedios, duracionTimeline, fuenteEnClip, normalizarTimeline, type Timeline, tramos, zonaEn } from '../../shared/timeline'
 import type { Project } from '../../shared/types'
 import { resolverBinario } from '../binarios'
-import { ejecutar } from '../crear'
+import { ejecutar, ejecutarSinShell } from '../crear'
 import { estabilizarTramo } from '../estabilizar'
 import { exportarTimeline } from '../exportar'
 import { duracionMedio } from '../ffmpeg'
@@ -59,7 +59,7 @@ export async function quitarFondo(id: string, medio: string): Promise<{ project:
  * Congelar cuadro (como «Insertar segmento congelado» de Premiere): el cuadro de un video en el segundo `segundo` de
  * su fuente sale como imagen a la biblioteca, para ponerlo como un clip quieto.
  */
-async function congelarCuadro(id: string, fuente: string, segundo: number): Promise<{ project: Project; medio: string }> {
+export async function congelarCuadro(id: string, fuente: string, segundo: number): Promise<{ project: Project; medio: string }> {
   const p = proyectos.abrir(id)
   if (!p) throw new Error('El proyecto ya no existe.')
   const ruta = fuente === 'principal' ? p.source.path : p.medios?.find((m) => m.id === fuente && m.tipo === 'video')?.ruta
@@ -67,11 +67,7 @@ async function congelarCuadro(id: string, fuente: string, segundo: number): Prom
   const carpeta = join(proyectos.carpeta(id), 'congelados')
   mkdirSync(carpeta, { recursive: true })
   const salida = join(carpeta, `cuadro-${Math.round(Math.max(0, segundo) * 1000)}-${randomUUID().slice(0, 6)}.png`)
-  const r = await ejecutar(
-    [`"${resolverBinario('ffmpeg') ?? 'ffmpeg'}"`, '-y', '-v', 'error', '-ss', Math.max(0, segundo).toFixed(3), '-i', `"${ruta}"`, '-frames:v', '1', `"${salida}"`],
-    carpeta,
-    60_000
-  )
+  const r = await ejecutarSinShell(resolverBinario('ffmpeg') ?? 'ffmpeg', ['-y', '-v', 'error', '-ss', Math.max(0, segundo).toFixed(3), '-i', ruta, '-frames:v', '1', salida], carpeta, 60_000)
   if (r.codigo !== 0 || !existsSync(salida)) throw new Error('No pude sacar ese cuadro del video.')
   const agregado = await agregarRutas(id, [salida])
   const nuevo = agregado.agregados[0]
@@ -181,67 +177,76 @@ export async function cambiarCielo(id: string, tl: Timeline, clipId: string, cie
   return { project, medio, inicio: r.inicio, duracion: r.duracion, clip: clipId }
 }
 
+/** Estabiliza el tramo que usa un clip: sale a la biblioteca un MP4 nuevo (el original no se toca). */
+export async function estabilizarClip(id: string, fuente: string, desde: number, hasta: number): Promise<{ project: Project; medio: string; desde: number }> {
+  const p = proyectos.abrir(id)
+  if (!p) throw new Error('El proyecto ya no existe.')
+  const ruta = fuente === 'principal' ? p.source.path : p.medios?.find((m) => m.id === fuente && m.tipo === 'video')?.ruta
+  if (!ruta) throw new Error('Solo se estabiliza un video.')
+  // Un poco de margen a cada lado: así el clip se puede alargar un poco después sin volver a estabilizar.
+  const a = Math.max(0, desde - 1)
+  const b = hasta + 1
+  const salida = await estabilizarTramo(ruta, a, b, join(proyectos.carpeta(id), 'estabilizados'), (f) =>
+    enviarProgreso({ id, fase: 'render', pct: f, texto: `Estabilizando ${Math.round(f * 100)} %` })
+  )
+  const agregado = await agregarRutas(id, [salida])
+  const nuevo = agregado.agregados[0]
+  if (!nuevo) throw new Error(`No pude agregar la toma estabilizada: ${agregado.fallos.join(', ')}`)
+  return { project: agregado.project, medio: nuevo, desde: a }
+}
+
+/** Lo que se pide para seguir una zona: el tramo del video (en su fuente), el segundo del que sale la caja y la caja. */
+export interface PedidoSeguir {
+  desde: number
+  hasta: number
+  en: number
+  x: number
+  y: number
+  ancho: number
+  alto: number
+}
+
+/** Sigue una zona (una cara que se mueve): su centro en cada momento del tramo, con OpenCV. */
+export async function seguirZona(id: string, fuente: string, q: PedidoSeguir): Promise<{ recorrido: { f: number; x: number; y: number }[]; perdido: number }> {
+  const p = proyectos.abrir(id)
+  if (!p) throw new Error('El proyecto ya no existe.')
+  const ruta = fuente === 'principal' ? p.source.path : p.medios?.find((m) => m.id === fuente && m.tipo === 'video')?.ruta
+  if (!ruta) throw new Error('Solo se sigue algo dentro de un video.')
+  const py = await buscarPython()
+  const script = rutaScriptPython('seguir.py')
+  if (!py || !existsSync(script)) throw new Error('Hace falta Python para seguir una zona (Ajustes › Sistema).')
+  const carpeta = join(proyectos.carpeta(id), 'seguimiento')
+  mkdirSync(carpeta, { recursive: true })
+  const salida = join(carpeta, `zona-${randomUUID().slice(0, 8)}.json`)
+  const arg = (n: string, v: unknown) => [`--${n}`, String(v)]
+  const r = await ejecutarSinShell(
+    py.cmd,
+    [...py.args, script, ruta, salida, ...arg('desde', q.desde), ...arg('hasta', q.hasta), ...arg('en', q.en), ...arg('x', q.x), ...arg('y', q.y), ...arg('ancho', q.ancho), ...arg('alto', q.alto)],
+    carpeta,
+    600_000
+  )
+  if (r.codigo !== 0 || !existsSync(salida)) {
+    const motivo = r.salida.trim().split('\n').filter(Boolean).pop() ?? ''
+    throw new Error(motivo && motivo.length < 300 ? motivo : 'No pude seguir esa zona.')
+  }
+  const datos = JSON.parse(readFileSync(salida, 'utf8')) as { recorrido: { f: number; x: number; y: number }[]; perdido: number }
+  rmSync(salida, { force: true })
+  return datos
+}
+
 /** Sus canales de la interfaz (y lo que arranca con ellos): una vez, al abrir la app. */
 export function registrarHerramientasClip(): void {
   // Estabilizar: el tramo que usa el clip sale estabilizado a la biblioteca (el original no se toca).
   ipcMain.handle('proyecto:estabilizar', async (_evento, id: unknown, fuente: unknown, desde: unknown, hasta: unknown) => {
     if (typeof id !== 'string' || typeof fuente !== 'string' || typeof desde !== 'number' || typeof hasta !== 'number' || !(hasta > desde)) throw new Error('Datos inválidos.')
-    const p = proyectos.abrir(id)
-    if (!p) throw new Error('El proyecto ya no existe.')
-    const ruta = fuente === 'principal' ? p.source.path : p.medios?.find((m) => m.id === fuente && m.tipo === 'video')?.ruta
-    if (!ruta) throw new Error('Solo se estabiliza un video.')
-    // Un poco de margen a cada lado: así el clip se puede alargar un poco después sin volver a estabilizar.
-    const a = Math.max(0, desde - 1)
-    const b = hasta + 1
-    const salida = await estabilizarTramo(ruta, a, b, join(proyectos.carpeta(id), 'estabilizados'), (f) =>
-      enviarProgreso({ id, fase: 'render', pct: f, texto: `Estabilizando ${Math.round(f * 100)} %` })
-    )
-    const agregado = await agregarRutas(id, [salida])
-    const nuevo = agregado.agregados[0]
-    if (!nuevo) throw new Error(`No pude agregar la toma estabilizada: ${agregado.fallos.join(', ')}`)
-    return { project: agregado.project, medio: nuevo, desde: a }
+    return estabilizarClip(id, fuente, desde, hasta)
   })
   // Seguir una zona tapada (una cara que se mueve): su centro en cada momento del tramo, con OpenCV.
   ipcMain.handle('proyecto:seguir-zona', async (_evento, id: unknown, fuente: unknown, pedido: unknown) => {
     const q = (pedido ?? {}) as { desde?: unknown; hasta?: unknown; en?: unknown; x?: unknown; y?: unknown; ancho?: unknown; alto?: unknown }
     const nums = [q.desde, q.hasta, q.en, q.x, q.y, q.ancho, q.alto]
     if (typeof id !== 'string' || typeof fuente !== 'string' || !nums.every((v) => typeof v === 'number' && Number.isFinite(v))) throw new Error('Datos inválidos.')
-    const p = proyectos.abrir(id)
-    if (!p) throw new Error('El proyecto ya no existe.')
-    const ruta = fuente === 'principal' ? p.source.path : p.medios?.find((m) => m.id === fuente && m.tipo === 'video')?.ruta
-    if (!ruta) throw new Error('Solo se sigue algo dentro de un video.')
-    const py = await buscarPython()
-    const script = rutaScriptPython('seguir.py')
-    if (!py || !existsSync(script)) throw new Error('Hace falta Python para seguir una zona (Ajustes › Sistema).')
-    const carpeta = join(proyectos.carpeta(id), 'seguimiento')
-    mkdirSync(carpeta, { recursive: true })
-    const salida = join(carpeta, `zona-${randomUUID().slice(0, 8)}.json`)
-    const cita = (x: string) => (/[\s"]/.test(x) ? `"${x}"` : x)
-    const arg = (n: string, v: unknown) => [`--${n}`, String(v)]
-    const r = await ejecutar(
-      [
-        [py.cmd, ...py.args].map(cita).join(' '),
-        cita(script),
-        cita(ruta),
-        cita(salida),
-        ...arg('desde', q.desde),
-        ...arg('hasta', q.hasta),
-        ...arg('en', q.en),
-        ...arg('x', q.x),
-        ...arg('y', q.y),
-        ...arg('ancho', q.ancho),
-        ...arg('alto', q.alto)
-      ],
-      carpeta,
-      600_000
-    )
-    if (r.codigo !== 0 || !existsSync(salida)) {
-      const motivo = r.salida.trim().split('\n').filter(Boolean).pop() ?? ''
-      throw new Error(motivo && motivo.length < 300 ? motivo : 'No pude seguir esa zona.')
-    }
-    const datos = JSON.parse(readFileSync(salida, 'utf8')) as { recorrido: { f: number; x: number; y: number }[]; perdido: number }
-    rmSync(salida, { force: true })
-    return datos
+    return seguirZona(id, fuente, q as PedidoSeguir)
   })
   // Anidar: los clips elegidos se renderizan en un solo video (con su color, sus efectos y su sonido) que entra a la
   // biblioteca; el editor pone ese clip en su lugar y guarda los de dentro para desanidar.

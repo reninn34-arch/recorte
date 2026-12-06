@@ -52,6 +52,7 @@ const PRUEBAS = [
   'subtitulos-audio',
   // El agente, el MCP y los estilos.
   'mcp',
+  'agente-ops',
   'mcp-puerto',
   'adaptadores',
   'habilidades',

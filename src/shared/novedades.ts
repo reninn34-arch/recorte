@@ -40,6 +40,23 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.7.3',
+    fecha: '2026-12-06',
+    resumen: 'El agente maneja casi todo el editor: chroma key, tapar zonas, rampas, audio fino, estabilizar y exportar con todas las opciones.',
+    novedades: [
+      {
+        icono: 'sparkles',
+        titulo: 'El agente llega a más del editor',
+        texto: 'Ahora puede poner chroma key, difuminar o tapar zonas (y hacer que sigan lo que tapan), hacer rampas de velocidad, ajustar el audio (voz, ecualizador, compresor y volumen con claves), usar color por zonas, capas de ajuste y marcadores, pasar un clip a Encima, congelar un cuadro, estabilizar y cargar un LUT.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Exportar completo desde el agente',
+        texto: 'Al pedirle que exporte, elige resolución, calidad, volumen para redes, solo un tramo o solo el audio, igual que en el panel de exportar.'
+      }
+    ]
+  },
+  {
     version: '0.7.1',
     fecha: '2026-12-05',
     resumen: 'Separar el audio también funciona en los videos de las pistas Encima y Debajo.',

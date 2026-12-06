@@ -1,13 +1,13 @@
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, extname, join } from 'node:path'
 import { aplicarOperaciones, describirTimelineParaAgente, OPERACIONES_DOC, validarOperaciones, type OperacionTL } from '../shared/chat'
-import type { EstadoUso, RenderResultado, TranscripcionResultado } from '../shared/api'
+import type { EstadoUso, OpcionesExport, RenderResultado, TranscripcionResultado } from '../shared/api'
 import { COSTO_CLIP, ID_SEGURO, MAX_CLIPS_VEO, textoMuestra, VOCES_GEMINI, type Creacion, type PeticionCreacion } from '../shared/creacion'
 import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, MODELO_EDITAR_VIDEO, MODELOS_IMAGEN, modelosVideoVigentes, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
-import { tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
+import { cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
 import type { Project } from '../shared/types'
 import { prepararGraficos, type Grafico } from '../shared/grafico'
 import { ESTILOS } from '../shared/estilos'
@@ -43,7 +43,7 @@ export interface ContextoMcp {
   ingerir: (ruta: string) => Promise<{ project: Project }>
   agregarRutas: (id: string, rutas: string[]) => Promise<{ project: Project; agregados: string[]; fallos: string[] }>
   transcribir: (id: string) => Promise<TranscripcionResultado>
-  exportar: (id: string, timeline: Timeline, opciones: { formato: 'original' | 'vertical'; subtitulos: boolean }) => Promise<RenderResultado>
+  exportar: (id: string, timeline: Timeline, opciones: OpcionesExport) => Promise<RenderResultado>
   /** Copia un efecto de sonido incluido al proyecto. */
   copiarSonido: (id: string, sonido: string) => Promise<{ archivo: string; duracion: number; nombre: string } | null>
   /** El proyecto cambió por fuera: la interfaz lo recoge (si está abierto, como un paso de deshacer). */
@@ -54,6 +54,17 @@ export interface ContextoMcp {
   abrirEnApp: (id: string) => void
   /** Dibuja un gráfico editable a un PNG de la biblioteca: su medio y el ancho de capa a su tamaño de diseño. */
   dibujarGrafico?: (id: string, grafico: Grafico, letras?: LetraTL[]) => Promise<{ project: Project; medio: string; ancho: number; grafico: Grafico }>
+  /** Las herramientas de un clip que corren en el equipo: congelar un cuadro, estabilizar, seguir una zona y cargar un LUT. */
+  clip?: {
+    /** El cuadro de un video en un segundo de su fuente, como imagen de la biblioteca. */
+    congelar: (id: string, fuente: string, segundo: number) => Promise<{ project: Project; medio: string }>
+    /** El tramo de un video estabilizado, como video nuevo de la biblioteca (`desde`: dónde empieza dentro del original). */
+    estabilizar: (id: string, fuente: string, desde: number, hasta: number) => Promise<{ project: Project; medio: string; desde: number }>
+    /** Sigue una zona por el tramo: su centro en cada momento (y qué parte del tramo la perdió, de 0 a 1). */
+    seguirZona: (id: string, fuente: string, pedido: { desde: number; hasta: number; en: number; x: number; y: number; ancho: number; alto: number }) => Promise<{ recorrido: { f: number; x: number; y: number }[]; perdido: number }>
+    /** Copia un LUT .cube al proyecto. */
+    cargarLut: (id: string, ruta: string) => { ok: true; lut: { archivo: string; nombre: string; intensidad: number } } | { ok: false; error: string }
+  }
   /** Quita el fondo liso de una imagen de la biblioteca y la agrega como medio nuevo. */
   quitarFondo: (id: string, medio: string) => Promise<{ project: Project; medio: string }>
   /** Las piezas animadas (HyperFrames) y animar una con sus datos: devuelve su medio para ponerla como capa. */
@@ -113,7 +124,7 @@ export const INSTRUCCIONES_MCP = `Recorte es un editor de video de escritorio qu
 Con estas herramientas ves y editas sus proyectos: lo que cambias aparece al momento en su editor,
 y el usuario lo puede retocar a mano o deshacerlo con Ctrl+Z. Empieza con listar_proyectos y
 ver_proyecto; usa ver_cuadro para mirar cómo queda un momento antes y después de cambiarlo.
-Exportar escribe un MP4 en su carpeta de Videos. Habla con el usuario en español.
+Exportar escribe un MP4 (o solo el audio) en su carpeta de Videos, con las opciones del panel de exportar. Habla con el usuario en español.
 Antes de editar material del usuario, o si pide «edítalo como este video», usa analizar_video: separa
 el video en tomas y dice cómo es cada una (cámara, encuadre, origen, fallos, ritmo de la música).
 
@@ -1017,22 +1028,199 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     },
     {
       nombre: 'exportar',
-      descripcion: 'Exporta la timeline del proyecto a MP4 (en la carpeta de Videos del usuario) y devuelve la ruta. Puede tardar un par de minutos.',
+      descripcion:
+        'Exporta la timeline del proyecto a MP4 (en la carpeta de Videos del usuario) y devuelve la ruta. Puede tardar un par de minutos. ' +
+        'Como el panel de exportar: formato, resolución, calidad, volumen para redes, solo un tramo o solo el audio (WAV o MP3, sin video).',
       esquema: {
         type: 'object',
         properties: {
           proyecto: proyectoArg,
           formato: { type: 'string', enum: ['original', 'vertical'], description: '«vertical» recorta un video horizontal a 9:16. Por defecto, el formato original.' },
-          subtitulos: { type: 'boolean', description: 'Quemar subtítulos de lo que se dice (necesita la transcripción).' }
+          subtitulos: { type: 'boolean', description: 'Quemar subtítulos de lo que se dice (necesita la transcripción).' },
+          resolucion: { type: 'string', enum: ['original', '1080', '720'], description: 'El lado corto del video: el del material (por defecto), 1080 o 720 (solo achica).' },
+          calidad: { type: 'string', enum: ['alta', 'normal', 'ligera'], description: 'Alta (archivo grande), normal (por defecto) o ligera (para mandar rápido).' },
+          normalizar: { type: 'boolean', description: 'Deja el volumen a la medida de las redes (−14 LUFS).' },
+          desde: { type: 'number', description: 'Exportar solo un tramo: segundo de la timeline donde empieza (con "hasta").' },
+          hasta: { type: 'number', description: 'Segundo de la timeline donde termina el tramo.' },
+          solo_audio: { type: 'string', enum: ['wav', 'mp3'], description: 'Solo el sonido de la mezcla final (WAV sin pérdida o MP3 liviano), sin video.' }
         },
         required: ['proyecto']
       },
       correr: async (args, sesion) => {
         const p = buscar(args.proyecto)
-        const r = await ctx.exportar(p.id, timelineDe(p), { formato: args.formato === 'vertical' ? 'vertical' : 'original', subtitulos: args.subtitulos === true })
+        const nums = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+        const desde = nums(args.desde) === undefined ? undefined : Math.max(0, nums(args.desde)!)
+        const hasta = nums(args.hasta)
+        if ((desde !== undefined || hasta !== undefined) && !(desde !== undefined && hasta !== undefined && hasta - desde >= 0.1)) return fallo('Para exportar un tramo hacen falta "desde" y "hasta", con al menos 0,1 s entre los dos.')
+        const opcionesExport: OpcionesExport = {
+          formato: args.formato === 'vertical' ? 'vertical' : 'original',
+          subtitulos: args.subtitulos === true,
+          ...(desde !== undefined && hasta !== undefined ? { desde, hasta } : {}),
+          ...(args.resolucion === '1080' || args.resolucion === '720' ? { resolucion: args.resolucion } : {}),
+          ...(args.calidad === 'alta' || args.calidad === 'ligera' ? { calidad: args.calidad } : {}),
+          ...(args.normalizar === true ? { normalizar: true } : {}),
+          ...(args.solo_audio === 'wav' || args.solo_audio === 'mp3' ? { soloAudio: args.solo_audio } : {})
+        }
+        const r = await ctx.exportar(p.id, timelineDe(p), opcionesExport)
         if (!r.ok || !r.output) return fallo(r.error ?? 'No pude exportarlo.')
         if (r.project) ctx.avisarCambio(r.project, sesion.cliente)
         return ok(`Listo: ${r.output}`)
+      }
+    },
+    {
+      nombre: 'congelar_cuadro',
+      descripcion:
+        'Congela un cuadro: saca el cuadro de un video en un segundo de la timeline y lo guarda como imagen en la biblioteca (devuelve su id). ' +
+        'Después se pone como capa quieta con editar_timeline (anadir_capa con ese medio) para hacer una pausa en la imagen.',
+      esquema: {
+        type: 'object',
+        properties: { proyecto: proyectoArg, segundo: { type: 'number', description: 'Segundo de la timeline del cuadro que se congela.' } },
+        required: ['proyecto', 'segundo']
+      },
+      correr: async (args, sesion) => {
+        if (!ctx.clip) return fallo('Esta versión de Recorte no congela cuadros.')
+        const p = buscar(args.proyecto)
+        const segundo = typeof args.segundo === 'number' && Number.isFinite(args.segundo) ? args.segundo : null
+        if (segundo === null) return fallo('Falta «segundo».')
+        const u = ubicar(timelineDe(p), segundo)
+        if (!u || u.clip.fuente === FUENTE_NEGRO) return fallo('En ese segundo no hay un video del que sacar el cuadro.')
+        try {
+          const r = await ctx.clip.congelar(p.id, u.clip.fuente, u.tFuente)
+          ctx.avisarCambio(r.project, sesion.cliente)
+          return ok(`Cuadro congelado: la imagen ${r.medio} está en la biblioteca. Ponla con editar_timeline (anadir_capa con "medio":"${r.medio}", "ancho":1) donde quieras la pausa.`)
+        } catch (e) {
+          return fallo(e instanceof Error ? e.message : String(e))
+        }
+      }
+    },
+    {
+      nombre: 'estabilizar_clip',
+      descripcion:
+        'Estabiliza un clip de video con temblor (cámara en mano, como el estabilizador de Premiere): el tramo que usa el clip sale a la biblioteca estabilizado ' +
+        '(con los bordes un poco recortados) y el clip pasa a usarlo, con sus ajustes. El original no se toca. Tarda según lo largo del clip.',
+      esquema: {
+        type: 'object',
+        properties: { proyecto: proyectoArg, clip: { type: 'number', description: 'El número del clip (como sale en ver_proyecto).' } },
+        required: ['proyecto', 'clip']
+      },
+      correr: async (args, sesion) => {
+        if (!ctx.clip) return fallo('Esta versión de Recorte no estabiliza.')
+        const p = buscar(args.proyecto)
+        const n = typeof args.clip === 'number' ? Math.round(args.clip) : 0
+        const c = timelineDe(p).clips[n - 1]
+        if (!c) return fallo(`No existe el clip ${args.clip}.`)
+        if (c.fuente === FUENTE_NEGRO) return fallo('Ese clip es negro de relleno.')
+        if (c.zonas?.length) return fallo('Ese clip tiene zonas tapadas: estabilizar mueve y recorta la imagen y las zonas ya no caerían donde tapan. Quítalas antes (tapar con "quitar") y vuelve a ponerlas después.')
+        if (c.fuente !== 'principal' && p.medios?.find((m) => m.id === c.fuente)?.tipo !== 'video') return fallo('Solo se estabiliza un clip de video.')
+        try {
+          const r = await ctx.clip.estabilizar(p.id, c.fuente, c.entrada, c.salida)
+          const actual = ctx.proyectos.get(p.id) ?? p
+          const tlActual = timelineDe(actual)
+          const ahora = tlActual.clips.find((x) => x.id === c.id)
+          if (!ahora) {
+            ctx.avisarCambio(r.project, sesion.cliente)
+            return fallo('El clip ya no está en la timeline: la toma estabilizada quedó en la biblioteca.')
+          }
+          // El archivo estabilizado cubre el tramo de antes (con un segundo de margen): si el clip cambió, no cabría.
+          if (ahora.zonas?.length) {
+            ctx.avisarCambio(r.project, sesion.cliente)
+            return fallo('El clip recibió zonas tapadas mientras se estabilizaba: la toma estabilizada quedó en la biblioteca; quítalas y vuelve a pedirlo.')
+          }
+          if (ahora.fuente !== c.fuente || ahora.entrada < r.desde || ahora.salida > c.salida + 1) {
+            ctx.avisarCambio(r.project, sesion.cliente)
+            return fallo('El clip cambió mientras se estabilizaba: la toma estabilizada quedó en la biblioteca; vuelve a pedirlo.')
+          }
+          const tl = cambiarATramo(tlActual, c.id, r.medio, r.desde)
+          actual.timeline = tl
+          delete actual.timelinePendiente
+          actual.updatedAt = Date.now()
+          ctx.proyectos.save(actual)
+          ctx.avisarCambio(actual, sesion.cliente, true)
+          return ok(`Listo: el clip ${n} quedó estabilizado (con los bordes un poco recortados). El original sigue en la biblioteca.`)
+        } catch (e) {
+          return fallo(e instanceof Error ? e.message : String(e))
+        }
+      }
+    },
+    {
+      nombre: 'seguir_zona',
+      descripcion:
+        'Hace que una zona tapada (op «tapar» de editar_timeline: difuminar o tapar con negro una cara, una placa) SIGA lo que tapa mientras se mueve por el clip. ' +
+        'La zona tiene que estar puesta donde está lo que tapa AL EMPEZAR el clip. Tarda según lo largo del clip. Si la pierde, avisa en qué parte.',
+      esquema: {
+        type: 'object',
+        properties: {
+          proyecto: proyectoArg,
+          clip: { type: 'number', description: 'El número del clip.' },
+          zona: { type: 'number', description: 'El número de la zona del clip (por defecto, la 1; salen en ver_proyecto).' }
+        },
+        required: ['proyecto', 'clip']
+      },
+      correr: async (args, sesion) => {
+        if (!ctx.clip) return fallo('Esta versión de Recorte no sigue zonas.')
+        const p = buscar(args.proyecto)
+        const n = typeof args.clip === 'number' ? Math.round(args.clip) : 0
+        const k = (typeof args.zona === 'number' ? Math.round(args.zona) : 1) - 1
+        const c = timelineDe(p).clips[n - 1]
+        if (!c) return fallo(`No existe el clip ${args.clip}.`)
+        const z = c.zonas?.[k]
+        if (!z) return fallo(`El clip ${n} no tiene la zona ${k + 1}: ponla antes con editar_timeline («tapar»).`)
+        if (z.modo !== 'desenfoque' && z.modo !== 'negro') return fallo('Solo se siguen las zonas de difuminar o tapar con negro.')
+        try {
+          const base = zonaEn(z, c.entrada)
+          const r = await ctx.clip.seguirZona(p.id, c.fuente, { desde: c.entrada, hasta: c.salida, en: c.entrada, x: base.x, y: base.y, ancho: z.ancho, alto: z.alto })
+          const actual = ctx.proyectos.get(p.id) ?? p
+          const tl0 = timelineDe(actual)
+          const clip = tl0.clips.find((x) => x.id === c.id)
+          if (!clip?.zonas?.[k] || clip.fuente !== c.fuente || clip.entrada !== c.entrada || clip.salida !== c.salida) return fallo('El clip cambió mientras la seguía: vuelve a pedirlo.')
+          const ahora = clip.zonas[k]
+          if (ahora.x !== z.x || ahora.y !== z.y || ahora.ancho !== z.ancho || ahora.alto !== z.alto || ahora.modo !== z.modo) return fallo('La zona cambió mientras la seguía: vuelve a pedirlo.')
+          actual.timeline = cambiarZonas(tl0, c.id, clip.zonas.map((x, j) => (j === k ? { ...x, recorrido: r.recorrido } : x)))
+          delete actual.timelinePendiente
+          actual.updatedAt = Date.now()
+          ctx.proyectos.save(actual)
+          ctx.avisarCambio(actual, sesion.cliente, true)
+          return ok(r.perdido > 0.2 ? `La zona ${k + 1} del clip ${n} sigue lo que tapa, pero la perdí en el ${Math.round(r.perdido * 100)} % del clip (ahí se queda quieta, y ahí NO tapa). Revísala con ver_cuadro antes de exportar.` : `Listo: la zona ${k + 1} del clip ${n} sigue lo que tapa.`)
+        } catch (e) {
+          return fallo(e instanceof Error ? e.message : String(e))
+        }
+      }
+    },
+    {
+      nombre: 'cargar_lut',
+      descripcion:
+        'Pone un LUT de color (.cube, 3D) del equipo en un clip, o en todos: se copia al proyecto. Para cambiar la intensidad después o copiarlo a otros clips usa la op «lut» de editar_timeline.',
+      esquema: {
+        type: 'object',
+        properties: {
+          proyecto: proyectoArg,
+          ruta: { type: 'string', description: 'Ruta completa del archivo .cube.' },
+          clip: { type: 'number', description: 'El número del clip; sin él, todos.' },
+          intensidad: { type: 'number', description: '0 a 1 (por defecto 1).' }
+        },
+        required: ['proyecto', 'ruta']
+      },
+      correr: async (args, sesion) => {
+        if (!ctx.clip) return fallo('Esta versión de Recorte no carga LUTs.')
+        const p = buscar(args.proyecto)
+        const ruta = texto(args.ruta)
+        if (!ruta || !/\.cube$/i.test(ruta) || !existsSync(ruta)) return fallo('No encuentro ese LUT (tiene que ser un archivo .cube).')
+        const info = statSync(ruta)
+        if (!info.isFile() || info.size > 64 * 1024 * 1024) return fallo('Ese LUT no se puede usar: tiene que ser un archivo .cube de menos de 64 MB.')
+        const tl = timelineDe(p)
+        const n = typeof args.clip === 'number' ? Math.round(args.clip) : null
+        const destino = n === null ? null : tl.clips[n - 1]
+        if (n !== null && !destino) return fallo(`No existe el clip ${args.clip}.`)
+        const r = ctx.clip.cargarLut(p.id, ruta)
+        if (!r.ok) return fallo(r.error)
+        const intensidad = typeof args.intensidad === 'number' && Number.isFinite(args.intensidad) ? Math.max(0, Math.min(1, args.intensidad)) : 1
+        const actual = ctx.proyectos.get(p.id) ?? p
+        actual.timeline = ponerLut(timelineDe(actual), destino ? destino.id : null, { ...r.lut, intensidad })
+        delete actual.timelinePendiente
+        actual.updatedAt = Date.now()
+        ctx.proyectos.save(actual)
+        ctx.avisarCambio(actual, sesion.cliente, true)
+        return ok(`LUT «${r.lut.nombre}» puesto ${destino ? `en el clip ${n}` : 'en todos los clips'} al ${Math.round(intensidad * 100)} %.`)
       }
     },
     {
