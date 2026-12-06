@@ -89,7 +89,28 @@ import {
   cambiarCurva,
   type CanalCurva,
   type PuntoCurva,
-  ponerLut
+  ponerLut,
+  AJUSTES_DE_CAPA,
+  anadirAjusteCapa,
+  cambiarAjusteCapa,
+  borrarAjusteCapa,
+  cambiarZonas,
+  MAX_ZONAS,
+  normalizarCroma,
+  CROMA_INICIAL,
+  ponerClaveRampa,
+  quitarClaveRampa,
+  ponerClaveVolumen,
+  quitarClaveVolumen,
+  ponerMarcador,
+  cambiarMarcador,
+  borrarMarcador,
+  COLORES_MARCADOR,
+  clipACapa,
+  motivoClipNoPasaAEncima,
+  type AjusteDeCapa,
+  type ColorMarcador,
+  type ZonaTL
 } from './timeline'
 import { INSTRUCCIONES_CRITERIO } from './gustos'
 import type { TranscriptSegment } from './types'
@@ -102,7 +123,7 @@ import type { TranscriptSegment } from './types'
  */
 
 /** Lo que la op «color» puede cambiar de un clip (el color tipo Lumetri incluido). */
-const CAMPOS_COLOR = ['brillo', 'contraste', 'saturacion', 'desenfoque', 'sepia', 'tono', 'invertir', 'exposicion', 'altas', 'sombras', 'blancos', 'negros', 'temperatura', 'tinte'] as const
+const CAMPOS_COLOR = ['brillo', 'contraste', 'saturacion', 'desenfoque', 'sepia', 'tono', 'invertir', 'exposicion', 'altas', 'sombras', 'blancos', 'negros', 'temperatura', 'tinte', 'zonaMatiz', 'zonaAncho', 'zonaSuave', 'zonaGiro', 'zonaSat', 'zonaLuz'] as const
 /** Lo que la op «zoom» puede cambiar: la cámara, y transformar y recortar la imagen. */
 const CAMPOS_CAMARA = ['zoom', 'acercar', 'cx', 'cy', 'panx', 'pany', 'temblor', 'campo', 'foco', 'escala', 'posx', 'posy', 'giro', 'recorteIzq', 'recorteDer', 'recorteArr', 'recorteAba'] as const
 
@@ -204,7 +225,14 @@ export type OperacionTL =
   | { op: 'velocidad'; clip: number; velocidad: number }
   | { op: 'lut'; clip?: number; intensidad?: number; quitar?: boolean; de_clip?: number }
   | { op: 'curva'; clip?: number; canal: CanalCurva; puntos: PuntoCurva[] }
-  | { op: 'audio_clip'; clip: number; volumen?: number; entra?: number; sale?: number; limpio?: number }
+  | { op: 'audio_clip'; clip: number; volumen?: number; entra?: number; sale?: number; limpio?: number; realce?: number; graves?: number; medios?: number; agudos?: number; comprimir?: number }
+  | { op: 'clave_volumen'; clip: number; en: number; valor?: number; quitar?: boolean }
+  | { op: 'rampa'; clip: number; puntos?: { en: number; velocidad: number }[]; quitar?: boolean }
+  | { op: 'croma'; capa_n: number; color?: string; tolerancia?: number; suavizado?: number; derrame?: number; quitar?: boolean }
+  | { op: 'tapar'; clip: number; x?: number; y?: number; ancho?: number; alto?: number; modo?: 'desenfoque' | 'negro'; fuerza?: number; zona_n?: number; quitar?: boolean }
+  | { op: 'ajuste_capa'; ajuste_n?: number; inicio?: number; duracion?: number; ajustes?: Partial<Record<AjusteDeCapa, number>>; quitar?: boolean }
+  | { op: 'marcador'; en: number; nombre?: string; color?: ColorMarcador; quitar?: boolean }
+  | { op: 'clip_a_encima'; clip: number; pista?: number }
   | { op: 'clave'; clip: number; parametro: ParametroClave; en: number; valor?: number; quitar?: boolean }
   | { op: 'clave_capa'; capa_n: number; parametro: ParametroClaveCapa; en: number; valor?: number; quitar?: boolean; curva?: CurvaClave; bezier?: Bezier }
   | { op: 'clave_texto'; texto_n: number; parametro: ParametroClaveTexto; en: number; valor?: number; quitar?: boolean; curva?: CurvaClave; bezier?: Bezier }
@@ -656,8 +684,58 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
       }
       case 'audio_clip': {
         const c = num(x.clip)
-        const cambio = Object.fromEntries((['volumen', 'entra', 'sale', 'limpio'] as const).flatMap((k) => (num(x[k]) !== null ? [[k, num(x[k])!]] : [])))
+        const cambio = Object.fromEntries((['volumen', 'entra', 'sale', 'limpio', 'realce', 'graves', 'medios', 'agudos', 'comprimir'] as const).flatMap((k) => (num(x[k]) !== null ? [[k, num(x[k])!]] : [])))
         if (c !== null && Object.keys(cambio).length) ops.push({ op: 'audio_clip', clip: c, ...cambio })
+        break
+      }
+      case 'clave_volumen': {
+        const c = num(x.clip)
+        const en = num(x.en)
+        const valor = num(x.valor)
+        if (c !== null && en !== null && (valor !== null || x.quitar === true)) ops.push({ op: 'clave_volumen', clip: c, en, ...(valor !== null ? { valor } : {}), ...(x.quitar === true ? { quitar: true } : {}) })
+        break
+      }
+      case 'rampa': {
+        const c = num(x.clip)
+        const puntos = Array.isArray(x.puntos)
+          ? (x.puntos as Record<string, unknown>[]).flatMap((p) => (p && num(p.en) !== null && num(p.velocidad) !== null ? [{ en: num(p.en)!, velocidad: num(p.velocidad)! }] : []))
+          : []
+        if (c !== null && (puntos.length || x.quitar === true)) ops.push({ op: 'rampa', clip: c, ...(puntos.length ? { puntos } : {}), ...(x.quitar === true ? { quitar: true } : {}) })
+        break
+      }
+      case 'croma': {
+        const c = num(x.capa_n)
+        const color = typeof x.color === 'string' && /^#[0-9a-f]{6}$/i.test(x.color) ? x.color : undefined
+        const campos = (['tolerancia', 'suavizado', 'derrame'] as const).filter((k) => num(x[k]) !== null)
+        if (c !== null && (x.quitar === true || color || campos.length))
+          ops.push({ op: 'croma', capa_n: c, ...(color ? { color } : {}), ...Object.fromEntries(campos.map((k) => [k, num(x[k])!])), ...(x.quitar === true ? { quitar: true } : {}) })
+        break
+      }
+      case 'tapar': {
+        const c = num(x.clip)
+        if (c === null) break
+        const campos = (['x', 'y', 'ancho', 'alto', 'fuerza', 'zona_n'] as const).filter((k) => num(x[k]) !== null)
+        const modo = x.modo === 'negro' || x.modo === 'desenfoque' ? x.modo : undefined
+        if (x.quitar === true || campos.length || modo) ops.push({ op: 'tapar', clip: c, ...Object.fromEntries(campos.map((k) => [k, num(x[k])!])), ...(modo ? { modo } : {}), ...(x.quitar === true ? { quitar: true } : {}) })
+        break
+      }
+      case 'ajuste_capa': {
+        const ajustes = typeof x.ajustes === 'object' && x.ajustes ? Object.fromEntries(AJUSTES_DE_CAPA.filter((k) => num((x.ajustes as Record<string, unknown>)[k]) !== null).map((k) => [k, num((x.ajustes as Record<string, unknown>)[k])!])) : {}
+        const n = num(x.ajuste_n)
+        const inicio = num(x.inicio)
+        if (n === null && inicio === null) break
+        ops.push({ op: 'ajuste_capa', ...(n !== null ? { ajuste_n: n } : {}), ...(inicio !== null ? { inicio } : {}), ...(num(x.duracion) !== null ? { duracion: num(x.duracion)! } : {}), ...(Object.keys(ajustes).length ? { ajustes } : {}), ...(x.quitar === true ? { quitar: true } : {}) })
+        break
+      }
+      case 'marcador': {
+        const en = num(x.en)
+        const color = typeof x.color === 'string' && x.color in COLORES_MARCADOR ? (x.color as ColorMarcador) : undefined
+        if (en !== null) ops.push({ op: 'marcador', en, ...(typeof x.nombre === 'string' ? { nombre: x.nombre } : {}), ...(color ? { color } : {}), ...(x.quitar === true ? { quitar: true } : {}) })
+        break
+      }
+      case 'clip_a_encima': {
+        const c = num(x.clip)
+        if (c !== null) ops.push({ op: 'clip_a_encima', clip: c, ...(num(x.pista) !== null ? { pista: num(x.pista)! } : {}) })
         break
       }
       case 'lut': {
@@ -1233,6 +1311,163 @@ export function aplicarOperaciones(
         cambios.push(`Sonido del clip ${o.clip}: volumen ${Math.round(s.volumen * 100)} %${s.entra ? `, entra en ${s.entra} s` : ''}${s.sale ? `, sale en ${s.sale} s` : ''}${s.limpio ? `, ruido de fondo −${Math.round(s.limpio * 100)} %` : ''}`)
         break
       }
+      case 'clave_volumen': {
+        const d = clipEn(o.clip)
+        if (!d) {
+          fallos.push(`No existe el clip ${o.clip}.`)
+          break
+        }
+        if (o.en < d.entrada || o.en > d.salida) {
+          fallos.push(`El segundo ${o.en} (de la fuente) está fuera del clip ${o.clip} (${d.entrada.toFixed(1)}–${d.salida.toFixed(1)} s).`)
+          break
+        }
+        if (o.quitar) tl = quitarClaveVolumen(tl, d.id, o.en)
+        else if (o.valor !== undefined) tl = ponerClaveVolumen(tl, d.id, o.en, o.valor)
+        else break
+        cambios.push(o.quitar ? `Quité la clave de volumen del clip ${o.clip} en ${o.en} s` : `Volumen del clip ${o.clip} en ${o.en} s: ${Math.round((o.valor ?? 0) * 100)} %`)
+        break
+      }
+      case 'rampa': {
+        const d = clipEn(o.clip)
+        if (!d) {
+          fallos.push(`No existe el clip ${o.clip}.`)
+          break
+        }
+        if (o.quitar) {
+          tl = quitarClaveRampa(tl, d.id)
+          cambios.push(`Quité la rampa de velocidad del clip ${o.clip}`)
+          break
+        }
+        let puestas = 0
+        for (const p of o.puntos ?? []) {
+          if (p.en < d.entrada || p.en > d.salida) {
+            fallos.push(`El punto en ${p.en} s (de la fuente) está fuera del clip ${o.clip} (${d.entrada.toFixed(1)}–${d.salida.toFixed(1)} s).`)
+            continue
+          }
+          tl = ponerClaveRampa(tl, d.id, p.en, p.velocidad)
+          puestas++
+        }
+        if (puestas) cambios.push(`Rampa de velocidad del clip ${o.clip}: ${puestas} ${puestas === 1 ? 'punto' : 'puntos'}`)
+        break
+      }
+      case 'croma': {
+        const c = tl.capas?.[Math.round(o.capa_n) - 1]
+        if (!c) {
+          fallos.push(`No existe la capa ${o.capa_n}.`)
+          break
+        }
+        if (o.quitar) {
+          tl = cambiarCapa(tl, c.id, { croma: undefined }, medios)
+          cambios.push(`Quité el chroma key de la capa ${o.capa_n}`)
+          break
+        }
+        const base = c.croma ?? (o.color ? { color: o.color, ...CROMA_INICIAL } : undefined)
+        if (!base) {
+          fallos.push(`La capa ${o.capa_n} no tiene chroma key: dime el "color" (#rrggbb) que se quita.`)
+          break
+        }
+        const nuevo = normalizarCroma({ ...base, ...(o.color ? { color: o.color } : {}), ...(o.tolerancia !== undefined ? { tolerancia: o.tolerancia } : {}), ...(o.suavizado !== undefined ? { suavizado: o.suavizado } : {}), ...(o.derrame !== undefined ? { derrame: o.derrame } : {}) })
+        tl = cambiarCapa(tl, c.id, { croma: nuevo }, medios)
+        cambios.push(`Chroma key en la capa ${o.capa_n}${nuevo ? ` (quita ${nuevo.color})` : ''}`)
+        break
+      }
+      case 'tapar': {
+        const d = clipEn(o.clip)
+        if (!d) {
+          fallos.push(`No existe el clip ${o.clip}.`)
+          break
+        }
+        if (o.quitar) {
+          const quedan = o.zona_n !== undefined ? (d.zonas ?? []).filter((_, i) => i !== Math.round(o.zona_n!) - 1) : []
+          tl = cambiarZonas(tl, d.id, quedan)
+          cambios.push(o.zona_n !== undefined ? `Quité la zona ${o.zona_n} del clip ${o.clip}` : `Quité las zonas tapadas del clip ${o.clip}`)
+          break
+        }
+        if (o.zona_n !== undefined) {
+          const i = Math.round(o.zona_n) - 1
+          const z = (d.zonas ?? [])[i]
+          if (!z) {
+            fallos.push(`El clip ${o.clip} no tiene la zona ${o.zona_n}.`)
+            break
+          }
+          const lista = (d.zonas ?? []).map((q, k) => (k === i ? { ...q, ...(o.x !== undefined ? { x: o.x } : {}), ...(o.y !== undefined ? { y: o.y } : {}), ...(o.ancho !== undefined ? { ancho: o.ancho } : {}), ...(o.alto !== undefined ? { alto: o.alto } : {}), ...(o.modo ? { modo: o.modo } : {}), ...(o.fuerza !== undefined ? { fuerza: o.fuerza } : {}) } : q))
+          tl = cambiarZonas(tl, d.id, lista)
+          cambios.push(`Cambié la zona ${o.zona_n} del clip ${o.clip}`)
+          break
+        }
+        if (o.x === undefined || o.y === undefined || o.ancho === undefined || o.alto === undefined) {
+          fallos.push('Para tapar algo hacen falta "x", "y", "ancho" y "alto" (fracciones del cuadro, x e y = el centro).')
+          break
+        }
+        if ((d.zonas ?? []).length >= MAX_ZONAS) {
+          fallos.push(`Un clip admite hasta ${MAX_ZONAS} zonas: quita alguna antes.`)
+          break
+        }
+        const nueva: ZonaTL = { x: o.x, y: o.y, ancho: o.ancho, alto: o.alto, modo: o.modo ?? 'desenfoque', fuerza: o.fuerza ?? 0.6 }
+        tl = cambiarZonas(tl, d.id, [...(d.zonas ?? []), nueva])
+        cambios.push(`${nueva.modo === 'negro' ? 'Tapé con negro' : 'Difuminé'} una zona del clip ${o.clip}`)
+        break
+      }
+      case 'ajuste_capa': {
+        if (o.ajuste_n === undefined) {
+          if (o.inicio === undefined) break
+          const r = anadirAjusteCapa(tl, o.inicio, o.ajustes && Object.keys(o.ajustes).length ? o.ajustes : undefined)
+          tl = o.duracion !== undefined ? cambiarAjusteCapa(r.timeline, r.id, { duracion: o.duracion }) : r.timeline
+          cambios.push(`Capa de ajuste en ${o.inicio.toFixed(1)} s`)
+          break
+        }
+        const a = tl.ajustesCapa?.[Math.round(o.ajuste_n) - 1]
+        if (!a) {
+          fallos.push(`No existe la capa de ajuste ${o.ajuste_n}.`)
+          break
+        }
+        if (o.quitar) {
+          tl = borrarAjusteCapa(tl, a.id)
+          cambios.push(`Quité la capa de ajuste ${o.ajuste_n}`)
+          break
+        }
+        tl = cambiarAjusteCapa(tl, a.id, { ...(o.inicio !== undefined ? { inicio: o.inicio } : {}), ...(o.duracion !== undefined ? { duracion: o.duracion } : {}), ...(o.ajustes ? { ajustes: { ...a.ajustes, ...o.ajustes } } : {}) })
+        cambios.push(`Cambié la capa de ajuste ${o.ajuste_n}`)
+        break
+      }
+      case 'marcador': {
+        if (o.quitar) {
+          const m = (tl.marcadores ?? []).find((q) => Math.abs(q.t - o.en) < 0.25)
+          if (!m) {
+            fallos.push(`No hay un marcador cerca de ${o.en} s.`)
+            break
+          }
+          tl = borrarMarcador(tl, m.id)
+          cambios.push(`Quité el marcador de ${m.t.toFixed(1)} s`)
+          break
+        }
+        const r = ponerMarcador(tl, o.en)
+        tl = r.timeline
+        if (o.nombre !== undefined || o.color) tl = cambiarMarcador(tl, r.id, { ...(o.nombre !== undefined ? { nombre: o.nombre } : {}), ...(o.color ? { color: o.color } : {}) })
+        cambios.push(`Marcador en ${o.en.toFixed(1)} s${o.nombre ? ` («${o.nombre}»)` : ''}`)
+        break
+      }
+      case 'clip_a_encima': {
+        const d = clipEn(o.clip)
+        if (!d) {
+          fallos.push(`No existe el clip ${o.clip}.`)
+          break
+        }
+        const motivo = motivoClipNoPasaAEncima(tl, d.id, true)
+        if (motivo) {
+          fallos.push(`El clip ${o.clip} no pasa a Encima: ${motivo}`)
+          break
+        }
+        const inicio = tramos(tl).find((t) => t.clip.id === d.id)?.inicio ?? 0
+        const r = clipACapa(tl, d.id, inicio, Math.max(1, Math.round(o.pista ?? 1)))
+        if (!r) {
+          fallos.push(`No pude pasar el clip ${o.clip} a Encima.`)
+          break
+        }
+        tl = r.timeline
+        cambios.push(`Pasé el clip ${o.clip} a Encima (pista ${Math.max(1, Math.round(o.pista ?? 1))})`)
+        break
+      }
       case 'lut': {
         const destino = o.clip === undefined ? null : clipEn(o.clip)
         if (o.clip !== undefined && !destino) {
@@ -1483,7 +1718,7 @@ export function describirTimelineParaAgente(
           ? 'negro (el usuario alargó el video para que lo de encima siga)'
           : (nombres[tr.clip.fuente] ?? 'otro medio')
     lineas.push(
-      `  ${tr.indice + 1}. timeline ${tr.inicio.toFixed(2)}–${tr.fin.toFixed(2)} ← ${origen} ${tr.clip.entrada.toFixed(2)}–${tr.clip.salida.toFixed(2)}${extra}${tr.clip.llenar ? ' (llena el cuadro)' : ''}${tr.clip.mudo ? ' (sin sonido)' : tr.clip.sonido ? ` (sonido: ${JSON.stringify(tr.clip.sonido)})` : ''}`
+      `  ${tr.indice + 1}. timeline ${tr.inicio.toFixed(2)}–${tr.fin.toFixed(2)} ← ${origen} ${tr.clip.entrada.toFixed(2)}–${tr.clip.salida.toFixed(2)}${extra}${tr.clip.llenar ? ' (llena el cuadro)' : ''}${tr.clip.rampa?.length ? ` (rampa de velocidad: ${tr.clip.rampa.map((k) => `${k.v}x@${k.f}s`).join(' → ')})` : ''}${tr.clip.zonas?.length ? ` (zonas tapadas: ${tr.clip.zonas.map((z, k) => `${k + 1}) ${z.modo} x ${z.x} y ${z.y} ${z.ancho}×${z.alto}`).join('; ')})` : ''}${tr.clip.clavesVolumen?.length ? ` (volumen: ${tr.clip.clavesVolumen.map((k) => `${k.v}@${k.f}s`).join(' → ')})` : ''}${tr.clip.mudo ? ' (sin sonido)' : tr.clip.sonido ? ` (sonido: ${JSON.stringify(tr.clip.sonido)})` : ''}`
     )
   }
   if (tl.clips.length === 0) lineas.push('  (vacía)')
@@ -1518,6 +1753,11 @@ export function describirTimelineParaAgente(
       `Subtítulos animados con HyperFrames: estilo «${tl.subtitulosHF.pieza}» ${JSON.stringify(tl.subtitulosHF.valores)} (${subtitulosAlDia(tl) ? 'al día' : 'por volver a animar'}); los textos de subtítulo son su guion.`
     )
   }
+  if (tl.ajustesCapa?.length) {
+    lineas.push('Capas de ajuste (el número es el de ajuste_n):')
+    tl.ajustesCapa.forEach((a, i) => lineas.push(`  ${i + 1}. ${a.inicio.toFixed(2)}–${(a.inicio + a.duracion).toFixed(2)} ${JSON.stringify(a.ajustes)}`))
+  }
+  if (tl.marcadores?.length) lineas.push(`Marcadores: ${tl.marcadores.map((m) => `${m.t.toFixed(1)} s${m.nombre ? ` «${m.nombre}»` : ''}`).join(', ')}.`)
   const biblioteca = Object.entries(nombres)
   if (biblioteca.length) {
     lineas.push('Medios de la biblioteca (para «anadir_capa», por su id):')
@@ -1531,6 +1771,7 @@ export function describirTimelineParaAgente(
           (c.profundidad != null ? `, profundidad ${c.profundidad}` : '') +
           (c.pista !== undefined ? `, pista ${c.pista}${c.pista <= 0 ? ' (DEBAJO: por detrás del video principal)' : ''}` : '') +
           (c.desenfoque ? `, desenfoque ${c.desenfoque}` : '') +
+          (c.croma ? `, chroma key ${c.croma.color} (tolerancia ${c.croma.tolerancia}, suavizado ${c.croma.suavizado}, derrame ${c.croma.derrame})` : '') +
           (c.recorte ? `, recorte ${JSON.stringify(c.recorte)}` : '') +
           (c.salida ? `, sale: ${c.salida}` : '') +
           (c.orden ? `, orden ${c.orden} en su pista` : '') +
@@ -1624,11 +1865,19 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
   La misma op mueve la CÁMARA del clip (lo que no pongas no cambia): "acercar" (acercamiento lento durante el clip, 0 a 0.3; negativo se ALEJA, hasta -0.3, con zoom 1.3 o más), "cx","cy" (hacia qué punto, 0 a 1) y "panx","pany" (paneo: cuánto se desplaza ese punto al acabar, -0.5 a 0.5; necesita zoom 1.15 o más para tener imagen de sobra). "temblor" (cámara en mano, 0 a 1; 0.3 es sutil) y "campo" + "foco" (profundidad de campo: "foco" es la distancia nítida, 0 el fondo a 1 lo más cercano; lo demás se desenfoca según "campo", 0 a 1). Con capas con profundidad encima, todo esto se ve en 3D. Ej.: {"op":"zoom","clip":3,"zoom":1.2,"acercar":0.06,"panx":0.2,"temblor":0.3,"campo":0.6,"foco":0.6}. Y transforma la imagen como en Premiere: "escala" (0.1 a 1, achica con negro alrededor; para agrandar, "zoom"), "posx","posy" (-1 a 1, la corre en fracción del cuadro), "giro" (grados) y "recorteIzq","recorteDer","recorteArr","recorteAba" (0 a 0.45, recorta ese borde a negro).
 - {"op":"color","clip":N,"brillo":B,"contraste":C,"saturacion":S}  brillo -0.3 a 0.3 (0 neutro), contraste 0.5 a 1.8 (1 neutro), saturación 0 (blanco y negro) a 2 (1 neutro). Sin "clip", a todos. Pon solo lo que cambies. También corrige el color como en Lumetri: "exposicion" (-2 a 2 pasos), "altas", "sombras", "blancos", "negros" (-1 a 1; sombras +0.3 abre una cara oscura), "temperatura" (-1 frío a 1 cálido) y "tinte" (-1 verde a 1 magenta).
   La misma op pone EFECTOS al clip: "desenfoque" 0 a 1 (0.35 para un fondo bajo un texto), "sepia" 0 a 1 (foto antigua), "tono" -180 a 180 (gira los colores), "invertir" 1 (negativo; 0 lo quita).
+  COLOR POR ZONAS (cambia solo un color, como el secundario de DaVinci): "zonaMatiz" 0 a 360 (el color que eliges: 0 rojo, 30 piel o naranja, 60 amarillo, 120 verde, 180 cian, 220 azul, 300 magenta; sin él no hace nada), "zonaAncho" 5 a 90 (cuánto tono entra), "zonaSuave" 0 a 1, y lo que le haces: "zonaGiro" -180 a 180 (cambia su tono), "zonaSat" -1 a 1 (más o menos color) y "zonaLuz" -1 a 1. Ej.: un cielo más azul = {"zonaMatiz":220,"zonaSat":0.5}.
   Y un LOOK de color completo con "look" (sustituye al color y los efectos que tuviera): ${LOOKS.map((l) => `${l.id} (${l.para})`).join(', ')}. Para un flash en negativo: divide medio segundo y ponle "invertir":1.
 - {"op":"clave","clip":N,"parametro":"zoom|cx|cy|brillo|contraste|saturacion|escala|posx|posy|giro|exposicion|altas|sombras|blancos|negros|temperatura|tinte|desenfoque|sepia|tono","en":S,"valor":V}  FOTOGRAMA CLAVE: ese ajuste del clip N vale V en el segundo S (contado desde que empieza el clip) y cambia suave hasta la siguiente clave. Con dos o más claves animas a mano: un zoom que entra y vuelve a salir (zoom 1 en 0, 1.4 en 1.5, 1 en 3), el encuadre que va de una cara a otra (cx, cy), un fundido a oscuro (brillo 0 → -0.3), el color que se apaga (saturacion 1 → 0), la imagen que se achica a una esquina (escala 1 → 0.4 con posx/posy) o que gira (giro). Hasta 12 claves por ajuste. "quitar":true en vez de "valor" borra la de ese segundo.
 - {"op":"clave_capa","capa_n":N,"parametro":"x|y|ancho|giro|opacidad","en":S,"valor":V}  FOTOGRAMA CLAVE de una capa encima: en el segundo S (desde que aparece la capa) vale V, y cambia suave hasta la siguiente. x, y de -0.5 a 1.5 (fuera del cuadro para entrar o salir volando), ancho 0.05 a 2, giro en grados, opacidad 0 a 1. Así se hace un recorrido con curvas (varias claves de x e y), algo que crece y se encoge, un logo que aparece y se desvanece (opacidad 0 → 1 → 0). Mandan sobre "fin_x"… de anadir_capa. "quitar":true borra la de ese segundo. "curva" dice cómo va de esa clave a la siguiente: "suave" (la de siempre), "lineal", "acelera" (para salir), "frena" (para entrar) o "rebote" (llega, se pasa un poco y vuelve). O una curva libre con "bezier":[x1,y1,x2,y2] (como cubic-bezier de CSS: x de 0 a 1, y de -1 a 2; [0.34,1.56,0.64,1] se pasa y vuelve, [0.1,0.9,0.2,1] frena fuerte al final).
 - {"op":"clave_texto","texto_n":N,"parametro":"x|y|tamano|giro|opacidad","en":S,"valor":V,"curva":"…"}  FOTOGRAMA CLAVE de un texto: en el segundo S (desde que aparece el texto) vale V. x, y su sitio (-0.5 a 1.5: puede entrar o salir volando), tamano 0.5 a 6, giro en grados, opacidad 0 a 1. Así un título cruza la pantalla, crece mientras se lee o gira y se desvanece. Con la misma "curva" que las capas. "quitar":true borra la de ese segundo.
-- {"op":"audio_clip","clip":N,"volumen":V,"entra":S,"sale":S,"limpio":L}  el sonido de un clip de VIDEO: «volumen» 0 a 1.5 (1 como viene), «entra» y «sale» segundos de fundido de entrada y de salida (0 a 5), «limpio» 0 a 1 para quitar el ruido de fondo (zumbido, aire, siseo; 0.5 suele bastar). Solo los campos que cambian.
+- {"op":"audio_clip","clip":N,"volumen":V,"entra":S,"sale":S,"limpio":L}  el sonido de un clip de VIDEO: «volumen» 0 a 1.5 (1 como viene), «entra» y «sale» segundos de fundido de entrada y de salida (0 a 5), «limpio» 0 a 1 para quitar el ruido de fondo (zumbido, aire, siseo; 0.5 suele bastar). También: «realce» 0 a 1 (mejora la voz como «Diálogo» de Premiere: quita graves que retumban y la aclara), «graves», «medios», «agudos» (ecualizador, -12 a 12 dB) y «comprimir» 0 a 1 (empareja lo fuerte y lo suave). Solo los campos que cambian.
+- {"op":"clave_volumen","clip":N,"en":F,"valor":V}  FOTOGRAMA CLAVE DE VOLUMEN del clip N: en el segundo F de la FUENTE (como recortar_clip, entre su entrada y su salida) el volumen vale V (0 a 1.5) y cambia suave hasta la siguiente clave. Con dos o más bajas la voz en un tramo o haces un fundido a mano. "quitar":true borra la de ese segundo.
+- {"op":"rampa","clip":N,"puntos":[{"en":F,"velocidad":V}, …]}  RAMPA DE VELOCIDAD de un clip de VIDEO (cámara lenta que acelera y vuelve): cada punto dice en el segundo F de la FUENTE a qué velocidad va (0.1 a 4); entre puntos cambia suave. Ej.: normal, lenta justo en el golpe y normal otra vez: [{"en":2,"velocidad":1},{"en":2.5,"velocidad":0.3},{"en":3.2,"velocidad":1}]. "quitar":true vuelve a la velocidad fija.
+- {"op":"croma","capa_n":N,"color":"#00ff00","tolerancia":0.35,"suavizado":0.25,"derrame":0.5}  CHROMA KEY de una capa encima (pantalla verde o azul): quita ese "color" (#rrggbb; mídelo con ver_cuadro, no supongas) y deja transparente. "tolerancia" 0 a 1 (cuánto se parece al color), "suavizado" 0 a 1 (borde suave) y "derrame" 0 a 1 (quita el reflejo verde de los bordes). La primera vez hace falta "color"; después puedes ajustar solo lo que cambia. "quitar":true lo quita.
+- {"op":"tapar","clip":N,"x":0.5,"y":0.5,"ancho":0.2,"alto":0.2,"modo":"desenfoque|negro","fuerza":0.6}  DIFUMINA O TAPA CON NEGRO una zona del clip N (una cara, una placa, un dato privado): x, y = el CENTRO de la zona y ancho, alto lo que mide, en fracciones del cuadro (míralo antes con ver_cuadro). "fuerza" 0.1 a 1 (cuánto se difumina). Hasta 3 zonas por clip; con "zona_n" cambias una que ya existe y "quitar":true la quita (sin "zona_n", todas). La zona es fija: si lo que tapas se mueve mucho, divide el clip y pon una por tramo. Para BORRAR un objeto (no taparlo) usa borrar_objeto.
+- {"op":"ajuste_capa","inicio":T,"duracion":S,"ajustes":{"saturacion":0.6}}  CAPA DE AJUSTE (como la de Premiere): de T a T+S, esos ajustes valen para todo lo de abajo (video y capas, no los textos): ${AJUSTES_DE_CAPA.join(', ')} (los mismos rangos que "color"). Útil para un look en un tramo largo o un desenfoque bajo un título. Para cambiar una: "ajuste_n":N (en orden de aparición) con lo que cambia (inicio, duracion, ajustes); "quitar":true la borra.
+- {"op":"marcador","en":T,"nombre":"gancho","color":"${Object.keys(COLORES_MARCADOR).join('|')}"}  una marca en la regla para ubicarse (no sale en el video): para dejar anotados el gancho, los cambios de tema o lo que falta. "quitar":true borra la más cercana a T.
+- {"op":"clip_a_encima","clip":N,"pista":1}  pasa un clip de la pista de video a «Encima» (como capa de borde a borde, en la pista 1 o más) y cierra el hueco que deja. No pasan los clips con sonido (pon antes sonido_clip false), con velocidad cambiada, con zonas tapadas o recortados; el único video que queda no se mueve. Después se mueve y se anima como cualquier capa.
 - {"op":"lut","clip":N,"intensidad":0.6}  el LUT (.cube) que el usuario cargó en un clip: "intensidad" 0 a 1, "quitar":true lo quita, "de_clip":M copia el LUT del clip M a este (sin "clip", a todos). No puedes cargar un LUT nuevo: si lo pide, dile que lo cargue en el inspector del clip («Cargar un LUT»).
 - {"op":"curva","clip":N,"canal":"rgb|r|g|b","puntos":[[x,y],…]}  CURVAS de color dibujadas, como las de Lumetri: cada punto [entrada, salida] de 0 a 1 (los extremos 0,0 y 1,1 van solos), hasta 8. "rgb" es la luz (una S suave [[0.25,0.2],[0.75,0.8]] da contraste de cine; [[0.5,0.58]] aclara los medios); "r", "g", "b" cada canal (subir el azul en las sombras [[0.25,0.3]] da un look frío). "puntos":[] la quita. Sin "clip", a todos.
 - {"op":"velocidad","clip":N,"velocidad":V}  cámara lenta o rápida de un clip de VIDEO: 0.25 a 4 (1 normal; 0.5 la mitad de rápido, 2 el doble). El clip dura más o menos y lo que sigue se corre. En una foto no hace nada.

@@ -100,6 +100,21 @@ export async function copiarSonidoIncluido(id: string, sonido: string): Promise<
   }
 }
 
+/** Un LUT 3D (.cube): se comprueba que se puede leer y se copia a media/luts/ del proyecto. */
+export function copiarLut(id: string, origen: string): { ok: true; lut: { archivo: string; nombre: string; intensidad: number } } | { ok: false; error: string } {
+  try {
+    leerCubeLut(readFileSync(origen, 'utf8'))
+  } catch (error) {
+    return { ok: false, error: `Ese archivo no es un LUT que pueda usar: ${error instanceof Error ? error.message : String(error)}` }
+  }
+  const base = basename(origen, extname(origen)).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'lut'
+  const nombreArchivo = `${base}-${Date.now().toString(36)}.cube`
+  const carpetaLuts = join(proyectos.carpeta(id), 'media', 'luts')
+  mkdirSync(carpetaLuts, { recursive: true })
+  copyFileSync(origen, join(carpetaLuts, nombreArchivo))
+  return { ok: true, lut: { archivo: `media/luts/${nombreArchivo}`, nombre: basename(origen, extname(origen)), intensidad: 1 } }
+}
+
 /** Sus canales de la interfaz (y lo que arranca con ellos): una vez, al abrir la app. */
 export function registrarBibliotecaProyecto(): void {
   // El «+» de la caja del chat del editor: archivos sueltos o carpetas (de una carpeta, sus videos e imágenes).
@@ -155,17 +170,7 @@ export function registrarBibliotecaProyecto(): void {
     const eleccion = await dialog.showOpenDialog({ title: 'Elige el LUT', properties: ['openFile'], filters: [{ name: 'LUT 3D', extensions: ['cube'] }] })
     const origen = eleccion.filePaths[0]
     if (eleccion.canceled || !origen) return null
-    try {
-      leerCubeLut(readFileSync(origen, 'utf8'))
-    } catch (error) {
-      return { ok: false, error: `Ese archivo no es un LUT que pueda usar: ${error instanceof Error ? error.message : String(error)}` }
-    }
-    const base = basename(origen, extname(origen)).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'lut'
-    const nombreArchivo = `${base}-${Date.now().toString(36)}.cube`
-    const carpetaLuts = join(proyectos.carpeta(id), 'media', 'luts')
-    mkdirSync(carpetaLuts, { recursive: true })
-    copyFileSync(origen, join(carpetaLuts, nombreArchivo))
-    return { ok: true, lut: { archivo: `media/luts/${nombreArchivo}`, nombre: basename(origen, extname(origen)), intensidad: 1 } }
+    return copiarLut(id, origen)
   })
   ipcMain.handle('proyecto:importar-musica', async (_evento, id: unknown) => {
     if (typeof id !== 'string') return { ok: false, error: 'Proyecto inválido.' }

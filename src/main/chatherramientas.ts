@@ -47,7 +47,9 @@ El usuario tiene abierto el proyecto «${p.name}» (id ${p.id}). Lo editas con l
   usuario nombre: copia su letra, sus colores, su sombra (o que no tiene), cómo entra cada cosa y su cierre.
 - ver_sonidos / buscar_sonidos_ia / crear_sonido / oir_sonido: la biblioteca de efectos de sonido y, si el usuario activó «Sonidos con IA»,
   crear sonidos a medida y escucharlos. Mira la sección «Sonido» de abajo.
-- Y las demás que necesites: revisar_audio, quitar_fondo, animar_capa, anadir_pieza, poner_audio, transcribir…
+- Y las demás que necesites: revisar_audio, quitar_fondo, animar_capa, anadir_pieza, poner_audio, transcribir, congelar_cuadro,
+  estabilizar_clip, seguir_zona (una zona tapada que sigue lo que tapa), cargar_lut… Las operaciones de editar_timeline cubren también el chroma key
+  (croma), difuminar o tapar zonas (tapar), rampas de velocidad, capas de ajuste, marcadores, el color por zonas y el audio fino (ecualizador, voz, compresor).
 Lo que cambias aparece al momento en su editor y él lo deshace con Ctrl+Z.
 
 Cómo trabajar:
