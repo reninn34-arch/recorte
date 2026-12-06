@@ -421,6 +421,9 @@ export interface RecorteApi {
   onAbrirCreacion: (cb: (id: string) => void) => () => void
   /** Los sonidos que el agente creó con IA (la biblioteca propia). */
   sonidosPropios: () => Promise<{ id: string; nombre: string; tipo: string; para: string; duracion: number }[]>
+  /** El paquete de sonidos (miles, en `python/sonidos-paquetes/`): sus categorías y la búsqueda por palabras y/o categoría. */
+  sonidosPaqueteCategorias: () => Promise<{ categoria: string; cantidad: number }[]>
+  sonidosPaqueteBuscar: (texto: string, categoria: string) => Promise<{ total: number; sonidos: { id: string; nombre: string; categoria: string; sub?: string; duracion: number }[] }>
   ponerSonido: (id: string, incluido?: string) => Promise<{ ok: boolean; sonido?: { archivo: string; nombre: string; duracion: number }; error?: string } | null>
   /** Crear con IA: videos desde cero, sin material importado. */
   elegirAdjuntos: () => Promise<string[]>

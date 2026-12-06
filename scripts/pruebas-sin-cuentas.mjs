@@ -56,6 +56,7 @@ const PRUEBAS = [
   'adaptadores',
   'habilidades',
   'sonidos-ia',
+  'paquete-sonidos',
   'estilos',
   'modelos',
   'uso',

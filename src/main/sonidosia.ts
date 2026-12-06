@@ -7,6 +7,7 @@ import { SONIDOS_INCLUIDOS, TIPOS_SONIDO, type TipoSonido } from '../shared/time
 import { pathAmpliado } from './binarios'
 import { duracionMedio, rutaFfmpeg } from './ffmpeg'
 import { matarArbol } from './ia'
+import { esIdPaquete, paqueteComprobable, rutaSonidoPaquete, textoPaquete } from './paquetesonidos'
 import { buscarPython, rutaScriptPython } from './transcribir'
 
 /**
@@ -159,7 +160,8 @@ export function rutaSonidoPorId(id: string): { ruta: string; nombre: string } | 
     return existsSync(ruta) ? { ruta, nombre: incluido.nombre } : null
   }
   const propio = listarSonidosPropios().find((s) => s.id === id)
-  return propio ? { ruta: rutaSonidoPropio(propio.id), nombre: propio.nombre } : null
+  if (propio) return { ruta: rutaSonidoPropio(propio.id), nombre: propio.nombre }
+  return rutaSonidoPaquete(id)
 }
 
 /** Todos los sonidos que el agente puede poner, en palabras: los de Recorte y los propios, con para qué sirve cada uno. */
@@ -172,7 +174,8 @@ export function textoSonidosDisponibles(): string {
     ]
     return lineas.length ? `${g.nombre}:\n${lineas.join('\n')}` : ''
   }).filter(Boolean)
-  return grupos.join('\n')
+  const paquete = textoPaquete()
+  return [...grupos, ...(paquete ? [paquete] : [])].join('\n')
 }
 
 // ---------------------------------------------------------------------------
@@ -282,9 +285,10 @@ async function crearUno(p: PeticionSonidoIA): Promise<{ ok: boolean; texto: stri
   if (p.sonido && !/^[a-z0-9_]+\/[a-z0-9_]+$/.test(p.sonido)) return { ok: false, texto: '"sonido" es un nombre del catálogo, como «door/shut» (búscalo con buscar_sonidos_ia).' }
   const catalogo = leerCatalogoCrudo()
   if (!catalogo) return { ok: false, texto: 'El catálogo de sonidos propios no se puede leer; no lo toco para no perder los sonidos guardados. Revisa los permisos o restaura ' + rutaCatalogo() + ' (guarda una copia antes de tocarlo).' }
+  if (!paqueteComprobable()) return { ok: false, texto: 'No se pudo leer el catálogo del paquete de sonidos, así que no puedo reservar los ids que usa; reinstala Recorte e inténtalo de nuevo.' }
   const existentes = new Set([...SONIDOS_INCLUIDOS.map((s) => s.id), ...catalogo.map((s) => s.id)])
   let id = limpiarId(p.nombre)
-  for (let n = 2; existentes.has(id) || existsSync(rutaSonidoPropio(id)); n++) id = `${limpiarId(p.nombre).slice(0, 36)}-${n}`
+  for (let n = 2; existentes.has(id) || esIdPaquete(id) || existsSync(rutaSonidoPropio(id)); n++) id = `${limpiarId(p.nombre).slice(0, 36)}-${n}`
 
   mkdirSync(carpetaSonidosPropios(), { recursive: true })
   const crudo = join(carpetaSonidosPropios(), `.${id}-${Date.now().toString(36)}.crudo.wav`)

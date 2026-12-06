@@ -1,3 +1,4 @@
+import { rutaSonidoPaquete } from './paquetesonidos'
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, resolve, sep } from 'node:path'
@@ -728,9 +729,11 @@ export async function proyectoDesdeReceta(
   const sonidos: SonidoTL[] = []
   for (const [i, x] of sonidosReceta.entries()) {
     // Los incluidos están en Recorte (las creaciones viejas los tenían copiados en kit/sonidos).
-    const id = typeof x.sonido === 'string' && /^[\w-]{1,30}$/.test(x.sonido) ? x.sonido : null
+    const id = typeof x.sonido === 'string' && /^[\w-]{1,41}$/.test(x.sonido) ? x.sonido : null
     const enRecorte = id ? rutaScriptPython(join('sonidos', `${id}.wav`)) : ''
-    const incluido = id ? (existsSync(enRecorte) ? enRecorte : dentro(trabajo, `kit/sonidos/${id}.wav`)) : null
+    // Primero lo de siempre (incluido o copiado en la receta); el paquete solo si no hay nada propio con ese id.
+    const local = id && !existsSync(enRecorte) ? dentro(trabajo, `kit/sonidos/${id}.wav`) : null
+    const incluido = id ? (existsSync(enRecorte) ? enRecorte : (local && existsSync(local) ? local : (rutaSonidoPaquete(id)?.ruta ?? local))) : null
     const ruta = incluido ?? dentro(trabajo, x.archivo)
     if (!ruta) continue
     const nombre = `sonido-${String(i + 1).padStart(2, '0')}-${randomUUID().slice(0, 6)}${extname(ruta).toLowerCase() || '.wav'}`

@@ -11,6 +11,7 @@ import { tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, cambiarCapa, d
 import type { Project } from '../shared/types'
 import { prepararGraficos, type Grafico } from '../shared/grafico'
 import { ESTILOS } from '../shared/estilos'
+import { textoBusquedaPaquete } from './paquetesonidos'
 import { buscarSonidosIA, crearSonidoIA, estadoActualIA, oirSonidoIA, textoSonidosDisponibles } from './sonidosia'
 
 /** Lo que se añade a un pedido de imagen o clip «para recortar» (lo mismo que PARA_RECORTAR del kit). */
@@ -825,6 +826,22 @@ export function herramientasRecorte(ctx: ContextoMcp): HerramientaMcp[] {
               : 'Sonidos con IA no está activo (el usuario lo activa en Ajustes → Herramientas de video): solo puedes usar los de arriba.')
         )
       }
+    },
+    {
+      nombre: 'buscar_sonidos',
+      descripcion:
+        'Busca en el Paquete de sonidos de Recorte (miles de efectos: botones, notificaciones, pitidos, golpes, puertas, whooshes, animales, vehículos, ' +
+        'gráficos animados…). Por palabras en español o inglés ("explosión", "door") y/o por una categoría de las que dice ver_sonidos. Devuelve ids ' +
+        'para editar_timeline (anadir_sonido). Antes de crear un sonido nuevo con IA, mira si aquí hay uno que sirva.',
+      esquema: {
+        type: 'object',
+        properties: {
+          consulta: { type: 'string', description: 'Palabras (español o inglés); puede ir vacía si das categoría.' },
+          categoria: { type: 'string', description: 'Una categoría exacta de ver_sonidos («Botones», «Explosiones»…).' }
+        }
+      },
+      soloLee: true,
+      correr: async (args) => ok(textoBusquedaPaquete(typeof args.consulta === 'string' ? args.consulta.slice(0, 80) : '', typeof args.categoria === 'string' ? args.categoria.slice(0, 80) : ''))
     },
     {
       nombre: 'buscar_sonidos_ia',

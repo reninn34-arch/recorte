@@ -465,6 +465,11 @@ export function TimelineEditor({
   const [oyendoSonido, setOyendoSonido] = useState<string | null>(null)
   // Los sonidos que el agente creó con IA: se leen al abrir la pestaña de audio (pueden haber cambiado mientras trabajaba).
   const [sonidosPropios, setSonidosPropios] = useState<{ id: string; nombre: string; tipo: TipoSonido; para: string }[]>([])
+  // El paquete de sonidos (miles): se busca por categoría o por palabras y se muestran los primeros que coinciden.
+  const [paqueteCategorias, setPaqueteCategorias] = useState<{ categoria: string; cantidad: number }[]>([])
+  const [paqueteCategoria, setPaqueteCategoria] = useState('')
+  const [paqueteTexto, setPaqueteTexto] = useState('')
+  const [paqueteResultado, setPaqueteResultado] = useState<{ total: number; sonidos: { id: string; nombre: string; categoria: string; sub?: string; duracion: number }[] }>({ total: 0, sonidos: [] })
   const audioSonido = useRef<HTMLAudioElement | null>(null)
   useEffect(() => () => audioSonido.current?.pause(), [])
   function oirSonido(id: string): void {
@@ -539,7 +544,26 @@ export function TimelineEditor({
   useEffect(() => {
     if (pestana !== 'audio') return
     void window.recorte.sonidosPropios().then((l) => setSonidosPropios(l as typeof sonidosPropios)).catch(() => {})
+    void window.recorte.sonidosPaqueteCategorias().then(setPaqueteCategorias).catch(() => {})
   }, [pestana])
+  useEffect(() => {
+    if (pestana !== 'audio' || (!paqueteCategoria && !paqueteTexto.trim())) {
+      setPaqueteResultado({ total: 0, sonidos: [] })
+      return
+    }
+    // Con la tecla recién pulsada no se busca todavía; y una respuesta vieja no pisa a la nueva.
+    let vigente = true
+    const espera = setTimeout(() => {
+      void window.recorte
+        .sonidosPaqueteBuscar(paqueteTexto, paqueteCategoria)
+        .then((r) => vigente && setPaqueteResultado(r))
+        .catch(() => {})
+    }, 200)
+    return () => {
+      vigente = false
+      clearTimeout(espera)
+    }
+  }, [pestana, paqueteTexto, paqueteCategoria])
   // Al pasar a pantalla completa la biblioteca queda fuera de vista, con su botón de parar: también se corta.
   useEffect(() => {
     if (!pantallaCompleta) return
@@ -2303,6 +2327,50 @@ export function TimelineEditor({
                           ))}
                         </Fragment>
                       ))}
+                      {paqueteCategorias.length > 0 && (
+                        <>
+                          <span className="ed-seccion">Paquete de sonidos · {paqueteCategorias.reduce((n, c) => n + c.cantidad, 0)}</span>
+                          <select className="ed-buscar" value={paqueteCategoria} onChange={(e) => setPaqueteCategoria(e.target.value)} aria-label="Categoría del paquete de sonidos">
+                            <option value="">Todas las categorías</option>
+                            {paqueteCategorias.map((c) => (
+                              <option key={c.categoria} value={c.categoria}>
+                                {c.categoria} ({c.cantidad})
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            className="ed-buscar"
+                            type="search"
+                            value={paqueteTexto}
+                            onChange={(e) => setPaqueteTexto(e.target.value)}
+                            placeholder="Buscar un sonido (español o inglés)…"
+                            aria-label="Buscar en el paquete de sonidos"
+                          />
+                          {!paqueteCategoria && !paqueteTexto.trim() && <small className="ed-vacio">Elige una categoría o escribe para buscar.</small>}
+                          {(paqueteCategoria || paqueteTexto.trim()) && paqueteResultado.total === 0 && <small className="ed-vacio">Ninguno coincide.</small>}
+                          {paqueteResultado.sonidos.map((x) => (
+                            <div key={x.id} className="ed-fila-sonido">
+                              <button
+                                className={`ed-oir ${oyendoSonido === x.id ? 'activo' : ''}`}
+                                onClick={() => oirSonido(x.id)}
+                                title={oyendoSonido === x.id ? 'Parar' : `Oír «${x.nombre}»`}
+                                aria-label={oyendoSonido === x.id ? `Parar ${x.nombre}` : `Oír ${x.nombre}`}
+                              >
+                                <Icon name={oyendoSonido === x.id ? 'pause' : 'play'} size={11} />
+                              </button>
+                              <button className="ed-fila" disabled={total <= 0} onClick={() => void accionSonido(x.id)} title="Lo pone en el cabezal">
+                                <Icon name="plus" size={13} />
+                                <span>
+                                  {x.nombre} <small>{x.categoria}{x.sub ? ` · ${x.sub}` : ''} · {x.duracion.toFixed(1)} s</small>
+                                </span>
+                              </button>
+                            </div>
+                          ))}
+                          {paqueteResultado.total > paqueteResultado.sonidos.length && (
+                            <small className="ed-vacio">Salen los primeros {paqueteResultado.sonidos.length} de {paqueteResultado.total}: escribe más palabras para afinar.</small>
+                          )}
+                        </>
+                      )}
                       <button className="ed-fila" disabled={total <= 0} onClick={() => void accionSonido()}>
                         <Icon name="folder" size={14} />
                         <span>Un sonido de tu equipo…</span>
