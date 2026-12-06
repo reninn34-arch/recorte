@@ -435,6 +435,8 @@ export function TimelineEditor({
   const varios = variosFuera ?? variosPropios
   const setVarios = onVarios ?? setVariosPropios
   const enVarios = (id: string) => varios.some((v) => v.id === id)
+  const cierreRecuadro = useRef<(() => void) | null>(null)
+  useEffect(() => () => cierreRecuadro.current?.(), [])
   const [recuadro, setRecuadro] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
   /** Con Ctrl o Mayús, el clic suma o quita de la selección en vez de elegir. Devuelve si lo hizo. */
   function sumar(e: React.PointerEvent, cual: NonNullable<Elegido>): boolean {
@@ -820,9 +822,11 @@ export function TimelineEditor({
     const x0 = e.clientX
     const y0 = e.clientY
     const sumando = e.ctrlKey || e.metaKey || e.shiftKey
-    const previo = sumando ? (varios.length ? varios : elegido && elegido.tipo === 'clip' ? [elegido] : []) : []
+    const previo = sumando ? (varios.length ? varios : elegido && elegido.tipo !== 'musica' ? [elegido] : []) : []
+    const puntero = e.pointerId
     let activo = false
     const alMover = (ev: PointerEvent) => {
+      if (ev.pointerId !== puntero) return
       if (!activo && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return
       activo = true
       const r = { x: Math.min(x0, ev.clientX), y: Math.min(y0, ev.clientY), w: Math.abs(ev.clientX - x0), h: Math.abs(ev.clientY - y0) }
@@ -836,13 +840,24 @@ export function TimelineEditor({
       setVarios(todos.length > 1 ? todos : [])
       onElegir(todos[0] ?? null)
     }
-    const alSoltar = () => {
+    const cerrar = () => {
       window.removeEventListener('pointermove', alMover)
       window.removeEventListener('pointerup', alSoltar)
+      window.removeEventListener('pointercancel', alSoltar)
+      cierreRecuadro.current = null
       setRecuadro(null)
     }
+    const alSoltar = (ev: PointerEvent) => {
+      if (ev.pointerId !== puntero) return
+      cerrar()
+      // Un clic (sin arrastre) en el fondo mueve el cabezal; un recuadro no.
+      if (!activo && ev.type === 'pointerup') onBuscar(Math.min(total, segundoEn(ev.clientX)))
+    }
+    cierreRecuadro.current?.()
+    cierreRecuadro.current = cerrar
     window.addEventListener('pointermove', alMover)
     window.addEventListener('pointerup', alSoltar)
+    window.addEventListener('pointercancel', alSoltar)
   }
 
   function arrastrarCabezal(e: React.PointerEvent) {
@@ -850,7 +865,6 @@ export function TimelineEditor({
     e.preventDefault()
     // Un clic en el fondo mueve el cabezal; un arrastre dibuja el recuadro de selección.
     if (e.currentTarget.classList.contains('tl-carril') && herramienta === 'seleccion' && e.target === e.currentTarget) {
-      onBuscar(Math.min(total, segundoEn(e.clientX)))
       if (!(e.ctrlKey || e.metaKey || e.shiftKey)) onElegir(null)
       return arrastrarRecuadro(e)
     }
