@@ -441,11 +441,6 @@ export function TimelineEditor({
   const enVarios = (id: string) => varios.some((v) => v.id === id)
   const cierreRecuadro = useRef<(() => void) | null>(null)
   useEffect(() => () => cierreRecuadro.current?.(), [])
-  // Si el Editor reemplaza la línea de tiempo (cambios del agente), el recuadro en curso se suelta sin restaurar la selección vieja.
-  const soltarRecuadro = useRef<(() => void) | null>(null)
-  useEffect(() => {
-    soltarRecuadro.current?.()
-  }, [difAgente])
   const [recuadro, setRecuadro] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
   /** Con Ctrl o Mayús, el clic suma o quita de la selección en vez de elegir. Devuelve si lo hizo. */
   function sumar(e: React.PointerEvent, cual: NonNullable<Elegido>): boolean {
@@ -464,6 +459,8 @@ export function TimelineEditor({
     if (gotero && timeline.capas?.find((c) => c.id === gotero)?.bloqueado) onGotero?.(null)
   }, [gotero, timeline.capas, onGotero])
   // Lo elegido ahora y si hay que dejar la selección múltiple como está (al cancelar un recuadro se restaura entera).
+  const timelineRef = useRef(timeline)
+  timelineRef.current = timeline
   const elegidoRef = useRef(elegido)
   elegidoRef.current = elegido
   const conservarVarios = useRef(false)
@@ -844,9 +841,12 @@ export function TimelineEditor({
     // Lo elegido al empezar: si el gesto se cancela, se vuelve a esto.
     const eraElegido = elegido
     const eranVarios = varios
+    const timelineAlEmpezar = timelineRef.current
     let activo = false
     const alMover = (ev: PointerEvent) => {
       if (ev.pointerId !== puntero) return
+      // Si la línea de tiempo cambió por otro lado (el agente, el inspector…), este recuadro ya no vale: se suelta sin tocar la selección.
+      if (timelineRef.current !== timelineAlEmpezar) return cerrar()
       if (!activo && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return
       activo = true
       const r = { x: Math.min(x0, ev.clientX), y: Math.min(y0, ev.clientY), w: Math.abs(ev.clientX - x0), h: Math.abs(ev.clientY - y0) }
@@ -869,7 +869,6 @@ export function TimelineEditor({
       window.removeEventListener('pointercancel', alSoltar)
       window.removeEventListener('keydown', alTecla, true)
       cierreRecuadro.current = null
-      soltarRecuadro.current = null
       setRecuadro(null)
     }
     // Cancelar (Escape o el sistema quita el puntero): se vuelve a lo que estaba elegido al empezar.
@@ -905,7 +904,6 @@ export function TimelineEditor({
       if (!activo) onBuscar(Math.min(total, segundoEn(ev.clientX)))
     }
     cierreRecuadro.current = cancelar
-    soltarRecuadro.current = cerrar
     window.addEventListener('pointermove', alMover)
     window.addEventListener('pointerup', alSoltar)
     window.addEventListener('pointercancel', alSoltar)
