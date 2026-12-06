@@ -1,24 +1,26 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { pathAmpliado } from './binarios'
 import { matarArbol } from './ia'
 
 /** Para los pasos que corren programas de fuera (HyperFrames, Python, FFmpeg). */
 
 /** Corre una orden en una consola (con el PATH ampliado) y junta su salida; `senal` la para al instante. */
-export function ejecutar(
-  args: string[],
-  cwd: string,
-  timeoutMs: number,
-  senal?: AbortSignal
-): Promise<{ codigo: number; salida: string }> {
+export function ejecutar(args: string[], cwd: string, timeoutMs: number, senal?: AbortSignal): Promise<{ codigo: number; salida: string }> {
+  return correr(() => spawn(args.join(' '), { cwd, windowsHide: true, shell: true, env: { ...process.env, PATH: pathAmpliado() } }), timeoutMs, senal)
+}
+
+/**
+ * Lo mismo que `ejecutar`, pero SIN consola: el programa y cada argumento van por separado, así que un nombre de archivo
+ * con `;`, `$()` o comillas nunca se interpreta como una orden. Para todo lo que lleve rutas que no son nuestras.
+ */
+export function ejecutarSinShell(programa: string, args: string[], cwd: string, timeoutMs: number, senal?: AbortSignal): Promise<{ codigo: number; salida: string }> {
+  return correr(() => spawn(programa, args, { cwd, windowsHide: true, shell: false, env: { ...process.env, PATH: pathAmpliado() } }), timeoutMs, senal)
+}
+
+function correr(lanzar: () => ChildProcess, timeoutMs: number, senal?: AbortSignal): Promise<{ codigo: number; salida: string }> {
   return new Promise((resolver) => {
     if (senal?.aborted) return resolver({ codigo: -1, salida: 'Lo paraste.' })
-    const hijo = spawn(args.join(' '), {
-      cwd,
-      windowsHide: true,
-      shell: true,
-      env: { ...process.env, PATH: pathAmpliado() }
-    })
+    const hijo = lanzar()
     let salida = ''
     let cerrado = false
     const terminar = (codigo: number | null) => {
@@ -36,8 +38,8 @@ export function ejecutar(
         resolver({ codigo: -1, salida: `${salida}\nTiempo agotado.` })
       }
     }, timeoutMs)
-    hijo.stdout.on('data', (b: Buffer) => (salida += b.toString('utf8')))
-    hijo.stderr.on('data', (b: Buffer) => (salida += b.toString('utf8')))
+    hijo.stdout?.on('data', (b: Buffer) => (salida += b.toString('utf8')))
+    hijo.stderr?.on('data', (b: Buffer) => (salida += b.toString('utf8')))
     hijo.on('error', (e) => {
       salida += `\n${e.message}`
       terminar(-1)

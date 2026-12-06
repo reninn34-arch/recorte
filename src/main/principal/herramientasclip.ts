@@ -5,7 +5,7 @@ import { basename, extname, join } from 'node:path'
 import { ANIMAR_CAPA, duracionesDeMedios, duracionTimeline, fuenteEnClip, normalizarTimeline, type Timeline, tramos, zonaEn } from '../../shared/timeline'
 import type { Project } from '../../shared/types'
 import { resolverBinario } from '../binarios'
-import { ejecutar } from '../crear'
+import { ejecutar, ejecutarSinShell } from '../crear'
 import { estabilizarTramo } from '../estabilizar'
 import { exportarTimeline } from '../exportar'
 import { duracionMedio } from '../ffmpeg'
@@ -67,11 +67,7 @@ export async function congelarCuadro(id: string, fuente: string, segundo: number
   const carpeta = join(proyectos.carpeta(id), 'congelados')
   mkdirSync(carpeta, { recursive: true })
   const salida = join(carpeta, `cuadro-${Math.round(Math.max(0, segundo) * 1000)}-${randomUUID().slice(0, 6)}.png`)
-  const r = await ejecutar(
-    [`"${resolverBinario('ffmpeg') ?? 'ffmpeg'}"`, '-y', '-v', 'error', '-ss', Math.max(0, segundo).toFixed(3), '-i', `"${ruta}"`, '-frames:v', '1', `"${salida}"`],
-    carpeta,
-    60_000
-  )
+  const r = await ejecutarSinShell(resolverBinario('ffmpeg') ?? 'ffmpeg', ['-y', '-v', 'error', '-ss', Math.max(0, segundo).toFixed(3), '-i', ruta, '-frames:v', '1', salida], carpeta, 60_000)
   if (r.codigo !== 0 || !existsSync(salida)) throw new Error('No pude sacar ese cuadro del video.')
   const agregado = await agregarRutas(id, [salida])
   const nuevo = agregado.agregados[0]
@@ -216,30 +212,16 @@ export async function seguirZona(id: string, fuente: string, q: PedidoSeguir): P
   if (!p) throw new Error('El proyecto ya no existe.')
   const ruta = fuente === 'principal' ? p.source.path : p.medios?.find((m) => m.id === fuente && m.tipo === 'video')?.ruta
   if (!ruta) throw new Error('Solo se sigue algo dentro de un video.')
-  // El seguidor se lanza con una línea de comandos: un nombre con comillas, $, ` o % no se puede pasar sin riesgo.
-  if (/["`$%\r\n]/.test(ruta)) throw new Error('El nombre de ese video tiene caracteres que no puedo pasar al seguidor (comillas, $, % o similares): cámbiale el nombre.')
   const py = await buscarPython()
   const script = rutaScriptPython('seguir.py')
   if (!py || !existsSync(script)) throw new Error('Hace falta Python para seguir una zona (Ajustes › Sistema).')
   const carpeta = join(proyectos.carpeta(id), 'seguimiento')
   mkdirSync(carpeta, { recursive: true })
   const salida = join(carpeta, `zona-${randomUUID().slice(0, 8)}.json`)
-  const cita = (x: string) => (/[\s"]/.test(x) ? `"${x}"` : x)
   const arg = (n: string, v: unknown) => [`--${n}`, String(v)]
-  const r = await ejecutar(
-    [
-      [py.cmd, ...py.args].map(cita).join(' '),
-      cita(script),
-      cita(ruta),
-      cita(salida),
-      ...arg('desde', q.desde),
-      ...arg('hasta', q.hasta),
-      ...arg('en', q.en),
-      ...arg('x', q.x),
-      ...arg('y', q.y),
-      ...arg('ancho', q.ancho),
-      ...arg('alto', q.alto)
-    ],
+  const r = await ejecutarSinShell(
+    py.cmd,
+    [...py.args, script, ruta, salida, ...arg('desde', q.desde), ...arg('hasta', q.hasta), ...arg('en', q.en), ...arg('x', q.x), ...arg('y', q.y), ...arg('ancho', q.ancho), ...arg('alto', q.alto)],
     carpeta,
     600_000
   )

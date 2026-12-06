@@ -1122,6 +1122,10 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             return fallo('El clip ya no está en la timeline: la toma estabilizada quedó en la biblioteca.')
           }
           // El archivo estabilizado cubre el tramo de antes (con un segundo de margen): si el clip cambió, no cabría.
+          if (ahora.zonas?.length) {
+            ctx.avisarCambio(r.project, sesion.cliente)
+            return fallo('El clip recibió zonas tapadas mientras se estabilizaba: la toma estabilizada quedó en la biblioteca; quítalas y vuelve a pedirlo.')
+          }
           if (ahora.fuente !== c.fuente || ahora.entrada < r.desde || ahora.salida > c.salida + 1) {
             ctx.avisarCambio(r.project, sesion.cliente)
             return fallo('El clip cambió mientras se estabilizaba: la toma estabilizada quedó en la biblioteca; vuelve a pedirlo.')
@@ -1176,7 +1180,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           actual.updatedAt = Date.now()
           ctx.proyectos.save(actual)
           ctx.avisarCambio(actual, sesion.cliente, true)
-          return ok(r.perdido > 0.2 ? `La zona ${k + 1} del clip ${n} sigue lo que tapa, pero la perdí en el ${Math.round(r.perdido * 100)} % del clip (ahí se queda quieta). Revísala con ver_cuadro.` : `Listo: la zona ${k + 1} del clip ${n} sigue lo que tapa.`)
+          return ok(r.perdido > 0.2 ? `La zona ${k + 1} del clip ${n} sigue lo que tapa, pero la perdí en el ${Math.round(r.perdido * 100)} % del clip (ahí se queda quieta, y ahí NO tapa). Revísala con ver_cuadro antes de exportar.` : `Listo: la zona ${k + 1} del clip ${n} sigue lo que tapa.`)
         } catch (e) {
           return fallo(e instanceof Error ? e.message : String(e))
         }
