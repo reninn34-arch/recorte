@@ -58,6 +58,7 @@ const PRUEBAS = [
   'sonidos-ia',
   'paquete-sonidos',
   'estilos',
+  'efectos',
   'modelos',
   'uso',
   'voz-limite',

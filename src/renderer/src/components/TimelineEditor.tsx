@@ -301,6 +301,7 @@ export function TimelineEditor({
   onCongelar,
   congelando,
   onEstabilizar,
+  onEfectos,
   estabilizando,
   onSepararPersona,
   separandoPersona,
@@ -347,6 +348,8 @@ export function TimelineEditor({
   sacandoCuadro?: boolean
   /** Estabiliza un clip de video (su tramo sale estable a la biblioteca). */
   onEstabilizar?: (clipId: string) => void
+  /** Abre los efectos (Flow) para un clip de video. */
+  onEfectos?: (clipId: string) => void
   /** El clip que se está estabilizando. */
   estabilizando?: string | null
   /** Separa a la persona del fondo del clip y la pone encima (para textos y piezas detrás de ella, o cambiar el fondo). */
@@ -725,7 +728,7 @@ export function TimelineEditor({
     const f = clipElegido.clip.fuente
     if (p.id === 'audio') return esVideo(f) && conSonido(f)
     if (p.id === 'velocidad') return esVideo(f)
-    if (p.id === 'ia') return esVideo(f) && Boolean(onEstabilizar || onSepararPersona || onCambiarCielo || onRecortarObjeto || onBorrarObjeto)
+    if (p.id === 'ia') return esVideo(f) && Boolean(onEstabilizar || onEfectos || onSepararPersona || onCambiarCielo || onRecortarObjeto || onBorrarObjeto)
     return true
   }) : []
   const pestanaVista: PestanaClip = pestanasClip.some((p) => p.id === pestanaClip) ? pestanaClip : 'basico'
@@ -1705,6 +1708,7 @@ export function TimelineEditor({
           ]
         })(),
         ...(video && onEstabilizar ? [{ nombre: 'Estabilizar', accion: () => onEstabilizar(c.id) }] : []),
+        ...(video && onEfectos ? [{ nombre: 'Efectos…', accion: () => onEfectos(c.id) }] : []),
         ...(video && onSepararPersona
           ? [{ nombre: (tl.capas ?? []).some((x) => x.persona?.clip === c.id) ? 'Volver a separar a la persona' : 'Separar a la persona del fondo', desactivada: Boolean(separandoPersona), accion: () => onSepararPersona(c.id) }]
           : []),
@@ -3514,7 +3518,7 @@ export function TimelineEditor({
             )}
             {pestanaVista === 'ia' && (
               <p className="tl-dim ed-insp-nota">
-                Se hacen en tu equipo, sin gastar créditos. Para recortar o borrar un objeto, primero márcalo en Básico › Tapar una zona, con «Recortar» o «Borrar».
+                Se hacen en tu equipo, sin gastar créditos (los efectos sí gastan puntos de Flow). Para recortar o borrar un objeto, primero márcalo en Básico › Tapar una zona, con «Recortar» o «Borrar».
               </p>
             )}
             {pestanaVista === 'ia' && onEstabilizar && esVideo(clipElegido.clip.fuente) && (
@@ -3525,6 +3529,11 @@ export function TimelineEditor({
                 title="Quita el temblor de la cámara (recorta un poco los bordes). Tarda más o menos lo que dura el clip; el original queda en la biblioteca."
               >
                 <Icon name="velocidad" size={14} /> {estabilizando === clipElegido.clip.id ? 'Estabilizando…' : 'Estabilizar'}
+              </button>
+            )}
+            {pestanaVista === 'ia' && onEfectos && esVideo(clipElegido.clip.fuente) && (
+              <button className="btn small ghost" onClick={() => onEfectos(clipElegido.clip.id)} title="Explosión, lluvia, neón y más, o uno que crees tú. Se aplican con Omni en Google Flow (gasta puntos) y quedan encima del clip.">
+                <Icon name="efectos" size={14} /> Efectos…
               </button>
             )}
             {pestanaVista === 'ia' && onSepararPersona && esVideo(clipElegido.clip.fuente) && (

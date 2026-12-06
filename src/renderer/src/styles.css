@@ -3505,3 +3505,52 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .ed-curva-libre { display: flex; flex-direction: column; gap: 4px; padding: 6px; margin-top: 4px; border-radius: 8px; background: var(--panel-2); width: max-content; }
 /* El punto de anclaje de una capa en el monitor: una mira que se arrastra. */
 .monitor-ancla { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid #fff; background: radial-gradient(circle, #ff3b6b 0 3px, transparent 3.5px); box-shadow: 0 0 0 1px #000a; cursor: crosshair; z-index: 6; touch-action: none; }
+
+/* Efectos y cámara (Flow) */
+.ef-ventana { width: min(760px, 100%); max-height: 92vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line-2); border-radius: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); overflow: hidden; }
+.ef-ancha { width: min(980px, 100%); }
+.ef-cabeza { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.ef-cabeza h2 { margin: 0; font-size: 15px; }
+.ef-cuerpo { padding: 18px; overflow: auto; display: grid; gap: 18px; min-height: 0; }
+.ef-camara { grid-template-columns: 220px 1fr; }
+.ef-galeria { grid-template-columns: 1fr 260px; }
+.ef-muestra { aspect-ratio: 9 / 14; border-radius: 12px; overflow: hidden; background: #000; border: 1px solid var(--line); }
+.ef-muestra img { width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 45%; transition: transform 1.6s cubic-bezier(0.3, 0.1, 0.2, 1); }
+.ef-nota { display: block; margin-top: 8px; font-size: 11.5px; }
+.ef-etiqueta { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.07em; font-weight: 600; margin: 14px 0 7px; }
+.ef-etiqueta:first-child { margin-top: 0; }
+.ef-movs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.ef-mov { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 9px 11px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; color: var(--muted); }
+.ef-mov strong { color: var(--text); font-size: 12.5px; }
+.ef-mov span { font-size: 11px; color: var(--dim); }
+.ef-mov.on { border-color: var(--accent); background: rgba(201, 242, 106, 0.08); }
+.ef-mov.on strong { color: var(--accent); }
+.ef-seg { display: inline-flex; flex-wrap: wrap; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
+.ef-seg button { padding: 5px 12px; border: 0; background: none; border-radius: 7px; font-size: 12.5px; color: var(--muted); }
+.ef-seg button.on { background: var(--panel-3); color: var(--text); box-shadow: 0 0 0 1px var(--line-2); }
+.ef-campo { width: 100%; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; font-size: 13px; resize: vertical; }
+.ef-campo:focus { outline: 1px solid var(--accent); }
+.ef-pie { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--panel-2); flex-wrap: wrap; }
+.ef-botones { display: inline-flex; gap: 8px; align-items: center; }
+.ef-aviso { margin: 0; padding: 9px 18px; color: var(--accent-2); font-size: 12.5px; border-top: 1px solid var(--line); }
+.ef-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.ef-chip { border: 1px solid var(--line-2); background: none; border-radius: 99px; padding: 4px 12px; font-size: 12.5px; color: var(--muted); }
+.ef-chip.on { background: var(--accent); border-color: var(--accent); color: var(--ink); font-weight: 650; }
+.ef-banner { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 12px; margin-bottom: 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+.ef-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.ef-tarjeta { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 0 0 9px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; color: var(--muted); }
+.ef-tarjeta .ef-nombre { padding: 7px 10px 0; font-size: 12.5px; font-weight: 600; color: var(--text); }
+.ef-tarjeta small { padding: 0 10px; font-size: 11px; color: var(--dim); }
+.ef-tarjeta.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.ef-nueva { border-style: dashed; }
+.ef-vista { display: block; aspect-ratio: 16 / 10; width: 100%; background: #000; overflow: hidden; }
+.ef-vista video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ef-vista-vacia { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; background: var(--panel-3); color: var(--dim); }
+.ef-lado { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ef-lado h3 { margin: 0; font-size: 15px; }
+.ef-lado p { margin: 0; font-size: 12.5px; line-height: 1.5; }
+.ef-lado .ef-vista { border-radius: 12px; border: 1px solid var(--line); }
+.ef-datos { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; font-size: 12.5px; color: var(--muted); padding: 11px 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; }
+.ef-datos strong { color: var(--text); }
+.ef-form { display: flex; flex-direction: column; }
+@media (max-width: 760px) { .ef-camara, .ef-galeria { grid-template-columns: 1fr; } }

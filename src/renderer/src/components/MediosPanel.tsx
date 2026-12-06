@@ -23,6 +23,7 @@ export function MediosPanel({
   onAgregar,
   onPoner,
   onQuitar,
+  onAnimarCamara,
   onVer
 }: {
   /** Abre un video en el monitor de origen (para marcar un tramo e insertarlo o sobrescribir). */
@@ -33,6 +34,8 @@ export function MediosPanel({
   /** Pone el medio (o el video principal, `principal`) en la timeline, o encima del video. */
   onPoner: (fuente: string, donde: 'final' | 'cabezal' | 'encima') => void
   onQuitar: (medio: MedioProyecto) => void
+  /** Convierte una imagen en un clip con movimiento de cámara (Flow). */
+  onAnimarCamara?: (medio: MedioProyecto) => void
 }) {
   // Los dibujos de los gráficos no: se cambian desde su capa (pestaña Gráficos).
   const medios = (proyecto.medios ?? []).filter((m) => !esDibujoGrafico(m.ruta))
@@ -45,6 +48,7 @@ export function MediosPanel({
       { nombre: 'Poner en el cabezal', accion: () => onPoner(fuente, 'cabezal') },
       ...(m ? [{ nombre: 'Poner encima, en el cabezal', accion: () => onPoner(fuente, 'encima') }] : []),
       ...(onVer && (!m || m.tipo === 'video') ? [{ nombre: 'Ver en el monitor de origen', accion: () => onVer(fuente) }] : []),
+      ...(m && m.tipo === 'imagen' && onAnimarCamara ? [{ nombre: 'Animar con cámara…', accion: () => onAnimarCamara(m) }] : []),
       ...(m ? [{ tipo: 'separador' as const }, { nombre: 'Quitar del proyecto', peligro: true, accion: () => onQuitar(m) }] : [])
     ])
   const usos = (id: string) =>

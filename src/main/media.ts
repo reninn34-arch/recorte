@@ -1,4 +1,5 @@
 import { carpetaDePieza } from './piezas'
+import { carpetaVistas } from './efectospropios'
 import { carpetaEstiloCatalogo } from './estiloscatalogo'
 import { rutaScriptPython } from './transcribir'
 import { rutaSonidoPorId } from './sonidosia'
@@ -60,6 +61,12 @@ export function registrarMedia(proyectos: Proyectos, creaciones: Creaciones, car
       const carpeta = carpetaDePieza(relativo.replace(/\.mp4$/, ''))
       if (!carpeta) return new Response('No encontrado', { status: 404 })
       return servirArchivo(join(carpeta, 'muestra.mp4'), request)
+    }
+
+    // `efectos/<id>.mp4`: la vista previa de un efecto (listo o propio), para verla antes de aplicarlo.
+    if (id === 'efectos') {
+      if (!/^[a-z0-9][a-z0-9-]{0,48}\.mp4$/.test(relativo)) return new Response('Prohibido', { status: 403 })
+      return servirArchivo(join(carpetaVistas(), relativo), request)
     }
 
     // `estilos/<id>/vista.mp4|vista.jpg`: la vista previa de un estilo de la sección «Estilos».

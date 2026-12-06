@@ -22,6 +22,7 @@ import type { ProblemaAudio } from './audio'
 import type { PiezaAnimada, ValoresPieza } from './piezas'
 import type { AjustesCreacion, Creacion, EstiloPropio, MensajeCreacion, ModeloAgente, PeticionCreacion } from './creacion'
 import type { EstadoFlow, PedidoFlow, ResultadoFlow } from './flow'
+import type { Efecto, EfectoPropio } from './efectos'
 import type { AjustesIA, Project, TranscriptSegment } from './types'
 
 export interface OpcionesExport {
@@ -384,6 +385,16 @@ export interface RecorteApi {
   flowQuitarCuenta: (correo: string) => Promise<EstadoFlow>
   flowAbrir: (correo: string) => Promise<void>
   flowLeerSaldos: () => Promise<EstadoFlow>
+  /** Efectos para clips y movimientos de cámara para imágenes (Flow). Todo lo que gasta lo pide la interfaz antes. */
+  efectosListar: () => Promise<{ listos: Efecto[]; propios: EfectoPropio[]; vistas: string[]; vistasFaltan: number; costoVista: number; modeloVista: string }>
+  efectosGuardar: (efecto: Partial<EfectoPropio> & { nombre: string; cambio: string }) => Promise<EfectoPropio>
+  efectosBorrar: (id: string) => Promise<void>
+  /** Aplica un efecto a un clip de la timeline: el resultado queda encima del clip. Devuelve el aviso para el usuario. */
+  efectosAplicar: (proyecto: string, clip: string, efecto: string, tramo?: { desde?: number; hasta?: number }) => Promise<string>
+  /** Convierte una imagen de la biblioteca en un clip con movimiento de cámara. */
+  efectosCamara: (proyecto: string, medio: string, ajustes: { movimiento: string; velocidad: string; escena?: string; modelo?: string }) => Promise<string>
+  /** Hace el video de vista previa de los efectos listos que faltan. */
+  efectosGenerarVistas: () => Promise<{ listas: number; faltaban: number; error?: string }>
   /** Genera una imagen o un video en Flow; lo deja en la carpeta del proyecto o la creación. */
   flowGenerar: (destino: { creacion?: string; proyecto?: string }, pedido: PedidoFlow) => Promise<ResultadoFlow & { relativo: string }>
   /** Elige un logo (PNG, JPG o WebP) y lo copia a la carpeta de datos de la app; devuelve su ruta, o null si se cancela. */
