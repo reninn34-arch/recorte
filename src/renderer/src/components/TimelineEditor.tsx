@@ -870,7 +870,7 @@ export function TimelineEditor({
     const cancelar = () => {
       cerrar()
       // Al volver `elegido`, la limpieza de la selección múltiple no debe borrar la que se restaura.
-      if (elegidoRef.current?.id !== eraElegido?.id) conservarVarios.current = true
+      if (elegidoRef.current !== eraElegido) conservarVarios.current = true
       setVarios(eranVarios)
       onElegir(eraElegido)
     }
@@ -880,8 +880,8 @@ export function TimelineEditor({
         ev.stopImmediatePropagation()
         ev.preventDefault()
         cancelar()
-      } else if (ev.key === 'Delete' || ev.key === 'Backspace') {
-        // Mientras el recuadro está a medias, la selección es provisional: no se borra nada con ella.
+      } else if (ev.key === 'Delete' || ev.key === 'Backspace' || ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'x')) {
+        // Mientras el recuadro está a medias, la selección es provisional: no se borra ni se corta nada con ella.
         ev.stopImmediatePropagation()
         ev.preventDefault()
       } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'a') {

@@ -105,6 +105,8 @@ export function Editor({
   const vistaPrevia = useVistaPrevia(proyecto, timeline, reproductor.reproduciendo, reproductor.tiempo)
   const [agregando, setAgregando] = useState(false)
   const [difAgente, setDifAgente] = useState<DiferenciaAgente | null>(null)
+  // Las marcas del agente son de un proyecto: al abrir otro se quitan (sin reiniciar el Editor entero).
+  useEffect(() => setDifAgente(null), [proyecto.id])
 
   /** Guarda lo que el agente cambió respecto a la timeline de ahora (para marcarlo), sin tocar el historial. */
   function marcarCambioDelAgente(nueva: Timeline) {
