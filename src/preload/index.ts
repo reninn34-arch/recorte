@@ -98,6 +98,8 @@ const api: RecorteApi = {
   },
   ponerSonido: (id, incluido) => ipcRenderer.invoke('proyecto:poner-sonido', id, incluido),
   sonidosPropios: () => ipcRenderer.invoke('sonidos:propios'),
+  sonidosPaqueteCategorias: () => ipcRenderer.invoke('sonidos:paquete-categorias'),
+  sonidosPaqueteBuscar: (texto: string, categoria: string) => ipcRenderer.invoke('sonidos:paquete-buscar', texto, categoria),
   elegirAdjuntos: () => ipcRenderer.invoke('dialog:open-adjuntos'),
   elegirCarpeta: () => ipcRenderer.invoke('dialog:open-carpeta'),
   creacionesListar: () => ipcRenderer.invoke('creacion:listar'),

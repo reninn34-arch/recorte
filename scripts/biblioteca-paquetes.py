@@ -1,0 +1,312 @@
+"""Prepara el «Paquete de sonidos» de Recorte (python/sonidos-paquetes/) y su catálogo.
+
+Parte de las dos carpetas de sonidos que aportó el dueño del proyecto («SFX Pack», ordenada por categorías, y «SFX Rensei uses
+the most», con los sonidos de los gráficos animados). Para cada archivo de audio:
+- descarta los repetidos (mismo contenido, o mismo nombre y misma duración), lo que no es un efecto (más de 30 s: temas
+  musicales, recopilaciones) y lo que no es audio (video, proyectos de editor);
+- le pone nombre en español y categoría (la carpeta de origen, traducida);
+- lo pasa a MP3 mono de 44,1 kHz sin el silencio del principio (pesa unas cinco veces menos que el WAV).
+El catálogo (catalogo.json) guarda, por sonido: id, nombre, categoria, sub (si la hay), duracion y en (el nombre original
+limpio, para buscar en inglés). Es lo que usan el menú «Sonido» y las herramientas del agente.
+
+Uso: python scripts/biblioteca-paquetes.py <carpeta con «SFX Pack»> <carpeta con «SFX Rensei uses the most»>
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import unicodedata
+from concurrent.futures import ThreadPoolExecutor
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DESTINO = os.path.join(RAIZ, 'python', 'sonidos-paquetes')
+FFMPEG = shutil.which('ffmpeg') or 'ffmpeg'
+FFPROBE = shutil.which('ffprobe') or 'ffprobe'
+MAX_SEG = 30.0
+MIN_SEG = 0.04
+EXT = {'.mp3', '.wav', '.m4a'}
+
+CATEGORIAS = {
+    'Action Sound': 'Acción', 'Alarm & Chime': 'Alarmas y avisos', 'Ambience': 'Ambientes', 'Animals': 'Animales',
+    'Arcade Noises': 'Arcade', 'Beep': 'Pitidos', 'Bell': 'Campanas', 'Bugs': 'Insectos', 'Button': 'Botones',
+    'Camera': 'Cámara de fotos', 'Chime': 'Campanillas', 'Construction & Tools': 'Obra y herramientas',
+    'Crowd & People': 'Gente', 'Digital': 'Digital', 'Explosions': 'Explosiones', 'Fart': 'Pedos (humor)',
+    'Fire & Fireworks': 'Fuego y pirotecnia', 'Firearms': 'Armas de fuego', 'Food': 'Comida', 'Games': 'Videojuegos',
+    'Gear': 'Engranajes y equipo', 'Horn': 'Bocinas', 'Keyboard & Mouse': 'Teclado y ratón', 'Mechanical': 'Mecánicos',
+    'Money': 'Dinero', 'Negative': 'Negativos y errores', 'Notifications': 'Notificaciones', 'Percussion': 'Percusión',
+    'Phone': 'Teléfono', 'Positive': 'Positivos y logros', 'Ringtones': 'Tonos de llamada', 'Risers': 'Subidas',
+    'Sci-Fi': 'Ciencia ficción', 'Sports': 'Deportes', 'Switch': 'Interruptores', 'Vehicles': 'Vehículos', 'Water': 'Agua',
+    'Whoosh': 'Whooshes'
+}
+# Las carpetas de «z_Other» (cada una es una categoría).
+OTRAS = {
+    'Alien': 'Alienígenas', 'Arcade': 'Arcade', 'Ball': 'Pelotas', 'Bolt': 'Tornillos', 'Bowling': 'Bolos', 'Brick': 'Ladrillos',
+    'Broom': 'Escobas', 'Bubbles': 'Burbujas', 'Cable': 'Cables', 'Cards': 'Cartas', 'Cartoon': 'Dibujos animados',
+    'Cartoonish': 'Dibujos animados', 'Chain': 'Cadenas', 'Chalkboard': 'Pizarra', 'Champagne': 'Champán', 'Coin': 'Monedas',
+    'Crash': 'Choques', 'Creak': 'Crujidos', 'DVD & CD': 'DVD y CD', 'Dice': 'Dados', 'Discord': 'Discord',
+    'Door': 'Puertas', 'Drawer': 'Cajones', 'Duffle Bag': 'Bolsos', 'Electric Timer': 'Temporizadores', 'Golf': 'Golf',
+    'Hatch': 'Escotillas', 'Hinge': 'Bisagras', 'Lego': 'Lego', 'Lever': 'Palancas', 'Light': 'Luces', 'Magic': 'Magia',
+    'Marker': 'Marcadores', 'Metal': 'Metal', 'Mud': 'Barro', 'PC Mouse': 'Ratón', 'Paper & book': 'Papel y libros',
+    'Pay Phone': 'Teléfono público', 'Pen': 'Bolígrafos', 'Poker Chips': 'Fichas de póker', 'Pop': 'Pops', 'Punch': 'Puñetazos',
+    'Radio': 'Radio', 'Register': 'Caja registradora', 'Roblox': 'Roblox', 'Spongebob': 'Bob Esponja', 'Writing': 'Escritura',
+    '_Unorganised': 'Variados'
+}
+
+# Palabras de los nombres de archivo (inglés → español). Lo que no está aquí se deja como viene.
+PALABRAS = {
+    'abstract': 'abstracto', 'acid': 'ácido', 'adding': 'sumadora', 'air': 'aire', 'alarm': 'alarma', 'alert': 'alerta',
+    'amb': 'ambiente', 'ambience': 'ambiente', 'ambient': 'ambiente', 'angle': 'angular', 'animal': 'animal', 'anime': 'anime',
+    'arc': 'arco', 'arcade': 'arcade', 'arpeggio': 'arpegio', 'arrow': 'flecha', 'ascend': 'sube', 'atv': 'cuatriciclo',
+    'baby': 'bebé', 'back': 'atrás', 'bag': 'bolsa', 'ball': 'pelota', 'beep': 'pitido', 'bell': 'campana', 'big': 'grande',
+    'bird': 'pájaro', 'blast': 'estallido', 'blip': 'blip', 'blow': 'golpe', 'boing': 'boing', 'bolt': 'tornillo', 'bomb': 'bomba',
+    'bone': 'hueso', 'book': 'libro', 'boom': 'boom', 'bounce': 'rebote', 'bowling': 'bolos', 'box': 'caja', 'break': 'rotura',
+    'brick': 'ladrillo', 'broken': 'roto', 'bubble': 'burbuja', 'bubbles': 'burbujas', 'buildup': 'subida', 'bug': 'insecto',
+    'burn': 'quema', 'bus': 'autobús', 'button': 'botón', 'buzz': 'zumbido', 'buzzer': 'zumbador', 'cable': 'cable', 'camera': 'cámara',
+    'car': 'coche', 'card': 'carta', 'cards': 'cartas', 'cartoon': 'dibujo animado', 'cartoonish': 'de dibujos', 'cash': 'dinero',
+    'cat': 'gato', 'chain': 'cadena', 'chalk': 'tiza', 'chalkboard': 'pizarra', 'champagne': 'champán', 'cheer': 'vítores',
+    'chime': 'campanilla', 'chip': 'ficha', 'chips': 'fichas', 'cinematic': 'de cine', 'click': 'clic', 'clock': 'reloj',
+    'close': 'cierra', 'coin': 'moneda', 'coins': 'monedas', 'combo': 'combo', 'compressor': 'compresor', 'confirm': 'confirmar',
+    'connect': 'conectar', 'count': 'cuenta', 'countdown': 'cuenta atrás', 'crack': 'grieta', 'crackle': 'chisporroteo',
+    'crash': 'choque', 'creak': 'crujido', 'creepy': 'siniestro', 'crowd': 'multitud', 'crystal': 'cristal', 'cut': 'corte',
+    'dance': 'baile', 'day': 'día', 'deep': 'grave', 'delete': 'borrar', 'device': 'aparato', 'dice': 'dados', 'digital': 'digital',
+    'disconnect': 'desconectar', 'dog': 'perro', 'door': 'puerta', 'down': 'baja', 'drag': 'arrastre', 'drawer': 'cajón',
+    'drill': 'taladro', 'drive': 'conduce', 'driving': 'conduciendo', 'drop': 'caída', 'drum': 'tambor', 'duck': 'pato', 'electric': 'eléctrico',
+    'electronic': 'electrónico', 'enter': 'entrar', 'error': 'error', 'explosion': 'explosión', 'fail': 'fallo', 'fall': 'caída',
+    'fart': 'pedo', 'fast': 'rápido', 'fire': 'fuego', 'fireworks': 'fuegos artificiales', 'flick': 'toque', 'flicker': 'parpadeo',
+    'flip': 'giro', 'flute': 'flauta', 'foley': 'foley', 'footsteps': 'pasos', 'game': 'juego', 'gear': 'engranaje', 'glass': 'vidrio',
+    'glitch': 'glitch', 'golf': 'golf', 'gong': 'gong', 'granular': 'granular', 'gun': 'pistola', 'gunshot': 'disparo',
+    'hammer': 'martillo', 'hard': 'duro', 'heartbeat': 'latido', 'heavy': 'pesado', 'hit': 'golpe', 'hover': 'sobre', 'hum': 'zumbido',
+    'human': 'humano', 'impact': 'impacto', 'in': 'en', 'insects': 'insectos', 'keyboard': 'teclado', 'knock': 'toque', 'laser': 'láser',
+    'laugh': 'risa', 'level': 'nivel', 'lever': 'palanca', 'light': 'luz', 'long': 'largo', 'loop': 'bucle', 'loud': 'fuerte',
+    'machine': 'máquina', 'magic': 'magia', 'marker': 'marcador', 'message': 'mensaje', 'metal': 'metal',
+    'metallic': 'metálico', 'motor': 'motor', 'motorbikes': 'motos', 'mouse': 'ratón', 'move': 'movimiento', 'multimedia': 'multimedia',
+    'negative': 'negativo', 'night': 'noche', 'notification': 'notificación', 'notify': 'aviso', 'number': 'número', 'numbers': 'números',
+    'open': 'abre', 'pass': 'pasa', 'pen': 'bolígrafo', 'phone': 'teléfono', 'piano': 'piano', 'plastic': 'plástico', 'play': 'jugar',
+    'plop': 'plop', 'pluck': 'punteo', 'poker': 'póker', 'pop': 'pop', 'positive': 'positivo', 'power': 'energía', 'press': 'pulsar',
+    'punch': 'puñetazo', 'push': 'empujar', 'radio': 'radio', 'rain': 'lluvia', 'register': 'caja registradora', 'release': 'soltar',
+    'reverse': 'reversa', 'ring': 'timbre', 'ringtone': 'tono de llamada', 'riser': 'subida', 'robot': 'robot', 'rock': 'roca',
+    'rubber': 'goma', 'run': 'corre', 'saw': 'sierra', 'scary': 'de miedo', 'scratch': 'rascado', 'select': 'elegir', 'shake': 'sacudida',
+    'shine': 'brillo', 'short': 'corto', 'shot': 'disparo', 'sizzle': 'chisporroteo', 'slam': 'portazo', 'slide': 'deslizar',
+    'sliding': 'deslizando', 'slow': 'lento', 'small': 'pequeño', 'snap': 'chasquido', 'soft': 'suave', 'spark': 'chispa', 'speed': 'velocidad',
+    'spin': 'giro', 'splash': 'chapoteo', 'sports': 'deportes', 'squeak': 'chirrido', 'start': 'inicio', 'step': 'paso',
+    'steps': 'pasos', 'stinger': 'golpe musical', 'stop': 'parar', 'success': 'éxito', 'sub': 'grave', 'swipe': 'deslizar', 'switch': 'interruptor',
+    'swoosh': 'whoosh', 'synth': 'sintetizador', 'tap': 'toque', 'text': 'texto', 'thunder': 'trueno', 'timer': 'temporizador',
+    'toggle': 'palanca', 'tool': 'herramienta', 'train': 'tren', 'transform': 'transformación', 'transition': 'transición',
+    'truck': 'camión', 'type': 'teclear', 'typing': 'tecleo', 'unlock': 'desbloquear', 'up': 'sube', 'vintage': 'antiguo',
+    'voice': 'voz', 'warp': 'distorsión', 'warps': 'distorsiones', 'water': 'agua', 'whip': 'látigo', 'whoosh': 'whoosh', 'wipe': 'barrido',
+    'wobbler': 'bamboleo', 'wood': 'madera', 'wooden': 'de madera', 'woosh': 'whoosh', 'wow': 'wow', 'writing': 'escritura', 'zap': 'zap',
+    'zip': 'cremallera', 'zoom': 'zoom', 'single': 'simple', 'multi': 'múltiple', 'percussion': 'percusión',
+    'percussive': 'percusivo', 'telephone': 'teléfono', 'newspaper': 'periódico', 'guitar': 'guitarra', 'pedal': 'pedal', 'bar': 'barra',
+    'rotary': 'de disco', 'shutdown': 'apagado', 'startup': 'encendido', 'time': 'tiempo', 'high': 'alto', 'tech': 'tecnológico',
+    'alert': 'alerta', 'sci': 'ciencia', 'fi': 'ficción', 'fire': 'fuego', 'kettle': 'timbal', 'hit': 'golpe', 'flash': 'flash'
+}
+# Palabras que sobran en el nombre (de dónde se bajó, la marca del banco de sonidos…).
+SOBRAN = {
+    'sound', 'sounds', 'effect', 'effects', 'sfx', 'hd', 'free', 'download', 'no', 'copyright', 'mp3', 'wav', 'i', 'audio',
+    'extracted', 'nikko', 'hunts', 'essentials', 'wyx', 'motion', 'mmfx'
+}
+CODIGO = re.compile(r'^(?:S\d{1,3}[A-Z]{1,3}|[A-Z]{1,4}\d{1,3}[A-Z]{0,3}|SB\d+|AP\d+)$')
+# Nombres que no se incluyen (insultos en el título del archivo).
+PROHIBIDO = re.compile(r'retard|nigg|fagg', re.I)
+
+
+def ejecutar(args):
+    return subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def duracion(ruta):
+    r = ejecutar([FFPROBE, '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', ruta])
+    try:
+        return float(r.stdout.strip())
+    except ValueError:
+        return 0.0
+
+
+def md5(ruta):
+    h = hashlib.md5()
+    with open(ruta, 'rb') as f:
+        for b in iter(lambda: f.read(1 << 20), b''):
+            h.update(b)
+    return h.hexdigest()
+
+
+def limpiar_original(archivo):
+    """El nombre del archivo sin extensión, sin el código del banco de sonidos y con espacios: «GearMetal_AP1.453» → «Gear Metal»."""
+    base = os.path.splitext(archivo)[0]
+    base = base.replace('#U2014', ' ').replace('—', ' ')
+    base = re.sub(r'\s*\(\d+\)\s*$', '', base)
+    base = re.sub(r'[_]+', ' ', base)
+    # Quita «S011SF.8», «BWU11.261», «AP1.453»: un código seguido de punto y número.
+    base = re.sub(r'\b[A-Z]{1,4}\d{1,3}[A-Z]{0,3}\.\d+\b', ' ', base)
+    base = re.sub(r'\bS\d{1,3}[A-Z]{2,3}\b', ' ', base)
+    base = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', base)  # GearMetal → Gear Metal
+    base = re.sub(r'(?<=[A-Za-z])(?=\d)', ' ', base)
+    base = re.sub(r'[^\w&]+', ' ', base, flags=re.UNICODE)
+    palabras = [p for p in base.split() if p.lower() not in SOBRAN and not CODIGO.match(p)]
+    return ' '.join(palabras).strip()
+
+
+def traducir(original):
+    palabras = []
+    for p in original.split():
+        # Lo que no se traduce conserva sus mayúsculas si son siglas (MGS, XP); si no, va en minúscula.
+        t = PALABRAS.get(p.lower(), p if (p.isupper() and len(p) <= 4) or p[:1].isdigit() else p.lower())
+        if t not in palabras[-1:]:
+            palabras.append(t)
+    texto = ' '.join(palabras).strip()
+    return (texto[:1].upper() + texto[1:]) if texto else ''
+
+
+def slug(texto):
+    s = unicodedata.normalize('NFKD', texto).encode('ascii', 'ignore').decode().lower()
+    return re.sub(r'[^a-z0-9]+', '-', s).strip('-')
+
+
+def categoria_rensei(nombre):
+    n = nombre.lower()
+    if 'glitch' in n or 'flicker' in n:
+        return 'Glitch y texto'
+    if 'button' in n or 'select' in n or 'beatbox' in n or 'enter' in n or 'type' in n:
+        return 'Botones y teclas'
+    if 'count' in n or 'number' in n:
+        return 'Cuentas y números'
+    if 'impact' in n or 'riser' in n or 'power' in n or 'drop' in n or 'glass' in n:
+        return 'Impactos y subidas'
+    return 'Transformaciones y movimiento'
+
+
+def recoger(carpeta_pack, carpeta_rensei):
+    """Todos los audios de entrada: (ruta, categoría, sub, paquete)."""
+    salida = []
+    raiz = os.path.join(carpeta_pack, 'SFX Pack')
+    for cat in sorted(os.listdir(raiz)):
+        base = os.path.join(raiz, cat)
+        if not os.path.isdir(base):
+            continue
+        for dirpath, _dirs, archivos in sorted(os.walk(base)):
+            rel = os.path.relpath(dirpath, base)
+            partes = [] if rel == '.' else rel.split(os.sep)
+            if cat == 'z_Other':
+                if not partes:
+                    continue
+                categoria = OTRAS.get(partes[0], partes[0])
+                sub = ''
+            else:
+                categoria = CATEGORIAS.get(cat, cat)
+                sub = partes[0] if partes else ''
+            for a in sorted(archivos):
+                if os.path.splitext(a)[1].lower() in EXT:
+                    salida.append((os.path.join(dirpath, a), categoria, sub, 'SFX Pack'))
+    raiz_r = os.path.join(carpeta_rensei, 'SFX Rensei uses the most')
+    for a in sorted(os.listdir(raiz_r)):
+        if os.path.splitext(a)[1].lower() in EXT:
+            salida.append((os.path.join(raiz_r, a), '', '', 'Rensei'))
+    return salida
+
+
+def main():
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    entradas = recoger(sys.argv[1], sys.argv[2])
+    print(f'{len(entradas)} audios de entrada')
+    with ThreadPoolExecutor(8) as pool:
+        durs = list(pool.map(lambda e: duracion(e[0]), entradas))
+        hashes = list(pool.map(lambda e: md5(e[0]), entradas))
+    vistos_md5, vistos_nombre = set(), set()
+    elegidos = []
+    descartes = {'repetido': 0, 'largo': 0, 'corto': 0, 'nombre': 0}
+    for (ruta, cat, sub, paquete), dur, h in zip(entradas, durs, hashes):
+        archivo = os.path.basename(ruta)
+        if PROHIBIDO.search(archivo):
+            descartes['nombre'] += 1
+            continue
+        if dur > MAX_SEG:
+            descartes['largo'] += 1
+            continue
+        if dur < MIN_SEG:
+            descartes['corto'] += 1
+            continue
+        original = limpiar_original(archivo)
+        if not original:
+            original = 'Sonido'
+        if paquete == 'Rensei':
+            cat = 'Gráficos animados · ' + categoria_rensei(original)
+        # Copias del mismo archivo («x.mp3» y «x (1).mp3»); los que solo se parecen en el nombre son tomas distintas.
+        clave_nombre = (cat, sub, re.sub(r'\s*\(\d+\)\s*(?=\.[^.]+$)', '', archivo).lower(), round(dur, 2))
+        if h in vistos_md5 or clave_nombre in vistos_nombre:
+            descartes['repetido'] += 1
+            continue
+        vistos_md5.add(h)
+        vistos_nombre.add(clave_nombre)
+        elegidos.append({'ruta': ruta, 'categoria': cat, 'sub': sub, 'original': original, 'dur': dur})
+    print(f'{len(elegidos)} se quedan; descartados: {descartes}')
+
+    # Nombres: en español y, si se repite en su categoría, con número («Engranaje metal 3»).
+    grupos = {}
+    for e in elegidos:
+        e['base'] = traducir(e['original']) or e['original']
+        grupos.setdefault((e['categoria'], e['sub'], e['base'].lower()), []).append(e)
+    for lista in grupos.values():
+        for i, e in enumerate(lista, 1):
+            e['nombre'] = e['base'] if len(lista) == 1 else f"{e['base']} {i}"
+    usados = set()
+    for e in elegidos:
+        s = slug(e['nombre']) or 'sonido'
+        id_ = ('p-' + s)[:36].rstrip('-')
+        n = 2
+        base = id_
+        while id_ in usados:
+            id_ = f'{base}-{n}'
+            n += 1
+        usados.add(id_)
+        e['id'] = id_
+
+    if os.path.isdir(DESTINO):
+        shutil.rmtree(DESTINO)
+    os.makedirs(DESTINO)
+
+    def convertir(e):
+        r = ejecutar([
+            FFMPEG, '-v', 'error', '-y', '-i', e['ruta'], '-vn', '-ac', '1', '-ar', '44100',
+            '-af', 'silenceremove=start_periods=1:start_threshold=-55dB:start_silence=0.02', '-c:a', 'libmp3lame', '-q:a', '5',
+            os.path.join(DESTINO, e['id'] + '.mp3')
+        ])
+        return r.returncode == 0 and os.path.exists(os.path.join(DESTINO, e['id'] + '.mp3'))
+
+    with ThreadPoolExecutor(8) as pool:
+        ok = list(pool.map(convertir, elegidos))
+    catalogo = []
+    for e, bien in zip(elegidos, ok):
+        if not bien:
+            print('No se pudo convertir:', e['ruta'])
+            continue
+        dur = round(duracion(os.path.join(DESTINO, e['id'] + '.mp3')), 2)
+        if dur < MIN_SEG:
+            os.remove(os.path.join(DESTINO, e['id'] + '.mp3'))
+            continue
+        item = {'id': e['id'], 'nombre': e['nombre'], 'categoria': e['categoria']}
+        if e['sub']:
+            item['sub'] = e['sub']
+        item['duracion'] = dur
+        if e['original'].lower() != e['nombre'].lower() and e['original']:
+            item['en'] = e['original']
+        catalogo.append(item)
+    catalogo.sort(key=lambda x: (x['categoria'], x['sub'] if 'sub' in x else '', x['nombre']))
+    with open(os.path.join(DESTINO, 'catalogo.json'), 'w', encoding='utf8') as f:
+        json.dump(catalogo, f, ensure_ascii=False, separators=(',', ':'))
+    with open(os.path.join(DESTINO, 'LICENCIAS.txt'), 'w', encoding='utf8') as f:
+        f.write(
+            'Paquete de sonidos de Recorte: efectos aportados por el dueño del proyecto (dos carpetas: «SFX Pack» y «SFX Rensei uses the\n'
+            'most»). Los archivos originales no traían licencia ni autor: su origen y sus derechos NO están verificados (a diferencia de\n'
+            'los de python/sonidos/, que son todos CC0). Quien publique o reparta Recorte debe comprobar que puede hacerlo con cada uno.\n'
+            'Se pasaron a MP3 mono (scripts/biblioteca-paquetes.py); los nombres y categorías están en catalogo.json.\n'
+        )
+    total = sum(os.path.getsize(os.path.join(DESTINO, a)) for a in os.listdir(DESTINO))
+    print(f'{len(catalogo)} sonidos, {total / 1e6:.1f} MB')
+
+
+if __name__ == '__main__':
+    main()

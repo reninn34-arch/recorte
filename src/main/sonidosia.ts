@@ -7,6 +7,7 @@ import { SONIDOS_INCLUIDOS, TIPOS_SONIDO, type TipoSonido } from '../shared/time
 import { pathAmpliado } from './binarios'
 import { duracionMedio, rutaFfmpeg } from './ffmpeg'
 import { matarArbol } from './ia'
+import { rutaSonidoPaquete, textoPaquete } from './paquetesonidos'
 import { buscarPython, rutaScriptPython } from './transcribir'
 
 /**
@@ -159,7 +160,8 @@ export function rutaSonidoPorId(id: string): { ruta: string; nombre: string } | 
     return existsSync(ruta) ? { ruta, nombre: incluido.nombre } : null
   }
   const propio = listarSonidosPropios().find((s) => s.id === id)
-  return propio ? { ruta: rutaSonidoPropio(propio.id), nombre: propio.nombre } : null
+  if (propio) return { ruta: rutaSonidoPropio(propio.id), nombre: propio.nombre }
+  return rutaSonidoPaquete(id)
 }
 
 /** Todos los sonidos que el agente puede poner, en palabras: los de Recorte y los propios, con para qué sirve cada uno. */
@@ -172,7 +174,8 @@ export function textoSonidosDisponibles(): string {
     ]
     return lineas.length ? `${g.nombre}:\n${lineas.join('\n')}` : ''
   }).filter(Boolean)
-  return grupos.join('\n')
+  const paquete = textoPaquete()
+  return [...grupos, ...(paquete ? [paquete] : [])].join('\n')
 }
 
 // ---------------------------------------------------------------------------

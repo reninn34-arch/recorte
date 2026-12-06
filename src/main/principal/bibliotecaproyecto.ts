@@ -6,6 +6,7 @@ import { leerCube as leerCubeLut } from '../../shared/lut'
 import type { Project } from '../../shared/types'
 import { crearMiniatura, duracionMedio, probeVideo } from '../ffmpeg'
 import { prepararProxysDeMedios } from '../proxysmedios'
+import { categoriasPaquete, buscarPaquete } from '../paquetesonidos'
 import { listarSonidosPropios, rutaSonidoPorId } from '../sonidosia'
 import { ajustes, enviarProgreso, proyectos } from './estado'
 
@@ -91,7 +92,7 @@ export async function copiarSonidoIncluido(id: string, sonido: string): Promise<
   try {
     const media = join(proyectos.carpeta(id), 'media')
     mkdirSync(media, { recursive: true })
-    const nombre = `sonido-${sonido}-${randomUUID().slice(0, 8)}.wav`
+    const nombre = `sonido-${sonido}-${randomUUID().slice(0, 8)}${extname(s.ruta).toLowerCase() || '.wav'}`
     copyFileSync(s.ruta, join(media, nombre))
     return { archivo: `media/${nombre}`, duracion: Math.round((await duracionMedio(join(media, nombre))) * 100) / 100 || 0.5, nombre: s.nombre }
   } catch {
@@ -199,6 +200,13 @@ export function registrarBibliotecaProyecto(): void {
 
   // Los sonidos que el agente creó con IA (la biblioteca propia), para el menú «Sonido».
   ipcMain.handle('sonidos:propios', () => listarSonidosPropios().map(({ id, nombre, tipo, para, duracion }) => ({ id, nombre, tipo, para, duracion })))
+
+  // El paquete de sonidos (miles): sus categorías y, buscando por palabras y/o categoría, los primeros que coinciden.
+  ipcMain.handle('sonidos:paquete-categorias', () => categoriasPaquete())
+  ipcMain.handle('sonidos:paquete-buscar', (_evento, texto: unknown, categoria: unknown) => {
+    const r = buscarPaquete(typeof texto === 'string' ? texto.slice(0, 80) : '', typeof categoria === 'string' ? categoria.slice(0, 80) : '', 60)
+    return { total: r.total, sonidos: r.sonidos.map(({ id, nombre, categoria, sub, duracion }) => ({ id, nombre, categoria, sub, duracion })) }
+  })
 
   // Un efecto de sonido para la pista de sonidos: uno de los incluidos o uno del equipo.
   ipcMain.handle('proyecto:poner-sonido', async (_evento, id: unknown, incluido: unknown) => {

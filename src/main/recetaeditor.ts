@@ -1,3 +1,4 @@
+import { rutaSonidoPaquete } from './paquetesonidos'
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, resolve, sep } from 'node:path'
@@ -730,7 +731,7 @@ export async function proyectoDesdeReceta(
     // Los incluidos están en Recorte (las creaciones viejas los tenían copiados en kit/sonidos).
     const id = typeof x.sonido === 'string' && /^[\w-]{1,30}$/.test(x.sonido) ? x.sonido : null
     const enRecorte = id ? rutaScriptPython(join('sonidos', `${id}.wav`)) : ''
-    const incluido = id ? (existsSync(enRecorte) ? enRecorte : dentro(trabajo, `kit/sonidos/${id}.wav`)) : null
+    const incluido = id ? (existsSync(enRecorte) ? enRecorte : (rutaSonidoPaquete(id)?.ruta ?? dentro(trabajo, `kit/sonidos/${id}.wav`))) : null
     const ruta = incluido ?? dentro(trabajo, x.archivo)
     if (!ruta) continue
     const nombre = `sonido-${String(i + 1).padStart(2, '0')}-${randomUUID().slice(0, 6)}${extname(ruta).toLowerCase() || '.wav'}`
