@@ -81,17 +81,17 @@ export function vistasHechas(): string[] {
 
 /** Deja una vista corta (hasta 4 s, sin sonido, chica) de un video como la vista previa de un efecto. */
 /** Lo que hace un efecto propio (sin el nombre): si cambia mientras se convierte su vista, esa vista ya no vale. */
-const firmaDe = (id: string): string | null => {
+export const firmaDe = (id: string): string | null => {
   const e = listarEfectosPropios().find((x) => x.id === id)
   return e ? JSON.stringify([e.cambio, e.conservar ?? '']) : null
 }
 
-export async function guardarVista(id: string, video: string, desde = 0): Promise<boolean> {
+/** `firma`: lo que hacía el efecto cuando se pidió el video (de `firmaDe`); si ya es otra al terminar, la vista se descarta. */
+export async function guardarVista(id: string, video: string, desde = 0, firma: string | null = firmaDe(id)): Promise<boolean> {
   if (!ID_EFECTO.test(id) || !existsSync(video)) return false
   const destino = join(carpetaVistas(), `${id}.mp4`)
   // Un temporal propio de cada llamada: dos conversiones del mismo efecto a la vez no se pisan.
   const temporal = `${destino}.${process.pid}.${randomUUID().slice(0, 8)}.tmp.mp4`
-  const firma = firmaDe(id)
   try {
     mkdirSync(carpetaVistas(), { recursive: true })
     // Asíncrono: no deja sin atender la ventana mientras FFmpeg convierte.

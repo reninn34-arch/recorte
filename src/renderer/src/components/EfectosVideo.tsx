@@ -48,7 +48,8 @@ export function EfectosVideo({
   inicio,
   fin,
   onCerrar,
-  onAviso
+  onAviso,
+  antesDeAplicar
 }: {
   proyectoId: string
   clipId: string
@@ -57,6 +58,8 @@ export function EfectosVideo({
   fin: number
   onCerrar: () => void
   onAviso: (t: string) => void
+  /** Guarda el proyecto tal como está: el efecto se aplica sobre lo que hay en el disco. */
+  antesDeAplicar?: () => Promise<void>
 }) {
   const [datos, setDatos] = useState<Datos | null>(null)
   const [cat, setCat] = useState('Todos')
@@ -94,6 +97,7 @@ export function EfectosVideo({
     setTrabajando('aplicar')
     setError('')
     try {
+      await antesDeAplicar?.()
       onAviso(await window.recorte.efectosAplicar(proyectoId, clipId, elegido.id, { desde: inicio, hasta: inicio + dura }))
       onCerrar()
     } catch (e) {

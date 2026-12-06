@@ -678,7 +678,7 @@ export function Editor({
       }}
     >
       {camaraDe && <AnimarCamara proyecto={proyecto} medio={camaraDe} onCerrar={() => setCamaraDe(null)} onAviso={onAviso} />}
-      {efectosDe && <EfectosVideo key={efectosDe.apertura} proyectoId={proyecto.id} clipId={efectosDe.clip} inicio={efectosDe.inicio} fin={efectosDe.fin} onCerrar={() => { const mia = efectosDe.apertura; setEfectosDe((a) => (a && a.apertura === mia ? null : a)) }} onAviso={onAviso} />}
+      {efectosDe && <EfectosVideo key={efectosDe.apertura} proyectoId={proyecto.id} clipId={efectosDe.clip} inicio={efectosDe.inicio} fin={efectosDe.fin} onCerrar={() => { const mia = efectosDe.apertura; setEfectosDe((a) => (a && a.apertura === mia ? null : a)) }} onAviso={onAviso} antesDeAplicar={() => window.recorte.guardarProyecto({ ...proyecto, timeline: timelineRef.current })} />}
       <div className="ed-arriba">
         <aside className="ed-panel ed-biblioteca" ref={setPanelBiblioteca} aria-label="Biblioteca" />
         <section className={`ed-centro ${pantallaCompleta ? 'is-completa' : ''}`} ref={centroRef}>

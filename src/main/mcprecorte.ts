@@ -18,7 +18,7 @@ import { buscarSonidosIA, crearSonidoIA, estadoActualIA, oirSonidoIA, textoSonid
 const PARA_RECORTAR =
   ' Aislado sobre un fondo verde croma liso y uniforme (#00B140), sin degradados, sin sombras ni suelo en el fondo, el sujeto entero dentro del encuadre con un poco de margen, sin texto.'
 import { EFECTOS_LISTOS, MOVIMIENTOS_CAMARA, VELOCIDADES_CAMARA, pedidoDeEfecto, promptCamara, type Efecto } from '../shared/efectos'
-import { borrarEfectoPropio, guardarEfectoPropio, guardarVista, listarEfectosPropios, vistasHechas } from './efectospropios'
+import { borrarEfectoPropio, firmaDe, guardarEfectoPropio, guardarVista, listarEfectosPropios, vistasHechas } from './efectospropios'
 import { analisisGuardado, analizarVideo, type VideoAnalizado } from './analizarvideo'
 import { exportarTimeline } from './exportar'
 import { duracionMedio, rutaFfmpeg } from './ffmpeg'
@@ -1387,6 +1387,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           let tFuente = 0
           let dura = 0
           let enTimeline: number | null = null
+          let finClip = 0
+          let tramoInicio = 0
           if (args.clip !== undefined) {
             const tramo = tramos(tl)[Math.round(Number(args.clip)) - 1]
             if (!tramo) return fallo(`No existe el clip ${String(args.clip)}.`)
@@ -1396,6 +1398,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             dura = hasta - desde
             tFuente = tramo.clip.entrada + (desde - tramo.inicio)
             enTimeline = desde
+            finClip = tramo.fin
+            tramoInicio = tramo.inicio
             const f = tramo.clip.fuente
             const m = f === 'principal' ? null : p.medios?.find((x) => x.id === f)
             if (m && m.tipo !== 'video') return fallo('Ese clip es una imagen, no un video.')
@@ -1421,6 +1425,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const clave = `omni:${p.id}:${ruta}:${tFuente.toFixed(2)}:${dura.toFixed(2)}:${cambio}:${conservar}`
           if (!confirmado(clave, args))
             return pedirPermiso(clave, `editar ${dura.toFixed(1).replace('.', ',')} s de video con ${MODELO_EDITAR_VIDEO} en Google Flow: unos ${estimado} puntos de tus cuentas.`)
+          const firmaEfecto = efecto ? firmaDe(efecto.id) : null
           const tmp = mkdtempSync(join(tmpdir(), 'recorte-omni-'))
           try {
             // El trozo, sin sonido y a 1280 px como mucho (lo que Flow edita a 720p), en H.264.
@@ -1446,11 +1451,15 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             // El primer resultado real de un efecto sin vista previa pasa a ser su vista (un video corto, en el equipo del usuario),
             // solo si se aplicó tal cual: con un «cambio» o «conservar» extra ya no es lo que el efecto hace.
             // Es un extra: si no se puede guardar, el efecto igual se aplica (Flow ya gastó los puntos).
-            if (efecto && !texto(args.cambio) && !texto(args.conservar) && !vistasHechas().includes(efecto.id)) await guardarVista(efecto.id, r.archivo).catch(() => false)
+            if (efecto && !texto(args.cambio) && !texto(args.conservar) && !vistasHechas().includes(efecto.id)) await guardarVista(efecto.id, r.archivo, 0, firmaEfecto).catch(() => false)
             if (enTimeline === null) return ok(`Listo: ${medio.id} = el video editado («${medio.nombre}»).${gasto} Úsalo con editar_timeline.`)
             // Encima del tramo que se editó, a todo el cuadro: tapa el original y el sonido sigue siendo el del clip.
             const actual = ctx.proyectos.get(p.id)!
             const tlA = timelineDe(actual)
+            // Si mientras Flow trabajaba el clip se movió o cambió, ya no está donde se editó: no se pone la capa en un lugar equivocado.
+            const tramoAhora = tramos(tlA)[Math.round(Number(args.clip)) - 1]
+            if (!tramoAhora || Math.abs(tramoAhora.inicio - tramoInicio) > 0.01 || Math.abs(tramoAhora.fin - finClip) > 0.01)
+              return ok(`Listo: ${medio.id} = el video editado.${gasto} El clip cambió de lugar mientras Flow trabajaba, así que no lo puse en la timeline: ponlo con editar_timeline («anadir_capa»).`)
             const medios = { principal: actual.source.duration, ...duracionesDeMedios(actual.medios) }
             const largo = Math.min(dura, medio.duracion || dura)
             const hecho = anadirCapa(tlA, { fuente: medio.id, inicio: enTimeline, duracion: largo, x: 0.5, y: 0.5, ancho: 1, pista: 1 }, medios)
