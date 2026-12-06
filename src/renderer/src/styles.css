@@ -3505,3 +3505,6 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .ed-curva-libre { display: flex; flex-direction: column; gap: 4px; padding: 6px; margin-top: 4px; border-radius: 8px; background: var(--panel-2); width: max-content; }
 /* El punto de anclaje de una capa en el monitor: una mira que se arrastra. */
 .monitor-ancla { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid #fff; background: radial-gradient(circle, #ff3b6b 0 3px, transparent 3.5px); box-shadow: 0 0 0 1px #000a; cursor: crosshair; z-index: 6; touch-action: none; }
+
+/* Recuadro de selección arrastrando (idea de WeftCut, MIT © 2026 UncleChair). */
+.tl-recuadro { position: fixed; z-index: 40; pointer-events: none; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }

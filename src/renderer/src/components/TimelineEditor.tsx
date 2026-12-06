@@ -435,6 +435,7 @@ export function TimelineEditor({
   const varios = variosFuera ?? variosPropios
   const setVarios = onVarios ?? setVariosPropios
   const enVarios = (id: string) => varios.some((v) => v.id === id)
+  const [recuadro, setRecuadro] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
   /** Con Ctrl o Mayús, el clic suma o quita de la selección en vez de elegir. Devuelve si lo hizo. */
   function sumar(e: React.PointerEvent, cual: NonNullable<Elegido>): boolean {
     if (!(e.ctrlKey || e.metaKey || e.shiftKey) || e.button !== 0) return false
@@ -811,9 +812,48 @@ export function TimelineEditor({
 
   // ===== Regla y fondo: mover el cabezal =====
 
+  /**
+   * Seleccionar arrastrando: en el fondo de una pista, con la herramienta de selección, un arrastre dibuja un rectángulo y
+   * elige los clips que toca (con Ctrl o Mayús suma a lo ya elegido). Idea tomada de WeftCut (MIT, © 2026 UncleChair).
+   */
+  function arrastrarRecuadro(e: React.PointerEvent) {
+    const x0 = e.clientX
+    const y0 = e.clientY
+    const sumando = e.ctrlKey || e.metaKey || e.shiftKey
+    const previo = sumando ? (varios.length ? varios : elegido && elegido.tipo === 'clip' ? [elegido] : []) : []
+    let activo = false
+    const alMover = (ev: PointerEvent) => {
+      if (!activo && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return
+      activo = true
+      const r = { x: Math.min(x0, ev.clientX), y: Math.min(y0, ev.clientY), w: Math.abs(ev.clientX - x0), h: Math.abs(ev.clientY - y0) }
+      setRecuadro(r)
+      const dentro: NonNullable<Elegido>[] = []
+      document.querySelectorAll<HTMLElement>('.tl-lienzo [data-sel-clip]').forEach((el) => {
+        const b = el.getBoundingClientRect()
+        if (b.right >= r.x && b.left <= r.x + r.w && b.bottom >= r.y && b.top <= r.y + r.h) dentro.push({ tipo: 'clip', id: el.dataset.selClip! })
+      })
+      const todos = [...previo, ...dentro.filter((d) => !previo.some((v) => v.id === d.id))]
+      setVarios(todos.length > 1 ? todos : [])
+      onElegir(todos[0] ?? null)
+    }
+    const alSoltar = () => {
+      window.removeEventListener('pointermove', alMover)
+      window.removeEventListener('pointerup', alSoltar)
+      setRecuadro(null)
+    }
+    window.addEventListener('pointermove', alMover)
+    window.addEventListener('pointerup', alSoltar)
+  }
+
   function arrastrarCabezal(e: React.PointerEvent) {
     if (e.button !== 0) return
     e.preventDefault()
+    // Un clic en el fondo mueve el cabezal; un arrastre dibuja el recuadro de selección.
+    if (e.currentTarget.classList.contains('tl-carril') && herramienta === 'seleccion' && e.target === e.currentTarget) {
+      onBuscar(Math.min(total, segundoEn(e.clientX)))
+      if (!(e.ctrlKey || e.metaKey || e.shiftKey)) onElegir(null)
+      return arrastrarRecuadro(e)
+    }
     onBuscar(Math.min(total, segundoEn(e.clientX)))
     if (e.currentTarget.classList.contains('tl-carril')) onElegir(null)
     const alMover = (ev: PointerEvent) => onBuscar(Math.min(total, segundoEn(ev.clientX)))
@@ -2810,6 +2850,7 @@ export function TimelineEditor({
           onPointerLeave={() => setCortePrevio(null)}
         >
           <div className="tl-lienzo" ref={lienzoRef} style={{ width: ancho }} data-pps={pps} onContextMenu={menuHueco}>
+            {recuadro && <div className="tl-recuadro" style={{ left: recuadro.x, top: recuadro.y, width: recuadro.w, height: recuadro.h }} />}
             <div className="tl-regla" onPointerDown={arrastrarCabezal}>
               {vistaPrevia?.tramos
                 .filter((t) => t.pesado)
@@ -2926,6 +2967,7 @@ export function TimelineEditor({
                   <div
                     key={t.clip.id}
                     className={`tl-clip ${t.clip.fuente !== 'principal' ? 'otra-fuente' : ''} ${elegido?.id === t.clip.id || enVarios(t.clip.id) ? 'is-elegido' : ''}`}
+                    data-sel-clip={tl.pistas?.video?.bloqueada ? undefined : t.clip.id}
                     {...recibeEfecto(t.clip.id)}
                     data-efecto={sobreClip === t.clip.id ? 'si' : undefined}
                     style={{ left: t.inicio * pps, width: anchoClip, ...fondoMini(t.clip.fuente) }}
