@@ -874,6 +874,8 @@ export function TimelineEditor({
     // Cancelar (Escape o el sistema quita el puntero): se vuelve a lo que estaba elegido al empezar.
     const cancelar = () => {
       cerrar()
+      // Si la línea de tiempo cambió por otro lado, no se pisa la selección con la vieja.
+      if (timelineRef.current !== timelineAlEmpezar) return
       // Al volver `elegido`, la limpieza de la selección múltiple no debe borrar la que se restaura.
       if (elegidoRef.current !== eraElegido) conservarVarios.current = true
       setVarios(eranVarios)
@@ -900,6 +902,7 @@ export function TimelineEditor({
       if (ev.pointerId !== puntero) return
       if (ev.type === 'pointercancel') return cancelar()
       cerrar()
+      if (timelineRef.current !== timelineAlEmpezar) return
       // Un clic (sin arrastre) en el fondo mueve el cabezal; un recuadro no.
       if (!activo) onBuscar(Math.min(total, segundoEn(ev.clientX)))
     }
