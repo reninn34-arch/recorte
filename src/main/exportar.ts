@@ -109,6 +109,8 @@ const DUCKING_FACTOR = 0.25
 import { A_BT709, argsH264, codificadorH264, ETIQUETAS_BT709, haySetparamsUbicacionColor, hayTransicionXfade, probeVideo, rutaFfmpeg } from './ffmpeg'
 import { hayPintorMotor, pintarVideoMotor, type FuenteMotor, type PedidoVideoMotor } from './motor/videoMotor'
 import { hayFotografoTextos, pintarTextosMotor } from './motor/textosMotor'
+import { bsfH264, codificadorGpuListo, configCodificador } from './motor/codificadorGpu'
+import type { ConfigCodificador } from '../shared/motor/codificador'
 import { faltanEnCapas, faltanEnTimeline } from '../shared/motor/escena'
 import {
   colorAss,
@@ -486,7 +488,9 @@ async function exportarTimelineAhora(
   /** La carpeta del usuario donde dejar el MP4 (si no, `salidas/` del proyecto). */
   destino?: string,
   /** Interno: la segunda vuelta cuando el motor falló a medio pintar (la imagen, por el camino de siempre). */
-  sinVideoMotor = false
+  sinVideoMotor = false,
+  /** Interno: la segunda vuelta cuando la tarjeta no pudo codificar (el motor pinta, pero FFmpeg codifica). */
+  sinGpu = false
 ): Promise<ResultadoRender> {
   let principalConAudio = true
   try {
@@ -674,6 +678,29 @@ async function exportarTimelineAhora(
   // Los rótulos iban a ir con el motor: sin él, otra vez por el camino de siempre.
   if (textosVivos && !motor) return exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, true)
   const videoMotor = motor !== null
+  // Codificar con la tarjeta (WebCodecs): solo cuando lo único que hay es el video de los clips (y su sonido). Con
+  // rótulos, capas, filtros, capas de ajuste, subtítulos o portada en el primer cuadro, FFmpeg tiene que tocar la imagen
+  // y por tanto codificarla: va por el camino de siempre. Lo mismo si la tarjeta no pasó la comprobación.
+  let gpu: ConfigCodificador | null = null
+  if (
+    motor &&
+    !sinGpu &&
+    !opciones.soloAudio &&
+    !conTextos &&
+    !timeline.capas?.length &&
+    !timeline.ajustesCapa?.length &&
+    tramosFiltros(timeline).length === 0 &&
+    !ass &&
+    !assDetras &&
+    !assBajoFiltros &&
+    Object.keys(capasTexto).length === 0 &&
+    !(portadaDe(timeline, carpeta) && timeline.portada?.alInicio && !conTramo)
+  ) {
+    const cfg = configCodificador(ancho, alto, fps, opciones.calidad ?? 'normal')
+    if (await codificadorGpuListo(cfg)) gpu = cfg
+  }
+  /** La entrada de FFmpeg que recibe el H.264 ya hecho (solo con `gpu`). */
+  let entradaGpu = -1
   /** Cuánto lleva FFmpeg (0 a 1) en el avance de toda la exportación: con el motor, va después de pintar. */
   const avanceFfmpeg = (x: number) => antesDelVideo + (1 - antesDelVideo) * x
   /** Pone encima de `base` una capa de rótulos del motor (con transparencia) y la deja en `salida`. */
@@ -969,11 +996,17 @@ async function exportarTimelineAhora(
     // las versiones de FFmpeg. El color, marcado a la izquierda (como lo marca H.264): sin marca, FFmpeg 9.1 lo corre
     // medio píxel al poner encima rótulos o capas.
     const enYuv = Boolean(motor?.yuv)
-    entradas.push('-f', 'rawvideo', '-pix_fmt', enYuv ? 'yuv420p' : 'rgba', '-s', `${ancho}x${alto}`, '-r', String(fps), '-i', 'pipe:0')
-    const ubicacion = haySetparamsUbicacionColor() ? ',setparams=chroma_location=left' : ''
-    partes.push(
-      `[${n++}:v]${enYuv ? 'setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv' : A_BT709},format=yuv420p${ubicacion},setpts=PTS-STARTPTS,fps=${fps},settb=AVTB[vcat]`
-    )
+    if (gpu) {
+      // Ya viene codificada (H.264 sin cuadros B): FFmpeg le pone la hora de cada cuadro y la copia al MP4, sin filtros.
+      entradas.push('-f', 'h264', '-framerate', String(fps), '-i', 'pipe:0')
+      entradaGpu = n++
+    } else {
+      entradas.push('-f', 'rawvideo', '-pix_fmt', enYuv ? 'yuv420p' : 'rgba', '-s', `${ancho}x${alto}`, '-r', String(fps), '-i', 'pipe:0')
+      const ubicacion = haySetparamsUbicacionColor() ? ',setparams=chroma_location=left' : ''
+      partes.push(
+        `[${n++}:v]${enYuv ? 'setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv' : A_BT709},format=yuv420p${ubicacion},setpts=PTS-STARTPTS,fps=${fps},settb=AVTB[vcat]`
+      )
+    }
   } else if (lista.some((t, i) => i > 0 && t.clip.fundido)) {
     let previo = '[v0]'
     let acumulado = lista[0].fin - lista[0].inicio
@@ -1214,7 +1247,7 @@ async function exportarTimelineAhora(
     ponerTextos(capaBase, textosArriba, '[conTextosMotor]')
     capaBase = '[conTextosMotor]'
   }
-  partes.push(ass ? `${capaBase}subtitles=${ass}${letrasEn(carpeta) ? ':fontsdir=fuentes' : ''}${finalVideo}` : `${capaBase}null${finalVideo}`)
+  if (!gpu) partes.push(ass ? `${capaBase}subtitles=${ass}${letrasEn(carpeta) ? ':fontsdir=fuentes' : ''}${finalVideo}` : `${capaBase}null${finalVideo}`)
   if (conPortadaAlInicio) {
     entradas.push('-loop', '1', '-framerate', String(fps), '-t', '0.5', '-i', portada!)
     const k = n++
@@ -1268,7 +1301,8 @@ async function exportarTimelineAhora(
   const audioFinal = salidaAudio && opciones.normalizar ? '[afin]' : '[aout]'
   if (salidaAudio && opciones.normalizar) partes.push('[aout]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[afin]')
   const archivoFiltro = 'filtro-timeline.txt'
-  writeFileSync(join(carpeta, archivoFiltro), partes.join(';' + String.fromCharCode(10)), 'utf8')
+  // Con la imagen ya codificada y sin sonido, no queda ningún filtro.
+  if (partes.length) writeFileSync(join(carpeta, archivoFiltro), partes.join(';' + String.fromCharCode(10)), 'utf8')
 
   if (opciones.soloAudio && !salidaAudio) return { ok: false, error: 'Esta edición no tiene sonido que exportar.' }
   // Solo el sonido: la imagen se calcula igual (el grafo es uno) pero se descarta sin codificarla.
@@ -1303,16 +1337,20 @@ async function exportarTimelineAhora(
     ...hilosFiltros,
     ...cortas,
     // El grafo va en un archivo: con muchos clips o tramos de voz no cabría en la línea de órdenes.
-    '-/filter_complex',
-    archivoFiltro,
+    ...(partes.length ? ['-/filter_complex', archivoFiltro] : []),
     '-map',
-    '[vout]',
+    gpu ? `${entradaGpu}:v:0` : '[vout]',
     ...(salidaAudio ? ['-map', audioFinal, '-c:a', 'aac', '-b:a', '160k'] : ['-an']),
-    // Con la tarjeta gráfica si la hay (más rápido y deja el procesador para los filtros).
-    ...argsH264(await codificadorH264(), CRF_CALIDAD[opciones.calidad ?? 'normal']),
-    ...ETIQUETAS_BT709,
-    '-pix_fmt',
-    'yuv420p',
+    ...(gpu
+      ? // La imagen ya está codificada por la tarjeta: se copia y se etiqueta (BT.709, rango de TV).
+        ['-c:v', 'copy', '-bsf:v', bsfH264(fps)]
+      : [
+          // Con la tarjeta gráfica si la hay (más rápido y deja el procesador para los filtros).
+          ...argsH264(await codificadorH264(), CRF_CALIDAD[opciones.calidad ?? 'normal']),
+          ...ETIQUETAS_BT709,
+          '-pix_fmt',
+          'yuv420p'
+        ]),
     '-movflags',
     '+faststart',
     '-progress',
@@ -1321,7 +1359,7 @@ async function exportarTimelineAhora(
     salida
   ]
 
-  const etapa = motor ? 'Exportando con el motor' : 'Exportando la timeline'
+  const etapa = gpu ? 'Exportando con la tarjeta gráfica' : motor ? 'Exportando con el motor' : 'Exportando la timeline'
   onProgreso(avanceFfmpeg(0), etapa)
 
   return new Promise((resolver) => {
@@ -1331,7 +1369,7 @@ async function exportarTimelineAhora(
     let falloMotor: unknown = null
     if (motor) {
       hijo.stdin.on('error', () => {})
-      pintarVideoMotor({ ...motor, salida: hijo.stdin }).catch((e) => {
+      pintarVideoMotor({ ...motor, ...(gpu ? { gpu } : {}), salida: hijo.stdin }).catch((e) => {
         falloMotor = e
         // Sin esperar a que FFmpeg cierre por su cuenta (con la entrada abierta, se quedaría esperando cuadros).
         hijo.stdin.destroy()
@@ -1367,11 +1405,12 @@ async function exportarTimelineAhora(
     })
     hijo.on('error', (fallo) => terminar({ ok: false, error: `No pude iniciar FFmpeg: ${fallo.message}` }))
     hijo.on('close', (codigo) => {
-      if (falloMotor) {
-        console.warn('[motor] no pude pintar con el motor; exporto como siempre:', falloMotor)
+      if (falloMotor || (gpu && codigo !== 0)) {
+        console.warn(gpu ? '[motor] no pude codificar con la tarjeta; el motor pinta y FFmpeg codifica:' : '[motor] no pude pintar con el motor; exporto como siempre:', falloMotor ?? error.trim())
         for (const ruta of Object.values(capasTexto)) rmSync(ruta, { force: true })
         rmSync(salida, { force: true })
-        void exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, true).then(terminar)
+        // Si fue la tarjeta, la segunda vuelta sigue pintando con el motor; si fue el motor, va todo por FFmpeg.
+        void exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, !gpu, true).then(terminar)
         return
       }
       for (const ruta of Object.values(capasTexto)) rmSync(ruta, { force: true })
@@ -1388,7 +1427,7 @@ async function exportarTimelineAhora(
       const propia = !conTramo ? portadaDe(timeline, carpeta) : null
       void (propia ? pegarPortada(salida, propia) : crearPortada(salida, duracion)).then((cubierta) => {
         onProgreso(1, 'Exportación lista')
-        terminar({ ok: true, output: salida, cover: cubierta, ...(videoMotor ? { conMotor: true } : {}), ...(textosConMotor ? { textosConMotor: true } : {}), ...(videoMotor && capasMotor ? { capasConMotor: true } : {}) })
+        terminar({ ok: true, output: salida, cover: cubierta, ...(videoMotor ? { conMotor: true } : {}), ...(gpu ? { codificadoConGpu: true } : {}), ...(textosConMotor ? { textosConMotor: true } : {}), ...(videoMotor && capasMotor ? { capasConMotor: true } : {}) })
       })
     })
   })

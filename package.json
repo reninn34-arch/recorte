@@ -72,6 +72,7 @@
     "prueba:subtitulos-audio": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs scripts/prueba-subtitulos-audio.mjs",
     "prueba:antigravity-reserva": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-antigravity-reserva.mjs",
     "medir:exportar": "electron-vite build && node scripts/medir-exportar-armar.mjs && electron out/medir/index.js",
+    "prueba:codificador-gpu": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-codificador-gpu.mjs",
     "prueba:motor": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-motor.mjs"
   },
   "dependencies": {

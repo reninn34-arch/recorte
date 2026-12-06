@@ -2,6 +2,7 @@ import { BrowserWindow, ipcMain, type IpcMainEvent } from 'electron'
 import { join } from 'node:path'
 import type { Escena } from '../../shared/motor/escena'
 import type { LutPintor } from '../../shared/motor/pintor'
+import type { ConfigCodificador } from '../../shared/motor/codificador'
 import { usarPintorMotor, type ImagenRgba, type PintorMotor } from '../motor/videoMotor'
 import { usarFotografoTextos, type DatosTextos, type FotografoTextos } from '../motor/textosMotor'
 
@@ -29,6 +30,29 @@ async function abrirPintor(): Promise<PintorMotor> {
     else p.rechazar(new Error(`El motor no pudo pintar: ${error ?? 'sin motivo'}`))
   }
   ipcMain.on('motor:cuadro', alRecibir)
+  // El codificador de la tarjeta: órdenes con respuesta, y el H.264 que va saliendo (en el mismo canal, para que no se
+  // adelante la respuesta final a un trozo).
+  const ordenes = new Map<number, { resolver: (v: unknown) => void; rechazar: (e: Error) => void }>()
+  let siguienteOrden = 1
+  let alTrozo: ((datos: Uint8Array) => void) | null = null
+  const alCodificar = (e: IpcMainEvent, tipo: 'trozo' | 'respuesta', ...datos: unknown[]) => {
+    if (e.sender !== wc) return
+    if (tipo === 'trozo') return alTrozo?.(datos[0] as Uint8Array)
+    const [id, ok, valor, error] = datos as [number, boolean, unknown, string | null]
+    const o = ordenes.get(id)
+    if (!o) return
+    ordenes.delete(id)
+    if (ok) o.resolver(valor)
+    else o.rechazar(new Error(`El codificador de la tarjeta falló: ${error ?? 'sin motivo'}`))
+  }
+  ipcMain.on('motor:cod', alCodificar)
+  const ordenar = <T>(tipo: string, ...args: unknown[]) =>
+    new Promise<T>((resolver, rechazar) => {
+      if (ventana.isDestroyed()) return rechazar(new Error('Se cerró el motor.'))
+      const id = siguienteOrden++
+      ordenes.set(id, { resolver: resolver as (v: unknown) => void, rechazar })
+      wc.send('motor:cod-orden', id, tipo, ...args)
+    })
   const listo = new Promise<void>((resolver, rechazar) => {
     const alListo = (e: IpcMainEvent) => {
       if (e.sender !== wc) return
@@ -45,8 +69,11 @@ async function abrirPintor(): Promise<PintorMotor> {
   await listo
   const cerrar = () => {
     ipcMain.removeListener('motor:cuadro', alRecibir)
+    ipcMain.removeListener('motor:cod', alCodificar)
     for (const p of pendientes.values()) p.rechazar(new Error('Se cerró el motor.'))
     pendientes.clear()
+    for (const o of ordenes.values()) o.rechazar(new Error('Se cerró el motor.'))
+    ordenes.clear()
     if (!ventana.isDestroyed()) ventana.destroy()
   }
   ventana.on('closed', () => cerrar())
@@ -58,6 +85,14 @@ async function abrirPintor(): Promise<PintorMotor> {
         pendientes.set(id, { resolver, rechazar })
         wc.send('motor:pintar', id, escena, imagenes, luts ?? {}, yuv ?? false)
       }),
+    abrirCodificador: (cfg: ConfigCodificador, trozo: (datos: Uint8Array) => void) => {
+      alTrozo = trozo
+      return ordenar<string | null>('abrir', cfg)
+    },
+    pintarYCodificar: (escena: Escena, imagenes: Record<string, ImagenRgba>, luts: Record<string, LutPintor>, indice: number) =>
+      ordenar<null>('pintar', escena, imagenes, luts, indice).then(() => undefined),
+    terminarCodificador: () => ordenar<null>('terminar').then(() => undefined),
+    probarCodificador: (cfg: ConfigCodificador, colores: [number, number, number][]) => ordenar<{ codec: string; datos: Uint8Array } | null>('probar', cfg, colores),
     cerrar
   }
 }

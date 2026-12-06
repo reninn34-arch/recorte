@@ -129,7 +129,7 @@ async function medir(): Promise<void> {
         const total = (performance.now() - inicio) / 1000
         if (etapa) etapas[etapa] = (etapas[etapa] ?? 0) + (performance.now() - desde) / 1000
         if (!r.ok) throw new Error(`${caso.nombre}: ${r.error}`)
-        const fila = { caso: caso.nombre, motor, vez, segundos: Number(total.toFixed(1)), conMotor: !!r.conMotor, textosConMotor: !!r.textosConMotor, capasConMotor: !!r.capasConMotor, etapas }
+        const fila = { caso: caso.nombre, motor, vez, segundos: Number(total.toFixed(1)), conMotor: !!r.conMotor, codificadoConGpu: !!r.codificadoConGpu, textosConMotor: !!r.textosConMotor, capasConMotor: !!r.capasConMotor, etapas }
         filas.push(fila)
         console.log(JSON.stringify(fila))
       }

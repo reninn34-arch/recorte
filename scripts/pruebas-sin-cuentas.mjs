@@ -45,6 +45,8 @@ const PRUEBAS = [
   'archivos',
   // El motor (WebGL2 en Chrome) pinta igual que el MP4.
   'motor',
+  // El motor codifica con la tarjeta (WebCodecs; en Chrome de pruebas, con el procesador) y FFmpeg solo copia.
+  'codificador-gpu',
   // Audio.
   'audio',
   'niveles',

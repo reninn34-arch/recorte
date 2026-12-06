@@ -14,6 +14,8 @@ export interface ResultadoRender {
   cover?: string
   /** La imagen la pintó el motor (fase 2). */
   conMotor?: boolean
+  /** Y la tarjeta gráfica codificó el video (WebCodecs): FFmpeg solo lo copió al MP4 con el sonido. */
+  codificadoConGpu?: boolean
   /** Los rótulos los pintó el motor (como en el monitor) y no libass. */
   textosConMotor?: boolean
   /** Las capas de encima también las pintó el motor. */

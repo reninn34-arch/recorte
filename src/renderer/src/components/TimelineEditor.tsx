@@ -2921,7 +2921,7 @@ export function TimelineEditor({
                   <input type="checkbox" checked={normalizar} onChange={(e) => setNormalizar(e.target.checked)} />
                   Volumen para redes
                 </label>
-                <label className="tl-check" title="Pinta la imagen con la tarjeta gráfica, igual que el monitor (los rótulos, las capas y las transiciones salen idénticos). Tarda bastante más que exportar normal.">
+                <label className="tl-check" title="Pinta la imagen con la tarjeta gráfica, igual que el monitor (los rótulos, las capas y las transiciones salen idénticos). Con solo video y sonido, la tarjeta también codifica el MP4 (más rápido si tiene codificador); con rótulos o capas tarda más que exportar normal.">
                   <input type="checkbox" checked={conMotor} onChange={(e) => setConMotor(e.target.checked)} />
                   Igual que el monitor (más lento)
                 </label>

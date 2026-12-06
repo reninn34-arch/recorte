@@ -7,6 +7,7 @@ import type { PinturaCapa } from '../../shared/motor/escena'
 import { abrirFotografoTextos, seMueve, type FotografoTextos } from './textosMotor'
 import { A_BT709, ETIQUETAS_BT709, rutaFfmpeg } from '../ffmpeg'
 import type { LutPintor } from '../../shared/motor/pintor'
+import type { ConfigCodificador } from '../../shared/motor/codificador'
 
 /**
  * El motor (fase 2, entrega 2): pinta la pista de video de la timeline cuadro a cuadro con el pintor de la tarjeta
@@ -38,6 +39,16 @@ export interface ImagenRgba {
 export interface PintorMotor {
   pintar(escena: Escena, imagenes: Record<string, ImagenRgba>, luts?: Record<string, LutPintor>, yuv?: boolean): Promise<Uint8Array>
   cerrar(): void
+  /**
+   * El codificador de la tarjeta (WebCodecs), si quien pinta lo tiene: pinta y codifica el cuadro sin devolverlo; el H.264
+   * («Annex B») va saliendo por `alTrozo`. Sin estos métodos, la imagen solo se puede sacar cuadro a cuadro (`pintar`).
+   */
+  abrirCodificador?(cfg: ConfigCodificador, alTrozo: (datos: Uint8Array) => void): Promise<string | null>
+  pintarYCodificar?(escena: Escena, imagenes: Record<string, ImagenRgba>, luts: Record<string, LutPintor>, indice: number): Promise<void>
+  /** Espera a que salgan todos los cuadros que quedaban dentro del codificador y lo cierra. */
+  terminarCodificador?(): Promise<void>
+  /** Codifica unos cuadros planos de esos colores YUV (para comprobar el codificador) y devuelve el H.264. */
+  probarCodificador?(cfg: ConfigCodificador, colores: [number, number, number][]): Promise<{ codec: string; datos: Uint8Array } | null>
 }
 
 let fabrica: (() => Promise<PintorMotor>) | null = null
@@ -49,6 +60,12 @@ export function usarPintorMotor(f: (() => Promise<PintorMotor>) | null): void {
 
 export function hayPintorMotor(): boolean {
   return fabrica !== null
+}
+
+/** Abre un pintor aparte (la comprobación del codificador de la tarjeta lo usa antes de exportar). */
+export function abrirPintorMotor(): Promise<PintorMotor> {
+  if (!fabrica) return Promise.reject(new Error('El motor no está disponible en este equipo.'))
+  return fabrica()
 }
 
 export interface FuenteMotor {
@@ -242,6 +259,12 @@ export interface PedidoVideoMotor {
   /** Pedir el cuadro en YUV 4:2:0 (BT.709, rango limitado) y no en RGBA: con el ancho múltiplo de 8 y el alto par. */
   yuv?: boolean
   /**
+   * Codificar con la tarjeta (WebCodecs) en lugar de devolver cada cuadro: `salida` debe ser un Writable (la entrada de un
+   * FFmpeg que solo copia) y recibe H.264 «Annex B» ya hecho, sin cuadros en crudo. Pide un pintor con codificador, el ancho
+   * múltiplo de 8 y el alto par.
+   */
+  gpu?: ConfigCodificador
+  /**
    * Adónde van los cuadros: un video que se escribe (mkv, casi sin pérdida) o la entrada de un FFmpeg que los recibe
    * en crudo (RGBA o, con `yuv`, YUV 4:2:0, `W×H` a `fps`) mientras exporta; al acabar, se cierra.
    */
@@ -283,7 +306,8 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
   if (debajo) lectores.set('textos:detras', debajo)
 
   const cuadros = Math.max(1, Math.round(duracionTimeline(p.timeline) * fps))
-  const yuv = Boolean(p.yuv) && W % 8 === 0 && H % 2 === 0
+  const yuv = (Boolean(p.yuv) || Boolean(p.gpu)) && W % 8 === 0 && H % 2 === 0
+  if (p.gpu && (!yuv || typeof p.salida === 'string')) throw new Error('El codificador de la tarjeta pide el ancho múltiplo de 8, el alto par y una salida que se pueda escribir.')
   const bytesCuadro = yuv ? (W * H * 3) / 2 : W * H * 4
   const codificador =
     typeof p.salida === 'string'
@@ -338,19 +362,33 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
     return { ancho: f.tam.w, alto: f.tam.h, datos: nueva ? f.datos : vacia, fija: nombre }
   }
   const pintor = await fabrica()
+  const gpu = p.gpu
+  if (gpu && !(pintor.abrirCodificador && pintor.pintarYCodificar && pintor.terminarCodificador)) {
+    pintor.cerrar()
+    throw new Error('Este pintor no tiene codificador de la tarjeta.')
+  }
   const rotulos = p.textos && (p.textos.debajo?.length || p.textos.encima?.length) ? new RotulosEnVivo(p.textos, W, H) : null
   // Varios cuadros a la vez: mientras la tarjeta pinta uno, aquí se lee y se prepara el siguiente, y el anterior se
   // entrega a FFmpeg.
-  const enVuelo: Promise<Uint8Array>[] = []
+  const enVuelo: Promise<Uint8Array | null>[] = []
   let entregando: Promise<void> = Promise.resolve()
   const entregarUno = async () => {
     const cuadro = await enVuelo.shift()!
+    // Con el codificador de la tarjeta no vuelve ningún cuadro: lo que sale es H.264, y va solo a FFmpeg.
+    if (!cuadro) return
     if (cuadro.length !== bytesCuadro) throw new Error('El motor devolvió un cuadro de otro tamaño.')
     await entregando
     entregando = escribir(cuadro)
     entregando.catch(() => {})
   }
   try {
+    if (gpu) {
+      const codec = await pintor.abrirCodificador!(gpu, (datos) => {
+        entregando = entregando.then(() => escribir(datos))
+        entregando.catch(() => {})
+      })
+      if (!codec) throw new Error('La tarjeta gráfica no pudo abrir el codificador.')
+    }
     for (let i = 0; i < cuadros; i++) {
       const escena = escenaEn(p.timeline, i / fps, { ancho: W, alto: H, formato: p.formato, medidas, fps, ...(p.capas ? { capas: { duraciones } } : {}) })
       const imagenes: Record<string, ImagenRgba> = {}
@@ -402,13 +440,14 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
           lutsEnviados.add(a)
         }
       }
-      const pintado = pintor.pintar(escena, imagenes, nuevos, yuv)
+      const pintado: Promise<Uint8Array | null> = gpu ? pintor.pintarYCodificar!(escena, imagenes, nuevos, i).then(() => null) : pintor.pintar(escena, imagenes, nuevos, yuv)
       pintado.catch(() => {})
       enVuelo.push(pintado)
       if (enVuelo.length >= EN_VUELO) await entregarUno()
       p.onProgreso?.((i + 1) / cuadros)
     }
     while (enVuelo.length) await entregarUno()
+    if (gpu) await pintor.terminarCodificador!()
     await entregando
   } catch (error) {
     codificador?.kill()
