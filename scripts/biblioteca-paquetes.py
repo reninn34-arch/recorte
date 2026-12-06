@@ -243,7 +243,7 @@ def duracion(ruta):
     try:
         return float(r.stdout.strip())
     except ValueError:
-        return 0.0
+        return None  # ffprobe no pudo leerlo: no es lo mismo que un audio corto
 
 
 def md5(ruta):
@@ -355,11 +355,15 @@ def main():
         hashes = list(pool.map(lambda e: md5(e[0]), entradas))
     vistos_md5, vistos_nombre = set(), set()
     elegidos = []
+    sin_leer = 0
     descartes = {'repetido': 0, 'largo': 0, 'corto': 0, 'nombre': 0, 'marca': 0, 'banco': 0}
     for (ruta, cat, sub, paquete), dur, h in zip(entradas, durs, hashes):
         archivo = os.path.basename(ruta)
         if PROHIBIDO.search(archivo):
             descartes['nombre'] += 1
+            continue
+        if dur is None:
+            sin_leer += 1
             continue
         if dur > MAX_SEG:
             descartes['largo'] += 1
@@ -427,7 +431,12 @@ def main():
         if not bien:
             print('No se pudo convertir:', e['ruta'])
             continue
-        dur = round(duracion(os.path.join(TEMPORAL, e['id'] + '.mp3')), 2)
+        dur = duracion(os.path.join(TEMPORAL, e['id'] + '.mp3'))
+        if dur is None:
+            print('No se pudo leer el MP3 convertido:', e['ruta'])
+            os.remove(os.path.join(TEMPORAL, e['id'] + '.mp3'))
+            continue
+        dur = round(dur, 2)
         if dur < MIN_SEG:
             os.remove(os.path.join(TEMPORAL, e['id'] + '.mp3'))
             continue
@@ -453,13 +462,23 @@ def main():
             'Se pasaron a MP3 mono (scripts/biblioteca-paquetes.py); los nombres y categorías están en catalogo.json.\n'
         )
     # Solo se reemplaza lo anterior si salió (casi) todo: cada conversión fallida se cuenta y más de un 2 % cancela.
-    fallos = len(elegidos) - len(catalogo)
-    if not catalogo or fallos > len(elegidos) * 0.02:
+    fallos = len(elegidos) - len(catalogo) + sin_leer
+    base = len(elegidos) + sin_leer
+    if not catalogo or fallos > base * 0.02:
         shutil.rmtree(TEMPORAL, ignore_errors=True)
-        sys.exit(f'Falló la conversión de {fallos} de {len(elegidos)} sonidos: se conserva el paquete anterior.')
+        sys.exit(f'Falló la lectura o conversión de {fallos} de {base} sonidos: se conserva el paquete anterior.')
+    # El anterior pasa a respaldo y solo se borra cuando el nuevo ya está en su sitio; si algo falla, se restaura.
+    respaldo = DESTINO + '.anterior'
+    shutil.rmtree(respaldo, ignore_errors=True)
     if os.path.isdir(DESTINO):
-        shutil.rmtree(DESTINO)
-    os.rename(TEMPORAL, DESTINO)
+        os.rename(DESTINO, respaldo)
+    try:
+        os.rename(TEMPORAL, DESTINO)
+    except OSError:
+        if os.path.isdir(respaldo) and not os.path.isdir(DESTINO):
+            os.rename(respaldo, DESTINO)
+        raise
+    shutil.rmtree(respaldo, ignore_errors=True)
     total = sum(os.path.getsize(os.path.join(DESTINO, a)) for a in os.listdir(DESTINO))
     print(f'{len(catalogo)} sonidos, {total / 1e6:.1f} MB')
 

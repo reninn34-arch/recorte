@@ -7,7 +7,7 @@ import { SONIDOS_INCLUIDOS, TIPOS_SONIDO, type TipoSonido } from '../shared/time
 import { pathAmpliado } from './binarios'
 import { duracionMedio, rutaFfmpeg } from './ffmpeg'
 import { matarArbol } from './ia'
-import { esIdPaquete, rutaSonidoPaquete, textoPaquete } from './paquetesonidos'
+import { esIdPaquete, paqueteComprobable, rutaSonidoPaquete, textoPaquete } from './paquetesonidos'
 import { buscarPython, rutaScriptPython } from './transcribir'
 
 /**
@@ -285,6 +285,7 @@ async function crearUno(p: PeticionSonidoIA): Promise<{ ok: boolean; texto: stri
   if (p.sonido && !/^[a-z0-9_]+\/[a-z0-9_]+$/.test(p.sonido)) return { ok: false, texto: '"sonido" es un nombre del catálogo, como «door/shut» (búscalo con buscar_sonidos_ia).' }
   const catalogo = leerCatalogoCrudo()
   if (!catalogo) return { ok: false, texto: 'El catálogo de sonidos propios no se puede leer; no lo toco para no perder los sonidos guardados. Revisa los permisos o restaura ' + rutaCatalogo() + ' (guarda una copia antes de tocarlo).' }
+  if (!paqueteComprobable()) return { ok: false, texto: 'No se pudo leer el catálogo del paquete de sonidos, así que no puedo reservar los ids que usa; reinstala Recorte e inténtalo de nuevo.' }
   const existentes = new Set([...SONIDOS_INCLUIDOS.map((s) => s.id), ...catalogo.map((s) => s.id)])
   let id = limpiarId(p.nombre)
   for (let n = 2; existentes.has(id) || esIdPaquete(id) || existsSync(rutaSonidoPropio(id)); n++) id = `${limpiarId(p.nombre).slice(0, 36)}-${n}`

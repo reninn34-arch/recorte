@@ -18,7 +18,7 @@ export interface SonidoPaquete {
   en?: string
 }
 
-let cache: { lista: SonidoPaquete[]; porId: Map<string, SonidoPaquete>; texto: string[] } | null = null
+let cache: { legible: boolean; lista: SonidoPaquete[]; porId: Map<string, SonidoPaquete>; texto: string[] } | null = null
 
 /** Minúsculas y sin tildes, para buscar «explosion» y encontrar «Explosión». */
 const plano = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -26,6 +26,7 @@ const plano = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]
 function cargar(): NonNullable<typeof cache> {
   if (cache) return cache
   let lista: SonidoPaquete[] = []
+  let legible = true
   try {
     const crudo = JSON.parse(readFileSync(rutaScriptPython(join('sonidos-paquetes', 'catalogo.json')), 'utf8')) as unknown
     if (Array.isArray(crudo)) {
@@ -34,10 +35,12 @@ function cargar(): NonNullable<typeof cache> {
           !!x && typeof x === 'object' && typeof x.id === 'string' && /^[a-z0-9][a-z0-9-]{0,40}$/.test(x.id) && typeof x.nombre === 'string' && typeof x.categoria === 'string' && typeof x.duracion === 'number'
       )
     }
-  } catch {
-    // Sin paquete (o roto): la biblioteca queda con los sonidos de siempre.
+  } catch (e) {
+    // Sin paquete (o roto): la biblioteca queda con los sonidos de siempre. Que no exista no es un fallo; que no se pueda leer, sí.
+    legible = (e as NodeJS.ErrnoException)?.code === 'ENOENT'
   }
   cache = {
+    legible,
     lista,
     porId: new Map(lista.map((s) => [s.id, s])),
     texto: lista.map((s) => plano(`${s.nombre} ${s.en ?? ''} ${s.categoria} ${s.sub ?? ''}`))
@@ -68,6 +71,9 @@ export function buscarPaquete(texto: string, categoria = '', limite = 60): { tot
 
 /** ¿Es este id de un sonido del paquete? (un sonido propio no puede quitarle el id). */
 export const esIdPaquete = (id: string): boolean => cargar().porId.has(id)
+
+/** ¿Se pudo comprobar qué ids son del paquete? (falso si el catálogo existe pero no se pudo leer o tiene un formato roto). */
+export const paqueteComprobable = (): boolean => cargar().legible
 
 /** Dónde está el audio de un sonido del paquete por su id; null si no está en el catálogo o falta el archivo. */
 export function rutaSonidoPaquete(id: string): { ruta: string; nombre: string } | null {
