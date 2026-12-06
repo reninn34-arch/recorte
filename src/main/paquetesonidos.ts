@@ -66,6 +66,9 @@ export function buscarPaquete(texto: string, categoria = '', limite = 60): { tot
   return { total, sonidos }
 }
 
+/** ¿Es este id de un sonido del paquete? (un sonido propio no puede quitarle el id). */
+export const esIdPaquete = (id: string): boolean => cargar().porId.has(id)
+
 /** Dónde está el audio de un sonido del paquete por su id; null si no está en el catálogo o falta el archivo. */
 export function rutaSonidoPaquete(id: string): { ruta: string; nombre: string } | null {
   const s = cargar().porId.get(id)
