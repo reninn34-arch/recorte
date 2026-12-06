@@ -22,6 +22,7 @@ import { useHistorial, useReproductor, type FuentesVista } from '../hooks/timeli
 import { Monitor } from './Monitor'
 import { MediosPanel } from './MediosPanel'
 import { TimelineEditor, type Elegido } from './TimelineEditor'
+import { diferenciaClips, type DiferenciaAgente } from '../../../shared/diffagente'
 import type { PuenteEditor } from './ChatAgente'
 
 /** Cara de editor: monitor + línea de tiempo + herramientas; el video manda. */
@@ -103,6 +104,7 @@ export function Editor({
   // Los tramos pesados ya renderizados: el monitor los reproduce sin componerlos en vivo.
   const vistaPrevia = useVistaPrevia(proyecto, timeline, reproductor.reproduciendo, reproductor.tiempo)
   const [agregando, setAgregando] = useState(false)
+  const [difAgente, setDifAgente] = useState<DiferenciaAgente | null>(null)
 
   // Una versión nueva del agente llega como timeline pendiente: entra como un paso más, así
   // Ctrl+Z vuelve a la versión anterior con lo que retocaste a mano.
@@ -110,6 +112,9 @@ export function Editor({
     const nueva = proyecto.timelinePendiente
     if (!nueva) return
     reproductor.pausar()
+    // Lo que el agente cambió se marca en la timeline (verde nuevo, amarillo cambiado) hasta que se descarte.
+    const dif = diferenciaClips(timeline, nueva)
+    setDifAgente(dif.nuevos.length + dif.cambiados.length + dif.quitados > 0 ? dif : null)
     historial.aplicar(nueva)
     setElegido(null)
     // El cabezal se queda donde estaba si sigue cabiendo (un retoque del agente no te saca de ahí).
@@ -715,8 +720,18 @@ export function Editor({
           }
         }}
       />
+      {difAgente && (
+        <div className="dif-agente" role="status">
+          <span>El agente:</span>
+          {difAgente.nuevos.length > 0 && <b className="dif-nuevo">{difAgente.nuevos.length} nuevo{difAgente.nuevos.length === 1 ? '' : 's'}</b>}
+          {difAgente.cambiados.length > 0 && <b className="dif-cambiado">{difAgente.cambiados.length} cambiado{difAgente.cambiados.length === 1 ? '' : 's'}</b>}
+          {difAgente.quitados > 0 && <b className="dif-quitado">{difAgente.quitados} quitado{difAgente.quitados === 1 ? '' : 's'}</b>}
+          <button type="button" onClick={() => setDifAgente(null)} aria-label="Quitar las marcas del agente">Quitar marcas</button>
+        </div>
+      )}
       <TimelineEditor
         key={proyecto.id}
+        difAgente={difAgente}
         onAviso={onAviso}
         pro={pro}
         vistaPrevia={vistaPrevia}

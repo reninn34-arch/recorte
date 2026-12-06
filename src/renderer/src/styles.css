@@ -3508,3 +3508,13 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 
 /* Recuadro de selección arrastrando (idea de WeftCut, MIT © 2026 UncleChair). */
 .tl-recuadro { position: fixed; z-index: 40; pointer-events: none; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+
+/* Lo que cambió el agente en su último paso (idea de WeftCut, MIT © 2026 UncleChair). */
+.dif-agente { display: flex; align-items: center; gap: 10px; padding: 4px 12px; font-size: 12px; background: #1b2116; color: #cfd8c4; }
+.dif-agente b { padding: 1px 8px; border-radius: 10px; font-weight: 600; }
+.dif-agente .dif-nuevo, .tl-clip.dif-nuevo { --dif: #4caf72; }
+.dif-agente .dif-cambiado, .tl-clip.dif-cambiado { --dif: #e0b43c; }
+.dif-agente .dif-quitado { --dif: #e0605c; }
+.dif-agente b { background: color-mix(in srgb, var(--dif) 25%, transparent); color: var(--dif); }
+.dif-agente button { margin-left: auto; background: none; border: 1px solid #3a4232; color: inherit; border-radius: 4px; padding: 1px 8px; cursor: pointer; }
+.tl-clip.dif-nuevo, .tl-clip.dif-cambiado { border-color: var(--dif); box-shadow: 0 0 0 1px var(--dif) inset; }

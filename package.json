@@ -63,6 +63,7 @@
     "prueba:filtros-clip": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-filtros-clip.mjs",
     "prueba:marca": "node --experimental-strip-types --no-warnings scripts/prueba-marca.mjs",
     "prueba:atajos": "node --experimental-strip-types --no-warnings scripts/prueba-atajos.mjs",
+    "prueba:diff-agente": "node --experimental-strip-types --no-warnings scripts/prueba-diff-agente.mjs",
     "prueba:proxys": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-proxys.mjs",
     "prueba:roto": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-roto.mjs",
     "prueba:cielo": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-cielo.mjs",

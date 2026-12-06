@@ -2,6 +2,7 @@ import { medioArrastrado } from '../arrastreMedio'
 import React, { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { VistaPrevia } from '../hooks/vistaprevia'
+import type { DiferenciaAgente } from '../../../shared/diffagente'
 import {
   ajustarClip,
   ponerLut,
@@ -272,6 +273,7 @@ export function TimelineEditor({
   onBuscar,
   onAlternar,
   historial,
+  difAgente,
   elegido,
   onElegir,
   varios: variosFuera,
@@ -399,6 +401,8 @@ export function TimelineEditor({
   onBuscar: (t: number) => void
   onAlternar: () => void
   historial: Historial
+  /** Lo que el agente cambió en su último paso: sus clips se marcan en verde (nuevo) o amarillo (cambiado). */
+  difAgente?: DiferenciaAgente | null
   elegido: Elegido
   onElegir: (e: Elegido) => void
   /** Lo elegido de más (Ctrl + clic), compartido con el monitor; sin él, la línea de tiempo lleva el suyo. */
@@ -2997,7 +3001,7 @@ export function TimelineEditor({
                 return (
                   <div
                     key={t.clip.id}
-                    className={`tl-clip ${t.clip.fuente !== 'principal' ? 'otra-fuente' : ''} ${elegido?.id === t.clip.id || enVarios(t.clip.id) ? 'is-elegido' : ''}`}
+                    className={`tl-clip ${t.clip.fuente !== 'principal' ? 'otra-fuente' : ''} ${elegido?.id === t.clip.id || enVarios(t.clip.id) ? 'is-elegido' : ''} ${difAgente?.nuevos.includes(t.clip.id) ? 'dif-nuevo' : difAgente?.cambiados.includes(t.clip.id) ? 'dif-cambiado' : ''}`}
                     data-sel-clip={tl.pistas?.video?.bloqueada ? undefined : t.clip.id}
                     {...recibeEfecto(t.clip.id)}
                     data-efecto={sobreClip === t.clip.id ? 'si' : undefined}
