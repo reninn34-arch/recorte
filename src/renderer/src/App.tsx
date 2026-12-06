@@ -859,6 +859,7 @@ export default function App() {
               {chatPlegado && <span>Chat</span>}
             </button>
             <Editor
+              key={proyecto.id}
               proyecto={proyecto}
               progreso={progresoActual}
               onTranscribir={transcribir}

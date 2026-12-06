@@ -458,7 +458,15 @@ export function TimelineEditor({
   useEffect(() => {
     if (gotero && timeline.capas?.find((c) => c.id === gotero)?.bloqueado) onGotero?.(null)
   }, [gotero, timeline.capas, onGotero])
+  // Lo elegido ahora y si hay que dejar la selección múltiple como está (al cancelar un recuadro se restaura entera).
+  const elegidoRef = useRef(elegido)
+  elegidoRef.current = elegido
+  const conservarVarios = useRef(false)
   useEffect(() => {
+    if (conservarVarios.current) {
+      conservarVarios.current = false
+      return
+    }
     setVarios((antes) => (antes.length && (!elegido || !antes.some((v) => v.id === elegido.id)) ? [] : antes))
   }, [elegido])
   /** Si una fuente es un video (la velocidad no tiene sentido en una foto). */
@@ -861,6 +869,8 @@ export function TimelineEditor({
     // Cancelar (Escape o el sistema quita el puntero): se vuelve a lo que estaba elegido al empezar.
     const cancelar = () => {
       cerrar()
+      // Al volver `elegido`, la limpieza de la selección múltiple no debe borrar la que se restaura.
+      if (elegidoRef.current?.id !== eraElegido?.id) conservarVarios.current = true
       setVarios(eranVarios)
       onElegir(eraElegido)
     }
