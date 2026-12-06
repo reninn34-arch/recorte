@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, extname, join } from 'node:path'
 import { aplicarOperaciones, describirTimelineParaAgente, OPERACIONES_DOC, validarOperaciones, type OperacionTL } from '../shared/chat'
@@ -1051,7 +1051,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         const nums = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
         const desde = nums(args.desde)
         const hasta = nums(args.hasta)
-        if ((desde !== undefined || hasta !== undefined) && !(desde !== undefined && hasta !== undefined && hasta > desde)) return fallo('Para exportar un tramo hacen falta "desde" y "hasta" (y "hasta" mayor).')
+        if ((desde !== undefined || hasta !== undefined) && !(desde !== undefined && hasta !== undefined && hasta - desde >= 0.1)) return fallo('Para exportar un tramo hacen falta "desde" y "hasta", con al menos 0,1 s entre los dos.')
         const opcionesExport: OpcionesExport = {
           formato: args.formato === 'vertical' ? 'vertical' : 'original',
           subtitulos: args.subtitulos === true,
@@ -1114,7 +1114,12 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         try {
           const r = await ctx.clip.estabilizar(p.id, c.fuente, c.entrada, c.salida)
           const actual = ctx.proyectos.get(p.id) ?? p
-          const tl = cambiarATramo(timelineDe(actual), c.id, r.medio, r.desde)
+          const tlActual = timelineDe(actual)
+          const ahora = tlActual.clips.find((x) => x.id === c.id)
+          if (!ahora) return fallo('El clip ya no está en la timeline: la toma estabilizada quedó en la biblioteca.')
+          // El archivo estabilizado cubre el tramo de antes (con un segundo de margen): si el clip cambió, no cabría.
+          if (ahora.fuente !== c.fuente || ahora.entrada < r.desde || ahora.salida > c.salida + 1) return fallo('El clip cambió mientras se estabilizaba: la toma estabilizada quedó en la biblioteca; vuelve a pedirlo.')
+          const tl = cambiarATramo(tlActual, c.id, r.medio, r.desde)
           actual.timeline = tl
           delete actual.timelinePendiente
           actual.updatedAt = Date.now()
@@ -1157,6 +1162,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const tl0 = timelineDe(actual)
           const clip = tl0.clips.find((x) => x.id === c.id)
           if (!clip?.zonas?.[k]) return fallo('El clip cambió mientras la seguía: vuelve a pedirlo.')
+          const ahora = clip.zonas[k]
+          if (ahora.x !== z.x || ahora.y !== z.y || ahora.ancho !== z.ancho || ahora.alto !== z.alto || ahora.modo !== z.modo) return fallo('La zona cambió mientras la seguía: vuelve a pedirlo.')
           actual.timeline = cambiarZonas(tl0, c.id, clip.zonas.map((x, j) => (j === k ? { ...x, recorrido: r.recorrido } : x)))
           delete actual.timelinePendiente
           actual.updatedAt = Date.now()
@@ -1187,6 +1194,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         const p = buscar(args.proyecto)
         const ruta = texto(args.ruta)
         if (!ruta || !/\.cube$/i.test(ruta) || !existsSync(ruta)) return fallo('No encuentro ese LUT (tiene que ser un archivo .cube).')
+        const info = statSync(ruta)
+        if (!info.isFile() || info.size > 64 * 1024 * 1024) return fallo('Ese LUT no se puede usar: tiene que ser un archivo .cube de menos de 64 MB.')
         const tl = timelineDe(p)
         const n = typeof args.clip === 'number' ? Math.round(args.clip) : null
         const destino = n === null ? null : tl.clips[n - 1]

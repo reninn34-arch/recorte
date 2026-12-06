@@ -104,3 +104,19 @@ ok('un clip pasa a «Encima»', () => {
   const sonido = aplicar(base(), [{ op: 'clip_a_encima', clip: 2 }])
   assert.equal(sonido.fallos.length, 1, 'con sonido no pasa: hay que quitárselo antes')
 })
+ok('la rampa no borra capas aunque un punto intermedio acorte la timeline', () => {
+  const tl = normalizarTimeline({ clips: [{ id: 'c1', fuente: 'principal', entrada: 6, salida: 10 }], textos: [], capas: [{ id: 'k', fuente: 'm1', inicio: 3.5, duracion: 0.4, x: 0.5, y: 0.5, ancho: 0.5 }] }, 10, { m1: 5 })
+  const r = aplicar(tl, [{ op: 'rampa', clip: 1, puntos: [{ en: 6, velocidad: 4 }, { en: 7, velocidad: 0.1 }] }])
+  assert.equal(r.timeline.capas.length, 1)
+})
+ok('quitar un marcador toma el más cercano', () => {
+  let r = aplicar(base(), [{ op: 'marcador', en: 2 }, { op: 'marcador', en: 2.2 }])
+  r = aplicar(r.timeline, [{ op: 'marcador', en: 2.19, quitar: true }])
+  assert.deepEqual(r.timeline.marcadores.map((m) => m.t), [2])
+})
+ok('mover una zona que sigue algo traslada su recorrido', () => {
+  const tl = base()
+  tl.clips[0].zonas = [{ x: 0.2, y: 0.5, ancho: 0.2, alto: 0.2, modo: 'desenfoque', fuerza: 0.6, recorrido: [{ f: 0, x: 0.2, y: 0.5 }, { f: 3, x: 0.4, y: 0.5 }] }]
+  const r = aplicar(tl, [{ op: 'tapar', clip: 1, zona_n: 1, x: 0.3 }])
+  assert.deepEqual(r.timeline.clips[0].zonas[0].recorrido.map((p) => p.x), [0.3, 0.5])
+})

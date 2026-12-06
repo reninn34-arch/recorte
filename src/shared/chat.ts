@@ -98,7 +98,8 @@ import {
   MAX_ZONAS,
   normalizarCroma,
   CROMA_INICIAL,
-  ponerClaveRampa,
+  normalizarRampa,
+  conClips,
   quitarClaveRampa,
   ponerClaveVolumen,
   quitarClaveVolumen,
@@ -1338,15 +1339,19 @@ export function aplicarOperaciones(
           cambios.push(`Quité la rampa de velocidad del clip ${o.clip}`)
           break
         }
+        // Todos los puntos juntos y la timeline se recalcula una sola vez: si no, uno intermedio que acorte el clip borraría capas.
+        let lista = d.rampa ?? []
         let puestas = 0
         for (const p of o.puntos ?? []) {
           if (p.en < d.entrada || p.en > d.salida) {
             fallos.push(`El punto en ${p.en} s (de la fuente) está fuera del clip ${o.clip} (${d.entrada.toFixed(1)}–${d.salida.toFixed(1)} s).`)
             continue
           }
-          tl = ponerClaveRampa(tl, d.id, p.en, p.velocidad)
+          lista = [...lista.filter((x) => Math.abs(x.f - p.en) >= 0.034), { f: p.en, v: p.velocidad }]
           puestas++
         }
+        const rampa = puestas ? normalizarRampa(lista) : undefined
+        if (rampa) tl = conClips(tl, tl.clips.map((x) => (x.id === d.id ? { ...x, rampa } : x)))
         if (puestas) cambios.push(`Rampa de velocidad del clip ${o.clip}: ${puestas} ${puestas === 1 ? 'punto' : 'puntos'}`)
         break
       }
@@ -1390,7 +1395,7 @@ export function aplicarOperaciones(
             fallos.push(`El clip ${o.clip} no tiene la zona ${o.zona_n}.`)
             break
           }
-          const lista = (d.zonas ?? []).map((q, k) => (k === i ? { ...q, ...(o.x !== undefined ? { x: o.x } : {}), ...(o.y !== undefined ? { y: o.y } : {}), ...(o.ancho !== undefined ? { ancho: o.ancho } : {}), ...(o.alto !== undefined ? { alto: o.alto } : {}), ...(o.modo ? { modo: o.modo } : {}), ...(o.fuerza !== undefined ? { fuerza: o.fuerza } : {}) } : q))
+          const lista = (d.zonas ?? []).map((q, k) => (k === i ? { ...q, ...(o.x !== undefined ? { x: o.x } : {}), ...(o.y !== undefined ? { y: o.y } : {}), ...(q.recorrido ? { recorrido: q.recorrido.map((pt) => ({ ...pt, x: pt.x + (o.x !== undefined ? o.x - q.x : 0), y: pt.y + (o.y !== undefined ? o.y - q.y : 0) })) } : {}), ...(o.ancho !== undefined ? { ancho: o.ancho } : {}), ...(o.alto !== undefined ? { alto: o.alto } : {}), ...(o.modo ? { modo: o.modo } : {}), ...(o.fuerza !== undefined ? { fuerza: o.fuerza } : {}) } : q))
           tl = cambiarZonas(tl, d.id, lista)
           cambios.push(`Cambié la zona ${o.zona_n} del clip ${o.clip}`)
           break
@@ -1432,7 +1437,7 @@ export function aplicarOperaciones(
       }
       case 'marcador': {
         if (o.quitar) {
-          const m = (tl.marcadores ?? []).find((q) => Math.abs(q.t - o.en) < 0.25)
+          const m = (tl.marcadores ?? []).filter((q) => Math.abs(q.t - o.en) < 0.25).sort((a, b) => Math.abs(a.t - o.en) - Math.abs(b.t - o.en))[0]
           if (!m) {
             fallos.push(`No hay un marcador cerca de ${o.en} s.`)
             break
