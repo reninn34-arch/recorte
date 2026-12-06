@@ -1,4 +1,5 @@
 Paquete de sonidos de Recorte: efectos aportados por el dueño del proyecto (dos carpetas: «SFX Pack» y «SFX Rensei uses the
 most»). Los archivos originales no traían licencia ni autor: su origen y sus derechos NO están verificados (a diferencia de
-los de python/sonidos/, que son todos CC0). Quien publique o reparta Recorte debe comprobar que puede hacerlo con cada uno.
+los de python/sonidos/, que son todos CC0). El dueño del proyecto (erik) afirma que todos son libres de licencia; no hay documento
+que lo compruebe. Los nombres de marcas, juegos y sitios de descargas se cambiaron por nombres descriptivos.
 Se pasaron a MP3 mono (scripts/biblioteca-paquetes.py); los nombres y categorías están en catalogo.json.

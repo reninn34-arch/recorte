@@ -182,6 +182,34 @@ FRASES = {
     ('wind', 'chimes'): 'campanillas de viento', ('swiss', 'army'): 'navaja suiza', ('boxing', 'bell'): 'campana de boxeo'
 }
 
+# Nombres con marca, juego o sitio de descargas: se sustituyen por uno descriptivo y neutro (el dueño del proyecto afirma que
+# todos los sonidos son libres de licencia; aun así el catálogo no lleva nombres de marcas). Primera que coincide.
+NEUTROS = [
+    (r'mario.*jump', 'Salto retro'), (r'mario.*di(e|es)\b', 'Derrota retro'), (r'mario.*coin', 'Moneda retro'),
+    (r'gta.*(wasted|busted)|ah shit here we go', 'Derrota de videojuego'), (r'mission passed', 'Misión cumplida'),
+    (r'among us.*emergency', 'Botón de emergencia'), (r'among us.*kill', 'Eliminación'), (r'among us.*report', 'Aviso de cuerpo'),
+    (r'among us.*role', 'Revelación de rol'), (r'among us|amogus', 'Impostor sospechoso'),
+    (r'minecraft.*cave', 'Cueva ambiente'), (r'minecraft.*damage', 'Daño de videojuego'), (r'minecraft.*death', 'Muerte de videojuego'),
+    (r'minecraft.*zombie', 'Zombi bruh'), (r'chest.*minecraft|minecraft.*chest', 'Abrir cofre'),
+    (r'roblox.*death|fortnite.*death', 'Muerte de videojuego'), (r'roblox', 'Grito de novato'), (r'slingshot', 'Resortera'),
+    (r'fnaf.*door|fnaf.*\\bat\\b', 'Puerta de terror'), (r'fnaf.*hallway', 'Ruido de pasillo'), (r'fnaf.*ambien', 'Ambiente de terror'),
+    (r'kids cheering', 'Niños vitoreando'), (r'discord.*mute', 'Aviso silenciado'), (r'discord.*join', 'Alguien entra'),
+    (r'discord.*leave', 'Alguien sale'), (r'discord', 'Ping de chat'),
+    (r'windows xp.*(shutdown|shut down)', 'Sistema antiguo apagado'), (r'windows xp.*start', 'Sistema antiguo inicio'),
+    (r'windows xp.*error|windows.*error', 'Sistema antiguo error'), (r'windows 95|windows', 'Sistema antiguo inicio'),
+    (r'spongebob.*sting', 'Aguijón decepcionado'), (r'spongebob', 'Asco de dibujo animado'), (r'vine boom', 'Boom de meme'),
+    (r'inception', 'Bocina grave de cine'), (r'apple.*mouse', 'Ratón clic'), (r'apple.*keyboard', 'Teclado'),
+    (r'samsonite', 'Maleta'), (r'lockheed', 'Avión pasa'), (r'aston martin', 'Coche deportivo pasa'), (r'mgs', 'Alerta de sigilo'),
+    (r'legos? .*drop', 'Bloques caen'), (r'legos? .*snap', 'Bloques encajan'), (r'legos?', 'Bloques'),
+    (r'call of duty.*(yell|meme)', 'Zombi gritando'), (r'call of duty', 'Zombi grito'), (r'jontron', 'Qué'), (r'nani', 'Nani'),
+    (r'yoshi', 'Lengüetazo'), (r'triggered', 'Enojo'), (r'gmod|ragdoll', 'Cuerpo cayendo'), (r'nope construction', 'Nope obrero'),
+    (r'extreme slurp', 'Sorbo fuerte'), (r'screamingpain', 'Grito de dolor'), (r'bass boost', 'Boom bajo'),
+    (r'mortal kombat', 'Remate de pelea'), (r'samsung', 'Aviso de móvil'), (r'epic shock doom', 'Descarga épica'),
+    (r'taco bell', 'Bong de campana'), (r'f ck boi', 'Meme rápido'), (r'lightsaber', 'Sable de luz'),
+]
+# Restos de sitios de descargas al principio del nombre («y 2mate com …», «yt 1s com …»).
+SITIOS = re.compile(r'^(?:y\s+2mate\s+(?:com|is)|yt\s+1s\s+com)\s+', re.I)
+
 # Palabras que sobran en el nombre (de dónde se bajó, la marca del banco de sonidos…).
 SOBRAN = {
     'sound', 'sounds', 'effect', 'effects', 'sfx', 'hd', 'free', 'download', 'no', 'copyright', 'mp3', 'wav', 'i', 'audio',
@@ -325,7 +353,8 @@ def main():
         if dur < MIN_SEG:
             descartes['corto'] += 1
             continue
-        original = limpiar_original(archivo)
+        original = SITIOS.sub('', limpiar_original(archivo)).strip()
+        neutro = next((n for r, n in NEUTROS if re.search(r'\b(?:' + r + ')', original.lower())), None)
         if not original:
             original = 'Sonido'
         if paquete == 'Rensei':
@@ -337,13 +366,13 @@ def main():
             continue
         vistos_md5.add(h)
         vistos_nombre.add(clave_nombre)
-        elegidos.append({'ruta': ruta, 'categoria': cat, 'sub': sub, 'original': original, 'dur': dur})
+        elegidos.append({'ruta': ruta, 'categoria': cat, 'sub': sub, 'original': original, 'dur': dur, 'neutro': neutro})
     print(f'{len(elegidos)} se quedan; descartados: {descartes}')
 
     # Nombres: en español y, si se repite en su categoría, con número («Engranaje metal 3»).
     grupos = {}
     for e in elegidos:
-        e['base'] = traducir(e['original']) or e['original']
+        e['base'] = e['neutro'] or traducir(e['original']) or e['original']
         grupos.setdefault((e['categoria'], e['sub'], e['base'].lower()), []).append(e)
     for lista in grupos.values():
         for i, e in enumerate(lista, 1):
@@ -387,7 +416,7 @@ def main():
         if e['sub']:
             item['sub'] = e['sub']
         item['duracion'] = dur
-        if e['original'].lower() != e['nombre'].lower() and e['original']:
+        if e['original'].lower() != e['nombre'].lower() and e['original'] and not e['neutro']:
             item['en'] = e['original']
         catalogo.append(item)
     catalogo.sort(key=lambda x: (x['categoria'], x['sub'] if 'sub' in x else '', x['nombre']))
@@ -397,7 +426,8 @@ def main():
         f.write(
             'Paquete de sonidos de Recorte: efectos aportados por el dueño del proyecto (dos carpetas: «SFX Pack» y «SFX Rensei uses the\n'
             'most»). Los archivos originales no traían licencia ni autor: su origen y sus derechos NO están verificados (a diferencia de\n'
-            'los de python/sonidos/, que son todos CC0). Quien publique o reparta Recorte debe comprobar que puede hacerlo con cada uno.\n'
+            'los de python/sonidos/, que son todos CC0). El dueño del proyecto (erik) afirma que todos son libres de licencia; no hay documento\n'
+            'que lo compruebe. Los nombres de marcas, juegos y sitios de descargas se cambiaron por nombres descriptivos.\n'
             'Se pasaron a MP3 mono (scripts/biblioteca-paquetes.py); los nombres y categorías están en catalogo.json.\n'
         )
     # Solo se reemplaza lo anterior si salió (casi) todo: cada conversión fallida se cuenta y más de un 2 % cancela.
