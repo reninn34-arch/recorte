@@ -858,20 +858,29 @@ export function TimelineEditor({
       cierreRecuadro.current = null
       setRecuadro(null)
     }
-    // Escape termina el gesto (y lo suyo, soltar la selección, lo hace el manejador de teclas de siempre).
+    // Cancelar (Escape o el sistema quita el puntero): se vuelve a lo que estaba elegido al empezar.
+    const cancelar = () => {
+      cerrar()
+      setVarios(eranVarios)
+      onElegir(eraElegido)
+    }
     const alTecla = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') cerrar()
+      if (ev.key === 'Escape') {
+        // Solo cancela el gesto: el Escape de siempre (soltar la selección) no corre encima de lo restaurado.
+        ev.stopImmediatePropagation()
+        ev.preventDefault()
+        cancelar()
+      } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'a') {
+        // Otro comando elige por su lado: el gesto se suelta sin pisar esa elección.
+        cerrar()
+      }
     }
     const alSoltar = (ev: PointerEvent) => {
       if (ev.pointerId !== puntero) return
+      if (ev.type === 'pointercancel') return cancelar()
       cerrar()
-      // Cancelado a medias (el sistema quitó el puntero): no queda una selección sin terminar.
-      if (ev.type === 'pointercancel' && activo) {
-        setVarios(eranVarios)
-        onElegir(eraElegido)
-      }
       // Un clic (sin arrastre) en el fondo mueve el cabezal; un recuadro no.
-      if (!activo && ev.type === 'pointerup') onBuscar(Math.min(total, segundoEn(ev.clientX)))
+      if (!activo) onBuscar(Math.min(total, segundoEn(ev.clientX)))
     }
     cierreRecuadro.current?.()
     cierreRecuadro.current = cerrar

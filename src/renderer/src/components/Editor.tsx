@@ -106,6 +106,12 @@ export function Editor({
   const [agregando, setAgregando] = useState(false)
   const [difAgente, setDifAgente] = useState<DiferenciaAgente | null>(null)
 
+  /** Guarda lo que el agente cambió respecto a la timeline de ahora (para marcarlo), sin tocar el historial. */
+  function marcarCambioDelAgente(nueva: Timeline) {
+    const dif = diferenciaClips(timeline, nueva)
+    setDifAgente(dif.nuevos.length + dif.cambiados.length + dif.quitados > 0 ? dif : null)
+  }
+
   // Una versión nueva del agente llega como timeline pendiente: entra como un paso más, así
   // Ctrl+Z vuelve a la versión anterior con lo que retocaste a mano.
   useEffect(() => {
@@ -113,8 +119,7 @@ export function Editor({
     if (!nueva) return
     reproductor.pausar()
     // Lo que el agente cambió se marca en la timeline (verde nuevo, amarillo cambiado) hasta que se descarte.
-    const dif = diferenciaClips(timeline, nueva)
-    setDifAgente(dif.nuevos.length + dif.cambiados.length + dif.quitados > 0 ? dif : null)
+    marcarCambioDelAgente(nueva)
     historial.aplicar(nueva)
     setElegido(null)
     // El cabezal se queda donde estaba si sigue cabiendo (un retoque del agente no te saca de ahí).
@@ -523,6 +528,10 @@ export function Editor({
     tiempo: reproductor.tiempo,
     elegido,
     aplicar: historial.aplicar,
+    aplicarAgente: (t) => {
+      marcarCambioDelAgente(t)
+      historial.aplicar(t)
+    },
     deshacer: historial.deshacer
   }
 
@@ -650,7 +659,7 @@ export function Editor({
     <div
       className={`editor ed ${soltando ? 'soltando-archivos' : ''}`}
       data-soltar="Suéltalos en la línea de tiempo, en el monitor o en la biblioteca"
-      style={altoTL ? { gridTemplateRows: `minmax(0, 1fr) auto ${altoTL}px` } : undefined}
+      style={altoTL ? { gridTemplateRows: `minmax(0, 1fr) auto ${difAgente ? 'auto ' : ''}${altoTL}px` } : undefined}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes('Files')) return
         e.preventDefault()

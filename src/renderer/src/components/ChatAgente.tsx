@@ -26,6 +26,8 @@ export interface PuenteEditor {
   tiempo: number
   elegido: Elegido
   aplicar: (t: Timeline) => void
+  /** Lo que aplica el agente: igual que `aplicar`, pero marca en la timeline lo que cambió. */
+  aplicarAgente: (t: Timeline) => void
   deshacer: () => void
 }
 
@@ -158,7 +160,7 @@ export function ChatAgente({
           fallos: r.fallos.length ? r.fallos : undefined
         }
         if (r.timeline !== actual.timeline && r.cambios.length) {
-          actual.aplicar(r.timeline)
+          actual.aplicarAgente(r.timeline)
           dejadas.current.set(respuesta.id, r.timeline)
         }
       }
