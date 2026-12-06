@@ -877,8 +877,13 @@ export function TimelineEditor({
     const alTecla = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
         // Solo cancela el gesto: el Escape de siempre (soltar la selección) no corre encima de lo restaurado.
-        ev.stopImmediatePropagation()
-        ev.preventDefault()
+        // Si el foco está en un campo (p. ej. el chat del agente), el Escape sigue su camino para que "Parar" funcione.
+        const t = ev.target as HTMLElement | null
+        const enCampo = !!t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))
+        if (!enCampo) {
+          ev.stopImmediatePropagation()
+          ev.preventDefault()
+        }
         cancelar()
       } else if (!['Shift', 'Control', 'Meta', 'Alt'].includes(ev.key)) {
         // Mientras el recuadro está a medias la selección es provisional: ningún atajo (borrar, cortar, duplicar, elegir todo…) actúa sobre ella.
@@ -893,8 +898,7 @@ export function TimelineEditor({
       // Un clic (sin arrastre) en el fondo mueve el cabezal; un recuadro no.
       if (!activo) onBuscar(Math.min(total, segundoEn(ev.clientX)))
     }
-    cierreRecuadro.current?.()
-    cierreRecuadro.current = cerrar
+    cierreRecuadro.current = cancelar
     window.addEventListener('pointermove', alMover)
     window.addEventListener('pointerup', alSoltar)
     window.addEventListener('pointercancel', alSoltar)
@@ -906,6 +910,8 @@ export function TimelineEditor({
     e.preventDefault()
     // Un clic en el fondo mueve el cabezal; un arrastre dibuja el recuadro de selección.
     if (e.currentTarget.classList.contains('tl-carril') && herramienta === 'seleccion' && e.target === e.currentTarget) {
+      // Con un recuadro en curso (otro puntero), no se empieza otro: su selección aún es provisional.
+      if (cierreRecuadro.current) return
       if (!(e.ctrlKey || e.metaKey || e.shiftKey)) onElegir(null)
       return arrastrarRecuadro(e)
     }
