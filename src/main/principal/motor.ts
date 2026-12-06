@@ -1,4 +1,6 @@
 import { BrowserWindow, ipcMain, type IpcMainEvent } from 'electron'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Escena } from '../../shared/motor/escena'
 import type { LutPintor } from '../../shared/motor/pintor'
@@ -65,7 +67,12 @@ async function abrirPintor(): Promise<PintorMotor> {
       rechazar(new Error('La ventana del motor no arrancó.'))
     }, 20_000)
   })
-  await ventana.loadURL('data:text/html;charset=utf-8,<!doctype html><title>motor</title>')
+  // Desde un archivo y no desde una URL «data:»: WebCodecs (VideoEncoder) solo existe en una página de contexto seguro.
+  const carpeta = join(tmpdir(), 'recorte-motor')
+  mkdirSync(carpeta, { recursive: true })
+  const pagina = join(carpeta, 'motor.html')
+  writeFileSync(pagina, '<!doctype html><title>motor</title>', 'utf8')
+  await ventana.loadFile(pagina)
   await listo
   const cerrar = () => {
     ipcMain.removeListener('motor:cuadro', alRecibir)
