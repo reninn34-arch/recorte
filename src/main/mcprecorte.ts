@@ -1443,9 +1443,10 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             const medio = (agregado.project.medios ?? []).find((m) => agregado.agregados.includes(m.id))
             if (!medio) return fallo(`Flow lo editó pero no pude agregarlo: ${agregado.fallos.join(', ') || 'archivo inválido'}.`)
             const gasto = r.creditos ? ` Gastó ${r.creditos} puntos de ${r.correo}.` : ''
-            // El primer resultado real de un efecto sin vista previa pasa a ser su vista (un video corto, en el equipo del usuario).
+            // El primer resultado real de un efecto sin vista previa pasa a ser su vista (un video corto, en el equipo del usuario),
+            // solo si se aplicó tal cual: con un «cambio» o «conservar» extra ya no es lo que el efecto hace.
             // Es un extra: si no se puede guardar, el efecto igual se aplica (Flow ya gastó los puntos).
-            if (efecto && !vistasHechas().includes(efecto.id)) await guardarVista(efecto.id, r.archivo).catch(() => false)
+            if (efecto && !texto(args.cambio) && !texto(args.conservar) && !vistasHechas().includes(efecto.id)) await guardarVista(efecto.id, r.archivo).catch(() => false)
             if (enTimeline === null) return ok(`Listo: ${medio.id} = el video editado («${medio.nombre}»).${gasto} Úsalo con editar_timeline.`)
             // Encima del tramo que se editó, a todo el cuadro: tapa el original y el sonido sigue siendo el del clip.
             const actual = ctx.proyectos.get(p.id)!
