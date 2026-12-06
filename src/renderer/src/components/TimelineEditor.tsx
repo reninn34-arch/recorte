@@ -880,6 +880,10 @@ export function TimelineEditor({
         ev.stopImmediatePropagation()
         ev.preventDefault()
         cancelar()
+      } else if (ev.key === 'Delete' || ev.key === 'Backspace') {
+        // Mientras el recuadro está a medias, la selección es provisional: no se borra nada con ella.
+        ev.stopImmediatePropagation()
+        ev.preventDefault()
       } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'a') {
         // Otro comando elige por su lado: el gesto se suelta sin pisar esa elección.
         cerrar()
