@@ -199,6 +199,26 @@ try {
   assert.match(clip.content[0].text, /Sin fondo: m-recorte/)
   recortes.length = 0
 
+  // Animar una imagen con movimiento de cámara: pide el costo, con el código manda la imagen como referencia y el
+  // movimiento sale en el pedido. «ver_efectos» lista los efectos listos.
+  const conImagen = proyectos.get(id)
+  conImagen.medios = [...(conImagen.medios ?? []), { id: 'm-foto', ruta: video, nombre: 'consultorio.png', tipo: 'imagen', duracion: 0 }]
+  proyectos.save(conImagen)
+  assert.ok(nombres.includes('animar_con_camara') && nombres.includes('ver_efectos') && nombres.includes('crear_efecto'))
+  const camPedido = { proyecto: id, medio: 'm-foto', movimiento: 'orbita', velocidad: 'lenta', escena: 'la doctora sonríe' }
+  const antesCam = pedidosFlow.length
+  const camSin = await llamar('animar_con_camara', camPedido)
+  const codigoCam = camSin.content[0].text.match(/"confirmacion": "([0-9A-F]+)"/)?.[1]
+  assert.ok(codigoCam && pedidosFlow.length === antesCam, 'la cámara gasta: primero el costo')
+  assert.ok((await llamar('animar_con_camara', { ...camPedido, movimiento: 'volar' })).isError, 'movimiento desconocido')
+  const cam = await llamar('animar_con_camara', { ...camPedido, confirmacion: codigoCam })
+  assert.ok(!cam.isError, cam.content[0].text)
+  const pCam = pedidosFlow.at(-1)
+  assert.deepEqual([pCam.tipo, pCam.referencias, /orbits/.test(pCam.prompt), /very slow/.test(pCam.prompt), /la doctora sonríe/.test(pCam.prompt)], ['video', [video], true, true, true])
+  assert.ok((await llamar('animar_con_camara', { proyecto: id, medio: 'principal' })).isError, 'solo una imagen de la biblioteca')
+  const efectos = await llamar('ver_efectos', {})
+  assert.match(efectos.content[0].text, /explosion · Explosión \(Drama\)/)
+
   // Crear: con voz pide permiso; con el código empieza la charla del plan y vuelve al momento.
   for (const n of ['crear_video', 'ver_creacion', 'hablar_con_agente', 'hacer_video', 'parar_agente', 'pasar_al_editor', 'ver_voces', 'probar_voz', 'generar_con_flow']) {
     assert.ok(nombres.includes(n), n)

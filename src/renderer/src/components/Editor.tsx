@@ -17,10 +17,12 @@ const CLAVE_ALTO_TL = 'recorte.altoLineaDeTiempo'
 import { mediaUrl } from '../media'
 import { describirDonde } from '../donde'
 import { useVistaPrevia } from '../hooks/vistaprevia'
-import { ajustarClip, anadirCapa, borrarCapa, duracionesDeMedios, ponerMusica, anadirSonido, sobrescribirClip, separarAudio, audioDeCapa, sonidoUnicoMulticam, inicioEscenaMulticam, anidarClips, clipsSeguidos, cambiarATramo, ubicar, capaNueva, cambiarCapa, cambiarFuente, escalaAnimada, type TipoAnimar, duracionTimeline, DURACION_IMAGEN, insertarClip, MAX_IMAGEN, FUENTE_NEGRO, quitarFuente, timelineInicial, timelineVacia, timelineActiva, type Timeline } from '../../../shared/timeline'
+import { tramos, ajustarClip, anadirCapa, borrarCapa, duracionesDeMedios, ponerMusica, anadirSonido, sobrescribirClip, separarAudio, audioDeCapa, sonidoUnicoMulticam, inicioEscenaMulticam, anidarClips, clipsSeguidos, cambiarATramo, ubicar, capaNueva, cambiarCapa, cambiarFuente, escalaAnimada, type TipoAnimar, duracionTimeline, DURACION_IMAGEN, insertarClip, MAX_IMAGEN, FUENTE_NEGRO, quitarFuente, timelineInicial, timelineVacia, timelineActiva, type Timeline } from '../../../shared/timeline'
 import { useHistorial, useReproductor, type FuentesVista } from '../hooks/timeline'
 import { Monitor } from './Monitor'
 import { MediosPanel } from './MediosPanel'
+import { AnimarCamara } from './AnimarCamara'
+import { EfectosVideo } from './EfectosVideo'
 import { TimelineEditor, type Elegido } from './TimelineEditor'
 import type { PuenteEditor } from './ChatAgente'
 
@@ -294,6 +296,19 @@ export function Editor({
   }
   /** Estabiliza el clip: su tramo sale estable a la biblioteca y el clip pasa a usarlo, con sus ajustes y sus claves. */
   const [estabilizando, setEstabilizando] = useState<string | null>(null)
+  /** Las ventanas de Flow: movimiento de cámara para una imagen y efectos para un clip. */
+  const [camaraDe, setCamaraDe] = useState<MedioProyecto | null>(null)
+  const [efectosDe, setEfectosDe] = useState<{ clip: string; inicio: number; fin: number; apertura: number } | null>(null)
+  const aperturas = useRef(0)
+  // Si la timeline cambia por fuera con «Efectos» abierto (el clip se movió o ya no está), la ventana se cierra: no aplica a otro tramo.
+  useEffect(() => {
+    if (!efectosDe) return
+    const t = tramos(timeline).find((x) => x.clip.id === efectosDe.clip)
+    if (!t || Math.abs(t.inicio - efectosDe.inicio) > 0.001 || Math.abs(t.fin - efectosDe.fin) > 0.001) {
+      setEfectosDe(null)
+      onAviso('El clip cambió mientras tenías «Efectos» abierto: ábrelo de nuevo para aplicar al tramo de ahora.')
+    }
+  }, [timeline, efectosDe, onAviso])
   async function estabilizar(clipId: string) {
     const c = timeline.clips.find((x) => x.id === clipId)
     if (!c || estabilizando) return
@@ -662,6 +677,8 @@ export function Editor({
         void importarArchivos([...e.dataTransfer.files], e.target as Element, e.clientX, e.clientY)
       }}
     >
+      {camaraDe && <AnimarCamara proyecto={proyecto} medio={camaraDe} onCerrar={() => setCamaraDe(null)} onAviso={onAviso} />}
+      {efectosDe && <EfectosVideo key={efectosDe.apertura} proyectoId={proyecto.id} clipId={efectosDe.clip} inicio={efectosDe.inicio} fin={efectosDe.fin} onCerrar={() => { const mia = efectosDe.apertura; setEfectosDe((a) => (a && a.apertura === mia ? null : a)) }} onAviso={onAviso} antesDeAplicar={() => window.recorte.guardarProyecto({ ...proyecto, timeline: timelineRef.current })} />}
       <div className="ed-arriba">
         <aside className="ed-panel ed-biblioteca" ref={setPanelBiblioteca} aria-label="Biblioteca" />
         <section className={`ed-centro ${pantallaCompleta ? 'is-completa' : ''}`} ref={centroRef}>
@@ -761,6 +778,7 @@ export function Editor({
                 if (tl !== timeline) historial.aplicar(tl)
               }}
               onQuitar={(m) => void quitarMedio(m)}
+              onAnimarCamara={(m) => setCamaraDe(m)}
             />
             <button className="ed-fila" onClick={() => llevarATimeline(timelineInicial(proyecto.source.duration))} title="La línea de tiempo vuelve a ser el video completo">
               <Icon name="film" size={14} />
@@ -905,6 +923,10 @@ export function Editor({
         seguirZona={(fuente, pedido) => window.recorte.seguirZona(proyecto.id, fuente, pedido)}
         sacandoCuadro={sacandoCuadro}
         onEstabilizar={(clipId) => void estabilizar(clipId)}
+        onEfectos={(clipId) => {
+          const t = tramos(timeline).find((x) => x.clip.id === clipId)
+          if (t) setEfectosDe({ clip: clipId, inicio: t.inicio, fin: t.fin, apertura: ++aperturas.current })
+        }}
         onSepararPersona={(clipId) => void separarPersona(clipId)}
         separandoPersona={recortandoPersona}
         onRecortarObjeto={(clipId) => void recortarObjeto(clipId)}

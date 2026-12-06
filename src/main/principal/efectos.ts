@@ -1,0 +1,187 @@
+import { ipcMain } from "electron";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { COSTO_CLIP } from "../../shared/creacion";
+import {
+  EFECTOS_LISTOS,
+  ID_EFECTO,
+  MOVIMIENTOS_CAMARA,
+  promptVistaEfecto,
+  VELOCIDADES_CAMARA,
+} from "../../shared/efectos";
+import { modelosVideoVigentes } from "../../shared/flow";
+import {
+  borrarEfectoPropio,
+  firmaDe,
+  guardarEfectoPropio,
+  guardarVista,
+  listarEfectosPropios,
+  vistasHechas,
+} from "../efectospropios";
+import { estadoFlow, pedirFlow } from "../flow";
+import type { HerramientaMcp } from "../mcp";
+
+/**
+ * Los efectos y el movimiento de cámara en la ventana de Recorte. El trabajo es el de las herramientas del agente
+ * (animar_con_camara, editar_video_con_flow); aquí solo se validan los datos de la interfaz y se llaman «por dentro»,
+ * sin el código de confirmación: el usuario ya vio el costo y apretó el botón.
+ */
+
+const quitarPrefijo = (e: unknown): string =>
+  (e instanceof Error ? e.message : String(e)).replace(
+    /^Error invoking remote method '[^']+': (Error: )?/,
+    "",
+  );
+const texto = (v: unknown, max = 600): string =>
+  typeof v === "string" ? v.slice(0, max) : "";
+
+/** Cuántos videos de vista previa se generan de una vez como mucho (cada uno gasta créditos). */
+const MAX_VISTAS = EFECTOS_LISTOS.length;
+
+export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
+  const correr = async (
+    nombre: string,
+    args: Record<string, unknown>,
+  ): Promise<string> => {
+    const h = herramientas().find((x) => x.nombre === nombre);
+    if (!h) throw new Error("Esa herramienta no está disponible.");
+    const r = await h.correr(args, { id: "ventana", cliente: "ventana" });
+    if (r.error) throw new Error(r.texto);
+    return r.texto;
+  };
+
+  /** Los efectos listos, los propios y cuáles ya tienen su video de vista previa; y cuánto costaría hacer los que faltan. */
+  ipcMain.handle("efectos:listar", () => {
+    const hechas = new Set(vistasHechas());
+    const modelo = modelosVideoVigentes()[0];
+    const faltan = EFECTOS_LISTOS.filter((e) => !hechas.has(e.id)).length;
+    return {
+      listos: EFECTOS_LISTOS,
+      propios: listarEfectosPropios(),
+      vistas: [...hechas],
+      vistasFaltan: faltan,
+      costoVista: COSTO_CLIP[modelo] ?? 20,
+      modeloVista: modelo,
+    };
+  });
+  ipcMain.handle("efectos:guardar", (_e, efecto: unknown) =>
+    guardarEfectoPropio(efecto),
+  );
+  ipcMain.handle("efectos:borrar", (_e, id: unknown) => {
+    if (typeof id === "string" && ID_EFECTO.test(id)) borrarEfectoPropio(id);
+  });
+  ipcMain.handle(
+    "efectos:aplicar",
+    async (
+      _e,
+      proyecto: unknown,
+      clip: unknown,
+      efecto: unknown,
+      extra: unknown,
+    ) => {
+      if (
+        typeof proyecto !== "string" ||
+        typeof clip !== "string" ||
+        typeof efecto !== "string"
+      )
+        throw new Error("Pedido inválido.");
+      const x = (extra ?? {}) as { desde?: unknown; hasta?: unknown };
+      try {
+        return await correr("editar_video_con_flow", {
+          proyecto,
+          clip_id: clip,
+          efecto,
+          ...(typeof x.desde === "number" ? { desde: x.desde } : {}),
+          ...(typeof x.hasta === "number" ? { hasta: x.hasta } : {}),
+        });
+      } catch (e) {
+        throw new Error(quitarPrefijo(e));
+      }
+    },
+  );
+  ipcMain.handle(
+    "efectos:camara",
+    async (_e, proyecto: unknown, medio: unknown, ajustes: unknown) => {
+      const a = (ajustes ?? {}) as Record<string, unknown>;
+      if (typeof proyecto !== "string" || typeof medio !== "string")
+        throw new Error("Pedido inválido.");
+      const movimiento = texto(a.movimiento, 40);
+      const velocidad = texto(a.velocidad, 40);
+      if (movimiento && !MOVIMIENTOS_CAMARA.some((m) => m.id === movimiento))
+        throw new Error("Movimiento de cámara desconocido.");
+      if (velocidad && !VELOCIDADES_CAMARA.some((v) => v.id === velocidad))
+        throw new Error("Velocidad desconocida.");
+      try {
+        return await correr("animar_con_camara", {
+          proyecto,
+          medio,
+          ...(movimiento ? { movimiento } : {}),
+          ...(velocidad ? { velocidad } : {}),
+          escena: texto(a.escena),
+          ...(texto(a.modelo, 40) ? { modelo: texto(a.modelo, 40) } : {}),
+        });
+      } catch (e) {
+        throw new Error(quitarPrefijo(e));
+      }
+    },
+  );
+  /** Hace el video de vista previa de los efectos listos que faltan (con Veo en Flow, sin gente real). Gasta créditos: la interfaz pide permiso antes. */
+  let generandoVistas = false;
+  ipcMain.handle("efectos:generar-vistas", async () => {
+    if (generandoVistas)
+      throw new Error(
+        "Ya se están haciendo las vistas previas: espera a que terminen.",
+      );
+    if (estadoFlow().cuentas.length === 0)
+      throw new Error(
+        "No hay cuentas de Google Flow conectadas (Ajustes → Google Flow).",
+      );
+    const hechas = new Set(vistasHechas());
+    const faltan = EFECTOS_LISTOS.filter((e) => !hechas.has(e.id)).slice(
+      0,
+      MAX_VISTAS,
+    );
+    const modelo = modelosVideoVigentes()[0];
+    const costo = COSTO_CLIP[modelo] ?? 20;
+    let listas = 0;
+    let ultimoError = "";
+    generandoVistas = true;
+    try {
+      for (const e of faltan) {
+        const tmp = mkdtempSync(join(tmpdir(), "recorte-vista-"));
+        const firma = firmaDe(e.id);
+        try {
+          const r = await pedirFlow(
+            {
+              tipo: "video",
+              prompt: promptVistaEfecto(e),
+              formato: "16:9",
+              modelo,
+              tope: costo,
+            },
+            tmp,
+          );
+          // Si no se puede guardar, se para el lote: seguir gastaría créditos de los demás sin dejar ninguna vista.
+          if (!(await guardarVista(e.id, r.archivo, 0, firma)))
+            throw new Error(
+              "Flow generó la vista, pero no pude guardarla en tu equipo.",
+            );
+          listas++;
+        } catch (err) {
+          ultimoError = err instanceof Error ? err.message : String(err);
+          break;
+        } finally {
+          rmSync(tmp, { recursive: true, force: true });
+        }
+      }
+    } finally {
+      generandoVistas = false;
+    }
+    return {
+      listas,
+      faltaban: faltan.length,
+      ...(ultimoError ? { error: ultimoError } : {}),
+    };
+  });
+}

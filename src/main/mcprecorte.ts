@@ -17,6 +17,8 @@ import { buscarSonidosIA, crearSonidoIA, estadoActualIA, oirSonidoIA, textoSonid
 /** Lo que se añade a un pedido de imagen o clip «para recortar» (lo mismo que PARA_RECORTAR del kit). */
 const PARA_RECORTAR =
   ' Aislado sobre un fondo verde croma liso y uniforme (#00B140), sin degradados, sin sombras ni suelo en el fondo, el sujeto entero dentro del encuadre con un poco de margen, sin texto.'
+import { EFECTOS_LISTOS, MOVIMIENTOS_CAMARA, VELOCIDADES_CAMARA, pedidoDeEfecto, promptCamara, type Efecto } from '../shared/efectos'
+import { borrarEfectoPropio, firmaDe, guardarEfectoPropio, guardarVista, listarEfectosPropios, vistasHechas } from './efectospropios'
 import { analisisGuardado, analizarVideo, type VideoAnalizado } from './analizarvideo'
 import { exportarTimeline } from './exportar'
 import { duracionMedio, rutaFfmpeg } from './ffmpeg'
@@ -154,7 +156,11 @@ export function textoUso(e: EstadoUso): string {
 }
 const texto = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 
-export function herramientasRecorte(ctx: ContextoMcp): HerramientaMcp[] {
+/**
+ * `interna`: las pide la propia ventana de Recorte (el usuario ya vio el costo y apretó el botón), no un agente de fuera:
+ * no hace falta el código de confirmación. El servidor MCP nunca la usa.
+ */
+export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: boolean } = {}): HerramientaMcp[] {
   /** Busca un proyecto por id o por nombre (sin distinguir mayúsculas). */
   const buscar = (dado: unknown): Project => {
     const q = texto(dado)
@@ -177,6 +183,7 @@ export function herramientasRecorte(ctx: ContextoMcp): HerramientaMcp[] {
    */
   const pendientes = new Map<string, { clave: string; expira: number }>()
   const confirmado = (clave: string, args: Record<string, unknown>): boolean => {
+    if (opciones.interna) return true
     const codigo = texto(args.confirmacion).toUpperCase()
     const p = codigo ? pendientes.get(codigo) : undefined
     if (!p || p.clave !== clave || p.expira < Date.now()) return false
@@ -252,6 +259,9 @@ export function herramientasRecorte(ctx: ContextoMcp): HerramientaMcp[] {
     }
     return lineas.join('\n')
   }
+
+  /** Los efectos que hay: los listos y los que el usuario creó. */
+  const todosLosEfectos = (): Efecto[] => [...EFECTOS_LISTOS, ...listarEfectosPropios().map(({ id, nombre, categoria, descripcion, cambio, conservar }) => ({ id, nombre, categoria, descripcion, cambio, conservar }))]
 
   return [
     {
@@ -1348,16 +1358,26 @@ export function herramientasRecorte(ctx: ContextoMcp): HerramientaMcp[] {
             medio: { type: 'string', description: 'El id de un video de la biblioteca, si se edita un video suelto.' },
             desde: { type: 'number', description: 'Desde qué segundo (de la timeline con «clip»; del video con «medio»). Por defecto, el principio.' },
             hasta: { type: 'number', description: `Hasta qué segundo (como mucho ${MAX_EDITAR_VIDEO_S} s después de «desde»).` },
-            cambio: { type: 'string', description: 'Qué cambiar, en palabras del usuario y con detalle: «la doctora por un hombre joven de bata azul», «el fondo por una playa al atardecer».' },
+            cambio: { type: 'string', description: 'Qué cambiar, en palabras del usuario y con detalle: «la doctora por un hombre joven de bata azul», «el fondo por una playa al atardecer». No hace falta si usas «efecto».' },
+            efecto: { type: 'string', description: 'El id de un efecto de ver_efectos (listo o propio): pone su «cambio» y su «conservar». Con «cambio» además, se suman.' },
+            clip_id: { type: 'string', description: 'El id interno del clip de la timeline (lo usa la ventana de Recorte); en su lugar, «clip» con su número.' },
             conservar: { type: 'string', description: 'Qué no tocar (opcional): «la cara del paciente, los movimientos de las manos».' },
             confirmacion: confirmacionArg
           },
-          required: ['proyecto', 'cambio']
+          required: ['proyecto']
         },
         correr: async (args, sesion) => {
           const p = buscar(args.proyecto)
-          const cambio = texto(args.cambio).trim().slice(0, 1500)
-          if (!cambio) return fallo('Falta «cambio»: qué hay que cambiar en el video.')
+          const efectoId = texto(args.efecto)
+          const efecto = efectoId ? todosLosEfectos().find((e) => e.id === efectoId) : undefined
+          if (efectoId && !efecto) return fallo(`No hay un efecto «${efectoId}». Míralos con ver_efectos.`)
+          const cambio = [efecto?.cambio, texto(args.cambio)].filter(Boolean).join('; ').slice(0, 1500)
+          if (!cambio) return fallo('Falta «cambio» (qué hay que cambiar en el video) o un «efecto».')
+          if (args.clip === undefined && texto(args.clip_id)) {
+            const n = tramos(timelineDe(p)).findIndex((t) => t.clip.id === texto(args.clip_id))
+            if (n < 0) return fallo('Ese clip ya no está en la timeline.')
+            args = { ...args, clip: n + 1 }
+          }
           if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Recorte, Ajustes → Google Flow.')
           if (!ctx.flow.derechos()) return fallo('Para mandarle un video a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
           const tl = timelineDe(p)
@@ -1367,6 +1387,8 @@ export function herramientasRecorte(ctx: ContextoMcp): HerramientaMcp[] {
           let tFuente = 0
           let dura = 0
           let enTimeline: number | null = null
+          let finClip = 0
+          let tramoInicio = 0
           if (args.clip !== undefined) {
             const tramo = tramos(tl)[Math.round(Number(args.clip)) - 1]
             if (!tramo) return fallo(`No existe el clip ${String(args.clip)}.`)
@@ -1376,6 +1398,8 @@ export function herramientasRecorte(ctx: ContextoMcp): HerramientaMcp[] {
             dura = hasta - desde
             tFuente = tramo.clip.entrada + (desde - tramo.inicio)
             enTimeline = desde
+            finClip = tramo.fin
+            tramoInicio = tramo.inicio
             const f = tramo.clip.fuente
             const m = f === 'principal' ? null : p.medios?.find((x) => x.id === f)
             if (m && m.tipo !== 'video') return fallo('Ese clip es una imagen, no un video.')
@@ -1397,10 +1421,11 @@ export function herramientasRecorte(ctx: ContextoMcp): HerramientaMcp[] {
             )
           if (dura > MAX_EDITAR_VIDEO_S + 0.01) return fallo(`Omni edita ${MAX_EDITAR_VIDEO_S} s como mucho de una vez: pide un trozo más corto (o varios).`)
           const estimado = Math.ceil(dura * PUNTOS_POR_SEGUNDO_OMNI)
-          const conservar = texto(args.conservar).trim().slice(0, 600)
+          const conservar = texto(args.conservar).trim().slice(0, 600) || efecto?.conservar || ''
           const clave = `omni:${p.id}:${ruta}:${tFuente.toFixed(2)}:${dura.toFixed(2)}:${cambio}:${conservar}`
           if (!confirmado(clave, args))
             return pedirPermiso(clave, `editar ${dura.toFixed(1).replace('.', ',')} s de video con ${MODELO_EDITAR_VIDEO} en Google Flow: unos ${estimado} puntos de tus cuentas.`)
+          const firmaEfecto = efecto ? firmaDe(efecto.id) : null
           const tmp = mkdtempSync(join(tmpdir(), 'recorte-omni-'))
           try {
             // El trozo, sin sonido y a 1280 px como mucho (lo que Flow edita a 720p), en H.264.
@@ -1412,21 +1437,29 @@ export function herramientasRecorte(ctx: ContextoMcp): HerramientaMcp[] {
             )
             if (r0.status !== 0 || !existsSync(tramoArchivo)) return fallo(`No pude cortar el trozo: ${(r0.stderr || '').slice(0, 300)}`)
             // El pedido como lo entiende mejor Omni: qué cambiar, qué conservar y que no toque lo demás.
-            const pedido =
-              `Edit this video. Change: ${cambio}. ` +
-              `Keep: ${conservar || 'everything else exactly as it is: the camera movement, the framing, the timing and the motion of the people'}. ` +
-              'Do not change anything that was not asked for.'
+            const pedido = pedidoDeEfecto(cambio, conservar)
             const formato = p.source.height > p.source.width ? '9:16' : '16:9'
-            const r = await ctx.flow.generar({ tipo: 'video', prompt: pedido, formato, modelo: MODELO_EDITAR_VIDEO, video: tramoArchivo, tope: estimado + 6 }, tmp)
+            // El video editado queda en la carpeta del proyecto (la biblioteca apunta a ese archivo); `tmp` es solo para el tramo.
+            const salida = join(ctx.proyectos.carpeta(p.id), 'flow')
+            mkdirSync(salida, { recursive: true })
+            const r = await ctx.flow.generar({ tipo: 'video', prompt: pedido, formato, modelo: MODELO_EDITAR_VIDEO, video: tramoArchivo, tope: estimado + 6 }, salida)
             const agregado = await ctx.agregarRutas(p.id, [r.archivo])
             ctx.avisarCambio(agregado.project, sesion.cliente)
             const medio = (agregado.project.medios ?? []).find((m) => agregado.agregados.includes(m.id))
             if (!medio) return fallo(`Flow lo editó pero no pude agregarlo: ${agregado.fallos.join(', ') || 'archivo inválido'}.`)
             const gasto = r.creditos ? ` Gastó ${r.creditos} puntos de ${r.correo}.` : ''
+            // El primer resultado real de un efecto sin vista previa pasa a ser su vista (un video corto, en el equipo del usuario),
+            // solo si se aplicó tal cual: con un «cambio» o «conservar» extra ya no es lo que el efecto hace.
+            // Es un extra: si no se puede guardar, el efecto igual se aplica (Flow ya gastó los puntos).
+            if (efecto && !texto(args.cambio) && !texto(args.conservar) && !vistasHechas().includes(efecto.id)) await guardarVista(efecto.id, r.archivo, 0, firmaEfecto).catch(() => false)
             if (enTimeline === null) return ok(`Listo: ${medio.id} = el video editado («${medio.nombre}»).${gasto} Úsalo con editar_timeline.`)
             // Encima del tramo que se editó, a todo el cuadro: tapa el original y el sonido sigue siendo el del clip.
             const actual = ctx.proyectos.get(p.id)!
             const tlA = timelineDe(actual)
+            // Si mientras Flow trabajaba el clip se movió o cambió, ya no está donde se editó: no se pone la capa en un lugar equivocado.
+            const tramoAhora = tramos(tlA)[Math.round(Number(args.clip)) - 1]
+            if (!tramoAhora || Math.abs(tramoAhora.inicio - tramoInicio) > 0.01 || Math.abs(tramoAhora.fin - finClip) > 0.01)
+              return ok(`Listo: ${medio.id} = el video editado.${gasto} El clip cambió de lugar mientras Flow trabajaba, así que no lo puse en la timeline: ponlo con editar_timeline («anadir_capa»).`)
             const medios = { principal: actual.source.duration, ...duracionesDeMedios(actual.medios) }
             const largo = Math.min(dura, medio.duracion || dura)
             const hecho = anadirCapa(tlA, { fuente: medio.id, inicio: enTimeline, duracion: largo, x: 0.5, y: 0.5, ancho: 1, pista: 1 }, medios)
@@ -1444,6 +1477,109 @@ export function herramientasRecorte(ctx: ContextoMcp): HerramientaMcp[] {
             return fallo(`Flow no pudo editarlo: ${e instanceof Error ? e.message : String(e)}`)
           } finally {
             rmSync(tmp, { recursive: true, force: true })
+          }
+        }
+      },
+      {
+        nombre: 'ver_efectos',
+        soloLee: true,
+        descripcion:
+          'Lista los efectos para aplicar a un clip con editar_video_con_flow («efecto»): los que trae Recorte (explosión, humo, lluvia, neón…) y los que creó el usuario, ' +
+          'con su id, categoría y qué hacen. También los movimientos de cámara de animar_con_camara.',
+        esquema: { type: 'object', properties: {} },
+        correr: async () => {
+          const propios = new Set(listarEfectosPropios().map((e) => e.id))
+          const lineas = todosLosEfectos().map((e) => `- ${e.id} · ${e.nombre} (${propios.has(e.id) ? 'mío' : e.categoria}): ${e.descripcion}`)
+          const camaras = MOVIMIENTOS_CAMARA.map((m) => `${m.id} (${m.detalle})`).join(', ')
+          return ok(`Efectos:\n${lineas.join('\n')}\n\nMovimientos de cámara: ${camaras}. Velocidades: ${VELOCIDADES_CAMARA.map((v) => v.id).join(', ')}.`)
+        }
+      },
+      {
+        nombre: 'crear_efecto',
+        descripcion:
+          'Crea (o actualiza, si das su id) un efecto propio del usuario: un texto que dice qué cambiar en un clip. Queda guardado en «Mis efectos» y sirve en todos sus proyectos. ' +
+          'No gasta nada: solo se guarda; se gasta al aplicarlo con editar_video_con_flow.',
+        esquema: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', description: 'Solo para actualizar uno propio.' },
+            nombre: { type: 'string' },
+            cambio: { type: 'string', description: 'Qué debe pasar en el clip, con detalle (en inglés o español).' },
+            conservar: { type: 'string', description: 'Qué no tocar (opcional).' },
+            categoria: { type: 'string', enum: ['Drama', 'Clima', 'Fantasía', 'Estilo', 'Cámara'] },
+            descripcion: { type: 'string', description: 'Una frase para la tarjeta (opcional).' }
+          },
+          required: ['nombre', 'cambio']
+        },
+        correr: async (args) => {
+          try {
+            const e = guardarEfectoPropio(args)
+            return ok(`Guardado: ${e.id} = «${e.nombre}». Aplícalo con editar_video_con_flow y "efecto": "${e.id}".`)
+          } catch (e) {
+            return fallo(e instanceof Error ? e.message : String(e))
+          }
+        }
+      },
+      {
+        nombre: 'borrar_efecto',
+        descripcion: 'Borra un efecto propio del usuario (los que trae Recorte no se borran).',
+        esquema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+        correr: async (args) => {
+          const id = texto(args.id)
+          if (!listarEfectosPropios().some((e) => e.id === id)) return fallo('No hay un efecto propio con ese id (míralos con ver_efectos).')
+          borrarEfectoPropio(id)
+          return ok(`Borrado: ${id}.`)
+        }
+      },
+      {
+        nombre: 'animar_con_camara',
+        descripcion:
+          'Convierte una imagen de la biblioteca en un clip de 8 s con Veo (Google Flow) con el movimiento de cámara que se pida (acercar, alejar, paneo, subir, bajar, órbita, dron, fija). ' +
+          'Gasta créditos: la primera llamada devuelve el costo y un código; repítela con "confirmacion" solo si el usuario acepta. El clip queda en la biblioteca.',
+        esquema: {
+          type: 'object',
+          properties: {
+            proyecto: proyectoArg,
+            medio: { type: 'string', description: 'El id de una imagen de la biblioteca (ver_proyecto).' },
+            movimiento: { type: 'string', enum: MOVIMIENTOS_CAMARA.map((m) => m.id), description: 'Por defecto, acercar.' },
+            velocidad: { type: 'string', enum: VELOCIDADES_CAMARA.map((v) => v.id), description: 'Por defecto, normal.' },
+            escena: { type: 'string', description: 'Qué pasa en la escena (opcional): «la doctora sonríe y ajusta sus guantes».' },
+            modelo: { type: 'string', description: `Un modelo de video de Flow: ${modelosVideoVigentes().join(', ')}. Por defecto, el primero.` },
+            confirmacion: confirmacionArg
+          },
+          required: ['proyecto', 'medio']
+        },
+        correr: async (args, sesion) => {
+          const p = buscar(args.proyecto)
+          const m = p.medios?.find((x) => x.id === texto(args.medio))
+          if (!m || m.tipo !== 'imagen') return fallo('Ese medio no es una imagen de la biblioteca (ver_proyecto).')
+          if (!existsSync(m.ruta)) return fallo('No encuentro el archivo de esa imagen.')
+          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Recorte, Ajustes → Google Flow.')
+          if (!ctx.flow.derechos()) return fallo('Para mandarle una imagen a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
+          const movimiento = texto(args.movimiento) || 'acercar'
+          if (!MOVIMIENTOS_CAMARA.some((x) => x.id === movimiento)) return fallo(`Movimiento desconocido. Usa uno de: ${MOVIMIENTOS_CAMARA.map((x) => x.id).join(', ')}.`)
+          const velocidad = texto(args.velocidad) || 'normal'
+          if (!VELOCIDADES_CAMARA.some((x) => x.id === velocidad)) return fallo(`Velocidad desconocida. Usa: ${VELOCIDADES_CAMARA.map((x) => x.id).join(', ')}.`)
+          const vigentes = modelosVideoVigentes()
+          const modelo = texto(args.modelo) || vigentes[0]
+          if (!vigentes.includes(modelo) || modelo === MODELO_EDITAR_VIDEO) return fallo(`Modelo desconocido. Para clips: ${vigentes.filter((x) => x !== MODELO_EDITAR_VIDEO).join(', ')}.`)
+          const escena = texto(args.escena).slice(0, 600)
+          const costo = COSTO_CLIP[modelo] ?? 20
+          const clave = `camara:${p.id}:${m.id}:${movimiento}:${velocidad}:${modelo}:${escena}`
+          if (!confirmado(clave, args)) return pedirPermiso(clave, `un clip de ${modelo} en Google Flow (cámara «${movimiento}»): unos ${costo} créditos de tus cuentas.`)
+          const formato = p.source.height > p.source.width ? '9:16' : '16:9'
+          try {
+            // El clip queda en la carpeta del proyecto: la biblioteca apunta a ese archivo, no se puede borrar después.
+            const salida = join(ctx.proyectos.carpeta(p.id), 'flow')
+            mkdirSync(salida, { recursive: true })
+            const r = await ctx.flow.generar({ tipo: 'video', prompt: promptCamara(movimiento, velocidad, escena), formato, modelo, tope: costo, referencias: [m.ruta] }, salida)
+            const agregado = await ctx.agregarRutas(p.id, [r.archivo])
+            ctx.avisarCambio(agregado.project, sesion.cliente)
+            const medio = (agregado.project.medios ?? []).find((x) => agregado.agregados.includes(x.id))
+            if (!medio) return fallo(`Se generó pero no pude agregarlo: ${agregado.fallos.join(', ') || 'archivo inválido'}.`)
+            return ok(`Listo: ${medio.id} = clip «${medio.nombre}»${r.creditos ? ` (gastó ${r.creditos} créditos de ${r.correo})` : ''}. Úsalo con editar_timeline.`)
+          } catch (e) {
+            return fallo(`Flow no pudo: ${e instanceof Error ? e.message : String(e)}`)
           }
         }
       }

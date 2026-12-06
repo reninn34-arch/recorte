@@ -7,6 +7,9 @@ import { estadoFlow, pedirFlow } from '../flow'
 import { dibujarGrafico } from '../graficos'
 import { pararTrabajo } from '../ia'
 import { iniciarMcpRecorte } from '../mcpapp'
+import { herramientasRecorte, type ContextoMcp } from '../mcprecorte'
+import type { HerramientaMcp } from '../mcp'
+import { registrarEfectos } from './efectos'
 import { listarPiezas } from '../piezas'
 import { servirGraficos } from '../servidorgraficos'
 import { estadoVozGoogle } from '../vozgoogle'
@@ -26,6 +29,8 @@ import { usoAhora } from './usoagentes'
 /** Lo que atiende a los agentes de fuera: Recorte por MCP y el servidor de los gráficos (y del armado) del kit. */
 
 export let mcp!: ReturnType<typeof iniciarMcpRecorte>
+/** Las mismas herramientas para la ventana de Recorte (sin el código de confirmación: el usuario aprieta el botón). */
+let herramientasInternas: HerramientaMcp[] = []
 
 // ===== Recorte por MCP: que un agente de fuera vea y edite los proyectos =====
 /** Trae la ventana al frente y le pide a la interfaz que abra algo (un proyecto o una creación). */
@@ -63,7 +68,7 @@ export function registrarServidores(): void {
     // El video del agente lo arma el editor (`kit.py armar`): lo mismo que el usuario abre y exporta.
     (pedido, onProgreso) => armarConEditor(pedido, onProgreso)
   ).catch(() => {})
-  mcp = iniciarMcpRecorte({
+  const contexto: ContextoMcp = {
     proyectos,
     uso: () => usoAhora(),
     listarCreaciones: () => creaciones.listar(),
@@ -131,7 +136,10 @@ export function registrarServidores(): void {
       derechos: () => estadoFlow().derechos === true,
       generar: (pedido, carpeta) => pedirFlow(pedido, carpeta)
     }
-  })
+  }
+  mcp = iniciarMcpRecorte(contexto)
+  herramientasInternas = herramientasRecorte(contexto, { interna: true })
+  registrarEfectos(() => herramientasInternas)
   ipcMain.handle('mcp:estado', () => mcp.estado())
   ipcMain.handle('mcp:conectar-claude', () => mcp.conectarClaude())
   ipcMain.handle('mcp:nueva-contrasena', () => mcp.nuevaContrasena())
