@@ -9,13 +9,20 @@ export interface HabilidadVista {
   origen: 'recorte' | 'usuario'
   aprendido: string[]
 }
-import type { LetraTL, MusicaTL, Timeline, LutClip, PintaTexto } from './timeline'
+import type { LetraTL, MusicaTL, Timeline, LutClip, MovimientoTexto, PintaTexto } from './timeline'
 
-/** Un estilo de texto guardado por el usuario («Guardar como mi estilo»): su nombre y su pinta. */
+/** Un estilo de texto guardado por el usuario o por el agente (una plantilla): su nombre, su pinta y, si la trae, su movimiento. */
 export interface EstiloTextoGuardado {
   id: string
   nombre: string
   pinta: PintaTexto
+  movimiento?: MovimientoTexto
+}
+
+/** Una letra de la biblioteca del usuario (traída de Google Fonts, para todos sus proyectos). */
+export interface LetraBibliotecaVista {
+  id: string
+  nombre: string
 }
 import type { Grafico } from './grafico'
 import type { ProblemaAudio } from './audio'
@@ -514,7 +521,11 @@ export interface RecorteApi {
   gustoSenal: (tipo: SenalGusto['tipo'], detalle: string) => Promise<void>
   /** Los estilos de texto guardados por el usuario, para todos sus proyectos. */
   estilosTexto: () => Promise<EstiloTextoGuardado[]>
-  estiloTextoGuardar: (nombre: string, pinta: PintaTexto) => Promise<EstiloTextoGuardado[]>
+  estiloTextoGuardar: (nombre: string, pinta: PintaTexto, movimiento?: MovimientoTexto) => Promise<EstiloTextoGuardado[]>
+  /** Las letras de la biblioteca del usuario (Google Fonts), y copiar una al proyecto: devuelve su ficha para `timeline.letras`. */
+  letrasBiblioteca: () => Promise<LetraBibliotecaVista[]>
+  importarLetras: () => Promise<{ agregadas: LetraBibliotecaVista[]; fallos: number }>
+  letraBibliotecaEnProyecto: (proyecto: string, letra: string) => Promise<LetraTL | null>
   estiloTextoBorrar: (id: string) => Promise<EstiloTextoGuardado[]>
   /** Para al agente del chat de ese proyecto (deja de gastar al instante). */
   pararAgente: (id: string) => Promise<boolean>

@@ -1700,6 +1700,22 @@ function cambioDeCapa(o: CamposCapa, actual?: CapaTL): Partial<Omit<CapaTL, 'id'
   }
 }
 
+/** Las partes de la descripción de la timeline que se pueden pedir por separado. */
+export type SeccionTimeline = 'clips' | 'textos' | 'capas' | 'sonido' | 'medios' | 'voz'
+export const SECCIONES_TIMELINE: SeccionTimeline[] = ['clips', 'textos', 'capas', 'sonido', 'medios', 'voz']
+
+const CABECERA_SECCION = /^(Material fuente|Clips|Textos|Letras propias|Subtítulos animados|Capas|Marcadores|Filtros|Efectos de sonido|Narración|Música|Medios de la biblioteca|Lo que se dice|Voz|El video aún)/
+
+/** A qué sección pertenece un bloque de la descripción, por su primera línea. */
+function seccionDeBloque(cabeza: string): SeccionTimeline {
+  if (/^(Material fuente|Clips)/.test(cabeza)) return 'clips'
+  if (/^(Textos|Letras propias|Subtítulos animados)/.test(cabeza)) return 'textos'
+  if (/^(Capas|Marcadores|Filtros)/.test(cabeza)) return 'capas'
+  if (/^(Efectos de sonido|Narración|Música)/.test(cabeza)) return 'sonido'
+  if (/^Medios de la biblioteca/.test(cabeza)) return 'medios'
+  return 'voz'
+}
+
 /** Lo que el agente ve de la timeline: clips, textos y la voz en tiempo de timeline. */
 export function describirTimelineParaAgente(
   tl: Timeline,
@@ -1707,7 +1723,13 @@ export function describirTimelineParaAgente(
   duracionFuente: number,
   limite = 30_000,
   /** El nombre de cada medio del proyecto (para que sepa qué foto o qué video es cada clip). */
-  nombres: Record<string, string> = {}
+  nombres: Record<string, string> = {},
+  /**
+   * `compacto`: lo mismo con menos palabras (un gráfico se resume en sus textos en vez de todo su JSON; lo que quedó fuera de la
+   * timeline va solo si se pide la voz). `secciones`: solo esas partes (clips, textos, capas, sonido, medios, voz), para volver
+   * a mirar lo que se cambió sin releer la transcripción entera.
+   */
+  opciones: { compacto?: boolean; secciones?: SeccionTimeline[] } = {}
 ): string {
   const lineas: string[] = []
   lineas.push(`Material fuente: ${duracionFuente.toFixed(1)} s. Timeline: ${duracionTimeline(tl).toFixed(1)} s.`)
@@ -1787,7 +1809,11 @@ export function describirTimelineParaAgente(
           (c.oculto ? ', OCULTA (no se ve)' : '') +
           (c.bloqueado ? ', bloqueada' : '') +
           (c.durEntrada || c.durSalida ? `, dura la entrada ${c.durEntrada ?? 'normal'} y la salida ${c.durSalida ?? 'normal'}` : '') +
-          (c.grafico ? `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico): ${JSON.stringify(c.grafico)}` : '') +
+          (c.grafico
+            ? opciones.compacto
+              ? `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico; textos: ${(c.grafico.elementos ?? []).filter((e) => e.tipo === 'texto').map((e) => `«${String((e as { texto?: unknown }).texto ?? '').replace(/\n/g, ' / ')}»`).join(', ') || 'ninguno'}; el diseño completo, con secciones ["capas"])`
+              : `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico): ${JSON.stringify(c.grafico)}`
+            : '') +
           (c.voltearH ? ', volteada ↔' : '') +
           (c.voltearV ? ', volteada ↕' : '') +
           (c.fin ? ` → termina en x ${c.fin.x} y ${c.fin.y}, ancho ${c.fin.ancho}${c.fin.giro ? `, giro ${c.fin.giro}°` : ''}` : '')
@@ -1851,8 +1877,19 @@ export function describirTimelineParaAgente(
     lineas.push('El video aún no está transcrito: no sabes qué se dice.')
   }
 
-  const texto = lineas.join('\n')
-  return texto.length > limite ? `${texto.slice(0, limite)}\n… (recortado)` : texto
+  let texto = lineas.join('\n')
+  if (opciones.secciones?.length) {
+    // Solo las partes pedidas: un bloque es una línea sin sangría y las que la siguen con sangría.
+    const quiere = new Set(opciones.secciones)
+    const bloques: { seccion: SeccionTimeline; lineas: string[] }[] = []
+    // Un bloque empieza en una cabecera conocida; todo lo demás (con sangría o un salto de línea dentro de un texto) sigue al anterior.
+    for (const l of texto.split('\n')) {
+      if (!bloques.length || CABECERA_SECCION.test(l)) bloques.push({ seccion: seccionDeBloque(l), lineas: [l] })
+      else bloques[bloques.length - 1].lineas.push(l)
+    }
+    texto = bloques.filter((b) => quiere.has(b.seccion)).flatMap((b) => b.lineas).join('\n')
+  }
+  return texto.length > limite ? `${texto.slice(0, limite)}\n… (recortado${opciones.compacto ? ': pide solo una parte con «secciones»' : ''})` : texto
 }
 
 /** Las operaciones sobre la timeline: las usa el chat del editor y el MCP. */
@@ -1892,7 +1929,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
 - {"op":"quitar_musica"}
 - {"op":"sonido_clip","clip":N,"sonido":true|false}  quita o devuelve el sonido propio del clip N.
 - {"op":"llenar","clip":N,"llenar":true|false}  la foto o el video del clip N llena el cuadro (se agranda y se recorta lo que sobra, sin franjas negras) o cabe entero.
-- {"op":"cambiar_texto","texto_n":N,"tamano":1.5,"color":"#ffcc00","sin_caja":true,"caja":"#0a2540","fuente":"gruesa"}  también cambia el estilo del rótulo: tamano 0.5–6 (1 normal; 4–6 para una palabra que llena la pantalla), color #rrggbb, sin_caja (solo la letra con borde), caja (el color de la caja, #rrggbb), fuente: normal, gruesa, titular (condensada muy gruesa, para palabras enormes), impacto, elegante (serif de revista), cursiva (serif cursiva de revista), maquina. Para varias líneas usa \\n en "texto". Palabras resaltadas: en "texto" pon entre asteriscos las palabras clave («No es *timidez*») y "color_clave":"#rrggbb" les da su color. "animacion": cómo aparece: "rotulo" (aparece fundiéndose y crece un poco: limpio y profesional), "palabras" (palabra a palabra), "pintar" (la frase entera y cada palabra se pinta de color cuando se dice, como un karaoke; "pintado":"#rrggbb" es ese color, amarillo si no), "maquina" (letra a letra), "pop" (rebota), "subir", "juntar" (las letras entran separadas y se juntan: un título que se arma) o "golpe" (de golpe). "tiempos": [s, s, …] dice cuándo se dice cada palabra (segundos desde que empieza el rótulo, uno por palabra): con ellos «palabras» y «pintar» van al ritmo exacto de la voz.
+- {"op":"cambiar_texto","texto_n":N,"tamano":1.5,"color":"#ffcc00","sin_caja":true,"caja":"#0a2540","fuente":"gruesa"}  también cambia el estilo del rótulo: tamano 0.5–6 (1 normal; 4–6 para una palabra que llena la pantalla), color #rrggbb, sin_caja (solo la letra con borde), caja (el color de la caja, #rrggbb), fuente: normal, gruesa, titular (condensada muy gruesa, para palabras enormes), impacto, elegante (serif de revista), cursiva (serif cursiva de revista), maquina, o una de las letras libres de Recorte por su id (bebas-neue, bangers, pacifico, lobster, abril-fatface… con buscar_letra ves todas) o una traída con traer_letra («letra-…»). Para varias líneas usa \\n en "texto". Palabras resaltadas: en "texto" pon entre asteriscos las palabras clave («No es *timidez*») y "color_clave":"#rrggbb" les da su color. "animacion": cómo aparece: "rotulo" (aparece fundiéndose y crece un poco: limpio y profesional), "palabras" (palabra a palabra), "pintar" (la frase entera y cada palabra se pinta de color cuando se dice, como un karaoke; "pintado":"#rrggbb" es ese color, amarillo si no), "maquina" (letra a letra), "pop" (rebota), "subir", "juntar" (las letras entran separadas y se juntan: un título que se arma) o "golpe" (de golpe). "tiempos": [s, s, …] dice cuándo se dice cada palabra (segundos desde que empieza el rótulo, uno por palabra): con ellos «palabras» y «pintar» van al ritmo exacto de la voz.
 - {"op":"cambiar_voz","voz_n":N,"texto":"…","voz":"Kore","inicio":T,"volumen":V}  cambia la frase de narración N. Con "texto" o "voz", Recorte vuelve a generar SOLO esa frase (con la voz que ya tenía si no das otra). "inicio" la mueve, "volumen" 0–1.5.
 - {"op":"anadir_voz","inicio":T,"texto":"…","voz":"Kore"}  añade una frase de narración nueva en el segundo T (sin "voz", la de las demás frases).
 - {"op":"borrar_voz","voz_n":N}

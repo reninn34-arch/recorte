@@ -39,7 +39,7 @@ const limpio = (s: string) =>
     .replace(/^-+|-+$/g, '')
     .slice(0, 32) || 'animacion'
 
-const GUIA = `# Cómo se hace una animación de Recorte
+export const GUIA = `# Cómo se hace una animación de Recorte
 
 Eres un diseñador de motion graphics. Haces UNA pieza animada (un título, un rótulo, un contador, una transición, un
 cierre, unos subtítulos con estilo…) que Recorte pone encima de un video como una capa con fondo TRANSPARENTE. Se dibuja
@@ -98,7 +98,7 @@ con HyperFrames (HTML + CSS + GSAP renderizado cuadro a cuadro). Tiene que verse
 }
 \`\`\`
 - Tipos: texto, color (#rrggbb, o "marca" / "marca2" para los colores de la marca), imagen ("marca" = el logo), si, numero.
-- Pon como variables los textos y colores que alguien querría cambiar; los textos por defecto, genéricos y en español.
+- TODO texto visible va como variable de texto y los colores que alguien querría cambiar como variables de color (así se editan a mano, sin gastar créditos); los textos por defecto, genéricos y en español.
 
 ## Estilos de subtítulos (si te piden un estilo de subtítulos)
 - En pieza.json: \`"subtitulos": true\`, \`"duracion": { "defecto": 8, "min": 0.5, "max": 900 }\` y como variables solo

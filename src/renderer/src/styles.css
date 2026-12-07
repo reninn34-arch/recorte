@@ -1,3 +1,4 @@
+@import './fuentes-libres.css';
 /* Las letras de documental (OFL), las mismas que usan el kit y la exportación. */
 @font-face { font-family: 'Playfair Display'; src: url('./assets/fuentes/PlayfairDisplay-Bold.ttf') format('truetype'); font-weight: 700; font-style: normal; font-display: swap; }
 @font-face { font-family: 'Playfair Display'; src: url('./assets/fuentes/PlayfairDisplay-BoldItalic.ttf') format('truetype'); font-weight: 700; font-style: italic; font-display: swap; }
@@ -3348,7 +3349,8 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .pt-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 .pt-chips button { padding: 4px 9px; border: 1px solid var(--line-2); border-radius: 99px; background: none; color: var(--muted); font-size: 11.5px; }
 .pt-chips button.is-on { border-color: var(--text); color: var(--text); }
-.pt-letras-lista { display: flex; flex-direction: column; }
+.pt-letras-pie { display: flex; flex-direction: column; gap: 6px; padding: 8px 6px 2px; border-top: 1px solid var(--border, rgba(255,255,255,.1)); margin-top: 6px; }
+.pt-letras-lista { display: flex; flex-direction: column; max-height: 340px; overflow-y: auto; }
 .pt-letras-lista button { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border: none; border-radius: 6px; background: none; color: var(--text); font-size: 17px; text-align: left; }
 .pt-letras-lista button:hover { background: var(--panel-3); }
 .pt-letras-lista button.is-on { color: var(--accent); }

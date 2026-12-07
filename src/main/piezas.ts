@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { app } from 'electron'
-import { extname, join } from 'node:path'
+import { dirname, extname, join, resolve } from 'node:path'
 import { valoresConMarca, type PiezaAnimada, type ValoresPieza } from '../shared/piezas'
 import { frasesSubtitulos, huellaSubtitulos, type Timeline } from '../shared/timeline'
 import { pathAmpliado, resolverBinario } from './binarios'
@@ -152,7 +152,10 @@ export async function renderizarPieza(
     for (const [id, ruta] of Object.entries(imagenes)) {
       if (!ruta || !existsSync(ruta)) continue
       const nombre = `${id}${extname(ruta).toLowerCase() || '.png'}`
-      copyFileSync(ruta, join(trabajo, 'assets', nombre))
+      // El destino tiene que quedar dentro de assets (un id con «..» o separadores no puede salir de ahí).
+      const destinoAsset = resolve(trabajo, 'assets', nombre)
+      if (dirname(destinoAsset) !== resolve(trabajo, 'assets')) continue
+      copyFileSync(ruta, destinoAsset)
       finales[id] = `assets/${nombre}`
     }
     writeFileSync(join(trabajo, 'index.html'), armarComposicion(pieza, fragmento, finales, w, h, dur), 'utf8')

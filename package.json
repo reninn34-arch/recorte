@@ -62,6 +62,7 @@
     "prueba:mcp-puerto": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-mcp-puerto.mjs",
     "prueba:ancla": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-ancla.mjs",
     "prueba:agente-ops": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-agente-ops.mjs",
+    "prueba:mcp-ahorro": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-mcp-ahorro.mjs",
     "prueba:curvas": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-curvas.mjs",
     "prueba:filtros-clip": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-filtros-clip.mjs",
     "prueba:marca": "node --experimental-strip-types --no-warnings scripts/prueba-marca.mjs",

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { htmlDeGrafico, type Grafico } from '../shared/grafico'
-import { FUENTES_TEXTO, letraDe, type LetraTL } from '../shared/timeline'
+import { FUENTES_TEXTO, LETRAS_LIBRES, letraDe, type LetraTL } from '../shared/timeline'
 import { rutaScriptPython } from './transcribir'
 
 /**
@@ -32,6 +32,10 @@ function fuentesDeLaApp(): string {
     if (/^Anton/i.test(n)) css.push(`@font-face{font-family:'Anton';src:url('${url}');font-weight:400;}`)
     else if (/^PlayfairDisplay-BoldItalic/i.test(n)) css.push(`@font-face{font-family:'Playfair Display';src:url('${url}');font-weight:700;font-style:italic;}`)
     else if (/^PlayfairDisplay-Bold/i.test(n)) css.push(`@font-face{font-family:'Playfair Display';src:url('${url}');font-weight:700;}`)
+    else {
+      const libre = LETRAS_LIBRES.find((l) => l.archivo === n)
+      if (libre) css.push(`@font-face{font-family:'${libre.familia.replace(/'/g, '')}';src:url('${url}');font-weight:${libre.negrita ? 700 : 400};}`)
+    }
   }
   return css.join('\n')
 }
