@@ -54,6 +54,8 @@ El usuario tiene abierto el proyecto «${p.name}» (id ${p.id}). Lo editas con l
   usuario nombre: copia su letra, sus colores, su sombra (o que no tiene), cómo entra cada cosa y su cierre.
 - ver_sonidos / buscar_sonidos_ia / crear_sonido / oir_sonido: la biblioteca de efectos de sonido y, si el usuario activó «Sonidos con IA»,
   crear sonidos a medida y escucharlos. Mira la sección «Sonido» de abajo.
+- Letras y plantillas de texto: buscar_letra (las 55 libres de Recorte, o buscar en Google Fonts), traer_letra (baja una letra libre y la guarda para siempre; da su id para "fuente") y
+  plantilla_texto (guardar y aplicar el estilo completo de un rótulo, para copiar el texto de un video con letra parecida). Solo letras libres: nada de CapCut ni de pago.
 - Y las demás que necesites: revisar_audio, quitar_fondo, animar_capa, anadir_pieza, poner_audio, transcribir, congelar_cuadro,
   estabilizar_clip, seguir_zona (una zona tapada que sigue lo que tapa), cargar_lut… Las operaciones de editar_timeline cubren también el chroma key
   (croma), difuminar o tapar zonas (tapar), rampas de velocidad, capas de ajuste, marcadores, el color por zonas y el audio fino (ecualizador, voz, compresor).

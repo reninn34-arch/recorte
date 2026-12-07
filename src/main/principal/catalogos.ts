@@ -1,8 +1,10 @@
 import { dialog, ipcMain, shell } from 'electron'
 import { mkdirSync } from 'node:fs'
 import { anadirEstilo, borrarEstilo, catalogoEstilos, crearEstilo, quitarEstilo } from '../estiloscatalogo'
+import { letraDeBibliotecaParaProyecto, listarBiblioteca } from '../bibliotecaletras'
 import { borrarEstiloTexto, guardarEstiloTexto, leerEstilosTexto } from '../estilostexto'
 import { activarGustos, agregarGustos, cargarGustos, olvidarGustos, quitarGusto, senalGusto } from '../gustos'
+import { proyectos } from './estado'
 import { anadirHabilidad, carpetaHabilidadesUsuario, habilidadesConLecciones, leerLecciones, olvidarLeccion } from '../habilidades'
 
 /** Las habilidades del agente, los estilos, los estilos de texto y los gustos. */
@@ -63,7 +65,12 @@ export function registrarCatalogos(): void {
   // El criterio que Recorte aprende del usuario (ver shared/gustos.ts).
   ipcMain.handle('gustos:ver', () => cargarGustos())
   ipcMain.handle('estilos-texto:ver', () => leerEstilosTexto())
-  ipcMain.handle('estilos-texto:guardar', (_evento, nombre: unknown, pinta: unknown) => guardarEstiloTexto(typeof nombre === 'string' ? nombre : 'Mi estilo', pinta))
+  ipcMain.handle('estilos-texto:guardar', (_evento, nombre: unknown, pinta: unknown, movimiento: unknown) => guardarEstiloTexto(typeof nombre === 'string' ? nombre : 'Mi estilo', pinta, movimiento))
+  // La biblioteca de letras (Google Fonts) del usuario: verla y copiar una a un proyecto.
+  ipcMain.handle('letras-biblioteca:ver', () => listarBiblioteca().map((l) => ({ id: l.id, nombre: l.nombre })))
+  ipcMain.handle('letras-biblioteca:al-proyecto', (_evento, proyecto: unknown, letra: unknown) =>
+    typeof proyecto === 'string' && typeof letra === 'string' && /^[\w-]+$/.test(proyecto) ? letraDeBibliotecaParaProyecto(proyectos.carpeta(proyecto), letra) : null
+  )
   ipcMain.handle('estilos-texto:borrar', (_evento, id: unknown) => (typeof id === 'string' ? borrarEstiloTexto(id) : leerEstilosTexto()))
   ipcMain.handle('gustos:agregar', (_evento, texto: unknown) => {
     if (typeof texto === 'string' && texto.trim()) agregarGustos([texto], 'dicho')

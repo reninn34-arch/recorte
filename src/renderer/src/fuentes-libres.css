@@ -1,0 +1,56 @@
+/* Las letras libres de Recorte (Google Fonts, OFL 1.1). */
+@font-face { font-family: 'Audiowide'; src: url('./assets/fuentes/Audiowide-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Boogaloo'; src: url('./assets/fuentes/Boogaloo-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Bubblegum Sans'; src: url('./assets/fuentes/BubblegumSans-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Coiny'; src: url('./assets/fuentes/Coiny-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Concert One'; src: url('./assets/fuentes/ConcertOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Creepster'; src: url('./assets/fuentes/Creepster-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Knewave'; src: url('./assets/fuentes/Knewave-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Londrina Solid'; src: url('./assets/fuentes/LondrinaSolid-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Modak'; src: url('./assets/fuentes/Modak-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Monoton'; src: url('./assets/fuentes/Monoton-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Oleo Script'; src: url('./assets/fuentes/OleoScript-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Press Start 2P'; src: url('./assets/fuentes/PressStart2P-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Sansita'; src: url('./assets/fuentes/Sansita-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Shrikhand'; src: url('./assets/fuentes/Shrikhand-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Sonsie One'; src: url('./assets/fuentes/SonsieOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Wendy One'; src: url('./assets/fuentes/WendyOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Abril Fatface'; src: url('./assets/fuentes/AbrilFatface-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Berkshire Swash'; src: url('./assets/fuentes/BerkshireSwash-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Italiana'; src: url('./assets/fuentes/Italiana-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Rozha One'; src: url('./assets/fuentes/RozhaOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Yeseva One'; src: url('./assets/fuentes/YesevaOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Allura'; src: url('./assets/fuentes/Allura-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Amatic SC'; src: url('./assets/fuentes/AmaticSC-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Cookie'; src: url('./assets/fuentes/Cookie-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Courgette'; src: url('./assets/fuentes/Courgette-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Gochi Hand'; src: url('./assets/fuentes/GochiHand-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Great Vibes'; src: url('./assets/fuentes/GreatVibes-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Handlee'; src: url('./assets/fuentes/Handlee-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Indie Flower'; src: url('./assets/fuentes/IndieFlower-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Kaushan Script'; src: url('./assets/fuentes/KaushanScript-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Lobster'; src: url('./assets/fuentes/Lobster-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Mr Dafoe'; src: url('./assets/fuentes/MrDafoe-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Pacifico'; src: url('./assets/fuentes/Pacifico-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Patrick Hand'; src: url('./assets/fuentes/PatrickHand-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Pinyon Script'; src: url('./assets/fuentes/PinyonScript-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Playball'; src: url('./assets/fuentes/Playball-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Sacramento'; src: url('./assets/fuentes/Sacramento-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Alfa Slab One'; src: url('./assets/fuentes/AlfaSlabOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Archivo Black'; src: url('./assets/fuentes/ArchivoBlack-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Bangers'; src: url('./assets/fuentes/Bangers-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Bebas Neue'; src: url('./assets/fuentes/BebasNeue-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Black Ops One'; src: url('./assets/fuentes/BlackOpsOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Bowlby One'; src: url('./assets/fuentes/BowlbyOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Bungee'; src: url('./assets/fuentes/Bungee-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Fjalla One'; src: url('./assets/fuentes/FjallaOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Lilita One'; src: url('./assets/fuentes/LilitaOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Passion One'; src: url('./assets/fuentes/PassionOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Paytone One'; src: url('./assets/fuentes/PaytoneOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Racing Sans One'; src: url('./assets/fuentes/RacingSansOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Righteous'; src: url('./assets/fuentes/Righteous-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Rubik Mono One'; src: url('./assets/fuentes/RubikMonoOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Russo One'; src: url('./assets/fuentes/RussoOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Secular One'; src: url('./assets/fuentes/SecularOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Sigmar One'; src: url('./assets/fuentes/SigmarOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Titan One'; src: url('./assets/fuentes/TitanOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }

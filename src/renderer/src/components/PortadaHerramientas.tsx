@@ -82,15 +82,30 @@ export function Desplegable({
   )
 }
 
+const porCategoria = (c: string) => Object.keys(FUENTES_TEXTO).filter((k) => FUENTES_TEXTO[k].categoria === c)
 const GRUPOS_LETRA: { id: string; nombre: string; letras: string[] }[] = [
   { id: 'todas', nombre: 'Todas', letras: Object.keys(FUENTES_TEXTO) },
-  { id: 'gruesas', nombre: 'Gruesas', letras: ['titular', 'impacto', 'gruesa', 'negra', 'normal'] },
-  { id: 'finas', nombre: 'Finas', letras: ['fina', 'ligera', 'maquina'] },
-  { id: 'elegantes', nombre: 'Elegantes', letras: ['elegante', 'cursiva'] }
+  { id: 'basicas', nombre: 'Básicas', letras: Object.keys(FUENTES_TEXTO).filter((k) => !FUENTES_TEXTO[k].categoria) },
+  { id: 'titulares', nombre: 'Titulares', letras: porCategoria('Titulares') },
+  { id: 'divertidas', nombre: 'Divertidas', letras: porCategoria('Divertidas') },
+  { id: 'manuscritas', nombre: 'Manuscritas', letras: porCategoria('Manuscritas') },
+  { id: 'elegantes', nombre: 'Elegantes', letras: [...porCategoria('Elegantes'), 'elegante', 'cursiva'] },
+  { id: 'mias', nombre: 'Mis letras', letras: [] }
 ]
 
 /** La lista de letras: cada una escrita con su propia letra, con filtros arriba. */
-export function ListaLetras({ valor, onCambio, propias = [] }: { valor: string; onCambio: (letra: string) => void; propias?: { id: string; nombre: string; familia: string }[] }) {
+export function ListaLetras({
+  valor,
+  onCambio,
+  propias = [],
+  biblioteca = []
+}: {
+  valor: string
+  onCambio: (letra: string) => void
+  propias?: { id: string; nombre: string; familia: string }[]
+  /** Letras de la biblioteca del usuario que el proyecto aún no tiene (Google Fonts que trajo él o el agente). */
+  biblioteca?: { id: string; nombre: string }[]
+}) {
   const [grupo, setGrupo] = useState('todas')
   const letras = GRUPOS_LETRA.find((g) => g.id === grupo)?.letras ?? []
   return (
@@ -119,13 +134,20 @@ export function ListaLetras({ valor, onCambio, propias = [] }: { valor: string; 
             </button>
           )
         })}
-        {grupo === 'todas' &&
+        {(grupo === 'todas' || grupo === 'mias') &&
           propias.map((l) => (
             <button key={l.id} role="option" aria-selected={valor === l.id} className={valor === l.id ? 'is-on' : ''} onClick={() => onCambio(l.id)} style={{ fontFamily: `"${l.familia}", Arial` }} title="Letra propia del proyecto">
               {l.nombre}
               {valor === l.id && <Icon name="check" size={14} />}
             </button>
           ))}
+        {(grupo === 'todas' || grupo === 'mias') &&
+          biblioteca.map((l) => (
+            <button key={l.id} role="option" aria-selected={false} onClick={() => onCambio(l.id)} title="De tu biblioteca de letras: se copia a este proyecto al elegirla">
+              {l.nombre}
+            </button>
+          ))}
+        {grupo === 'mias' && !propias.length && !biblioteca.length && <p className="tl-dim et-vacio">Aquí van las letras que traes de Google Fonts (pídeselas al agente) para usarlas en cualquier proyecto.</p>}
       </div>
     </div>
   )

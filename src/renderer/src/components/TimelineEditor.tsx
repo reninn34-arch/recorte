@@ -171,7 +171,7 @@ import { AnimacionesTexto } from './AnimacionesTexto'
 import { EstilosTexto } from './EstilosTexto'
 import { ColorBoton, coloresDelProyecto, LetraBoton } from './ControlesTexto'
 import { moverClave, moverClaveCapa, moverClaveRampa, moverClaveVolumen } from '../../../shared/timeline'
-import { borrarHastaCabezal, SALIDA_TEXTO_S, durEntradaTexto, FUNDIDO_SALIDA_MUSICA, ponerPintaTexto, ponerPortada } from '../../../shared/timeline'
+import { borrarHastaCabezal, SALIDA_TEXTO_S, durEntradaTexto, FUNDIDO_SALIDA_MUSICA, esIdLetra, pintaDeTexto, ponerPlantillaTexto, ponerPortada, type MovimientoTexto, type PintaTexto } from '../../../shared/timeline'
 
 /**
  * La timeline editable: regla, pista de video magnética, pista de textos y la voz
@@ -653,6 +653,21 @@ export function TimelineEditor({
   const lienzoRef = useRef<HTMLDivElement | null>(null)
   const textoRef = useRef<HTMLTextAreaElement | null>(null)
   const escribiendo = useRef(false)
+  /**
+   * Le pone a un texto una pinta (y su movimiento, si es una plantilla completa). Si usa una letra de la biblioteca que el
+   * proyecto aún no tiene, la copia primero al proyecto: así se ve y se exporta igual.
+   */
+  const ponerPlantilla = async (id: string, pinta: PintaTexto, movimiento?: MovimientoTexto) => {
+    let base = timeline
+    let lleva = pinta
+    const f = pinta.fuente
+    if (f && esIdLetra(f) && !(base.letras ?? []).some((l) => l.id === f)) {
+      const letra = portadaDe ? await window.recorte.letraBibliotecaEnProyecto(portadaDe.proyectoId, f).catch(() => null) : null
+      if (letra) base = { ...base, letras: [...(base.letras ?? []), letra] }
+      else lleva = { ...pinta, fuente: undefined }
+    }
+    historial.aplicar(ponerPlantillaTexto(base, id, lleva, movimiento))
+  }
   const anclaZoom = useRef<{ t: number; x: number } | null>(null)
 
   const tl = borrador ?? timeline
@@ -5014,7 +5029,7 @@ export function TimelineEditor({
               }}
             />
             <span className="ed-seccion">Estilo</span>
-            <EstilosTexto texto={textoElegido} onPoner={(pinta) => historial.aplicar(ponerPintaTexto(timeline, textoElegido.id, pinta))} />
+            <EstilosTexto texto={textoElegido} onPoner={(pinta, movimiento) => void ponerPlantilla(textoElegido.id, pinta, movimiento)} />
             <label className="ed-campo"><span>Posición</span><select
               value={typeof textoElegido.x === 'number' ? 'libre' : textoElegido.posicion}
               title="Dónde va; arrástralo en el monitor para ponerlo donde quieras"
@@ -5059,7 +5074,7 @@ export function TimelineEditor({
             <div className="ct-fila">
               <div className="ed-campo ct-campo">
                 <span>Letra</span>
-                <LetraBoton valor={textoElegido.fuente ?? 'normal'} propias={tl.letras ?? []} onCambio={(fuente) => historial.aplicar(cambiarTexto(timeline, textoElegido.id, { fuente }))} />
+                <LetraBoton valor={textoElegido.fuente ?? 'normal'} propias={tl.letras ?? []} onCambio={(fuente) => historial.aplicar(cambiarTexto(timeline, textoElegido.id, { fuente }))} onBiblioteca={portadaDe ? (letra) => void ponerPlantilla(textoElegido.id, { ...pintaDeTexto(textoElegido), fuente: letra }) : undefined} />
               </div>
               <div className="ed-campo">
                 <span>Color</span>

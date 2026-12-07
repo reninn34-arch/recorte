@@ -8,7 +8,7 @@ import { indiceTemas, temaDeOp, textoTema, TEMAS_VALIDOS } from '../shared/manua
 import type { EstadoUso, OpcionesExport, RenderResultado, TranscripcionResultado } from '../shared/api'
 import { COSTO_CLIP, ID_SEGURO, MAX_CLIPS_VEO, textoMuestra, VOCES_GEMINI, type Creacion, type PeticionCreacion } from '../shared/creacion'
 import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, MODELO_EDITAR_VIDEO, MODELOS_IMAGEN, modelosVideoVigentes, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
-import { cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
+import { cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, esIdLetra, LETRAS_LIBRES, movimientoDeTexto, pintaDeTexto, ponerPlantillaTexto, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
 import type { Project } from '../shared/types'
 import { prepararGraficos, type Grafico } from '../shared/grafico'
 import { ESTILOS } from '../shared/estilos'
@@ -22,6 +22,8 @@ import { EFECTOS_LISTOS, MOVIMIENTOS_CAMARA, VELOCIDADES_CAMARA, pedidoDeEfecto,
 import { borrarEfectoPropio, firmaDe, guardarEfectoPropio, guardarVista, listarEfectosPropios, vistasHechas } from './efectospropios'
 import { analisisGuardado, analizarVideo, type VideoAnalizado } from './analizarvideo'
 import { exportarTimeline } from './exportar'
+import { agregarABiblioteca, buscarGoogle, letraDeBibliotecaParaProyecto, listarBiblioteca, traerGoogle } from './bibliotecaletras'
+import { borrarEstiloTexto, buscarEstiloTexto, guardarEstiloTexto, leerEstilosTexto } from './estilostexto'
 import { duracionMedio, rutaFfmpeg } from './ffmpeg'
 import { rutaScriptPython } from './transcribir'
 import { arreglarVoz, revisarAudio } from './revisaraudio'
@@ -133,6 +135,7 @@ ver_proyecto; usa ver_cuadro para mirar cómo queda un momento antes y después 
 Para editar con editar_timeline, lee antes los temas que vas a usar con ayuda_operaciones (una vez; sin leerlos no cambia nada).
 Con ver_proyecto pide solo la parte que necesitas volver a mirar («secciones»). Antes de entregar, revisa el resultado con revisar_video
 y corrige lo que se vea mal. Si Recorte no trae lo que hace falta (una animación o un gráfico propio), créalo con crear_animacion.
+Textos bonitos: 55 letras libres incluidas (buscar_letra), cualquier letra libre de Google Fonts con traer_letra (queda en su biblioteca) y plantillas de estilo completo con plantilla_texto.
 Lo que el usuario pida manda siempre sobre cualquier consejo de estilo (ayuda_operaciones, tema «estilo»).
 Exportar escribe un MP4 (o solo el audio) en su carpeta de Videos, con las opciones del panel de exportar. Habla con el usuario en español.
 Antes de editar material del usuario, o si pide «edítalo como este video», usa analizar_video: separa
@@ -1403,6 +1406,179 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           ctx.proyectos.save(actual)
           ctx.avisarCambio(actual, sesion.cliente, true)
           return ok(r.perdido > 0.2 ? `La zona ${k + 1} del clip ${n} sigue lo que tapa, pero la perdí en el ${Math.round(r.perdido * 100)} % del clip (ahí se queda quieta, y ahí NO tapa). Revísala con ver_cuadro antes de exportar.` : `Listo: la zona ${k + 1} del clip ${n} sigue lo que tapa.`)
+        } catch (e) {
+          return fallo(e instanceof Error ? e.message : String(e))
+        }
+      }
+    },
+    {
+      nombre: 'buscar_letra',
+      soloLee: true,
+      descripcion:
+        'Letras para los textos. Sin «consulta»: las que ya hay (las 55 libres que trae Recorte con su id, y las de la biblioteca del usuario). ' +
+        'Con «consulta» (palabras como «handwritten», «bold», «script», «playful», «vintage», «techno», «elegant», o parte del nombre): busca en Google Fonts (solo letras libres) ' +
+        'y devuelve familias para bajar con traer_letra. Para copiar la letra de un video: compárala con lo que ves y busca por su carácter (grosor, remates, manuscrita o recta).',
+      esquema: { type: 'object', properties: { consulta: { type: 'string' } } },
+      correr: async (args) => {
+        const q = texto(args.consulta)
+        if (!q) {
+          const porCategoria = new Map<string, string[]>()
+          for (const l of LETRAS_LIBRES) porCategoria.set(l.categoria, [...(porCategoria.get(l.categoria) ?? []), l.id])
+          const propias = listarBiblioteca()
+          return ok(
+            `Letras de Recorte (usa el id en "fuente"; las de siempre: normal, fina, ligera, gruesa, negra, impacto, elegante, cursiva, titular, maquina):\n` +
+              [...porCategoria].map(([c, ids]) => `${c}: ${ids.join(', ')}`).join('\n') +
+              (propias.length ? `\nBiblioteca del usuario: ${propias.map((l) => `${l.id} = ${l.nombre}`).join(', ')}` : '')
+          )
+        }
+        try {
+          const r = await buscarGoogle(q)
+          if (!r.length) return ok('Google Fonts no tiene nada con esas palabras. Prueba con otras (en inglés).')
+          return ok(`Google Fonts (bájala con traer_letra):\n${r.map((f) => `- ${f.familia} (${f.etiquetas.join(', ')})`).join('\n')}`)
+        } catch (e) {
+          return fallo(e instanceof Error ? e.message : String(e))
+        }
+      }
+    },
+    {
+      nombre: 'traer_letra',
+      descripcion:
+        'Baja una letra libre de Google Fonts (por su nombre exacto, de buscar_letra) y la guarda para siempre en la biblioteca del usuario. ' +
+        'Con «proyecto» también la deja lista en ese proyecto: devuelve su id para "fuente" en anadir_texto o cambiar_texto. Solo letras libres: nada de CapCut ni de pago.',
+      esquema: {
+        type: 'object',
+        properties: {
+          familia: { type: 'string', description: 'Nombre exacto, p. ej. «Bebas Neue».' },
+          peso: { type: 'number', description: '100 a 900 (400 normal, 700 negrita). Por defecto 400.' },
+          cursiva: { type: 'boolean' },
+          proyecto: { type: 'string', description: 'El id o nombre del proyecto donde usarla (opcional).' }
+        },
+        required: ['familia']
+      },
+      correr: async (args, sesion) => {
+        try {
+          const p = args.proyecto ? buscar(args.proyecto) : null
+          const l = await traerGoogle(texto(args.familia), typeof args.peso === 'number' ? args.peso : 400, args.cursiva === true)
+          if (!p) return ok(`Guardada en la biblioteca: ${l.id} = ${l.nombre}. Para usarla pasa "proyecto" otra vez o elígela en el editor.`)
+          const letra = letraDeBibliotecaParaProyecto(ctx.proyectos.carpeta(p.id), l.id)
+          if (!letra) return fallo('Se guardó en la biblioteca, pero no pude copiarla al proyecto.')
+          const actual = ctx.proyectos.get(p.id) ?? p
+          const tl = timelineDe(actual)
+          actual.timeline = { ...tl, letras: [...(tl.letras ?? []).filter((x) => x.id !== letra.id), letra] }
+          delete actual.timelinePendiente
+          actual.updatedAt = Date.now()
+          ctx.proyectos.save(actual)
+          ctx.avisarCambio(actual, sesion.cliente, true)
+          return ok(`Lista: "fuente": "${letra.id}" (${letra.nombre}). Queda en la biblioteca del usuario para todos sus proyectos.`)
+        } catch (e) {
+          return fallo(e instanceof Error ? e.message : String(e))
+        }
+      }
+    },
+    {
+      nombre: 'plantilla_texto',
+      descripcion:
+        'Plantillas de texto: el estilo completo de un rótulo (letra, color, caja, borde, sombra, brillo, cómo entra y sale) guardado para todos los proyectos del usuario, como las de CapCut. ' +
+        '«accion»: ver (lista), guardar, aplicar o borrar. guardar: «nombre» y, o «desde_texto» (el número de un rótulo de «proyecto», con su estilo tal cual), o los campos a mano ' +
+        '(fuente, color, sin_caja, caja, contorno, color_contorno, sombra, color_sombra, brillo, color_brillo, mayusculas, espaciado, animacion, pintado, color_clave, bucle). ' +
+        'aplicar: «proyecto», «plantilla» (id o nombre) y «textos» (números de rótulo).',
+      esquema: {
+        type: 'object',
+        properties: {
+          accion: { type: 'string', enum: ['ver', 'guardar', 'aplicar', 'borrar'] },
+          proyecto: { type: 'string' },
+          nombre: { type: 'string' },
+          plantilla: { type: 'string' },
+          desde_texto: { type: 'number' },
+          textos: { type: 'array', items: { type: 'number' } },
+          fuente: { type: 'string' },
+          color: { type: 'string' },
+          sin_caja: { type: 'boolean' },
+          caja: { type: 'string' },
+          contorno: { type: 'number' },
+          color_contorno: { type: 'string' },
+          sombra: { type: 'number' },
+          color_sombra: { type: 'string' },
+          brillo: { type: 'number' },
+          color_brillo: { type: 'string' },
+          mayusculas: { type: 'boolean' },
+          espaciado: { type: 'number' },
+          animacion: { type: 'string' },
+          pintado: { type: 'string' },
+          color_clave: { type: 'string' },
+          bucle: { type: 'string' }
+        },
+        required: ['accion']
+      },
+      correr: async (args, sesion) => {
+        try {
+          const accion = texto(args.accion)
+          if (accion === 'ver') {
+            const l = leerEstilosTexto()
+            return ok(
+              l.length
+                ? l.map((e) => `- ${e.id} · ${e.nombre}: ${JSON.stringify({ ...e.pinta, ...(e.movimiento ?? {}) })}`).join('\n')
+                : 'Aún no hay plantillas guardadas. Crea una con accion «guardar».'
+            )
+          }
+          if (accion === 'borrar') {
+            const e = buscarEstiloTexto(texto(args.plantilla))
+            if (!e) return fallo('No encuentro esa plantilla (míralas con accion «ver»).')
+            borrarEstiloTexto(e.id)
+            return ok(`Borrada: ${e.nombre}.`)
+          }
+          if (accion === 'guardar') {
+            let pinta: object
+            let movimiento: object
+            if (typeof args.desde_texto === 'number') {
+              const p = buscar(args.proyecto)
+              const t = timelineDe(p).textos[Math.round(args.desde_texto) - 1]
+              if (!t) return fallo(`No existe el texto ${args.desde_texto}.`)
+              pinta = pintaDeTexto(t)
+              movimiento = movimientoDeTexto(t)
+              // Una letra propia del proyecto pasa también a la biblioteca: así la plantilla sirve en otros proyectos.
+              const propia = t.fuente && esIdLetra(t.fuente) ? timelineDe(p).letras?.find((x) => x.id === t.fuente) : undefined
+              if (propia) agregarABiblioteca(join(ctx.proyectos.carpeta(p.id), propia.archivo))
+            } else {
+              const crudo: Record<string, unknown> = {
+                fuente: args.fuente, color: args.color, sinCaja: args.sin_caja, caja: args.caja, contorno: args.contorno, colorContorno: args.color_contorno,
+                sombra: args.sombra, colorSombra: args.color_sombra, brillo: args.brillo, colorBrillo: args.color_brillo, mayusculas: args.mayusculas,
+                espaciado: args.espaciado, animacion: args.animacion, pintado: args.pintado, colorClave: args.color_clave, bucle: args.bucle
+              }
+              for (const k of Object.keys(crudo)) if (crudo[k] === undefined) delete crudo[k]
+              pinta = pintaDeTexto(crudo)
+              movimiento = movimientoDeTexto(crudo)
+            }
+            if (!Object.keys(pinta).length && !Object.keys(movimiento).length) return fallo('La plantilla quedó vacía: dame campos de estilo o «desde_texto».')
+            const lista = guardarEstiloTexto(texto(args.nombre) || 'Mi plantilla', pinta, movimiento)
+            const e = lista[0]
+            return ok(`Guardada: ${e.id} = «${e.nombre}» (aparece en Estilos del texto, pestaña «Míos»).`)
+          }
+          if (accion === 'aplicar') {
+            const e = buscarEstiloTexto(texto(args.plantilla))
+            if (!e) return fallo('No encuentro esa plantilla (míralas con accion «ver»).')
+            const p = buscar(args.proyecto)
+            let tl = timelineDe(p)
+            const numeros = Array.isArray(args.textos) ? args.textos.filter((n): n is number => typeof n === 'number') : []
+            const ids = numeros.map((n) => tl.textos[Math.round(n) - 1]?.id)
+            if (!numeros.length || ids.some((i) => !i)) return fallo('Dime «textos»: los números de rótulo que existen (míralos con ver_proyecto).')
+            let pinta = e.pinta
+            const f = pinta.fuente
+            if (f && esIdLetra(f) && !(tl.letras ?? []).some((l) => l.id === f)) {
+              const letra = letraDeBibliotecaParaProyecto(ctx.proyectos.carpeta(p.id), f)
+              if (letra) tl = { ...tl, letras: [...(tl.letras ?? []), letra] }
+              else pinta = { ...pinta, fuente: undefined }
+            }
+            for (const id of ids as string[]) tl = ponerPlantillaTexto(tl, id, pinta, e.movimiento ?? {})
+            const actual = ctx.proyectos.get(p.id) ?? p
+            actual.timeline = tl
+            delete actual.timelinePendiente
+            actual.updatedAt = Date.now()
+            ctx.proyectos.save(actual)
+            ctx.avisarCambio(actual, sesion.cliente, true)
+            return ok(`Plantilla «${e.nombre}» puesta en ${numeros.length === 1 ? `el texto ${numeros[0]}` : `${numeros.length} textos`}.`)
+          }
+          return fallo('«accion» es ver, guardar, aplicar o borrar.')
         } catch (e) {
           return fallo(e instanceof Error ? e.message : String(e))
         }

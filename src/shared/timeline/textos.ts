@@ -1,5 +1,6 @@
 import { pinza } from './base'
 import { LIMITE_PISTAS } from './limites'
+import { LETRAS_LIBRES } from './fuentesLibres'
 import { DURACIONES_ANIMACION } from './capas'
 import type { ClavesTexto } from './claves'
 import type { Timeline } from './documento'
@@ -361,10 +362,10 @@ export function normalizarTiempos(tiempos: unknown, texto: string, duracion: num
 }
 
 /**
- * Las letras de los rótulos. Son fuentes que trae Windows: el monitor (CSS) y el render
+ * Las letras de los rótulos. Las de siempre son fuentes que trae Windows (y Playfair y Anton, incluidas): el monitor (CSS) y el render
  * (libass) usan la misma, así lo que se ve es lo que se exporta.
  */
-export const FUENTES_TEXTO: Record<string, { nombre: string; familia: string; negrita: boolean; cursiva?: boolean; linea: number }> = {
+export const FUENTES_TEXTO: Record<string, { nombre: string; familia: string; negrita: boolean; cursiva?: boolean; linea: number; categoria?: string }> = {
   normal: { nombre: 'Normal', familia: 'Arial', negrita: true, linea: 1.117 },
   fina: { nombre: 'Fina', familia: 'Segoe UI', negrita: false, linea: 1.33 },
   ligera: { nombre: 'Ligera', familia: 'Segoe UI Light', negrita: false, linea: 1.33 },
@@ -374,7 +375,9 @@ export const FUENTES_TEXTO: Record<string, { nombre: string; familia: string; ne
   elegante: { nombre: 'Elegante', familia: 'Playfair Display', negrita: true, linea: 1.41 },
   cursiva: { nombre: 'Cursiva', familia: 'Playfair Display', negrita: true, cursiva: true, linea: 1.41 },
   titular: { nombre: 'Titular', familia: 'Anton', negrita: false, linea: 1.733 },
-  maquina: { nombre: 'Máquina', familia: 'Courier New', negrita: true, linea: 1.133 }
+  maquina: { nombre: 'Máquina', familia: 'Courier New', negrita: true, linea: 1.133 },
+  // Las letras libres que trae Recorte (Google Fonts, OFL), a la altura de las de CapCut: titulares, manuscritas, divertidas, elegantes.
+  ...Object.fromEntries(LETRAS_LIBRES.map((l) => [l.id, { nombre: l.nombre, familia: l.familia, negrita: l.negrita, linea: l.linea, categoria: l.categoria }]))
 }
 
 /**
@@ -462,6 +465,22 @@ export function ponerPintaTexto(tl: Timeline, id: string, pinta: PintaTexto): Ti
   return cambiarTexto(tl, id, { ...vacio, ...pinta })
 }
 
+/** Cómo se mueve un texto (lo que, con la pinta, forma una plantilla completa): su entrada, su salida y su bucle. */
+export const CAMPOS_MOVIMIENTO_TEXTO = ['animacion', 'pintado', 'colorClave', 'salida', 'durSalida', 'bucle'] as const
+export type MovimientoTexto = Pick<TextoTL, (typeof CAMPOS_MOVIMIENTO_TEXTO)[number]>
+
+/** El movimiento de un texto (o de algo que llega de fuera, ya limpio): solo sus campos de movimiento. */
+export function movimientoDeTexto(t: Partial<TextoTL>): MovimientoTexto {
+  const e = estiloTexto(t) as Partial<TextoTL>
+  return Object.fromEntries(CAMPOS_MOVIMIENTO_TEXTO.filter((k) => e[k] !== undefined).map((k) => [k, e[k]])) as MovimientoTexto
+}
+
+/** Le pone a un texto una plantilla completa: su pinta y su movimiento (lo que la plantilla no trae vuelve a lo de siempre). */
+export function ponerPlantillaTexto(tl: Timeline, id: string, pinta: PintaTexto, movimiento?: MovimientoTexto): Timeline {
+  const vacio = Object.fromEntries([...CAMPOS_PINTA_TEXTO, ...(movimiento ? CAMPOS_MOVIMIENTO_TEXTO : [])].map((k) => [k, undefined])) as Partial<TextoTL>
+  return cambiarTexto(tl, id, { ...vacio, ...pinta, ...(movimiento ?? {}) })
+}
+
 /** Los estilos listos de los textos (como los «Aa» de CapCut): un toque y el texto toma esa pinta. */
 export const ESTILOS_TEXTO_LISTOS: { id: string; nombre: string; pinta: PintaTexto }[] = [
   { id: 'caja', nombre: 'Caja oscura', pinta: {} },
@@ -477,7 +496,22 @@ export const ESTILOS_TEXTO_LISTOS: { id: string; nombre: string; pinta: PintaTex
   { id: 'elegante', nombre: 'Elegante', pinta: { sinCaja: true, fuente: 'elegante' } },
   { id: 'maquina', nombre: 'Máquina', pinta: { sinCaja: true, fuente: 'maquina', contorno: 0.05 } },
   { id: 'neon', nombre: 'Neón', pinta: { sinCaja: true, fuente: 'gruesa', color: '#ffffff', brillo: 0.18, colorBrillo: '#28c8ff' } },
-  { id: 'dorado', nombre: 'Brillo cálido', pinta: { sinCaja: true, fuente: 'negra', color: '#fff6d8', brillo: 0.15, colorBrillo: '#ffb020' } }
+  { id: 'dorado', nombre: 'Brillo cálido', pinta: { sinCaja: true, fuente: 'negra', color: '#fff6d8', brillo: 0.15, colorBrillo: '#ffb020' } },
+  // Con las letras libres de Recorte (como las plantillas de texto de CapCut).
+  { id: 'bebas-sombra', nombre: 'Bebas con sombra', pinta: { sinCaja: true, fuente: 'bebas-neue', mayusculas: true, espaciado: 0.04, sombra: 0.05 } },
+  { id: 'comic', nombre: 'Cómic', pinta: { sinCaja: true, fuente: 'bangers', color: '#ffe11a', contorno: 0.08, colorContorno: '#000000', sombra: 0.05 } },
+  { id: 'pacifico-rosa', nombre: 'Rosa manuscrito', pinta: { sinCaja: true, fuente: 'pacifico', color: '#ff8fd1', sombra: 0.04, colorSombra: '#7a1d5c' } },
+  { id: 'lobster-borde', nombre: 'Lobster con borde', pinta: { sinCaja: true, fuente: 'lobster', color: '#ffffff', contorno: 0.05, colorContorno: '#c2185b' } },
+  { id: 'pixel', nombre: 'Pixel verde', pinta: { sinCaja: true, fuente: 'press-start-2p', color: '#7cfc00', sombra: 0.06, colorSombra: '#0b3d0b' } },
+  { id: 'revista', nombre: 'Revista', pinta: { sinCaja: true, fuente: 'abril-fatface', color: '#fff6e0', sombra: 0.04 } },
+  { id: 'firma', nombre: 'Firma con brillo', pinta: { sinCaja: true, fuente: 'great-vibes', color: '#ffffff', brillo: 0.12, colorBrillo: '#ff9ecf' } },
+  { id: 'bungee-amarillo', nombre: 'Bungee amarillo', pinta: { fuente: 'bungee', color: '#111111', caja: '#ffe11a' } },
+  { id: 'paytone-azul', nombre: 'Azul gordito', pinta: { sinCaja: true, fuente: 'paytone-one', color: '#ffffff', contorno: 0.07, colorContorno: '#1f5fd3', sombra: 0.05, colorSombra: '#0b2a66' } },
+  { id: 'archivo-rojo', nombre: 'Archivo en rojo', pinta: { fuente: 'archivo-black', color: '#ffffff', caja: '#e3262e', mayusculas: true } },
+  { id: 'sigmar-naranja', nombre: 'Naranja con borde', pinta: { sinCaja: true, fuente: 'sigmar-one', color: '#ff7a1a', contorno: 0.07, colorContorno: '#ffffff' } },
+  { id: 'militar', nombre: 'Militar', pinta: { sinCaja: true, fuente: 'black-ops-one', color: '#c9f26a', sombra: 0.05, mayusculas: true } },
+  { id: 'courgette-suave', nombre: 'Suave', pinta: { sinCaja: true, fuente: 'courgette', color: '#fff3a3', sombra: 0.04 } },
+  { id: 'monoton', nombre: 'Retro lineal', pinta: { sinCaja: true, fuente: 'monoton', color: '#ff6fc2', brillo: 0.14, colorBrillo: '#b98aff' } }
 ]
 
 export function estiloTexto(t: Partial<TextoTL>): EstiloTexto {

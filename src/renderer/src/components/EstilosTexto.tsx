@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { COLOR_BRILLO, ESTILOS_TEXTO_LISTOS, FUENTES_TEXTO, pintaDeTexto, type PintaTexto, type TextoTL } from '../../../shared/timeline'
+import { COLOR_BRILLO, ESTILOS_TEXTO_LISTOS, FUENTES_TEXTO, movimientoDeTexto, pintaDeTexto, type MovimientoTexto, type PintaTexto, type TextoTL } from '../../../shared/timeline'
 import { sombraBrillo } from '../rotulos'
 import type { EstiloTextoGuardado } from '../../../shared/api'
 import { Icon } from '../Icons'
@@ -45,7 +45,7 @@ function igual(a: PintaTexto, b: PintaTexto): boolean {
  * Los estilos de un texto, como los «Aa» de CapCut: los listos y los guardados por el usuario, en tarjetas que muestran
  * cómo queda. Un toque y el texto toma esa pinta (no cambia su tamaño, su sitio ni su animación).
  */
-export function EstilosTexto({ texto, onPoner }: { texto: TextoTL; onPoner: (pinta: PintaTexto) => void }) {
+export function EstilosTexto({ texto, onPoner }: { texto: TextoTL; onPoner: (pinta: PintaTexto, movimiento?: MovimientoTexto) => void }) {
   const [pestana, setPestana] = useState<'listos' | 'mios'>('listos')
   const [mios, setMios] = useState<EstiloTextoGuardado[]>([])
   const [guardado, setGuardado] = useState(false)
@@ -63,13 +63,13 @@ export function EstilosTexto({ texto, onPoner }: { texto: TextoTL; onPoner: (pin
 
   async function guardar() {
     const n = mios.length + 1
-    setMios(await window.recorte.estiloTextoGuardar(`Mi estilo ${n}`, actual))
+    setMios(await window.recorte.estiloTextoGuardar(`Mi estilo ${n}`, actual, movimientoDeTexto(texto)))
     setPestana('mios')
     setGuardado(true)
     window.setTimeout(() => setGuardado(false), 2000)
   }
 
-  const lista = pestana === 'listos' ? ESTILOS_TEXTO_LISTOS.map((e) => ({ id: e.id, nombre: e.nombre, pinta: e.pinta })) : mios
+  const lista = pestana === 'listos' ? ESTILOS_TEXTO_LISTOS.map((e) => ({ id: e.id, nombre: e.nombre, pinta: e.pinta, movimiento: undefined as MovimientoTexto | undefined })) : mios
   return (
     <div className="et">
       <div className="et-cabeza">
@@ -88,7 +88,7 @@ export function EstilosTexto({ texto, onPoner }: { texto: TextoTL; onPoner: (pin
         <div className="et-rejilla" role="listbox" aria-label={pestana === 'listos' ? 'Estilos listos' : 'Mis estilos'}>
           {lista.map((e) => (
             <div key={e.id} className="et-celda">
-              <button role="option" aria-selected={igual(actual, pintaDeTexto(e.pinta))} className={`et-tarjeta ${igual(actual, pintaDeTexto(e.pinta)) ? 'is-on' : ''}`} title={e.nombre} aria-label={e.nombre} onClick={() => onPoner(e.pinta)}>
+              <button role="option" aria-selected={igual(actual, pintaDeTexto(e.pinta))} className={`et-tarjeta ${igual(actual, pintaDeTexto(e.pinta)) ? 'is-on' : ''}`} title={e.nombre} aria-label={e.nombre} onClick={() => onPoner(e.pinta, e.movimiento)}>
                 <Muestra pinta={e.pinta} />
               </button>
               {pestana === 'mios' && (
@@ -105,7 +105,7 @@ export function EstilosTexto({ texto, onPoner }: { texto: TextoTL; onPoner: (pin
           ))}
         </div>
       )}
-      <button className="btn small ghost et-guardar" onClick={() => void guardar()} title="Guarda la letra, los colores, la caja, el borde y la sombra de este texto para usarlos en cualquier proyecto">
+      <button className="btn small ghost et-guardar" onClick={() => void guardar()} title="Guarda la letra, los colores, la caja, el borde, la sombra y cómo entra y sale, para usarlos en cualquier proyecto">
         {guardado ? <Icon name="check" size={13} /> : <Icon name="plus" size={13} />} {guardado ? 'Guardado en «Míos»' : 'Guardar este estilo como mío'}
       </button>
     </div>
