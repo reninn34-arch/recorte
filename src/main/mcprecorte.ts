@@ -753,7 +753,19 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const fresco = ctx.proyectos.get(p.id)
           if (fresco) p.medios = fresco.medios
         }
-        const antes = timelineDe(p)
+        let antes = timelineDe(p)
+        // Una letra de la biblioteca del usuario ("letra-…") que el proyecto aún no tiene se copia al proyecto antes de usarla:
+        // el monitor y el MP4 solo la encuentran en `timeline.letras`. Si no está en la biblioteca, no se guarda un id que no se aplica.
+        for (const o of ops as OperacionTL[]) {
+          const f = (o as { fuente?: unknown }).fuente
+          if ((o.op !== 'anadir_texto' && o.op !== 'cambiar_texto') || typeof f !== 'string' || !esIdLetra(f) || (antes.letras ?? []).some((l) => l.id === f)) continue
+          const letra = letraDeBibliotecaParaProyecto(ctx.proyectos.carpeta(p.id), f)
+          if (letra) antes = { ...antes, letras: [...(antes.letras ?? []), letra] }
+          else {
+            delete (o as { fuente?: unknown }).fuente
+            falloPersona = [falloPersona, `La letra ${f} no está en la biblioteca ni en el proyecto: bájala con traer_letra (con "proyecto") y vuelve a pedirla.`].filter(Boolean).join(' ')
+          }
+        }
         const r = aplicarOperaciones(antes, ops, { duracionFuente: p.source.duration, transcript: p.transcript, medios: duracionesDeMedios(p.medios) })
         if (r.timeline !== antes && r.cambios.length) {
           const actual = ctx.proyectos.get(p.id)!
@@ -1548,10 +1560,18 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
                 espaciado: args.espaciado, animacion: args.animacion, pintado: args.pintado, colorClave: args.color_clave, bucle: args.bucle
               }
               for (const k of Object.keys(crudo)) if (crudo[k] === undefined) delete crudo[k]
+              // Valores neutros explícitos (fuente «normal», color blanco…) son una plantilla válida: solo se rechaza si no vino ningún campo.
+              if (!Object.keys(crudo).length) return fallo('La plantilla quedó vacía: dame campos de estilo o «desde_texto».')
               pinta = pintaDeTexto(crudo)
               movimiento = movimientoDeTexto(crudo)
+              // Una letra con id «letra-…» tiene que estar ya en la biblioteca, o venir de un proyecto que la tenga (se copia a la biblioteca).
+              const f = (pinta as { fuente?: string }).fuente
+              if (f && esIdLetra(f) && !listarBiblioteca().some((l) => l.id === f)) {
+                const propia = args.proyecto ? timelineDe(buscar(args.proyecto)).letras?.find((x) => x.id === f) : undefined
+                if (!propia || !agregarABiblioteca(join(ctx.proyectos.carpeta(buscar(args.proyecto).id), propia.archivo))) return fallo(`La letra ${f} no está en la biblioteca: bájala con traer_letra o pasa "proyecto" donde esté.`)
+              }
             }
-            if (!Object.keys(pinta).length && !Object.keys(movimiento).length) return fallo('La plantilla quedó vacía: dame campos de estilo o «desde_texto».')
+            if (!Object.keys(pinta).length && !Object.keys(movimiento).length && typeof args.desde_texto !== 'number') return fallo('Esos valores son los de siempre: no hay nada que guardar.')
             const lista = guardarEstiloTexto(texto(args.nombre) || 'Mi plantilla', pinta, movimiento)
             const e = lista[0]
             return ok(`Guardada: ${e.id} = «${e.nombre}» (aparece en Estilos del texto, pestaña «Míos»).`)

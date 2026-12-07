@@ -37,7 +37,7 @@ function Muestra({ pinta }: { pinta: PintaTexto }) {
 }
 
 /** Si dos pintas son la misma (para marcar el estilo que ya tiene el texto). */
-function igual(a: PintaTexto, b: PintaTexto): boolean {
+function igual(a: object, b: object): boolean {
   return JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort())
 }
 
@@ -60,6 +60,9 @@ export function EstilosTexto({ texto, onPoner }: { texto: TextoTL; onPoner: (pin
     }
   }, [])
   const actual = pintaDeTexto(texto)
+  const movimientoActual = movimientoDeTexto(texto)
+  // Una plantilla está elegida si coincide la pinta y, si trae movimiento, también el movimiento.
+  const elegida = (e: { pinta: PintaTexto; movimiento?: MovimientoTexto }) => igual(actual, pintaDeTexto(e.pinta)) && (!e.movimiento || igual(movimientoActual, movimientoDeTexto(e.movimiento)))
 
   async function guardar() {
     const n = mios.length + 1
@@ -88,7 +91,7 @@ export function EstilosTexto({ texto, onPoner }: { texto: TextoTL; onPoner: (pin
         <div className="et-rejilla" role="listbox" aria-label={pestana === 'listos' ? 'Estilos listos' : 'Mis estilos'}>
           {lista.map((e) => (
             <div key={e.id} className="et-celda">
-              <button role="option" aria-selected={igual(actual, pintaDeTexto(e.pinta))} className={`et-tarjeta ${igual(actual, pintaDeTexto(e.pinta)) ? 'is-on' : ''}`} title={e.nombre} aria-label={e.nombre} onClick={() => onPoner(e.pinta, e.movimiento)}>
+              <button role="option" aria-selected={elegida(e)} className={`et-tarjeta ${elegida(e) ? 'is-on' : ''}`} title={e.nombre} aria-label={e.nombre} onClick={() => onPoner(e.pinta, e.movimiento)}>
                 <Muestra pinta={e.pinta} />
               </button>
               {pestana === 'mios' && (

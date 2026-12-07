@@ -24,7 +24,7 @@ function limpiar(x: unknown): EstiloTextoGuardado | null {
     id: e.id.slice(0, 60),
     nombre: e.nombre.trim().slice(0, 40) || 'Mi estilo',
     pinta: pintaDeTexto((e.pinta ?? {}) as object),
-    ...(movimiento && Object.keys(movimiento).length ? { movimiento } : {})
+    ...(movimiento ? { movimiento } : {})
   }
 }
 

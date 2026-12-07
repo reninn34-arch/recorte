@@ -39,8 +39,9 @@ export function LetraBoton({
   onBiblioteca?: (letra: string) => void
 }) {
   const [biblioteca, setBiblioteca] = useState<{ id: string; nombre: string }[]>([])
+  const conBiblioteca = Boolean(onBiblioteca)
   useEffect(() => {
-    if (!onBiblioteca) return
+    if (!conBiblioteca) return
     let vivo = true
     void window.recorte
       .letrasBiblioteca()
@@ -49,7 +50,7 @@ export function LetraBoton({
     return () => {
       vivo = false
     }
-  }, [onBiblioteca])
+  }, [conBiblioteca])
   const f = FUENTES_TEXTO[valor]
   const propia = !f ? propias.find((l) => l.id === valor) : undefined
   const familia = f ? f.familia : propia ? `Recorte ${propia.id}` : 'Arial'

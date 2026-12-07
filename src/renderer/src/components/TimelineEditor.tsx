@@ -171,7 +171,7 @@ import { AnimacionesTexto } from './AnimacionesTexto'
 import { EstilosTexto } from './EstilosTexto'
 import { ColorBoton, coloresDelProyecto, LetraBoton } from './ControlesTexto'
 import { moverClave, moverClaveCapa, moverClaveRampa, moverClaveVolumen } from '../../../shared/timeline'
-import { borrarHastaCabezal, SALIDA_TEXTO_S, durEntradaTexto, FUNDIDO_SALIDA_MUSICA, esIdLetra, pintaDeTexto, ponerPlantillaTexto, ponerPortada, type MovimientoTexto, type PintaTexto } from '../../../shared/timeline'
+import { borrarHastaCabezal, SALIDA_TEXTO_S, durEntradaTexto, FUNDIDO_SALIDA_MUSICA, esIdLetra, type LetraTL, pintaDeTexto, ponerPlantillaTexto, ponerPortada, type MovimientoTexto, type PintaTexto } from '../../../shared/timeline'
 
 /**
  * La timeline editable: regla, pista de video magnética, pista de textos y la voz
@@ -653,19 +653,25 @@ export function TimelineEditor({
   const lienzoRef = useRef<HTMLDivElement | null>(null)
   const textoRef = useRef<HTMLTextAreaElement | null>(null)
   const escribiendo = useRef(false)
+  const timelineVivo = useRef(timeline)
+  timelineVivo.current = timeline
   /**
    * Le pone a un texto una pinta (y su movimiento, si es una plantilla completa). Si usa una letra de la biblioteca que el
    * proyecto aún no tiene, la copia primero al proyecto: así se ve y se exporta igual.
    */
   const ponerPlantilla = async (id: string, pinta: PintaTexto, movimiento?: MovimientoTexto) => {
-    let base = timeline
     let lleva = pinta
+    let letraNueva: LetraTL | null = null
     const f = pinta.fuente
-    if (f && esIdLetra(f) && !(base.letras ?? []).some((l) => l.id === f)) {
+    if (f && esIdLetra(f) && !(timelineVivo.current.letras ?? []).some((l) => l.id === f)) {
       const letra = portadaDe ? await window.recorte.letraBibliotecaEnProyecto(portadaDe.proyectoId, f).catch(() => null) : null
-      if (letra) base = { ...base, letras: [...(base.letras ?? []), letra] }
+      if (letra) letraNueva = letra
       else lleva = { ...pinta, fuente: undefined }
     }
+    // Se parte de la timeline de ahora (no de la de antes de esperar la copia): así no se deshace una edición hecha mientras tanto.
+    const vigente = timelineVivo.current
+    const yaEsta = (l: LetraTL) => (vigente.letras ?? []).some((x) => x.id === l.id)
+    const base = letraNueva && !yaEsta(letraNueva) ? { ...vigente, letras: [...(vigente.letras ?? []), letraNueva] } : vigente
     historial.aplicar(ponerPlantillaTexto(base, id, lleva, movimiento))
   }
   const anclaZoom = useRef<{ t: number; x: number } | null>(null)

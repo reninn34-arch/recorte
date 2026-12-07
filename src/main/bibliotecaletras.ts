@@ -24,6 +24,8 @@ export interface LetraBiblioteca {
   /** Los grosores que tiene el archivo (400, 700…): el de este archivo. */
   peso: number
   origen: 'Google Fonts'
+  /** Lo que se pidió a Google («familia|peso|n» o «…|i»): con ello no se vuelve a bajar lo que ya está. */
+  pedidos?: string[]
 }
 
 const carpeta = () => join(app.getPath('userData'), 'letras')
@@ -79,6 +81,27 @@ export interface FamiliaGoogle {
   etiquetas: string[]
 }
 
+/** Las columnas de una línea CSV: respeta las comas dentro de comillas (los ejes de las letras variables). */
+function camposCsv(linea: string): string[] {
+  const campos: string[] = []
+  let actual = ''
+  let comillas = false
+  for (let i = 0; i < linea.length; i++) {
+    const c = linea[i]
+    if (c === '"') {
+      if (comillas && linea[i + 1] === '"') {
+        actual += '"'
+        i++
+      } else comillas = !comillas
+    } else if (c === ',' && !comillas) {
+      campos.push(actual)
+      actual = ''
+    } else actual += c
+  }
+  campos.push(actual)
+  return campos.map((x) => x.replace(/\r$/, ''))
+}
+
 let catalogo: Map<string, { etiqueta: string; puntos: number }[]> | null = null
 let catalogoDe = 0
 
@@ -89,7 +112,7 @@ async function cargarCatalogo(): Promise<Map<string, { etiqueta: string; puntos:
   if (!r.ok) throw new Error(`No pude leer el catálogo de Google Fonts (${r.status}).`)
   const mapa = new Map<string, { etiqueta: string; puntos: number }[]>()
   for (const linea of (await r.text()).split('\n')) {
-    const [familia, , etiqueta, puntos] = linea.split(',')
+    const [familia, , etiqueta, puntos] = camposCsv(linea)
     if (!familia || !etiqueta?.startsWith('/') || etiqueta.startsWith('/Quality') || etiqueta.startsWith('/Purpose')) continue
     const lista = mapa.get(familia) ?? []
     lista.push({ etiqueta: etiqueta.slice(1).replace(/^Expressive\//, ''), puntos: Number(puntos) || 0 })
@@ -133,10 +156,15 @@ export async function buscarGoogle(consulta: string, cuantas = 8): Promise<Famil
 export async function traerGoogle(familia: string, peso = 400, cursiva = false): Promise<LetraBiblioteca> {
   const limpia = familia.trim()
   if (!/^[\p{L}\p{N} ]{2,60}$/u.test(limpia)) throw new Error('El nombre de la letra no es válido (solo letras, números y espacios).')
+  const pesoPedido = Math.max(100, Math.min(900, Math.round(peso / 100) * 100))
+  const pedido = `${norm(limpia)}|${pesoPedido}|${cursiva ? 'i' : 'n'}`
+  // Ya la bajó antes: sin red.
+  const guardada = listarBiblioteca().find((l) => l.pedidos?.includes(pedido))
+  if (guardada) return guardada
   const catalogoFamilias = await cargarCatalogo()
   const oficial = [...catalogoFamilias.keys()].find((f) => norm(f) === norm(limpia))
   if (!oficial) throw new Error(`«${limpia}» no es una letra de Google Fonts. Búscala con buscar_letra.`)
-  const pesoOk = Math.max(100, Math.min(900, Math.round(peso / 100) * 100))
+  const pesoOk = pesoPedido
   const nombre = encodeURIComponent(oficial).replace(/%20/g, '+')
   const variantes = [`family=${nombre}:ital,wght@${cursiva ? 1 : 0},${pesoOk}`, `family=${nombre}:wght@${pesoOk}`, `family=${nombre}`]
   let url: string | undefined
@@ -161,7 +189,9 @@ export async function traerGoogle(familia: string, peso = 400, cursiva = false):
   try {
     const l = agregarABiblioteca(temporal, pesoOk)
     if (!l) throw new Error('Lo que bajé no es una letra que se pueda usar.')
-    return l
+    const lista = listarBiblioteca().map((x) => (x.id === l.id ? { ...x, pedidos: [...new Set([...(x.pedidos ?? []), pedido])] } : x))
+    guardar(indice(), JSON.stringify(lista, null, 2))
+    return lista.find((x) => x.id === l.id) ?? l
   } finally {
     rmSync(temporal, { force: true })
   }
