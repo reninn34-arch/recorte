@@ -130,7 +130,12 @@ export interface SesionAgente {
   id: string
   /** Cuánto lleva gastado la conversación, si el agente lo dice (Claude: dólares a precio de API). */
   costoUsd?: number
+  /** Cuántos tokens relee la conversación en cada llamada, si el agente lo dice. */
+  contexto?: number
 }
+
+/** Desde aquí, un cambio nuevo empieza otra conversación: releer la vieja cuesta más que ponerse al día. */
+export const CONTEXTO_LARGO = 120_000
 
 export const MAX_REGISTRO = 60
 
@@ -211,7 +216,36 @@ export interface PausaCreacion {
   reanudar?: number
   /** Qué agente se quedó sin uso. */
   agente?: string
+  /** El cambio que pedía el usuario cuando se cortó: sin esto, al seguir se volvía a entregar la versión anterior. */
+  pedido?: string
+  /** El mismo pedido tal como iba al agente (con sus retoques a mano). */
+  cambio?: string
 }
+
+const sinTildes = (t: string): string => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim()
+
+/** Lo último que escribió el usuario («Seguir donde iba» es un botón, no un mensaje suyo para el agente). */
+export function ultimoPedidoDelUsuario(mensajes: { rol: string; texto: string }[]): string {
+  return [...mensajes].reverse().find((m) => m.rol === 'usuario' && !/^seguir donde iba/i.test(m.texto.trim()))?.texto ?? ''
+}
+
+const QUEJA = /no me (gust|convenc)|(esta|se ve|quedo|salio) (muy |bien |re )?(fe[oa]|mal|horrible)|^((edit\w+|hazl[oa]|haz|mejor\w+|cambi\w+|arregl\w+)( \w+){0,2} )?(mejor|otra edicion|mejoral[oa]|cambial[oa])\b|^(mejoral[oa]|cambial[oa]|mejora (la |el )?(edicion|video))\b/
+const CONCRETO = /\d|ritmo|rapid|lent|corte|letra|fuente|rotul|texto|titul|sonid|audio|music|\bvoz\b|color|transici|zoom|foto|toma|segundo|orden|principio|final|cierre|gancho|efecto|elegant|estetic|fondo|logo|precio|dur[ae]|larg|anim|sticker|quit|pon|complet|distint/
+
+/** «No me gusta», «edita mejor»: una queja sin decir qué cambiar. Rehacer a ciegas gasta plan y suele salir igual. */
+export function esPedidoVago(mensaje: string): boolean {
+  const t = sinTildes(mensaje).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+  return t.length <= 140 && QUEJA.test(t) && !CONCRETO.test(t)
+}
+
+export const PREGUNTA_QUE_CAMBIAR =
+  'Antes de rehacerlo (y de gastar tu plan): ¿qué es lo que no te gusta? Toca una opción o escríbelo con tus palabras.'
+export const OPCIONES_QUE_CAMBIAR = [
+  'Ritmo más rápido y cortes con más intención',
+  'Otras letras y colores, más elegante',
+  'Cambia los sonidos',
+  'Otra edición completa, distinta a esta'
+]
 
 const LIMITE_USO =
   /l[ií]mite de uso|usage limit|limit reached|hit your (usage |session |weekly )?limit|reached your (current )?(usage |quota|limit)|quota (exceeded|reached)|out of (credits|usage)|rate.?limit(ed)?|too many requests|\b429\b|limit will reset|credit balance is too low/i

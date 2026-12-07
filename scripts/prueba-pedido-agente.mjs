@@ -1,0 +1,30 @@
+// Prueba de «no me gusta» y «Seguir donde iba»: qué es una queja sin detalle y qué mensaje recibe el agente.
+// node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs scripts/prueba-pedido-agente.mjs
+import assert from 'node:assert/strict'
+import { esPedidoVago, OPCIONES_QUE_CAMBIAR, ultimoPedidoDelUsuario } from '../src/shared/modoagente.ts'
+
+for (const t of ['edita mejor ese video no me gusta la edicion', 'No me gusta', 'está muy feo', 'mejóralo', 'edita mejor', 'cámbialo']) {
+  assert.equal(esPedidoVago(t), true, `debía preguntar: ${t}`)
+}
+for (const t of [
+  ...OPCIONES_QUE_CAMBIAR,
+  'no me gusta la música, quítala',
+  'esa letra se ve fea',
+  'no me gusta el segundo 4',
+  'pon el precio más grande',
+  'cortes más rápidos y otros rótulos',
+  'hazlo',
+  'añade el logo al final'
+]) {
+  assert.equal(esPedidoVago(t), false, `no debía preguntar: ${t}`)
+}
+
+assert.equal(
+  ultimoPedidoDelUsuario([
+    { rol: 'usuario', texto: 'cambia el título' },
+    { rol: 'agente', texto: 'Se acabó el uso' },
+    { rol: 'usuario', texto: 'Seguir donde iba' }
+  ]),
+  'cambia el título'
+)
+console.log('Pedido del agente: bien')

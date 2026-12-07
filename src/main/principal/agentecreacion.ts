@@ -4,7 +4,7 @@ import { cpSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'n
 import { join } from 'node:path'
 import { type Creacion, MAX_CLIPS_VEO, type MensajeCreacion } from '../../shared/creacion'
 import { estiloPorId } from '../../shared/estilos'
-import { clipsDelPlan, esAprobacion, MAX_CLIPS_GUION, pasoAnunciado } from '../../shared/modoagente'
+import { clipsDelPlan, esAprobacion, esPedidoVago, MAX_CLIPS_GUION, OPCIONES_QUE_CAMBIAR, pasoAnunciado, PREGUNTA_QUE_CAMBIAR } from '../../shared/modoagente'
 import { bloqueRetoques } from '../../shared/retoques'
 import { estadoFlow, pedirFlow } from '../flow'
 import { empezarTrabajo, esParado, pararTrabajo, terminarTrabajo } from '../ia'
@@ -247,16 +247,19 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
     // Mientras trabaja, Recorte atiende sus pedidos de voz, imágenes y clips.
     const dejarDeAtender = atenderPedidos(c, senal)
     let desdeHacer = Date.now()
+    // Lo que se pidió en una ronda cortada por el límite sigue pendiente hasta entregarlo.
+    const pendiente = c.agente.pausa?.etapa === 'hacer' ? c.agente.pausa : undefined
+    // Si pide un cambio sobre lo hecho, va como pedido; si solo aprobó el plan, sin pedido.
+    const pedido = texto && !esAprobacion(texto) ? texto : pendiente?.pedido
+    let cambio: string | undefined
     try {
       enviarProgreso({ id: c.id, fase: 'creacion', pct: 0.05, texto: seguir ? 'El agente sigue donde iba' : 'El agente está trabajando' })
-      // Si pide un cambio sobre lo hecho, va como pedido; si solo aprobó el plan, sin pedido.
-      const pedido = texto && !esAprobacion(texto) ? texto : undefined
       // Lo que retocó a mano en el editor viaja con el pedido, para que la versión nueva no lo pise.
       const retoques = c.agente.resultado && !seguir ? retoquesDe(c) : []
       if (retoques.length) avisarAgente(c, `Le paso al agente ${retoques.length === 1 ? 'tu retoque' : `tus ${retoques.length} retoques`} a mano`, 0.06)
       const cambio0 = pedido || retoques.length ? `${pedido ?? 'Haz una versión nueva conservando lo que retoqué.'}${bloqueRetoques(retoques)}` : undefined
       // Si volvió a una versión anterior, el agente lo sabe antes de tocar nada.
-      const cambio = cambio0 && c.agente.nota && !seguir ? `${c.agente.nota}\n\n${cambio0}` : cambio0
+      cambio = seguir ? (pendiente?.cambio ?? cambio0) : cambio0 && c.agente.nota ? `${c.agente.nota}\n\n${cambio0}` : cambio0
       // Al seguir tras el límite, lo que dejó desde la ronda cortada cuenta como de esta ronda.
       const desde = seguir ? (c.agente.pausa?.desde ?? Date.now()) : Date.now()
       desdeHacer = desde
@@ -277,16 +280,23 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
       // Solo vale lo que el agente escribió en esta ronda (nunca el video anterior).
       let revisado = await revisarYPublicar(c, carpeta, c.version + 1, desde, (l) => avisarAgente(c, l, 0.96))
       if (revisado.problemas.length) {
+        const recordar = cambio ? ` Recuerda lo que pidió el usuario, que tiene que verse en la entrega (no rearmes la versión anterior): ${cambio}` : ''
         // Recorte encontró algo mal: el agente lo corrige una vez.
         avisarAgente(c, `Recorte revisó y encontró: ${revisado.problemas.join(' ')}`, 0.85)
         // Sin archivo, casi siempre es un render que quedó en segundo plano y se cortó al cerrar el turno.
         const sinArchivo = !archivoEntregado(carpeta, desde)
           ? ' Si dejaste un render en segundo plano, se cortó al terminar tu turno: vuelve a lanzarlo EN PRIMER PLANO y espera a que acabe antes de escribir resultado.json.'
           : ''
-        const turno = await pasoHacer(c, carpeta, config, `La revisión de Recorte encontró problemas en tu entrega: ${revisado.problemas.join(' ')}${sinArchivo} Corrígelo y vuelve a entregar.`, (l) => avisarAgente(c, l, 0.9), senal, true)
+        const turno = await pasoHacer(c, carpeta, config, `La revisión de Recorte encontró problemas en tu entrega: ${revisado.problemas.join(' ')}${sinArchivo}${recordar} Corrígelo y vuelve a entregar.`, (l) => avisarAgente(c, l, 0.9), senal, true)
         if (turno.respuesta) dicho = turno.respuesta
         if (turno.sesion) c.agente.sesion = turno.sesion
         revisado = await revisarYPublicar(c, carpeta, c.version + 1, desde, (l) => avisarAgente(c, l, 0.96))
+      }
+      if (revisado.igual) {
+        delete c.agente.pausa
+        c.fase = 'listo'
+        c.mensajes.push(mensaje('agente', `El video salió idéntico a la versión ${c.version}, así que no lo guardé como versión nueva. Dime qué quieres que cambie (ritmo, letras, colores, sonidos u orden) y lo rehago.`, true))
+        return
       }
       if (!revisado.resultado) throw new Error(revisado.problemas.join(' '))
       delete c.agente.pausa
@@ -332,7 +342,7 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
     } catch (e) {
       c.fase = c.agente?.resultado ? 'listo' : faseAntes === 'video' ? 'plan' : faseAntes
       if (esParado(e)) c.mensajes.push(mensaje('agente', c.agente?.resultado ? 'Lo paraste. La versión anterior sigue intacta.' : 'Lo paraste. El plan sigue aquí.'))
-      else if (e instanceof LimiteUso) pausar(c, 'hacer', desdeHacer, e)
+      else if (e instanceof LimiteUso) pausar(c, 'hacer', desdeHacer, e, { ...(pedido ? { pedido } : {}), ...(cambio ? { cambio } : {}) })
       else c.mensajes.push(mensaje('agente', `No pude terminarlo: ${textoError(e)}`, true))
     } finally {
       dejarDeAtender()
@@ -363,7 +373,11 @@ export function registrarAgenteCreacion(): void {
     conCreacion(id, async (c, senal) => {
       const texto = typeof pedido === 'string' && pedido.trim() ? pedido.trim().slice(0, 2000) : undefined
       if (texto) c.mensajes.push(mensaje('usuario', texto))
-      await hacerConAgente(c, senal, texto)
+      // Una queja sin decir qué cambiar: se pregunta una vez antes de llamar al agente (no gasta nada).
+      const yaPregunte = [...c.mensajes].reverse().find((m) => m.rol === 'agente')?.texto === PREGUNTA_QUE_CAMBIAR
+      if (texto && c.agente?.resultado && !yaPregunte && esPedidoVago(texto)) {
+        c.mensajes.push({ ...mensaje('agente', PREGUNTA_QUE_CAMBIAR), propuestas: OPCIONES_QUE_CAMBIAR })
+      } else await hacerConAgente(c, senal, texto)
       enviarProgreso({ id: c.id, fase: 'creacion', pct: 1, texto: 'Listo' })
       return creaciones.guardar(c)
     })

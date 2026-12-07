@@ -19,7 +19,7 @@ export type EventoAgente =
   /** Un trozo de su respuesta final (los agentes sin evento final la van soltando). */
   | { t: 'respuesta'; texto: string }
   /** Terminó el turno. */
-  | { t: 'fin'; ok: boolean; respuesta?: string; error?: string; costoUsd?: number }
+  | { t: 'fin'; ok: boolean; respuesta?: string; error?: string; costoUsd?: number; contexto?: number }
   /** Cuánto lleva usado de su plan (Claude Code lo cuenta en cada turno). */
   | { t: 'uso'; info: unknown }
   /** Los servidores MCP que el agente anunció al arrancar (Claude Code, también los de sus plugins). */
@@ -184,7 +184,10 @@ const CLAUDE: Adaptador = {
       const errores = Array.isArray(ev.errors) ? ev.errors.map(String).join(' ') : ''
       const fallo = ev.is_error === true || String(ev.subtype ?? '').startsWith('error')
       // Claude marca los fallos (sesión caducada, límite del plan…) con is_error en el evento final.
-      fuera.push(fallo ? { t: 'fin', ok: false, error: [res, errores].filter(Boolean).join(' ') || 'El agente terminó con un error.', costoUsd } : { t: 'fin', ok: true, respuesta: res, costoUsd })
+      // Lo que ocupa la conversación: la entrada de su última llamada.
+      const ultima = (ev.usage as { iterations?: Record<string, unknown>[] } | undefined)?.iterations?.at(-1)
+      const contexto = ultima ? ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'].reduce((s, k) => s + (Number(ultima[k]) || 0), 0) : 0
+      fuera.push(fallo ? { t: 'fin', ok: false, error: [res, errores].filter(Boolean).join(' ') || 'El agente terminó con un error.', costoUsd } : { t: 'fin', ok: true, respuesta: res, costoUsd, ...(contexto ? { contexto } : {}) })
     } else if (ev.type === 'rate_limit_event') {
       fuera.push({ t: 'uso', info: ev.rate_limit_info })
     } else if (ev.type === 'assistant') {

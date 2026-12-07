@@ -21,6 +21,7 @@ import { spawnSync } from 'node:child_process'
 const PRUEBAS = [
   // El formato del proyecto y la edición.
   'versiones',
+  'pedido-agente',
   'edicion',
   'recortes',
   'multicam',

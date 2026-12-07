@@ -9,6 +9,8 @@ import {
   MAX_REGISTRO,
   clipsDelPlan,
   limiteDeUso,
+  CONTEXTO_LARGO,
+  ultimoPedidoDelUsuario,
   MAX_CLIPS_GUION,
   validarCharla,
   validarEntrega,
@@ -596,6 +598,7 @@ async function turnoConSesion(
             sesion: {
               agente: cmd.agente,
               id,
+              ...(r.contexto ? { contexto: r.contexto } : {}),
               ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : sesion?.costoUsd !== undefined ? { costoUsd: sesion.costoUsd } : {})
             }
           }
@@ -775,11 +778,6 @@ ESTE VIDEO PARTE DE ${de.toUpperCase()}: el usuario quiere OTRO VIDEO ASÍ. En b
 Lo que cambia es el CONTENIDO: el de este pedido. En el plan di en una línea qué conservas de aquel video y qué es nuevo.`
 }
 
-/** Lo último que dijo el usuario en la conversación (para el turno que retoma la sesión). */
-function ultimoDelUsuario(c: Creacion): string {
-  return [...c.mensajes].reverse().find((m) => m.rol === 'usuario')?.texto ?? ''
-}
-
 const FORMATO_PLAN = `{"sugiere": {"voz": "Kore (solo si no eligió voz)", "imagenes": true, "clips": 3, "porque": "para qué, en una frase (solo lo conectado y NO elegido que mejoraría el video; si nada, omite sugiere)"}, "mensaje": "lo que le dices al usuario en el chat", "propuestas": ["respuestas cortas que puede tocar"], "entendi": "qué vas a hacer, en 1-2 frases, con los datos que mediste", "pasos": ["paso corto", "…"], "preguntas": ["lo que aún necesitas saber (vacío si nada)"], "herramienta": "Kit de Recorte | FFmpeg | Python + FFmpeg | HyperFrames | …", "escenas": [{"texto": "lo que se dice en esta escena", "desde": 0.0, "hasta": 3.2, "medio": "clip | imagen | material | diseno", "visual": "qué se ve, en palabras del usuario", "prompt": "el prompt para el generador (si es clip o imagen)"}]}`
 
 /** Cuándo y cómo arma el guion gráfico (las escenas) en el plan. */
@@ -924,7 +922,7 @@ ${contexto(c)}
 Responde SOLO con JSON, sin texto alrededor:
 ${FORMATO_PLAN}`
   // Con la conversación viva, basta con lo nuevo que dijo el usuario.
-  const corto = `El usuario te contesta: «${ultimoDelUsuario(c)}».
+  const corto = `El usuario te contesta: «${ultimoPedidoDelUsuario(c.mensajes)}».
 Sigue la charla: respóndele y deja el plan al día con eso (sigue SIN hacer el video; ya miraste los archivos, no lo repitas salvo que te pida mirar algo nuevo).
 ${comoConversar(c)}
 ${comoGuionGrafico(c)}
@@ -1020,8 +1018,11 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
   const entregaLista = () => fecha(resultadoJson) >= desde && archivoEntregado(carpeta, desde) !== null
   if (seguir) {
     // Se cortó por el límite de uso: ni de cero ni repitiendo lo hecho.
+    const pendiente = pedido
+      ? `\nLO QUE PIDIÓ EL USUARIO Y TODAVÍA NO ESTÁ ENTREGADO: ${pedido}\n${hay ? `La versión ${versionAnterior} es la de ANTES de ese pedido: no la vuelvas a entregar ni rearmes la misma receta.\n\n${COMO_CAMBIAR}\n` : ''}`
+      : ''
     const comoSeguir = `Te quedaste sin uso de tu plan a mitad de este trabajo y ya se renovó (o el usuario eligió seguir con otro agente).
-SIGUE EXACTAMENTE DESDE DONDE IBAS: mira lo que ya hay en esta carpeta (notas.md, tus scripts, receta.json, salida/, revision/)
+${pendiente}SIGUE DESDE DONDE IBAS: mira lo que ya hay en esta carpeta (notas.md, tus scripts, receta.json, salida/, revision/)
 y no rehagas lo que ya está hecho. Si un render quedó a medias, vuelve a lanzarlo en primer plano y espera a que acabe.
 Termina, compruébalo mirando fotogramas, escribe resultado.json como dice el manual y termina sin dejar procesos abiertos.${anunciar}`
     const completoSeguir = `Lee AGENTS.md (tu manual). Otro turno de trabajo (quizá de otro agente) empezó este video y se cortó porque se acabó el uso del plan.
@@ -1031,7 +1032,10 @@ ${plan ? `\nEL PLAN QUE EL USUARIO APROBÓ:\n${plan.entendi}\n${plan.pasos.map((
 ${comoSeguir}`
     return trabajarAgente(cmd.orden, trabajo, comoSeguir, onLinea, senal, 40 * 60_000, await imagenesDeEntrada(c, carpeta), entregaLista, c.agente?.sesion, completoSeguir)
   }
-  return trabajarAgente(cmd.orden, trabajo, corto, onLinea, senal, 40 * 60_000, await imagenesDeEntrada(c, carpeta), entregaLista, c.agente?.sesion, completo)
+  // Un cambio nuevo sobre una conversación enorme empieza otra, con el resumen y sus archivos de trabajo.
+  const sesion = c.agente?.sesion
+  const larga = Boolean(hay && pedido) && !esCorreccion && (sesion?.contexto ?? 0) > CONTEXTO_LARGO
+  return trabajarAgente(cmd.orden, trabajo, corto, onLinea, senal, 40 * 60_000, await imagenesDeEntrada(c, carpeta), entregaLista, larga ? undefined : sesion, completo)
 }
 
 // ---------------------------------------------------------------------------
@@ -1129,7 +1133,7 @@ export async function revisarYPublicar(
   version: number,
   desde = 0,
   onLinea: (t: string) => void = () => {}
-): Promise<{ resultado?: ResultadoAgente; problemas: string[] }> {
+): Promise<{ resultado?: ResultadoAgente; problemas: string[]; igual?: boolean }> {
   const hallado = archivoEntregado(carpeta, desde)
   if (!hallado) {
     return {
@@ -1139,6 +1143,11 @@ export async function revisarYPublicar(
           : 'No dejaste ningún archivo final en salida/ ni en resultado.json.'
       ]
     }
+  }
+  // El mismo archivo que la versión actual, byte por byte: no es una versión nueva.
+  const anterior = c.agente?.resultado ? join(carpeta, c.agente.resultado.archivo) : ''
+  if (anterior && esArchivo(anterior) && statSync(anterior).size === statSync(hallado.ruta).size && readFileSync(anterior).equals(readFileSync(hallado.ruta))) {
+    return { problemas: [], igual: true }
   }
   const ext = extname(hallado.ruta).toLowerCase()
   const tipo: ResultadoAgente['tipo'] = EXT_IMAGEN.includes(ext) ? 'imagen' : 'video'
