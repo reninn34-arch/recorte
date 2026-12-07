@@ -103,6 +103,9 @@ export function ChatAgente({
     return () => clearInterval(reloj)
   }, [])
 
+  // La respuesta se aplica con los medios de ahora (pudo entrar material al enviar).
+  const proyectoAhora = useRef(proyecto)
+  proyectoAhora.current = proyecto
   async function enviar(peticion: string, base: MensajeChat[] = mensajes, desde?: Timeline) {
     const limpio = peticion.trim()
     const p0 = puente.current
@@ -145,7 +148,7 @@ export function ChatAgente({
         const r = aplicarOperaciones(actual.timeline, r0.operaciones, {
           duracionFuente: proyecto.source.duration,
           transcript: proyecto.transcript,
-          medios: duracionesDeMedios(proyecto.medios)
+          medios: duracionesDeMedios(proyectoAhora.current.medios)
         })
         respuesta = {
           id: crypto.randomUUID(),
@@ -408,10 +411,11 @@ export function ChatAgente({
               onParar: parar,
               onEnviar: async (t, adjuntos) => {
                 // El material entra a la media del proyecto al enviar, no antes.
-                if (adjuntos.length && !(await window.recorte.agregarRutasProyecto(proyectoId, adjuntos).catch(() => null))) return false
-                const nombres = adjuntos.map((r) => r.split(/[\\/]/).pop()).join(', ')
-                if (t) void enviar(adjuntos.length ? `${t}\n\nAñadí a la media del proyecto: ${nombres}` : t)
-                return true
+                const r = adjuntos.length ? await window.recorte.agregarRutasProyecto(proyectoId, adjuntos).catch(() => null) : { agregados: [], fallos: [] }
+                if (!r || (adjuntos.length && !r.agregados.length)) return { ok: false, nota: `No pude añadir el material. ${r?.fallos.join('; ') ?? ''}` }
+                const nota = r.fallos.length ? `No entraron: ${r.fallos.join('; ')}` : ''
+                if (t) void enviar(r.agregados.length ? `${t}\n\nAñadí a la media del proyecto: ${r.agregados.join(', ')}` : t)
+                return { ok: true, nota: nota || (t ? '' : 'Añadido a la media del proyecto.') }
               },
               onAjustar: (a) => onAjustesChat(proyectoId, a),
               placeholder: 'Pídele un cambio… (Enter envía)'

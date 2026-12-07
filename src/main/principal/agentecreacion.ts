@@ -65,7 +65,8 @@ const avisarAgente = (c: Creacion, linea: string, pct: number) => {
   anotar(c.agente, linea)
   // «PASO 3: …»: el agente anuncia cada paso del plan y el chat lo marca (nunca hacia atrás).
   const lista = c.fase === 'video' ? pasosAnunciados(linea) : null
-  if (lista) {
+  // Con pasos ya marcados (al seguir tras una pausa), una lista repetida no los borra.
+  if (lista && !c.agente.paso) {
     c.agente.pasos = lista
     delete c.agente.paso
   }
@@ -357,6 +358,8 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
       if (faltante) c.mensajes.push(mensaje('agente', avisoVozFaltante(faltante), true))
     } catch (e) {
       c.fase = c.agente?.resultado ? 'listo' : faseAntes === 'video' ? 'plan' : faseAntes
+      // Si lo paraste, el cambio en pausa ya no se repite.
+      if (esParado(e)) delete c.agente?.pausa
       if (esParado(e)) c.mensajes.push(mensaje('agente', c.agente?.resultado ? 'Lo paraste. La versión anterior sigue intacta.' : 'Lo paraste. El plan sigue aquí.'))
       else if (e instanceof LimiteUso) pausar(c, 'hacer', desdeHacer, e, { ...(pedido ? { pedido } : {}), ...(cambio ? { cambio } : {}) })
       else c.mensajes.push(mensaje('agente', `No pude terminarlo: ${textoError(e)}`, true))
@@ -378,7 +381,7 @@ export function registrarAgenteCreacion(): void {
   carpetaEstilos = join(app.getPath('userData'), 'estilos')
   ipcMain.handle('agente:plan', (_evento, id: unknown, pedido: unknown) =>
     conCreacion(id, async (c, senal) => {
-      const texto = typeof pedido === 'string' && pedido.trim() ? pedido.trim().slice(0, 8000) : undefined
+      const texto = typeof pedido === 'string' && pedido.trim() ? pedido.trim().slice(0, 20_000) : undefined
       if (texto) c.mensajes.push(mensaje('usuario', texto))
       await charlaConAgente(c, senal)
       enviarProgreso({ id: c.id, fase: 'creacion', pct: 1, texto: 'Listo' })
@@ -387,7 +390,7 @@ export function registrarAgenteCreacion(): void {
   )
   ipcMain.handle('agente:hacer', (_evento, id: unknown, pedido: unknown) =>
     conCreacion(id, async (c, senal) => {
-      const texto = typeof pedido === 'string' && pedido.trim() ? pedido.trim().slice(0, 8000) : undefined
+      const texto = typeof pedido === 'string' && pedido.trim() ? pedido.trim().slice(0, 20_000) : undefined
       if (texto) c.mensajes.push(mensaje('usuario', texto))
       // Una queja sin decir qué cambiar: se pregunta una vez antes de llamar al agente (no gasta nada).
       const yaPregunte = [...c.mensajes].reverse().find((m) => m.rol === 'agente')?.texto === PREGUNTA_QUE_CAMBIAR

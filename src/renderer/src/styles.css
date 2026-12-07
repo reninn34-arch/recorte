@@ -2157,6 +2157,7 @@ button { cursor: pointer; }
 .cr-via button.is-on { background: color-mix(in srgb, var(--accent) 18%, var(--panel-3)); color: var(--accent); }
 /* La caja dentro del chat: más compacta y con los menús abriéndose hacia arriba. */
 .crear-caja.cc.is-chat { padding: 10px 10px 8px; border-radius: 14px; }
+.crear-caja.cc.is-chat .crear-adjuntos { max-height: 96px; overflow-y: auto; }
 .crear-caja.cc.is-chat textarea { font-size: 14px; field-sizing: content; min-height: 3em; max-height: 40vh; }
 .crear-caja.cc.is-chat .cc-menu { position: static; }
 .crear-caja.cc.is-chat .cc-panel { top: auto; bottom: calc(100% + 8px); left: auto; right: 0; max-width: calc(100vw - 40px); }

@@ -311,12 +311,14 @@ export function ChatCreacion({
     }
   }
 
-  async function enviar(texto: string, adjuntos: string[] = []): Promise<boolean> {
+  async function enviar(texto: string, adjuntos: string[] = []): Promise<boolean | { ok: boolean; nota: string }> {
     if (ocupado) return false
     if (hayVideo && via === 'nuevo' && onNuevoVideo) {
-      if (!texto) return false
-      setVia(editor ? 'rapido' : 'agente')
-      return onNuevoVideo(texto, adjuntos)
+      if (!texto) return { ok: false, nota: 'Para otro video así, escribe de qué trata.' }
+      const ok = await onNuevoVideo(texto, adjuntos)
+      // Si falló, sigue en «Otro video así»: reenviar no cambia el video de ahora.
+      if (ok) setVia(editor ? 'rapido' : 'agente')
+      return ok
     }
     if (!texto) return onAdjuntar(adjuntos)
     // Con material nuevo hace falta el agente: el cambio rápido de la timeline no lo mira.

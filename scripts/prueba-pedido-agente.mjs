@@ -13,6 +13,7 @@ for (const t of [
   'no me gusta el segundo 4',
   'pon el precio más grande',
   'cortes más rápidos y otros rótulos',
+  'No me gusta, añade subtítulos',
   'hazlo',
   'añade el logo al final'
 ]) {

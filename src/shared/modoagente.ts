@@ -232,7 +232,7 @@ export function ultimoPedidoDelUsuario(mensajes: { rol: string; texto: string }[
 }
 
 const QUEJA = /no me (gust|convenc)|(esta|se ve|quedo|salio) (muy |bien |re )?(fe[oa]|mal|horrible)|^((edit\w+|hazl[oa]|haz|mejor\w+|cambi\w+|arregl\w+)( \w+){0,2} )?(mejor|otra edicion|mejoral[oa]|cambial[oa])\b|^(mejoral[oa]|cambial[oa]|mejora (la |el )?(edicion|video))\b/
-const CONCRETO = /\d|\b(ritmo|rapid|lent|cortes?\b|cortar|letra|fuente|rotul|texto|titul|sonid|audio|music|voz\b|color|transici|zoom|foto|toma|segundo|orden|principio|cierre|gancho|efecto|elegant|estetic|fondo|logo|precio|dura\b|duracion|larg[oa]|animaci|anima(r|l)|sticker|quit|pon(le|lo|la|me|er)?\b|complet|distint|adjunt)|\b(el|un) final\b/
+const CONCRETO = /\d|\b(ritmo|rapid|lent|cortes?\b|cortar|letra|fuente|rotul|texto|titul|sonid|audio|music|voz\b|color|transici|zoom|foto|toma|segundo|orden|principio|cierre|gancho|efecto|elegant|estetic|fondo|logo|precio|dura\b|duracion|larg[oa]|animaci|anima(r|l)|sticker|quit|pon(le|lo|la|me|er)?\b|subtitul|complet|distint|adjunt)|\b(el|un) final\b/
 
 /** «No me gusta», «edita mejor»: una queja sin decir qué cambiar. Rehacer a ciegas gasta plan y suele salir igual. */
 export function esPedidoVago(mensaje: string): boolean {

@@ -449,7 +449,9 @@ export default function App() {
       const nuevos = nueva.adjuntos.slice(antes).map((a) => a.archivo.replace(/^trabajo\//, ''))
       if (nuevos.length) texto = `${pedido}\n\nAdjunté material nuevo (míralo): ${nuevos.join(', ')}`
     }
-    setCreacion(conPedido(c, texto))
+    // Si mientras se copiaba el material abrió otra conversación, no se la cambia.
+    const conEste = conPedido(c, texto)
+    setCreacion((x) => (x?.id === id ? conEste : x))
     if (c.agente?.resultado) void pasoCreacion(id, () => window.recorte.agenteHacer(id, texto))
     else if (c.agente?.plan && esAprobacion(texto)) void pasoCreacion(id, () => window.recorte.agenteHacer(id, texto))
     else void pasoCreacion(id, () => window.recorte.agentePlan(id, texto))
@@ -551,7 +553,13 @@ export default function App() {
     try {
       const nueva = await window.recorte.creacionOtroAsi(c.id, texto)
       // Su material entra en el video NUEVO, antes de que el agente haga el plan.
-      const conMaterial = adjuntos.length ? await window.recorte.creacionAdjuntar(nueva.id, adjuntos, true) : nueva
+      const conMaterial = adjuntos.length
+        ? await window.recorte.creacionAdjuntar(nueva.id, adjuntos, true).catch(async (error: unknown) => {
+            // Sin su material no sirve: no se deja una conversación vacía.
+            await window.recorte.borrarCreacion(nueva.id).catch(() => false)
+            throw error
+          })
+        : nueva
       setCreaciones(await window.recorte.creacionesListar().catch(() => creaciones))
       setCreacion(conMaterial)
       setVista('estudio')

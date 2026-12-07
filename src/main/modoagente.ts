@@ -1149,17 +1149,22 @@ function recetaEntregada(carpeta: string, dicha?: string): string | null {
 async function archivosIguales(a: string, b: string): Promise<boolean> {
   const tamano = statSync(a).size
   if (tamano !== statSync(b).size) return false
-  const [x, y] = await Promise.all([open(a, 'r'), open(b, 'r')])
+  const x = await open(a, 'r')
+  let y: Awaited<ReturnType<typeof open>> | undefined
   try {
+    y = await open(b, 'r')
     const trozoX = Buffer.alloc(1024 * 1024)
     const trozoY = Buffer.alloc(1024 * 1024)
-    for (let desde = 0; desde < tamano; desde += trozoX.length) {
+    for (let desde = 0; desde < tamano; ) {
       const [rx, ry] = await Promise.all([x.read(trozoX, 0, trozoX.length, desde), y.read(trozoY, 0, trozoY.length, desde)])
-      if (!trozoX.subarray(0, rx.bytesRead).equals(trozoY.subarray(0, ry.bytesRead))) return false
+      // Una lectura puede venir corta: se avanza solo por lo comparado.
+      const leido = Math.min(rx.bytesRead, ry.bytesRead)
+      if (!leido || !trozoX.subarray(0, leido).equals(trozoY.subarray(0, leido))) return false
+      desde += leido
     }
     return true
   } finally {
-    await Promise.all([x.close(), y.close()])
+    await Promise.all([x.close(), y?.close()])
   }
 }
 
