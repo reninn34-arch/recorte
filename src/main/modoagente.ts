@@ -1,5 +1,6 @@
 import { datosServidorArmar, datosServidorGraficos } from './servidorgraficos'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { COSTO_CLIP, MAX_CLIPS_VEO, VOCES_GEMINI, type Creacion } from '../shared/creacion'
 import { audiosSubidos, clasificarAudio, subtitulosQueFaltan } from './subtitulosreceta'
@@ -9,6 +10,8 @@ import {
   MAX_REGISTRO,
   clipsDelPlan,
   limiteDeUso,
+  CONTEXTO_LARGO,
+  ultimoPedidoDelUsuario,
   MAX_CLIPS_GUION,
   validarCharla,
   validarEntrega,
@@ -596,6 +599,7 @@ async function turnoConSesion(
             sesion: {
               agente: cmd.agente,
               id,
+              ...(r.contexto ? { contexto: r.contexto } : {}),
               ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : sesion?.costoUsd !== undefined ? { costoUsd: sesion.costoUsd } : {})
             }
           }
@@ -775,11 +779,6 @@ ESTE VIDEO PARTE DE ${de.toUpperCase()}: el usuario quiere OTRO VIDEO ASÍ. En b
 Lo que cambia es el CONTENIDO: el de este pedido. En el plan di en una línea qué conservas de aquel video y qué es nuevo.`
 }
 
-/** Lo último que dijo el usuario en la conversación (para el turno que retoma la sesión). */
-function ultimoDelUsuario(c: Creacion): string {
-  return [...c.mensajes].reverse().find((m) => m.rol === 'usuario')?.texto ?? ''
-}
-
 const FORMATO_PLAN = `{"sugiere": {"voz": "Kore (solo si no eligió voz)", "imagenes": true, "clips": 3, "porque": "para qué, en una frase (solo lo conectado y NO elegido que mejoraría el video; si nada, omite sugiere)"}, "mensaje": "lo que le dices al usuario en el chat", "propuestas": ["respuestas cortas que puede tocar"], "entendi": "qué vas a hacer, en 1-2 frases, con los datos que mediste", "pasos": ["paso corto", "…"], "preguntas": ["lo que aún necesitas saber (vacío si nada)"], "herramienta": "Kit de Recorte | FFmpeg | Python + FFmpeg | HyperFrames | …", "escenas": [{"texto": "lo que se dice en esta escena", "desde": 0.0, "hasta": 3.2, "medio": "clip | imagen | material | diseno", "visual": "qué se ve, en palabras del usuario", "prompt": "el prompt para el generador (si es clip o imagen)"}]}`
 
 /** Cuándo y cómo arma el guion gráfico (las escenas) en el plan. */
@@ -924,7 +923,7 @@ ${contexto(c)}
 Responde SOLO con JSON, sin texto alrededor:
 ${FORMATO_PLAN}`
   // Con la conversación viva, basta con lo nuevo que dijo el usuario.
-  const corto = `El usuario te contesta: «${ultimoDelUsuario(c)}».
+  const corto = `El usuario te contesta: «${ultimoPedidoDelUsuario(c.mensajes)}».
 Sigue la charla: respóndele y deja el plan al día con eso (sigue SIN hacer el video; ya miraste los archivos, no lo repitas salvo que te pida mirar algo nuevo).
 ${comoConversar(c)}
 ${comoGuionGrafico(c)}
@@ -972,6 +971,8 @@ export async function pasoHacer(
   const anunciar = plan?.pasos.length
     ? `\nPara que el usuario vea cómo vas: al EMPEZAR cada paso del plan escribe una línea suelta «PASO n: lo que haces» (n del 1 al ${plan.pasos.length}, el número del paso).\n`
     : ''
+  // En un cambio, los pasos son los de ESE cambio, no los del primer plan.
+  const anunciarCambio = `\nPara que el usuario vea cómo vas: antes de empezar escribe una línea suelta «PASOS: uno | dos | tres» (de 3 a 5 pasos de ESTE cambio, de menos de 30 letras, en sus palabras; el último, revisar y entregar) y al empezar cada uno otra línea suelta «PASO n: lo que haces».\n`
   // Un cambio sobre un video ya hecho no repite el método entero: toca solo lo pedido
   // (menos tiempo y menos créditos del plan del usuario).
   const COMO_CAMBIAR = `Cómo hacer un cambio (quirúrgico, como un editor con oficio; no gastes de más):
@@ -999,7 +1000,7 @@ ${contexto(c)}
 YA HICISTE ESTA VERSIÓN: ${versionAnterior} (lo que dijiste: ${hay.resumen}). Tus archivos de trabajo (receta.json, scripts, composiciones) siguen en esta carpeta.
 
 LO QUE PIDE AHORA EL USUARIO: ${pedido}
-
+${anunciarCambio}
 ${COMO_CAMBIAR}
 Al terminar escribe resultado.json como dice el manual y termina (no dejes servidores ni procesos abiertos).`
       : `Lee AGENTS.md (tu manual) y sigue el método completo, del paso 1 al 7. Empieza por notas.md y vistazo/: no repitas lo que ya viste.
@@ -1013,17 +1014,20 @@ Cuando termines y lo hayas comprobado mirando los fotogramas, escribe resultado.
 Corrige solo eso partiendo de lo que acabas de hacer (ubícalo con \`kit/kit.py donde\`, cambia solo esas piezas y vuelve a armar a un archivo nuevo), compara el antes y el después de esos segundos y vuelve a escribir resultado.json contestando punto por punto. Termina sin dejar procesos abiertos.`
     : hay && pedido
       ? `Cambio sobre la versión que entregaste (${versionAnterior}): ${pedido}
-
+${anunciarCambio}
 ${COMO_CAMBIAR}`
       : `El usuario aprobó el plan${pedido ? ` con esto: ${pedido}` : ''}. Ahora hazlo: sigue el método de AGENTS.md del paso 2 al 7 (ya miraste los archivos y apuntaste en notas.md: no lo repitas).${anunciar}
 Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como dice el manual y termina (no dejes servidores ni previsualizaciones abiertas).`
   const entregaLista = () => fecha(resultadoJson) >= desde && archivoEntregado(carpeta, desde) !== null
   if (seguir) {
     // Se cortó por el límite de uso: ni de cero ni repitiendo lo hecho.
+    const pendiente = pedido
+      ? `\nLO QUE PIDIÓ EL USUARIO Y TODAVÍA NO ESTÁ ENTREGADO: ${pedido}\n${hay ? `La versión ${versionAnterior} es la de ANTES de ese pedido: no la vuelvas a entregar ni rearmes la misma receta.\n\n${COMO_CAMBIAR}\n` : ''}`
+      : ''
     const comoSeguir = `Te quedaste sin uso de tu plan a mitad de este trabajo y ya se renovó (o el usuario eligió seguir con otro agente).
-SIGUE EXACTAMENTE DESDE DONDE IBAS: mira lo que ya hay en esta carpeta (notas.md, tus scripts, receta.json, salida/, revision/)
+${pendiente}SIGUE DESDE DONDE IBAS: mira lo que ya hay en esta carpeta (notas.md, tus scripts, receta.json, salida/, revision/)
 y no rehagas lo que ya está hecho. Si un render quedó a medias, vuelve a lanzarlo en primer plano y espera a que acabe.
-Termina, compruébalo mirando fotogramas, escribe resultado.json como dice el manual y termina sin dejar procesos abiertos.${anunciar}`
+Termina, compruébalo mirando fotogramas, escribe resultado.json como dice el manual y termina sin dejar procesos abiertos.${hay && pedido ? anunciarCambio : anunciar}`
     const completoSeguir = `Lee AGENTS.md (tu manual). Otro turno de trabajo (quizá de otro agente) empezó este video y se cortó porque se acabó el uso del plan.
 
 ${contexto(c)}
@@ -1031,7 +1035,12 @@ ${plan ? `\nEL PLAN QUE EL USUARIO APROBÓ:\n${plan.entendi}\n${plan.pasos.map((
 ${comoSeguir}`
     return trabajarAgente(cmd.orden, trabajo, comoSeguir, onLinea, senal, 40 * 60_000, await imagenesDeEntrada(c, carpeta), entregaLista, c.agente?.sesion, completoSeguir)
   }
-  return trabajarAgente(cmd.orden, trabajo, corto, onLinea, senal, 40 * 60_000, await imagenesDeEntrada(c, carpeta), entregaLista, c.agente?.sesion, completo)
+  // Un cambio nuevo sobre una conversación enorme empieza otra, con el resumen y sus archivos de trabajo.
+  const sesion = c.agente?.sesion
+  const larga = Boolean(hay && pedido) && !esCorreccion && (sesion?.contexto ?? 0) > CONTEXTO_LARGO
+  // Se olvida ya: si el turno se corta, al seguir no se vuelve a la conversación vieja.
+  if (larga) delete c.agente!.sesion
+  return trabajarAgente(cmd.orden, trabajo, corto, onLinea, senal, 40 * 60_000, await imagenesDeEntrada(c, carpeta), entregaLista, larga ? undefined : sesion, completo)
 }
 
 // ---------------------------------------------------------------------------
@@ -1119,6 +1128,29 @@ function recetaEntregada(carpeta: string, dicha?: string): string | null {
   return null
 }
 
+/** Si dos archivos son iguales byte por byte, leyendo por trozos (un video no entra entero en memoria). */
+async function archivosIguales(a: string, b: string): Promise<boolean> {
+  const tamano = statSync(a).size
+  if (tamano !== statSync(b).size) return false
+  const x = await open(a, 'r')
+  let y: Awaited<ReturnType<typeof open>> | undefined
+  try {
+    y = await open(b, 'r')
+    const trozoX = Buffer.alloc(1024 * 1024)
+    const trozoY = Buffer.alloc(1024 * 1024)
+    for (let desde = 0; desde < tamano; ) {
+      const [rx, ry] = await Promise.all([x.read(trozoX, 0, trozoX.length, desde), y.read(trozoY, 0, trozoY.length, desde)])
+      // Una lectura puede venir corta: se avanza solo por lo comparado.
+      const leido = Math.min(rx.bytesRead, ry.bytesRead)
+      if (!leido || !trozoX.subarray(0, leido).equals(trozoY.subarray(0, leido))) return false
+      desde += leido
+    }
+    return true
+  } finally {
+    await Promise.all([x.close(), y?.close()])
+  }
+}
+
 /**
  * Revisa el resultado por su cuenta: que exista y se abra, cuánto dura y mide, y saca
  * fotogramas para que el usuario lo vea. Copia el final a `salidas/` con su versión.
@@ -1129,7 +1161,7 @@ export async function revisarYPublicar(
   version: number,
   desde = 0,
   onLinea: (t: string) => void = () => {}
-): Promise<{ resultado?: ResultadoAgente; problemas: string[] }> {
+): Promise<{ resultado?: ResultadoAgente; problemas: string[]; igual?: boolean }> {
   const hallado = archivoEntregado(carpeta, desde)
   if (!hallado) {
     return {
@@ -1139,6 +1171,11 @@ export async function revisarYPublicar(
           : 'No dejaste ningún archivo final en salida/ ni en resultado.json.'
       ]
     }
+  }
+  // El mismo archivo que la versión actual, byte por byte: no es una versión nueva.
+  const anterior = c.agente?.resultado ? join(carpeta, c.agente.resultado.archivo) : ''
+  if (anterior && esArchivo(anterior) && (await archivosIguales(anterior, hallado.ruta))) {
+    return { problemas: [], igual: true }
   }
   const ext = extname(hallado.ruta).toLowerCase()
   const tipo: ResultadoAgente['tipo'] = EXT_IMAGEN.includes(ext) ? 'imagen' : 'video'

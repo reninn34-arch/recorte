@@ -461,7 +461,7 @@ export interface RecorteApi {
   /** Lo que se cambia en la caja del chat a mitad de la creación; vale desde el siguiente turno. */
   creacionAjustar: (id: string, cambios: AjustesCreacion) => Promise<Creacion>
   /** Más fotos, videos o carpetas para el agente (desde el «+» del chat). */
-  creacionAdjuntar: (id: string, rutas: string[]) => Promise<Creacion>
+  creacionAdjuntar: (id: string, rutas: string[], sinMensaje?: boolean) => Promise<Creacion>
   /** Deja en la conversación los mensajes de un cambio rápido sobre la timeline. */
   creacionAnotar: (id: string, mensajes: Partial<MensajeCreacion>[]) => Promise<Creacion>
   /** «Así está bien»: la versión n es la buena (si no es la vigente, vuelve a ella). */

@@ -20,10 +20,10 @@ const horaCorta = (ms: number): string => {
   return `el ${d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })} a las ${hora}`
 }
 /** Deja la creación en pausa (nada se pierde) y, si se sabe cuándo se renueva, la reanuda sola. */
-export const pausar = (c: Creacion, etapa: 'plan' | 'hacer', desde: number, e: LimiteUso) => {
+export const pausar = (c: Creacion, etapa: 'plan' | 'hacer', desde: number, e: LimiteUso, queda: { pedido?: string; cambio?: string } = {}) => {
   if (!c.agente) c.agente = { registro: [], rondas: 0 }
   const agente = c.tareas?.video?.agente
-  c.agente.pausa = { motivo: 'limite', etapa, desde, ...(e.reanudar ? { reanudar: e.reanudar } : {}), ...(agente ? { agente } : {}) }
+  c.agente.pausa = { motivo: 'limite', etapa, desde, ...(e.reanudar ? { reanudar: e.reanudar } : {}), ...(agente ? { agente } : {}), ...queda }
   // Para el panel de uso: este agente quedó sin plan hasta entonces.
   void agenteDeLaTarea(c).then((id) => id && apuntarAgotado(id, e.reanudar))
   const cuando = e.reanudar

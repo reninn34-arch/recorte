@@ -93,6 +93,7 @@ export interface ResultadoTurno {
   /** La conversación de este turno (para retomarla en el siguiente). */
   sesion?: string
   costoUsd?: number
+  contexto?: number
 }
 
 /** Un fallo al retomar: la sesión ya no existe (se borró, otra carpeta, otra cuenta). */
@@ -171,7 +172,7 @@ export async function turnoAgente(p: PeticionTurno): Promise<ResultadoTurno> {
       p.senal?.removeEventListener('abort', alParar)
       limpiar()
       if (e) rechazar(e)
-      else resolver({ respuesta: (final?.respuesta || respuesta).trim(), ...(idSesion ? { sesion: idSesion } : {}), ...(final?.costoUsd !== undefined ? { costoUsd: final.costoUsd } : {}) })
+      else resolver({ respuesta: (final?.respuesta || respuesta).trim(), ...(idSesion ? { sesion: idSesion } : {}), ...(final?.costoUsd !== undefined ? { costoUsd: final.costoUsd } : {}), ...(final?.contexto ? { contexto: final.contexto } : {}) })
     }
     const terminar = (codigo: number | null) => {
       if (cerrado) return

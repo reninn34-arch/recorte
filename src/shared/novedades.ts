@@ -40,6 +40,23 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.7.5',
+    fecha: '2026-12-07',
+    resumen: 'El chat ya no pierde tus pedidos ni tu material, y se maneja mejor.',
+    novedades: [
+      {
+        icono: 'check',
+        titulo: 'Tus pedidos no se pierden',
+        texto: '«Seguir donde iba» recuerda el cambio que pediste y no te entrega como nueva una versión idéntica. Si solo dices que no te gusta, te pregunta qué cambiar.'
+      },
+      {
+        icono: 'sparkles',
+        titulo: 'Un chat más cómodo',
+        texto: 'Los archivos esperan en la caja hasta que envías (también en «Otro video así»), los pasos son los del cambio que pides, puedes hacer scroll también por los lados y la caja crece al escribir.'
+      }
+    ]
+  },
+  {
     version: '0.7.3',
     fecha: '2026-12-06',
     resumen: 'El agente maneja casi todo el editor: chroma key, tapar zonas, rampas, audio fino, estabilizar y exportar con todas las opciones.',

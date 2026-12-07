@@ -123,6 +123,8 @@ export interface EstadoModoAgente {
   sesion?: SesionAgente
   /** Se quedó sin uso de su plan a mitad: en pausa hasta que se renueve (o se siga con otro agente). */
   pausa?: PausaCreacion
+  /** Los pasos de la ronda en curso: los del plan o, en un cambio, los de ese cambio. */
+  pasos?: string[]
 }
 
 export interface SesionAgente {
@@ -130,7 +132,12 @@ export interface SesionAgente {
   id: string
   /** Cuánto lleva gastado la conversación, si el agente lo dice (Claude: dólares a precio de API). */
   costoUsd?: number
+  /** Cuántos tokens relee la conversación en cada llamada, si el agente lo dice. */
+  contexto?: number
 }
+
+/** Desde aquí, un cambio nuevo empieza otra conversación: releer la vieja cuesta más que ponerse al día. */
+export const CONTEXTO_LARGO = 120_000
 
 export const MAX_REGISTRO = 60
 
@@ -211,7 +218,46 @@ export interface PausaCreacion {
   reanudar?: number
   /** Qué agente se quedó sin uso. */
   agente?: string
+  /** El cambio que pedía el usuario cuando se cortó: sin esto, al seguir se volvía a entregar la versión anterior. */
+  pedido?: string
+  /** El mismo pedido tal como iba al agente (con sus retoques a mano). */
+  cambio?: string
 }
+
+const sinTildes = (t: string): string => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim()
+
+/** Lo último que escribió el usuario («Seguir donde iba» es un botón, no un mensaje suyo para el agente). */
+export function ultimoPedidoDelUsuario(mensajes: { rol: string; texto: string }[]): string {
+  return [...mensajes].reverse().find((m) => m.rol === 'usuario' && !/^seguir donde iba$/i.test(m.texto.trim()))?.texto ?? ''
+}
+
+const QUEJA = /no me (gust|convenc)|(esta|se ve|quedo|salio) (muy |bien |re )?(fe[oa]|mal|horrible)|^((edit\w+|hazl[oa]|haz|mejor\w+|cambi\w+|arregl\w+)( \w+){0,2} )?(mejor|otra edicion|mejoral[oa]|cambial[oa])\b|^(mejoral[oa]|cambial[oa]|mejora (la |el )?(edicion|video))\b/
+const CONCRETO = /\d|\b(ritmo|rapid|lent|cortes?\b|cortar|letra|fuente|rotul|texto|titul|sonid|audio|music|voz\b|color|transici|zoom|foto|toma|segundo|orden|principio|cierre|gancho|efecto|elegant|estetic|fondo|logo|precio|dura\b|duracion|larg[oa]|animaci|anima(r|l)|sticker|quit|pon(le|lo|la|me|er)?\b|subtitul|complet|distint|adjunt)|\b(el|un) final\b/
+
+/** «No me gusta», «edita mejor»: una queja sin decir qué cambiar. Rehacer a ciegas gasta plan y suele salir igual. */
+export function esPedidoVago(mensaje: string): boolean {
+  const t = sinTildes(mensaje).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim()
+  return t.length <= 140 && QUEJA.test(t) && !CONCRETO.test(t)
+}
+
+/** Los pasos de un cambio mientras el agente no diga los suyos. */
+export const PASOS_CAMBIO = ['Entender lo que pides', 'Cambiar la edición', 'Armar el video', 'Revisar y entregar']
+
+/** «PASOS: uno | dos | tres»: la lista con la que el agente anuncia un cambio. */
+export function pasosAnunciados(linea: string): string[] | null {
+  const m = /(?:^|\s)PASOS:\s*(.+?)(?=\s+PASO\s+\d|$)/.exec(linea)
+  const pasos = m?.[1].split('|').map((p) => p.trim().slice(0, 80)).filter(Boolean) ?? []
+  return pasos.length >= 2 ? pasos.slice(0, 8) : null
+}
+
+export const PREGUNTA_QUE_CAMBIAR =
+  'Antes de rehacerlo (y de gastar tu plan): ¿qué es lo que no te gusta? Toca una opción o escríbelo con tus palabras.'
+export const OPCIONES_QUE_CAMBIAR = [
+  'Ritmo más rápido y cortes con más intención',
+  'Otras letras y colores, más elegante',
+  'Cambia los sonidos',
+  'Otra edición completa, distinta a esta'
+]
 
 const LIMITE_USO =
   /l[ií]mite de uso|usage limit|limit reached|hit your (usage |session |weekly )?limit|reached your (current )?(usage |quota|limit)|quota (exceeded|reached)|out of (credits|usage)|rate.?limit(ed)?|too many requests|\b429\b|limit will reset|credit balance is too low/i
