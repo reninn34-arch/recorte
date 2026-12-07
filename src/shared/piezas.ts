@@ -103,3 +103,13 @@ export function validarVariables(crudas: unknown): Record<string, unknown>[] {
     return salida
   })
 }
+
+/** El primer texto visible del html que no es una variable (`data-var-text`), o null. Ignora estilos y scripts. */
+export function textoFijoVisible(html: string): string | null {
+  const sinCodigo = html.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<!--[\s\S]*?-->/g, '')
+  for (const m of sinCodigo.matchAll(/<([a-z][a-z0-9]*)([^>]*)>([^<]+)(?=<)/gi)) {
+    const texto = m[3].replace(/&[a-z#0-9]+;/gi, ' ').trim()
+    if (/\p{L}{2}/u.test(texto) && !/data-var-text\s*=/.test(m[2])) return texto.slice(0, 40)
+  }
+  return null
+}

@@ -1,7 +1,7 @@
 import { dialog, ipcMain, shell } from 'electron'
 import { mkdirSync } from 'node:fs'
 import { anadirEstilo, borrarEstilo, catalogoEstilos, crearEstilo, quitarEstilo } from '../estiloscatalogo'
-import { letraDeBibliotecaParaProyecto, listarBiblioteca } from '../bibliotecaletras'
+import { agregarABiblioteca, letraDeBibliotecaParaProyecto, listarBiblioteca } from '../bibliotecaletras'
 import { borrarEstiloTexto, guardarEstiloTexto, leerEstilosTexto } from '../estilostexto'
 import { activarGustos, agregarGustos, cargarGustos, olvidarGustos, quitarGusto, senalGusto } from '../gustos'
 import { proyectos } from './estado'
@@ -68,6 +68,19 @@ export function registrarCatalogos(): void {
   ipcMain.handle('estilos-texto:guardar', (_evento, nombre: unknown, pinta: unknown, movimiento: unknown) => guardarEstiloTexto(typeof nombre === 'string' ? nombre : 'Mi estilo', pinta, movimiento))
   // La biblioteca de letras (Google Fonts) del usuario: verla y copiar una a un proyecto.
   ipcMain.handle('letras-biblioteca:ver', () => listarBiblioteca().map((l) => ({ id: l.id, nombre: l.nombre })))
+  // «Importar mi letra»: el usuario elige sus .ttf/.otf; quedan en su biblioteca (y el agente las ve con buscar_letra).
+  ipcMain.handle('letras-biblioteca:importar', async () => {
+    const eleccion = await dialog.showOpenDialog({ title: 'Elige tus letras (.ttf o .otf)', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Letras', extensions: ['ttf', 'otf'] }] })
+    if (eleccion.canceled) return { agregadas: [], fallos: 0 }
+    const agregadas: { id: string; nombre: string }[] = []
+    let fallos = 0
+    for (const ruta of eleccion.filePaths) {
+      const l = agregarABiblioteca(ruta, 400, 'Mi equipo')
+      if (l) agregadas.push({ id: l.id, nombre: l.nombre })
+      else fallos++
+    }
+    return { agregadas, fallos }
+  })
   ipcMain.handle('letras-biblioteca:al-proyecto', (_evento, proyecto: unknown, letra: unknown) =>
     typeof proyecto === 'string' && typeof letra === 'string' && /^[\w-]+$/.test(proyecto) ? letraDeBibliotecaParaProyecto(proyectos.carpeta(proyecto), letra) : null
   )

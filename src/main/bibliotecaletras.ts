@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import type { LetraTL } from '../shared/timeline'
 import { guardar } from './disco'
 import { leerLetra, registrarLetra } from './letras'
@@ -23,7 +23,7 @@ export interface LetraBiblioteca {
   cursiva?: boolean
   /** Los grosores que tiene el archivo (400, 700…): el de este archivo. */
   peso: number
-  origen: 'Google Fonts'
+  origen: 'Google Fonts' | 'Mi equipo'
   /** Lo que se pidió a Google («familia|peso|n» o «…|i»): con ello no se vuelve a bajar lo que ya está. */
   pedidos?: string[]
 }
@@ -49,7 +49,7 @@ export function listarBiblioteca(): LetraBiblioteca[] {
 }
 
 /** Mete en la biblioteca un .ttf (o .otf) ya bajado. Devuelve su ficha (la misma, si ya estaba) o null si no es una letra. */
-export function agregarABiblioteca(ruta: string, peso = 400): LetraBiblioteca | null {
+export function agregarABiblioteca(ruta: string, peso = 400, origen: LetraBiblioteca['origen'] = 'Google Fonts'): LetraBiblioteca | null {
   const info = leerLetra(ruta)
   if (!info) return null
   const huella = createHash('sha1').update(readFileSync(ruta)).digest('hex').slice(0, 8)
@@ -58,9 +58,9 @@ export function agregarABiblioteca(ruta: string, peso = 400): LetraBiblioteca | 
   const ya = lista.find((l) => l.id === id)
   if (ya) return ya
   mkdirSync(carpeta(), { recursive: true })
-  const archivo = `${info.familia.replace(/[^\w.-]+/g, '-').slice(0, 60)}-${huella}.ttf`
+  const archivo = `${info.familia.replace(/[^\w.-]+/g, '-').slice(0, 60)}-${huella}${extname(ruta).toLowerCase() === '.otf' ? '.otf' : '.ttf'}`
   copyFileSync(ruta, join(carpeta(), archivo))
-  const nueva: LetraBiblioteca = { id, nombre: info.familia, familia: info.familia, archivo, linea: info.linea, ...(info.cursiva ? { cursiva: true } : {}), peso, origen: 'Google Fonts' }
+  const nueva: LetraBiblioteca = { id, nombre: info.familia, familia: info.familia, archivo, linea: info.linea, ...(info.cursiva ? { cursiva: true } : {}), peso, origen }
   guardar(indice(), JSON.stringify([...lista, nueva], null, 2))
   return nueva
 }

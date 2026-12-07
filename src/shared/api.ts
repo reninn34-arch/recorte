@@ -524,6 +524,7 @@ export interface RecorteApi {
   estiloTextoGuardar: (nombre: string, pinta: PintaTexto, movimiento?: MovimientoTexto) => Promise<EstiloTextoGuardado[]>
   /** Las letras de la biblioteca del usuario (Google Fonts), y copiar una al proyecto: devuelve su ficha para `timeline.letras`. */
   letrasBiblioteca: () => Promise<LetraBibliotecaVista[]>
+  importarLetras: () => Promise<{ agregadas: LetraBibliotecaVista[]; fallos: number }>
   letraBibliotecaEnProyecto: (proyecto: string, letra: string) => Promise<LetraTL | null>
   estiloTextoBorrar: (id: string) => Promise<EstiloTextoGuardado[]>
   /** Para al agente del chat de ese proyecto (deja de gastar al instante). */

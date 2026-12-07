@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { validarVariables, valoresConMarca } from '../../shared/piezas'
+import { textoFijoVisible, validarVariables, valoresConMarca } from '../../shared/piezas'
 import { rutaFfmpeg } from '../ffmpeg'
 import { carpetaDePieza, carpetaPropias, listarPiezas, renderizarPieza } from '../piezas'
 import { GUIA } from '../tallerpiezas'
@@ -27,6 +27,7 @@ ${reglas}
 ## Cómo trabajas
 1. Antes de diseñar, mira anadir_pieza (sin "pieza"): si ya hay una pieza que sirve, úsala.
 2. Llama a crear_animacion con html y ficha. Te devuelve 8 cuadros sobre un fondo gris (de izquierda a derecha y de arriba abajo) y su id.
+   Lo que se ve tiene que poder cambiarse después a mano, sin gastar más pedidos al agente: TODO texto va como \`data-var-text="id"\` con su variable «texto» en la ficha (si el html trae un texto fijo, crear_animacion lo rechaza), y los colores (letra, acento, fondo) como variables «color». Para un título o rótulo simple, mejor usa un texto normal (anadir_texto con sus plantillas), que se edita por completo.
 3. MIRA la hoja como un director de arte: ¿se lee?, ¿está dentro del cuadro?, ¿el ritmo es bueno?, ¿algo aparece antes de tiempo o se corta? Si no, corrige y llama otra vez con el mismo "id" (lo cambia, no hace otra).
 4. Cuando esté bien, ponla con anadir_pieza (pieza = ese id, y sus "valores"). Un gráfico fijo es una pieza corta con duración mínima de 1 s.
 Cada prueba tarda unos segundos; no hagas más de 3 o 4.`
@@ -74,6 +75,13 @@ async function crearAnimacionLibreSola(proyectoId: string, entrada: { id?: strin
   }
   if (/\bDate\.now\(|setTimeout\(|setInterval\(|repeat\s*:\s*-1|\bMath\.random\(/.test(html)) {
     throw new Error('Nada de Date.now(), setTimeout, setInterval, repeat: -1 ni Math.random(): todo depende solo del tiempo de «tl» (usa un generador con semilla).')
+  }
+  // Todo texto que se ve tiene que poder cambiarse a mano después (sin pedirle nada al agente): va como variable de texto.
+  const fijo = textoFijoVisible(html)
+  if (fijo) {
+    throw new Error(
+      `El texto «${fijo}» está escrito fijo en el html. Todo texto visible tiene que ser editable por el usuario: ponlo como \`data-var-text="id"\` y agrega esa variable (tipo "texto") a la ficha. Los colores que alguien querría cambiar también van como variables (tipo "color").`
+    )
   }
   if (!entrada.ficha || typeof entrada.ficha !== 'object' || Array.isArray(entrada.ficha)) throw new Error('La «ficha» tiene que ser un objeto JSON (nombre, para, duracion, capa, vars).')
   const ficha = { ...(entrada.ficha as Record<string, unknown>) }

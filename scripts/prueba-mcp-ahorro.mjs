@@ -59,7 +59,10 @@ await ok('ver_proyecto: solo la parte pedida', async () => {
   assert.ok(clips.length < todo.length)
 })
 await ok('crear_animacion: las variables mal hechas se rechazan antes de guardar', async () => {
-  const { validarVariables } = await import('../src/shared/piezas.ts')
+  const { validarVariables, textoFijoVisible } = await import('../src/shared/piezas.ts')
+  assert.equal(textoFijoVisible('<style>.a{color:red}</style><div id="p-c"><div data-var-text="texto"></div></div><script>tl.set(1)</script>'), null)
+  assert.equal(textoFijoVisible('<div id="p-c"><span>Oferta hoy</span></div>'), 'Oferta hoy')
+  assert.equal(textoFijoVisible('<div data-var-text="t">Hola mundo</div>'), null)
   assert.throws(() => validarVariables([null]), /no es un objeto/)
   assert.throws(() => validarVariables([{ id: '../../x', tipo: 'imagen', defecto: 'marca' }]), /id/)
   assert.throws(() => validarVariables([{ id: 'logo', tipo: 'imagen', defecto: '/etc/passwd' }]), /solo puede valer/)

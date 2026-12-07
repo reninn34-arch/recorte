@@ -40,6 +40,7 @@ export function LetraBoton({
 }) {
   const [biblioteca, setBiblioteca] = useState<{ id: string; nombre: string }[]>([])
   const conBiblioteca = Boolean(onBiblioteca)
+  const [avisoImportar, setAvisoImportar] = useState('')
   const cargarBiblioteca = useRef<() => void>(() => {})
   useEffect(() => {
     if (!conBiblioteca) return
@@ -76,6 +77,26 @@ export function LetraBoton({
           valor={valor}
           propias={propias.map((l) => ({ id: l.id, nombre: `${l.nombre} (del proyecto)`, familia: `Recorte ${l.id}` }))}
           biblioteca={biblioteca.filter((b) => !propias.some((p) => p.id === b.id))}
+          onImportar={
+            conBiblioteca
+              ? () => {
+                  void window.recorte
+                    .importarLetras()
+                    .then((r) => {
+                      cargarBiblioteca.current()
+                      setAvisoImportar(
+                        r.agregadas.length
+                          ? `Listo: ${r.agregadas.map((x) => x.nombre).join(', ')} ya está en «Mis letras».${r.fallos ? ` ${r.fallos} archivo(s) no eran letras.` : ''}`
+                          : r.fallos
+                            ? 'Ese archivo no es una letra válida (.ttf u .otf).'
+                            : ''
+                      )
+                    })
+                    .catch(() => setAvisoImportar('No se pudo importar la letra.'))
+                }
+              : undefined
+          }
+          avisoImportar={avisoImportar}
           onCambio={(l) => {
             if (!propias.some((p) => p.id === l) && biblioteca.some((b) => b.id === l)) onBiblioteca?.(l)
             else onCambio(l)

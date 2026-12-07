@@ -152,6 +152,7 @@ const api: RecorteApi = {
   estilosTexto: () => ipcRenderer.invoke('estilos-texto:ver'),
   estiloTextoGuardar: (nombre, pinta, movimiento) => ipcRenderer.invoke('estilos-texto:guardar', nombre, pinta, movimiento),
   letrasBiblioteca: () => ipcRenderer.invoke('letras-biblioteca:ver'),
+  importarLetras: () => ipcRenderer.invoke('letras-biblioteca:importar'),
   letraBibliotecaEnProyecto: (proyecto, letra) => ipcRenderer.invoke('letras-biblioteca:al-proyecto', proyecto, letra),
   estiloTextoBorrar: (id) => ipcRenderer.invoke('estilos-texto:borrar', id),
   creacionParar: (id) => ipcRenderer.invoke('creacion:parar', id),

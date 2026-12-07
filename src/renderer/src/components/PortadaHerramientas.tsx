@@ -102,13 +102,18 @@ export function ListaLetras({
   valor,
   onCambio,
   propias = [],
-  biblioteca = []
+  biblioteca = [],
+  onImportar,
+  avisoImportar
 }: {
   valor: string
   onCambio: (letra: string) => void
   propias?: { id: string; nombre: string; familia: string }[]
   /** Letras de la biblioteca del usuario que el proyecto aún no tiene (Google Fonts que trajo él o el agente). */
   biblioteca?: { id: string; nombre: string }[]
+  /** «Importar mi letra»: el usuario trae un .ttf/.otf suyo a la biblioteca. */
+  onImportar?: () => void
+  avisoImportar?: string
 }) {
   const [grupo, setGrupo] = useState('todas')
   const letras = GRUPOS_LETRA.find((g) => g.id === grupo)?.letras ?? []
@@ -153,6 +158,14 @@ export function ListaLetras({
           ))}
         {grupo === 'mias' && !propias.length && !biblioteca.length && <p className="tl-dim et-vacio">Aquí van las letras que traes de Google Fonts (pídeselas al agente) para usarlas en cualquier proyecto.</p>}
       </div>
+      {onImportar && (
+        <div className="pt-letras-pie">
+          <button type="button" className="chip" onClick={onImportar} title="Trae un archivo .ttf u .otf tuyo: queda en «Mis letras» y el agente también puede usarlo">
+            Importar mi letra…
+          </button>
+          {avisoImportar && <p className="tl-dim et-vacio">{avisoImportar}</p>}
+        </div>
+      )}
     </div>
   )
 }
