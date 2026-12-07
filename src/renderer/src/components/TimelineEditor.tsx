@@ -659,17 +659,35 @@ export function TimelineEditor({
    * Le pone a un texto una pinta (y su movimiento, si es una plantilla completa). Si usa una letra de la biblioteca que el
    * proyecto aún no tiene, la copia primero al proyecto: así se ve y se exporta igual.
    */
-  const ponerPlantilla = async (id: string, pinta: PintaTexto, movimiento?: MovimientoTexto) => {
+  const proyectoAbiertoRef = useRef(portadaDe?.proyectoId)
+  proyectoAbiertoRef.current = portadaDe?.proyectoId
+  const montadoRef = useRef(true)
+  useEffect(() => {
+    montadoRef.current = true
+    return () => {
+      montadoRef.current = false
+    }
+  }, [])
+  // Cada elección de estilo anula las anteriores que aún esperan la copia de su letra.
+  const eleccionEstilo = useRef(0)
+  const ponerPlantilla = async (id: string, pinta: PintaTexto, movimiento?: MovimientoTexto, soloFuente?: boolean) => {
+    const turno = ++eleccionEstilo.current
+    const proyectoInicial = proyectoAbiertoRef.current
     let lleva = pinta
     let letraNueva: LetraTL | null = null
     const f = pinta.fuente
     if (f && esIdLetra(f) && !(timelineVivo.current.letras ?? []).some((l) => l.id === f)) {
       const letra = portadaDe ? await window.recorte.letraBibliotecaEnProyecto(portadaDe.proyectoId, f).catch(() => null) : null
+      // La copia termina igual, pero no toca otro proyecto ni pisa una elección más nueva.
+      if (!montadoRef.current || proyectoAbiertoRef.current !== proyectoInicial || turno !== eleccionEstilo.current) return
       if (letra) letraNueva = letra
       else lleva = { ...pinta, fuente: undefined }
     }
     // Se parte de la timeline de ahora (no de la de antes de esperar la copia): así no se deshace una edición hecha mientras tanto.
     const vigente = timelineVivo.current
+    // Si solo se eligió la letra, el resto de la pinta es la de ahora (un color cambiado mientras tanto se respeta).
+    const textoAhora = vigente.textos.find((x) => x.id === id)
+    if (soloFuente && textoAhora) lleva = { ...pintaDeTexto(textoAhora), fuente: lleva.fuente }
     const yaEsta = (l: LetraTL) => (vigente.letras ?? []).some((x) => x.id === l.id)
     const base = letraNueva && !yaEsta(letraNueva) ? { ...vigente, letras: [...(vigente.letras ?? []), letraNueva] } : vigente
     historial.aplicar(ponerPlantillaTexto(base, id, lleva, movimiento))
@@ -5080,7 +5098,7 @@ export function TimelineEditor({
             <div className="ct-fila">
               <div className="ed-campo ct-campo">
                 <span>Letra</span>
-                <LetraBoton valor={textoElegido.fuente ?? 'normal'} propias={tl.letras ?? []} onCambio={(fuente) => historial.aplicar(cambiarTexto(timeline, textoElegido.id, { fuente }))} onBiblioteca={portadaDe ? (letra) => void ponerPlantilla(textoElegido.id, { ...pintaDeTexto(textoElegido), fuente: letra }) : undefined} />
+                <LetraBoton valor={textoElegido.fuente ?? 'normal'} propias={tl.letras ?? []} onCambio={(fuente) => historial.aplicar(cambiarTexto(timeline, textoElegido.id, { fuente }))} onBiblioteca={portadaDe ? (letra) => void ponerPlantilla(textoElegido.id, { ...pintaDeTexto(textoElegido), fuente: letra }, undefined, true) : undefined} />
               </div>
               <div className="ed-campo">
                 <span>Color</span>

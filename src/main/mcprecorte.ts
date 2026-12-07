@@ -754,22 +754,27 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           if (fresco) p.medios = fresco.medios
         }
         let antes = timelineDe(p)
+        let letraCopiada = false
+        let falloFuente = ''
         // Una letra de la biblioteca del usuario ("letra-…") que el proyecto aún no tiene se copia al proyecto antes de usarla:
         // el monitor y el MP4 solo la encuentran en `timeline.letras`. Si no está en la biblioteca, no se guarda un id que no se aplica.
         for (const o of ops as OperacionTL[]) {
           const f = (o as { fuente?: unknown }).fuente
           if ((o.op !== 'anadir_texto' && o.op !== 'cambiar_texto') || typeof f !== 'string' || !esIdLetra(f) || (antes.letras ?? []).some((l) => l.id === f)) continue
           const letra = letraDeBibliotecaParaProyecto(ctx.proyectos.carpeta(p.id), f)
-          if (letra) antes = { ...antes, letras: [...(antes.letras ?? []), letra] }
-          else {
+          if (letra) {
+            antes = { ...antes, letras: [...(antes.letras ?? []), letra] }
+            letraCopiada = true
+          } else {
             delete (o as { fuente?: unknown }).fuente
-            falloPersona = [falloPersona, `La letra ${f} no está en la biblioteca ni en el proyecto: bájala con traer_letra (con "proyecto") y vuelve a pedirla.`].filter(Boolean).join(' ')
+            falloFuente = [falloFuente, `La letra ${f} no está en la biblioteca ni en el proyecto: bájala con traer_letra (con "proyecto") y vuelve a pedirla.`].filter(Boolean).join(' ')
           }
         }
         const r = aplicarOperaciones(antes, ops, { duracionFuente: p.source.duration, transcript: p.transcript, medios: duracionesDeMedios(p.medios) })
-        if (r.timeline !== antes && r.cambios.length) {
+        // La letra copiada se guarda aunque las operaciones no cambien nada: si no, se pierde y el monitor no la encuentra.
+        if (letraCopiada || (r.timeline !== antes && r.cambios.length)) {
           const actual = ctx.proyectos.get(p.id)!
-          actual.timeline = r.timeline
+          actual.timeline = r.cambios.length ? r.timeline : antes
           delete actual.timelinePendiente
           actual.updatedAt = Date.now()
           ctx.proyectos.save(actual)
@@ -788,6 +793,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           r.cambios.length ? `Hecho: ${r.cambios.join('; ')}.` : 'No cambió nada.',
           notaSubs,
           r.fallos.length ? `No se pudo: ${r.fallos.join(' ')}${falloPersona ? ` (${falloPersona})` : ''}` : '',
+          falloFuente,
           fallosVoz.length ? `Voz que no salió: ${fallosVoz.join(' ')}` : '',
           `La timeline dura ahora ${duracionTimeline(r.timeline).toFixed(1)} s.`
         ]

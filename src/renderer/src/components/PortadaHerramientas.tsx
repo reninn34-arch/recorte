@@ -33,6 +33,7 @@ export function Desplegable({
   activo,
   ancho = 240,
   className = '',
+  alAbrir,
   children
 }: {
   boton: ReactNode
@@ -40,6 +41,8 @@ export function Desplegable({
   activo?: boolean
   ancho?: number
   className?: string
+  /** Se llama cada vez que se abre el panel (para refrescar lo que muestra). */
+  alAbrir?: () => void
   children: (cerrar: () => void) => ReactNode
 }) {
   const [abierto, setAbierto] = useState(false)
@@ -50,6 +53,7 @@ export function Desplegable({
   const cerrar = () => setAbierto(false)
   useFuera(abierto, ref, cerrar, pop)
   const abrir = () => {
+    alAbrir?.()
     const r = ref.current?.getBoundingClientRect()
     if (r) {
       const abajo = window.innerHeight - r.bottom - 16

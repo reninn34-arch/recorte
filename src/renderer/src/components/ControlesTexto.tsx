@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FUENTES_TEXTO, type Timeline } from '../../../shared/timeline'
 import { Icon } from '../Icons'
 import { Desplegable, ListaLetras, SelectorColor } from './PortadaHerramientas'
@@ -40,13 +40,17 @@ export function LetraBoton({
 }) {
   const [biblioteca, setBiblioteca] = useState<{ id: string; nombre: string }[]>([])
   const conBiblioteca = Boolean(onBiblioteca)
+  const cargarBiblioteca = useRef<() => void>(() => {})
   useEffect(() => {
     if (!conBiblioteca) return
     let vivo = true
-    void window.recorte
-      .letrasBiblioteca()
-      .then((l) => vivo && setBiblioteca(l))
-      .catch(() => {})
+    const cargar = () =>
+      void window.recorte
+        .letrasBiblioteca()
+        .then((l) => vivo && setBiblioteca(l))
+        .catch(() => {})
+    cargarBiblioteca.current = cargar
+    cargar()
     return () => {
       vivo = false
     }
@@ -59,6 +63,7 @@ export function LetraBoton({
       titulo="Letra"
       ancho={264}
       className="ct-letra"
+      alAbrir={() => cargarBiblioteca.current()}
       boton={
         <>
           <span style={{ fontFamily: `"${familia}", Arial`, fontWeight: f?.negrita ? 700 : 400, fontStyle: f?.cursiva ? 'italic' : 'normal' }}>{f?.nombre ?? propia?.nombre ?? 'Normal'}</span>
