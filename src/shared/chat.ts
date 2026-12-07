@@ -1704,6 +1704,8 @@ function cambioDeCapa(o: CamposCapa, actual?: CapaTL): Partial<Omit<CapaTL, 'id'
 export type SeccionTimeline = 'clips' | 'textos' | 'capas' | 'sonido' | 'medios' | 'voz'
 export const SECCIONES_TIMELINE: SeccionTimeline[] = ['clips', 'textos', 'capas', 'sonido', 'medios', 'voz']
 
+const CABECERA_SECCION = /^(Material fuente|Clips|Textos|Letras propias|Subtítulos animados|Capas|Marcadores|Filtros|Efectos de sonido|Narración|Música|Medios de la biblioteca|Lo que se dice|Voz|El video aún)/
+
 /** A qué sección pertenece un bloque de la descripción, por su primera línea. */
 function seccionDeBloque(cabeza: string): SeccionTimeline {
   if (/^(Material fuente|Clips)/.test(cabeza)) return 'clips'
@@ -1880,8 +1882,9 @@ export function describirTimelineParaAgente(
     // Solo las partes pedidas: un bloque es una línea sin sangría y las que la siguen con sangría.
     const quiere = new Set(opciones.secciones)
     const bloques: { seccion: SeccionTimeline; lineas: string[] }[] = []
+    // Un bloque empieza en una cabecera conocida; todo lo demás (con sangría o un salto de línea dentro de un texto) sigue al anterior.
     for (const l of texto.split('\n')) {
-      if (!bloques.length || !/^\s/.test(l)) bloques.push({ seccion: seccionDeBloque(l), lineas: [l] })
+      if (!bloques.length || CABECERA_SECCION.test(l)) bloques.push({ seccion: seccionDeBloque(l), lineas: [l] })
       else bloques[bloques.length - 1].lineas.push(l)
     }
     texto = bloques.filter((b) => quiere.has(b.seccion)).flatMap((b) => b.lineas).join('\n')

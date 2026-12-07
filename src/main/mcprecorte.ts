@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -152,6 +152,24 @@ function timelineDe(p: Project): Timeline {
 
 function nombresDe(p: Project): Record<string, string> {
   return Object.fromEntries((p.medios ?? []).map((m) => [m.id, `${m.tipo === 'imagen' ? 'imagen' : 'video'} «${m.nombre}»`]))
+}
+
+/** Corre FFmpeg sin bloquear el proceso principal de la app (el servidor MCP corre en él); con límite de tiempo. */
+function correrFfmpeg(args: string[], limiteMs = 3 * 60_000): Promise<{ ok: boolean; stderr: string; agotado: boolean }> {
+  return new Promise((resolver) => {
+    let stderr = ''
+    let agotado = false
+    const hijo = spawn(rutaFfmpeg(), args, { windowsHide: true })
+    const reloj = setTimeout(() => {
+      agotado = true
+      hijo.kill()
+    }, limiteMs)
+    // Se guarda solo el final del registro: un video largo escribe mucho.
+    hijo.stderr.on('data', (b: Buffer) => (stderr = (stderr + b.toString('utf8')).slice(-400_000)))
+    hijo.stdout.on('data', () => {})
+    hijo.on('error', () => (clearTimeout(reloj), resolver({ ok: false, stderr, agotado })))
+    hijo.on('close', (codigo) => (clearTimeout(reloj), resolver({ ok: codigo === 0, stderr, agotado })))
+  })
 }
 
 /**
@@ -461,22 +479,30 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         const n = Math.max(6, Math.min(16, Math.round(typeof args.cuadros === 'number' ? args.cuadros : Math.max(8, Math.min(12, total / 4)))))
         const tmp = mkdtempSync(join(tmpdir(), 'recorte-revision-'))
         try {
-          const r = await exportarTimeline(p, conSubtitulosAnimados(tl), ctx.proyectos.carpeta(p.id), { formato: 'original', subtitulos: false, resolucion: '720', calidad: 'ligera' }, () => {}, tmp)
+          // Los subtítulos animados al día, como en la exportación de verdad (si no, la revisión mostraría texto plano).
+          const alDia = ctx.subtitulos && tl.subtitulosHF ? await ctx.subtitulos(p.id, tl).catch(() => tl) : tl
+          const r = await exportarTimeline(p, conSubtitulosAnimados(alDia), ctx.proyectos.carpeta(p.id), { formato: 'original', subtitulos: false, resolucion: '720', calidad: 'ligera' }, () => {}, tmp)
           if (!r.ok || !r.output) return fallo(r.error ?? 'No pude exportar el video para revisarlo.')
           const paso = total / n
           const horizontal = (p.source.width || 1920) >= (p.source.height || 1080)
           const hoja = join(tmp, 'hoja.jpg')
-          spawnSync(rutaFfmpeg(), ['-v', 'error', '-y', '-ss', (paso / 2).toFixed(3), '-i', r.output, '-vf', `fps=${(1 / paso).toFixed(5)},scale=${horizontal ? '400:-2' : '-2:360'},tile=4x${Math.ceil(n / 4)}:padding=4:color=white`, '-frames:v', '1', '-q:v', '4', hoja])
+          const sacar = await correrFfmpeg(['-v', 'error', '-y', '-ss', (paso / 2).toFixed(3), '-i', r.output, '-vf', `fps=${(1 / paso).toFixed(5)},scale=${horizontal ? '400:-2' : '-2:360'},tile=4x${Math.ceil(n / 4)}:padding=4:color=white`, '-frames:v', '1', '-q:v', '4', hoja])
+          if (sacar.agotado) return fallo('Sacar los cuadros tardó demasiado (más de 3 minutos).')
           if (!existsSync(hoja)) return fallo('No pude sacar los cuadros.')
           // Avisos sin mirar: tramos en negro y la imagen que se queda quieta (puede ser a propósito, p. ej. una foto).
-          const det = spawnSync(rutaFfmpeg(), ['-v', 'info', '-i', r.output, '-vf', 'blackdetect=d=0.3:pix_th=0.1,freezedetect=n=0.003:d=2', '-an', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
-          const log = String(det.stderr ?? '')
+          const det = await correrFfmpeg(['-v', 'info', '-i', r.output, '-vf', 'blackdetect=d=0.3:pix_th=0.1,freezedetect=n=0.003:d=2', '-an', '-f', 'null', '-'])
+          const log = det.stderr
+          const avisoLimite = det.agotado ? 'El análisis de negros e imagen quieta tardó demasiado y quedó a medias.\n' : ''
           const negros = [...log.matchAll(/black_start:([\d.]+)\s+black_end:([\d.]+)/g)].map((m) => `${Number(m[1]).toFixed(1)}–${Number(m[2]).toFixed(1)} s`)
-          const quietos = [...log.matchAll(/freeze_start:\s*([\d.]+)[\s\S]*?freeze_duration:\s*([\d.]+)/g)].map((m) => `${Number(m[1]).toFixed(1)} s (${Number(m[2]).toFixed(1)} s)`)
+          // freezedetect da la duración solo cuando la imagen vuelve a cambiar: un congelado que llega hasta el final no la trae.
+          const iniciosQuieto = [...log.matchAll(/freeze_start:\s*([\d.]+)/g)].map((m) => Number(m[1]))
+          const duracionesQuieto = [...log.matchAll(/freeze_duration:\s*([\d.]+)/g)].map((m) => Number(m[1]))
+          const quietos = iniciosQuieto.map((ini, k) => `${ini.toFixed(1)} s (${(duracionesQuieto[k] ?? total - ini).toFixed(1)} s)`)
           const tiempos = Array.from({ length: n }, (_, i) => ((i + 0.5) * paso).toFixed(1)).join(', ')
           return {
             texto:
               `Revisión de «${p.name}» (${total.toFixed(1)} s). Los ${n} cuadros, en orden, son de los segundos: ${tiempos}.\n` +
+              avisoLimite +
               `Tramos en negro: ${negros.length ? negros.join(', ') : 'ninguno'}.\n` +
               `Imagen quieta: ${quietos.length ? `${quietos.slice(0, 8).join(', ')} (si no es a propósito, como una foto fija, es un fallo)` : 'ninguna'}.\n` +
               'Mira los cuadros: texto cortado o tapando algo, logos o capas fuera de sitio, color que salta entre clips. Si algo está mal, corrígelo y vuelve a revisar solo si el cambio fue grande.',

@@ -50,3 +50,46 @@ export function valoresConMarca(pieza: PiezaAnimada, valores: ValoresPieza, marc
   }
   return salida
 }
+
+const TIPOS = ['texto', 'color', 'imagen', 'numero', 'si', 'opcion']
+
+/**
+ * Las variables de la ficha, revisadas antes de guardar nada: una mal hecha dejaría una pieza que rompe la lista entera.
+ * Una de imagen solo puede valer «marca» (el logo) o nada: nunca una ruta del equipo (el valor pasaría a copiarse a la composición).
+ */
+export function validarVariables(crudas: unknown): Record<string, unknown>[] {
+  if (crudas === undefined) return []
+  if (!Array.isArray(crudas)) throw new Error('«vars» tiene que ser una lista de variables.')
+  if (crudas.length > 20) throw new Error('Demasiadas variables (máximo 20).')
+  const vistos = new Set<string>()
+  return crudas.map((x, i) => {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) throw new Error(`La variable ${i + 1} de «vars» no es un objeto.`)
+    const v = x as Record<string, unknown>
+    if (typeof v.id !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(v.id)) throw new Error(`La variable ${i + 1} necesita un «id» de letras y números (sin espacios ni símbolos).`)
+    if (vistos.has(v.id)) throw new Error(`La variable «${v.id}» está repetida.`)
+    vistos.add(v.id)
+    if (typeof v.tipo !== 'string' || !TIPOS.includes(v.tipo)) throw new Error(`La variable «${v.id}» tiene un «tipo» que no existe (${TIPOS.join(', ')}).`)
+    const nombre = typeof v.nombre === 'string' && v.nombre.trim() ? v.nombre.trim().slice(0, 60) : v.id
+    const d = v.defecto
+    let defecto: string | number | boolean
+    if (v.tipo === 'imagen') {
+      if (d !== undefined && d !== '' && d !== 'marca') throw new Error(`La variable de imagen «${v.id}» solo puede valer «marca» (el logo) o vacío.`)
+      defecto = d === 'marca' ? 'marca' : ''
+    } else if (v.tipo === 'numero') {
+      defecto = typeof d === 'number' && Number.isFinite(d) ? d : 0
+    } else if (v.tipo === 'si') {
+      defecto = d === true || d === 'true'
+    } else {
+      defecto = typeof d === 'string' ? d.slice(0, 500) : v.tipo === 'color' ? '#ffffff' : ''
+    }
+    const salida: Record<string, unknown> = { id: v.id, tipo: v.tipo, nombre, defecto }
+    if (v.tipo === 'opcion') {
+      const ops = Array.isArray(v.opciones) ? v.opciones : []
+      salida.opciones = ops
+        .filter((o): o is { valor: string; nombre?: string } => Boolean(o) && typeof o === 'object' && typeof (o as { valor?: unknown }).valor === 'string')
+        .slice(0, 20)
+        .map((o) => ({ valor: o.valor.slice(0, 80), nombre: typeof o.nombre === 'string' ? o.nombre.slice(0, 80) : o.valor.slice(0, 80) }))
+    }
+    return salida
+  })
+}

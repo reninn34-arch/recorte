@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { valoresConMarca } from '../../shared/piezas'
+import { validarVariables, valoresConMarca } from '../../shared/piezas'
 import { rutaFfmpeg } from '../ffmpeg'
 import { carpetaDePieza, carpetaPropias, listarPiezas, renderizarPieza } from '../piezas'
 import { GUIA } from '../tallerpiezas'
@@ -64,7 +64,9 @@ export async function crearAnimacionLibre(proyectoId: string, entrada: { id?: st
   if (!entrada.ficha || typeof entrada.ficha !== 'object' || Array.isArray(entrada.ficha)) throw new Error('La «ficha» tiene que ser un objeto JSON (nombre, para, duracion, capa, vars).')
   const ficha = { ...(entrada.ficha as Record<string, unknown>) }
   if (typeof ficha.nombre !== 'string' || !ficha.nombre.trim()) throw new Error('La ficha necesita un «nombre».')
-  if (!Array.isArray(ficha.vars)) ficha.vars = []
+  delete ficha.id // el id es el de la carpeta: uno dentro de la ficha pisaría al de la pieza en la lista
+  delete ficha.muestra
+  ficha.vars = validarVariables(ficha.vars)
   const d = (ficha.duracion ?? {}) as { defecto?: unknown; min?: unknown; max?: unknown }
   const num = (v: unknown, otro: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : otro)
   const defecto = Math.min(30, num(d.defecto, 3))
@@ -82,18 +84,37 @@ export async function crearAnimacionLibre(proyectoId: string, entrada: { id?: st
     id = `${limpio(ficha.nombre)}-${Date.now().toString(36)}`
   }
   const dir = join(carpetaPropias(), id)
+  // Lo que había (si se cambia una pieza): se devuelve si la nueva no se anima, para no dejar rota una que funcionaba.
+  const antes = existsSync(join(dir, 'pieza.html')) ? { html: readFileSync(join(dir, 'pieza.html'), 'utf8'), json: readFileSync(join(dir, 'pieza.json'), 'utf8') } : null
+  const esNueva = !antes
+  const restaurar = () => {
+    try {
+      if (antes) {
+        writeFileSync(join(dir, 'pieza.html'), antes.html, 'utf8')
+        writeFileSync(join(dir, 'pieza.json'), antes.json, 'utf8')
+      } else rmSync(dir, { recursive: true, force: true })
+    } catch {
+      // Queda como estaba.
+    }
+  }
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'pieza.html'), html, 'utf8')
   writeFileSync(join(dir, 'pieza.json'), JSON.stringify(ficha, null, 2), 'utf8')
+  // La muestra de antes ya no es de esta pieza: se quita (la app la rehace al verla).
+  if (!esNueva) rmSync(join(dir, 'muestra.mp4'), { force: true })
   const pieza = listarPiezas().find((x) => x.id === id)
-  if (!pieza) throw new Error('La ficha no se pudo leer: revisa que sea JSON válido y que «vars» sea una lista.')
+  if (!pieza) {
+    restaurar()
+    throw new Error('La ficha no se pudo leer: revisa que sea JSON válido y que «vars» sea una lista.')
+  }
 
   const marca = { primary: proyecto.brand.primary, secondary: proyecto.brand.secondary, logo: proyecto.brand.logo }
   const ancho0 = proyecto.source.width || 1080
   const alto0 = proyecto.source.height || 1920
-  const escala = Math.min(1, 1080 / Math.min(ancho0, alto0))
-  const ancho = Math.round((ancho0 * escala) / 2) * 2
-  const alto = Math.round((alto0 * escala) / 2) * 2
+  // El mismo tamaño que usa renderizarPieza (1080 de lado corto y 1920 de lado largo como máximo): así el fondo y el video coinciden.
+  const escala = Math.min(1, 1080 / Math.min(ancho0, alto0), 1920 / Math.max(ancho0, alto0))
+  const ancho = Math.max(2, Math.round((ancho0 * escala) / 2) * 2)
+  const alto = Math.max(2, Math.round((alto0 * escala) / 2) * 2)
   const trabajo = mkdtempSync(join(tmpdir(), 'recorte-animacion-'))
   try {
     const v = valoresConMarca(pieza, {}, marca)
@@ -110,6 +131,10 @@ export async function crearAnimacionLibre(proyectoId: string, entrada: { id?: st
     ])
     if (!existsSync(hoja)) throw new Error('Se animó, pero no pude sacar los cuadros para mirarla.')
     return { id, nombre: String(ficha.nombre), hoja: readFileSync(hoja) }
+  } catch (e) {
+    // No se animó: no queda publicada (ni cambiada) una pieza que no se ha visto funcionar.
+    restaurar()
+    throw e
   } finally {
     try {
       rmSync(trabajo, { recursive: true, force: true, maxRetries: 5, retryDelay: 400 })
