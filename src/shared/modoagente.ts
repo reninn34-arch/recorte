@@ -226,11 +226,11 @@ const sinTildes = (t: string): string => t.toLowerCase().normalize('NFD').replac
 
 /** Lo último que escribió el usuario («Seguir donde iba» es un botón, no un mensaje suyo para el agente). */
 export function ultimoPedidoDelUsuario(mensajes: { rol: string; texto: string }[]): string {
-  return [...mensajes].reverse().find((m) => m.rol === 'usuario' && !/^seguir donde iba/i.test(m.texto.trim()))?.texto ?? ''
+  return [...mensajes].reverse().find((m) => m.rol === 'usuario' && !/^seguir donde iba$/i.test(m.texto.trim()))?.texto ?? ''
 }
 
 const QUEJA = /no me (gust|convenc)|(esta|se ve|quedo|salio) (muy |bien |re )?(fe[oa]|mal|horrible)|^((edit\w+|hazl[oa]|haz|mejor\w+|cambi\w+|arregl\w+)( \w+){0,2} )?(mejor|otra edicion|mejoral[oa]|cambial[oa])\b|^(mejoral[oa]|cambial[oa]|mejora (la |el )?(edicion|video))\b/
-const CONCRETO = /\d|ritmo|rapid|lent|corte|letra|fuente|rotul|texto|titul|sonid|audio|music|\bvoz\b|color|transici|zoom|foto|toma|segundo|orden|principio|final|cierre|gancho|efecto|elegant|estetic|fondo|logo|precio|dur[ae]|larg|anim|sticker|quit|pon|complet|distint/
+const CONCRETO = /\d|\b(ritmo|rapid|lent|cortes?\b|cortar|letra|fuente|rotul|texto|titul|sonid|audio|music|voz\b|color|transici|zoom|foto|toma|segundo|orden|principio|cierre|gancho|efecto|elegant|estetic|fondo|logo|precio|dura\b|duracion|larg[oa]|animaci|anima(r|l)|sticker|quit|pon(le|lo|la|me|er)?\b|complet|distint)|\b(el|un) final\b/
 
 /** «No me gusta», «edita mejor»: una queja sin decir qué cambiar. Rehacer a ciegas gasta plan y suele salir igual. */
 export function esPedidoVago(mensaje: string): boolean {

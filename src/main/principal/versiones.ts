@@ -63,6 +63,8 @@ const volverA = (c: Creacion, n: number): void => {
   }
   if (!c.agente) c.agente = { registro: [], rondas: 0 }
   c.agente.resultado = resultado
+  // Un cambio en pausa se pidió sobre otra versión: ya no se reanuda.
+  delete c.agente.pausa
   c.agente.nota = `OJO: el usuario VOLVIÓ a la versión ${n} (${video.replace('salidas/', '')}): lo que hiciste después no le sirvió.${receta ? ` receta.json ya es la de esa versión (la que tenías quedó en receta-antes-de-volver-a-v${n}.json).` : ''} Parte de la versión ${n} y conserva todo lo que no se pide cambiar.`
   if (resultado.tipo === 'video') {
     c.salida = video

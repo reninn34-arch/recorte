@@ -1,5 +1,6 @@
 import { datosServidorArmar, datosServidorGraficos } from './servidorgraficos'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { COSTO_CLIP, MAX_CLIPS_VEO, VOCES_GEMINI, type Creacion } from '../shared/creacion'
 import { audiosSubidos, clasificarAudio, subtitulosQueFaltan } from './subtitulosreceta'
@@ -1035,6 +1036,8 @@ ${comoSeguir}`
   // Un cambio nuevo sobre una conversación enorme empieza otra, con el resumen y sus archivos de trabajo.
   const sesion = c.agente?.sesion
   const larga = Boolean(hay && pedido) && !esCorreccion && (sesion?.contexto ?? 0) > CONTEXTO_LARGO
+  // Se olvida ya: si el turno se corta, al seguir no se vuelve a la conversación vieja.
+  if (larga) delete c.agente!.sesion
   return trabajarAgente(cmd.orden, trabajo, corto, onLinea, senal, 40 * 60_000, await imagenesDeEntrada(c, carpeta), entregaLista, larga ? undefined : sesion, completo)
 }
 
@@ -1123,6 +1126,24 @@ function recetaEntregada(carpeta: string, dicha?: string): string | null {
   return null
 }
 
+/** Si dos archivos son iguales byte por byte, leyendo por trozos (un video no entra entero en memoria). */
+async function archivosIguales(a: string, b: string): Promise<boolean> {
+  const tamano = statSync(a).size
+  if (tamano !== statSync(b).size) return false
+  const [x, y] = await Promise.all([open(a, 'r'), open(b, 'r')])
+  try {
+    const trozoX = Buffer.alloc(1024 * 1024)
+    const trozoY = Buffer.alloc(1024 * 1024)
+    for (let desde = 0; desde < tamano; desde += trozoX.length) {
+      const [rx, ry] = await Promise.all([x.read(trozoX, 0, trozoX.length, desde), y.read(trozoY, 0, trozoY.length, desde)])
+      if (!trozoX.subarray(0, rx.bytesRead).equals(trozoY.subarray(0, ry.bytesRead))) return false
+    }
+    return true
+  } finally {
+    await Promise.all([x.close(), y.close()])
+  }
+}
+
 /**
  * Revisa el resultado por su cuenta: que exista y se abra, cuánto dura y mide, y saca
  * fotogramas para que el usuario lo vea. Copia el final a `salidas/` con su versión.
@@ -1146,7 +1167,7 @@ export async function revisarYPublicar(
   }
   // El mismo archivo que la versión actual, byte por byte: no es una versión nueva.
   const anterior = c.agente?.resultado ? join(carpeta, c.agente.resultado.archivo) : ''
-  if (anterior && esArchivo(anterior) && statSync(anterior).size === statSync(hallado.ruta).size && readFileSync(anterior).equals(readFileSync(hallado.ruta))) {
+  if (anterior && esArchivo(anterior) && (await archivosIguales(anterior, hallado.ruta))) {
     return { problemas: [], igual: true }
   }
   const ext = extname(hallado.ruta).toLowerCase()

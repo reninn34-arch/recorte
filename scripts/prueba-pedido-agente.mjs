@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { esPedidoVago, OPCIONES_QUE_CAMBIAR, ultimoPedidoDelUsuario } from '../src/shared/modoagente.ts'
 
-for (const t of ['edita mejor ese video no me gusta la edicion', 'No me gusta', 'está muy feo', 'mejóralo', 'edita mejor', 'cámbialo']) {
+for (const t of ['edita mejor ese video no me gusta la edicion', 'No me gusta', 'está muy feo', 'mejóralo', 'edita mejor', 'cámbialo', 'no me gusta, al final quedó feo']) {
   assert.equal(esPedidoVago(t), true, `debía preguntar: ${t}`)
 }
 for (const t of [
@@ -27,4 +27,5 @@ assert.equal(
   ]),
   'cambia el título'
 )
+assert.equal(ultimoPedidoDelUsuario([{ rol: 'usuario', texto: 'Seguir donde iba, pero usa verde' }]), 'Seguir donde iba, pero usa verde')
 console.log('Pedido del agente: bien')

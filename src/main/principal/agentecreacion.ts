@@ -4,7 +4,7 @@ import { cpSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'n
 import { join } from 'node:path'
 import { type Creacion, MAX_CLIPS_VEO, type MensajeCreacion } from '../../shared/creacion'
 import { estiloPorId } from '../../shared/estilos'
-import { clipsDelPlan, esAprobacion, esPedidoVago, MAX_CLIPS_GUION, OPCIONES_QUE_CAMBIAR, pasoAnunciado, PREGUNTA_QUE_CAMBIAR } from '../../shared/modoagente'
+import { clipsDelPlan, esAprobacion, esPedidoVago, MAX_CLIPS_GUION, OPCIONES_QUE_CAMBIAR, pasoAnunciado, PREGUNTA_QUE_CAMBIAR, ultimoPedidoDelUsuario } from '../../shared/modoagente'
 import { bloqueRetoques } from '../../shared/retoques'
 import { estadoFlow, pedirFlow } from '../flow'
 import { empezarTrabajo, esParado, pararTrabajo, terminarTrabajo } from '../ia'
@@ -295,7 +295,9 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
       if (revisado.igual) {
         delete c.agente.pausa
         c.fase = 'listo'
-        c.mensajes.push(mensaje('agente', `El video salió idéntico a la versión ${c.version}, así que no lo guardé como versión nueva. Dime qué quieres que cambie (ritmo, letras, colores, sonidos u orden) y lo rehago.`, true))
+        // La vigente puede no ser la última (si volvió a una anterior).
+        const vigente = c.versiones?.find((v) => v.archivo === c.agente?.resultado?.archivo)?.n ?? c.version
+        c.mensajes.push(mensaje('agente', `El video salió idéntico a la versión ${vigente}, así que no lo guardé como versión nueva. Dime qué quieres que cambie (ritmo, letras, colores, sonidos u orden) y lo rehago.`, true))
         return
       }
       if (!revisado.resultado) throw new Error(revisado.problemas.join(' '))
@@ -377,7 +379,11 @@ export function registrarAgenteCreacion(): void {
       const yaPregunte = [...c.mensajes].reverse().find((m) => m.rol === 'agente')?.texto === PREGUNTA_QUE_CAMBIAR
       if (texto && c.agente?.resultado && !yaPregunte && esPedidoVago(texto)) {
         c.mensajes.push({ ...mensaje('agente', PREGUNTA_QUE_CAMBIAR), propuestas: OPCIONES_QUE_CAMBIAR })
-      } else await hacerConAgente(c, senal, texto)
+      } else {
+        // Si contesta a la pregunta, el agente recibe también la queja que la provocó (no la vio).
+        const queja = texto && yaPregunte ? ultimoPedidoDelUsuario(c.mensajes.slice(0, -1)) : ''
+        await hacerConAgente(c, senal, queja ? `${queja}. Aclaración: ${texto}` : texto)
+      }
       enviarProgreso({ id: c.id, fase: 'creacion', pct: 1, texto: 'Listo' })
       return creaciones.guardar(c)
     })
