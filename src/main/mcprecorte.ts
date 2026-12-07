@@ -484,7 +484,9 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         try {
           // Los subtítulos animados al día, como en la exportación de verdad (si no, la revisión mostraría texto plano).
           const alDia = ctx.subtitulos && tl.subtitulosHF ? await ctx.subtitulos(p.id, tl).catch(() => tl) : tl
-          const r = await exportarTimeline(p, conSubtitulosAnimados(alDia), ctx.proyectos.carpeta(p.id), { formato: 'original', subtitulos: false, resolucion: '720', calidad: 'ligera' }, () => {}, tmp)
+          // Si se animaron subtítulos, el medio nuevo está en la biblioteca guardada: se vuelve a abrir el proyecto para verlo.
+          const pAlDia = alDia === tl ? p : (ctx.proyectos.abrir(p.id) ?? p)
+          const r = await exportarTimeline(pAlDia, conSubtitulosAnimados(alDia), ctx.proyectos.carpeta(p.id), { formato: 'original', subtitulos: false, resolucion: '720', calidad: 'ligera' }, () => {}, tmp)
           if (!r.ok || !r.output) return fallo(r.error ?? 'No pude exportar el video para revisarlo.')
           const paso = total / n
           const horizontal = (p.source.width || 1920) >= (p.source.height || 1080)

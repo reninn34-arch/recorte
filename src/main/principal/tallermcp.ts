@@ -48,7 +48,21 @@ export interface ResultadoAnimacionLibre {
 }
 
 /** Guarda (o cambia) una animación propia, la renderiza para el proyecto y devuelve una hoja de cuadros para mirarla. */
-export async function crearAnimacionLibre(proyectoId: string, entrada: { id?: string; html: string; ficha: unknown }): Promise<ResultadoAnimacionLibre> {
+export function crearAnimacionLibre(proyectoId: string, entrada: { id?: string; html: string; ficha: unknown }): Promise<ResultadoAnimacionLibre> {
+  // Dos llamadas sobre la misma animación no se solapan: si una falla y restaura lo de antes, no pisa lo que confirmó otra.
+  const clave = entrada.id?.trim() || '(nueva)'
+  const anterior = colaPorId.get(clave) ?? Promise.resolve()
+  const esta = anterior.then(() => crearAnimacionLibreSola(proyectoId, entrada))
+  const fin = esta.then(() => undefined, () => undefined)
+  colaPorId.set(clave, fin)
+  void fin.then(() => {
+    if (colaPorId.get(clave) === fin) colaPorId.delete(clave)
+  })
+  return esta
+}
+const colaPorId = new Map<string, Promise<void>>()
+
+async function crearAnimacionLibreSola(proyectoId: string, entrada: { id?: string; html: string; ficha: unknown }): Promise<ResultadoAnimacionLibre> {
   const proyecto = proyectos.abrir(proyectoId)
   if (!proyecto) throw new Error('El proyecto ya no existe.')
   const html = entrada.html.trim()
@@ -100,8 +114,6 @@ export async function crearAnimacionLibre(proyectoId: string, entrada: { id?: st
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'pieza.html'), html, 'utf8')
   writeFileSync(join(dir, 'pieza.json'), JSON.stringify(ficha, null, 2), 'utf8')
-  // La muestra de antes ya no es de esta pieza: se quita (la app la rehace al verla).
-  if (!esNueva) rmSync(join(dir, 'muestra.mp4'), { force: true })
   const pieza = listarPiezas().find((x) => x.id === id)
   if (!pieza) {
     restaurar()
@@ -130,6 +142,8 @@ export async function crearAnimacionLibre(proyectoId: string, entrada: { id?: st
       '-frames:v', '1', '-q:v', '4', hoja
     ])
     if (!existsSync(hoja)) throw new Error('Se animó, pero no pude sacar los cuadros para mirarla.')
+    // Ya se vio que funciona: la muestra de antes ya no es de esta pieza y se quita (si la nueva falla, se conserva la vieja).
+    if (!esNueva) rmSync(join(dir, 'muestra.mp4'), { force: true })
     return { id, nombre: String(ficha.nombre), hoja: readFileSync(hoja) }
   } catch (e) {
     // No se animó: no queda publicada (ni cambiada) una pieza que no se ha visto funcionar.
