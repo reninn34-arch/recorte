@@ -435,14 +435,25 @@ export default function App() {
   // ===== El chat de una creación del agente (en su pantalla y en el editor) =====
 
   /** Un mensaje para el agente: charla del plan, «Hazlo» o un cambio que rehace el video. */
-  function pedirAlAgente(texto: string) {
-    if (!creacion || trabajandoCreacion) return
-    const c = creacion
+  async function pedirAlAgente(pedido: string, adjuntos: string[] = []): Promise<boolean> {
+    if (!creacion || trabajandoCreacion) return false
+    let c = creacion
     const id = c.id
+    let texto = pedido
+    if (adjuntos.length) {
+      // El material entra primero y el mensaje dice cuál es, para que el agente lo mire.
+      const antes = c.adjuntos.length
+      const nueva = await adjuntar(id, adjuntos, true)
+      if (!nueva) return false
+      c = nueva
+      const nuevos = nueva.adjuntos.slice(antes).map((a) => a.archivo.replace(/^trabajo\//, ''))
+      if (nuevos.length) texto = `${pedido}\n\nAdjunté material nuevo (míralo): ${nuevos.join(', ')}`
+    }
     setCreacion(conPedido(c, texto))
     if (c.agente?.resultado) void pasoCreacion(id, () => window.recorte.agenteHacer(id, texto))
     else if (c.agente?.plan && esAprobacion(texto)) void pasoCreacion(id, () => window.recorte.agenteHacer(id, texto))
     else void pasoCreacion(id, () => window.recorte.agentePlan(id, texto))
+    return true
   }
 
   function hazloAgente() {
@@ -483,15 +494,16 @@ export default function App() {
     }
   }
 
-  async function adjuntarACreacion(rutas: string[]) {
-    if (!creacion) return
+  async function adjuntar(id: string, rutas: string[], sinMensaje: boolean): Promise<Creacion | null> {
     try {
       setAviso('Añadiendo tu material…')
-      const nueva = await window.recorte.creacionAdjuntar(creacion.id, rutas)
+      const nueva = await window.recorte.creacionAdjuntar(id, rutas, sinMensaje)
       setCreacion((c) => (c && c.id === nueva.id ? nueva : c))
       setAviso(null)
+      return nueva
     } catch (error) {
       setAviso(mensajeDe(error))
+      return null
     }
   }
 
@@ -520,11 +532,11 @@ export default function App() {
         onSeguir={seguirAgente}
         onParar={() => void window.recorte.creacionParar(c.id)}
         onAjustar={(a) => void ajustarCreacion(a)}
-        onAdjuntar={(r) => void adjuntarACreacion(r)}
+        onAdjuntar={async (r) => Boolean(await adjuntar(c.id, r, false))}
         onAnotar={anotarEnCreacion}
         onConectar={() => setVista('inicio')}
         editor={editor}
-        onNuevoVideo={c.modo === 'agente' ? (texto) => void otroVideoAsi(c, texto) : undefined}
+        onNuevoVideo={c.modo === 'agente' ? (texto, adjuntos) => otroVideoAsi(c, texto, adjuntos) : undefined}
       />
     )
   }
@@ -534,16 +546,20 @@ export default function App() {
   const delHilo = (c: Creacion) => creaciones.filter((x) => hiloDe(x) === hiloDe(c)).sort((a, b) => a.createdAt - b.createdAt)
 
   /** «Otro video así» en la misma conversación: una creación nueva con el mismo estilo (y lo hablado), y su plan. */
-  async function otroVideoAsi(c: Creacion, texto: string) {
-    if (trabajandoCreacion) return
+  async function otroVideoAsi(c: Creacion, texto: string, adjuntos: string[]): Promise<boolean> {
+    if (trabajandoCreacion) return false
     try {
       const nueva = await window.recorte.creacionOtroAsi(c.id, texto)
+      // Su material entra en el video NUEVO, antes de que el agente haga el plan.
+      const conMaterial = adjuntos.length ? await window.recorte.creacionAdjuntar(nueva.id, adjuntos, true) : nueva
       setCreaciones(await window.recorte.creacionesListar().catch(() => creaciones))
-      setCreacion(nueva)
+      setCreacion(conMaterial)
       setVista('estudio')
       void pasoCreacion(nueva.id, () => window.recorte.agentePlan(nueva.id))
+      return true
     } catch (error) {
       setAviso(`No pude empezar el video nuevo: ${mensajeDe(error)}`)
+      return false
     }
   }
 

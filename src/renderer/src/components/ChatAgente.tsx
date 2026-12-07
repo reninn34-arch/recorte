@@ -406,10 +406,14 @@ export function ChatAgente({
               creacion: proyecto.chatAjustes ?? {},
               ocupado: pensando !== null,
               onParar: parar,
-              onEnviar: (t) => void enviar(t),
+              onEnviar: async (t, adjuntos) => {
+                // El material entra a la media del proyecto al enviar, no antes.
+                if (adjuntos.length && !(await window.recorte.agregarRutasProyecto(proyectoId, adjuntos).catch(() => null))) return false
+                const nombres = adjuntos.map((r) => r.split(/[\\/]/).pop()).join(', ')
+                if (t) void enviar(adjuntos.length ? `${t}\n\nAñadí a la media del proyecto: ${nombres}` : t)
+                return true
+              },
               onAjustar: (a) => onAjustesChat(proyectoId, a),
-              onAdjuntar: (rutas) =>
-                void window.recorte.agregarRutasProyecto(proyectoId, rutas).catch(() => null),
               placeholder: 'Pídele un cambio… (Enter envía)'
             }}
           />

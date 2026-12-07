@@ -92,7 +92,7 @@ export function registrarChatCreacion(): void {
     return creaciones.guardar(c)
   })
   /** Más material desde el «+» del chat: entra a trabajo/entrada y el vistazo se rehace. */
-  ipcMain.handle('creacion:adjuntar', async (_evento, id: unknown, rutas: unknown) => {
+  ipcMain.handle('creacion:adjuntar', async (_evento, id: unknown, rutas: unknown, sinMensaje: unknown) => {
     const c = typeof id === 'string' ? creaciones.get(id) : null
     if (!c) throw new Error('Esa creación ya no existe.')
     if (creandoAhora.has(c.id)) throw new Error('Espera a que el agente termine (o páralo) para añadir archivos.')
@@ -107,7 +107,8 @@ export function registrarChatCreacion(): void {
       // El vistazo (miniaturas, fotogramas) se vuelve a preparar con lo nuevo.
       rmSync(join(carpeta, 'trabajo', 'vistazo'), { recursive: true, force: true })
       const nombres = nuevos.map((a) => a.nombre)
-      if (nombres.length) {
+      // Si viaja con un mensaje del usuario, ese mensaje ya lo cuenta.
+      if (nombres.length && sinMensaje !== true) {
         c.mensajes.push(mensaje('usuario', `Añadí ${nombres.length === 1 ? 'un archivo' : `${nombres.length} archivos`}: ${nombres.slice(0, 8).join(', ')}${nombres.length > 8 ? '…' : ''}`))
       }
       if (descartados.length) c.mensajes.push(mensaje('agente', `No pude usar: ${descartados.join('; ')}.`, true))

@@ -4,7 +4,7 @@ import { cpSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'n
 import { join } from 'node:path'
 import { type Creacion, MAX_CLIPS_VEO, type MensajeCreacion } from '../../shared/creacion'
 import { estiloPorId } from '../../shared/estilos'
-import { clipsDelPlan, esAprobacion, esPedidoVago, MAX_CLIPS_GUION, OPCIONES_QUE_CAMBIAR, pasoAnunciado, PREGUNTA_QUE_CAMBIAR, ultimoPedidoDelUsuario } from '../../shared/modoagente'
+import { clipsDelPlan, esAprobacion, esPedidoVago, MAX_CLIPS_GUION, OPCIONES_QUE_CAMBIAR, pasoAnunciado, PASOS_CAMBIO, pasosAnunciados, PREGUNTA_QUE_CAMBIAR, ultimoPedidoDelUsuario } from '../../shared/modoagente'
 import { bloqueRetoques } from '../../shared/retoques'
 import { estadoFlow, pedirFlow } from '../flow'
 import { empezarTrabajo, esParado, pararTrabajo, terminarTrabajo } from '../ia'
@@ -64,7 +64,13 @@ const avisarAgente = (c: Creacion, linea: string, pct: number) => {
   if (!c.agente) c.agente = { registro: [], rondas: 0 }
   anotar(c.agente, linea)
   // «PASO 3: …»: el agente anuncia cada paso del plan y el chat lo marca (nunca hacia atrás).
-  const paso = c.fase === 'video' && c.agente.plan ? pasoAnunciado(linea, c.agente.plan.pasos.length) : null
+  const lista = c.fase === 'video' ? pasosAnunciados(linea) : null
+  if (lista) {
+    c.agente.pasos = lista
+    delete c.agente.paso
+  }
+  const total = c.agente.pasos?.length ?? 0
+  const paso = c.fase === 'video' && total ? pasoAnunciado(linea, total) : null
   if (paso && paso > (c.agente.paso ?? 0)) c.agente.paso = paso
   enviarProgreso({
     id: c.id,
@@ -73,7 +79,7 @@ const avisarAgente = (c: Creacion, linea: string, pct: number) => {
     texto: linea.slice(0, 140),
     registro: c.agente.registro.slice(-10),
     ...(c.agente.paso ? { paso: c.agente.paso } : {}),
-    ...(c.fase === 'video' && c.agente.plan?.pasos.length ? { pasos: c.agente.plan.pasos } : {})
+    ...(c.fase === 'video' && total ? { pasos: c.agente.pasos } : {})
   })
 }
 /** Una frase con la voz de Gemini del usuario (su clave de AI Studio o su cuenta de Google). */
@@ -234,7 +240,11 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
     c.fase = 'video'
     if (!c.agente) c.agente = { registro: [], rondas: 0 }
     c.agente.registro = []
-    delete c.agente.paso
+    // Al seguir tras una pausa, lo ya marcado se queda (aunque siga otro agente).
+    if (!seguir) {
+      delete c.agente.paso
+      c.agente.pasos = c.agente.resultado && texto && !esAprobacion(texto) ? [...PASOS_CAMBIO] : c.agente.plan?.pasos
+    }
     creaciones.guardar(c)
     const carpeta = creaciones.carpeta(c.id)
     const base = await configParaTarea(c.tareas?.video)
@@ -276,6 +286,8 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
         if (esParado(e) || !archivoEntregado(carpeta, desde)) throw e
         avisarAgente(c, `El agente terminó con un aviso (${textoError(e).slice(0, 120)}), pero dejó su entrega`, 0.93)
       }
+      // El último paso («revisar y entregar») es este, lo anuncie el agente o no.
+      if (c.agente.pasos?.length) c.agente.paso = c.agente.pasos.length
       avisarAgente(c, 'Recorte revisa la entrega', 0.95)
       // Solo vale lo que el agente escribió en esta ronda (nunca el video anterior).
       let revisado = await revisarYPublicar(c, carpeta, c.version + 1, desde, (l) => avisarAgente(c, l, 0.96))
@@ -315,7 +327,7 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
         revisado.resultado.resumen = dicho.replace(/```[\s\S]*?```/g, '').replace(/\s+/g, ' ').trim().slice(0, 900) || 'Listo.'
       }
       // Entregado: todos los pasos del plan quedan hechos (aunque no los anunciara uno a uno).
-      if (c.agente.plan?.pasos.length) c.agente.paso = c.agente.plan.pasos.length
+      if (c.agente.pasos?.length) c.agente.paso = c.agente.pasos.length
       c.agente.resultado = revisado.resultado
       // Cada entrega queda en el historial: se puede volver a ella o aprobarla.
       c.versiones = [
@@ -335,6 +347,8 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
       c.mensajes.push({
         ...mensaje('agente', revisado.resultado.resumen || (copia ? 'Listo: tu video está en tu carpeta de videos.' : 'Listo.')),
         ...(comprobado.length ? { comprobado } : {}),
+        // Los pasos quedan marcados en la entrega.
+        ...(c.agente.pasos?.length ? { pasos: [...c.agente.pasos] } : {}),
         propuestas: []
       })
       // Si parte de la narración no se pudo generar (casi siempre, la cuota diaria de voz), el video se entrega igual,
@@ -364,7 +378,7 @@ export function registrarAgenteCreacion(): void {
   carpetaEstilos = join(app.getPath('userData'), 'estilos')
   ipcMain.handle('agente:plan', (_evento, id: unknown, pedido: unknown) =>
     conCreacion(id, async (c, senal) => {
-      const texto = typeof pedido === 'string' && pedido.trim() ? pedido.trim().slice(0, 2000) : undefined
+      const texto = typeof pedido === 'string' && pedido.trim() ? pedido.trim().slice(0, 8000) : undefined
       if (texto) c.mensajes.push(mensaje('usuario', texto))
       await charlaConAgente(c, senal)
       enviarProgreso({ id: c.id, fase: 'creacion', pct: 1, texto: 'Listo' })
@@ -373,7 +387,7 @@ export function registrarAgenteCreacion(): void {
   )
   ipcMain.handle('agente:hacer', (_evento, id: unknown, pedido: unknown) =>
     conCreacion(id, async (c, senal) => {
-      const texto = typeof pedido === 'string' && pedido.trim() ? pedido.trim().slice(0, 2000) : undefined
+      const texto = typeof pedido === 'string' && pedido.trim() ? pedido.trim().slice(0, 8000) : undefined
       if (texto) c.mensajes.push(mensaje('usuario', texto))
       // Una queja sin decir qué cambiar: se pregunta una vez antes de llamar al agente (no gasta nada).
       const yaPregunte = [...c.mensajes].reverse().find((m) => m.rol === 'agente')?.texto === PREGUNTA_QUE_CAMBIAR

@@ -316,6 +316,23 @@ No hay duración por defecto: NO recortes a 30 s (ni a ninguna cifra) si el usua
   grabados de Recorte (\`kit.py sonidos\`) o los suyos: **nunca sintetices ni inventes un efecto** con código (sonaban
   falsos), ni pongas un «pop» o un «whoosh» por costumbre en cada rótulo o corte. Los íconos que hagan falta, hazlos tú.
 
+## Reels y promos cortas: que se vea de editor, no un pase de diapositivas
+Fotos con zoom lento, un velo de color y un nombre debajo, todas igual, NO es una edición. Antes de armar, escribe en
+notas.md la escaleta (qué pasa en cada segundo) y cumple esto:
+- **Gancho en el primer segundo y medio**: movimiento y la frase más atractiva, no el logo.
+- **Ritmo que cambia**: bloques (gancho, desfile, detalle, conjunto, cierre) con duraciones distintas; ráfagas de
+  0,4–0,8 s con corte seco y planos largos donde hay algo que mirar. Con música, cada corte en su golpe (\`kit.py golpes\`).
+- **Composiciones distintas**: no repitas el mismo encuadre y rótulo. Alterna detalle muy cerca y plano entero, dos o
+  tres productos en collage o en columnas, el producto recortado sobre un fondo de color de la marca (\`kit.py recortar\`
+  o capas), texto grande detrás del producto, y el video real del usuario intercalado, no solo al principio.
+- **El texto es parte del diseño**: cambia tamaño y sitio según la imagen, entra por palabras o con movimiento, y una
+  jerarquía clara (una palabra grande, lo demás pequeño). Mira buscar_letra / las letras del kit.
+- **Movimiento con intención**: empujes rápidos al empezar un plano, paneos que continúan en el siguiente, y una o dos
+  transiciones con movimiento en los cambios de bloque.
+- **Sin música se siente plano**: si no la quiere, dilo en una línea y ofrece que suba la canción de moda que le guste;
+  no se la pongas sin permiso.
+- Al revisar, mira la tira de cuadros: si parecen la misma diapositiva repetida, rehazlo antes de entregar.
+
 ## Formato por defecto (salvo que el pedido diga otra cosa)
 Video ${ancho}×${alto} (${c.formato === 'horizontal' ? '16:9' : '9:16 vertical'}), 30 fps, H.264 (libx264, yuv420p, \`-movflags +faststart\`), audio AAC si hay audio.
 Con croma en H.264 4:2:0, alinea los bordes del croma a píxeles pares (el color se guarda en bloques de 2×2).
@@ -971,6 +988,8 @@ export async function pasoHacer(
   const anunciar = plan?.pasos.length
     ? `\nPara que el usuario vea cómo vas: al EMPEZAR cada paso del plan escribe una línea suelta «PASO n: lo que haces» (n del 1 al ${plan.pasos.length}, el número del paso).\n`
     : ''
+  // En un cambio, los pasos son los de ESE cambio, no los del primer plan.
+  const anunciarCambio = `\nPara que el usuario vea cómo vas: antes de empezar escribe una línea suelta «PASOS: uno | dos | tres» (de 3 a 5 pasos de ESTE cambio, de menos de 30 letras, en sus palabras; el último, revisar y entregar) y al empezar cada uno otra línea suelta «PASO n: lo que haces».\n`
   // Un cambio sobre un video ya hecho no repite el método entero: toca solo lo pedido
   // (menos tiempo y menos créditos del plan del usuario).
   const COMO_CAMBIAR = `Cómo hacer un cambio (quirúrgico, como un editor con oficio; no gastes de más):
@@ -998,7 +1017,7 @@ ${contexto(c)}
 YA HICISTE ESTA VERSIÓN: ${versionAnterior} (lo que dijiste: ${hay.resumen}). Tus archivos de trabajo (receta.json, scripts, composiciones) siguen en esta carpeta.
 
 LO QUE PIDE AHORA EL USUARIO: ${pedido}
-
+${anunciarCambio}
 ${COMO_CAMBIAR}
 Al terminar escribe resultado.json como dice el manual y termina (no dejes servidores ni procesos abiertos).`
       : `Lee AGENTS.md (tu manual) y sigue el método completo, del paso 1 al 7. Empieza por notas.md y vistazo/: no repitas lo que ya viste.
@@ -1012,7 +1031,7 @@ Cuando termines y lo hayas comprobado mirando los fotogramas, escribe resultado.
 Corrige solo eso partiendo de lo que acabas de hacer (ubícalo con \`kit/kit.py donde\`, cambia solo esas piezas y vuelve a armar a un archivo nuevo), compara el antes y el después de esos segundos y vuelve a escribir resultado.json contestando punto por punto. Termina sin dejar procesos abiertos.`
     : hay && pedido
       ? `Cambio sobre la versión que entregaste (${versionAnterior}): ${pedido}
-
+${anunciarCambio}
 ${COMO_CAMBIAR}`
       : `El usuario aprobó el plan${pedido ? ` con esto: ${pedido}` : ''}. Ahora hazlo: sigue el método de AGENTS.md del paso 2 al 7 (ya miraste los archivos y apuntaste en notas.md: no lo repitas).${anunciar}
 Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como dice el manual y termina (no dejes servidores ni previsualizaciones abiertas).`
@@ -1025,7 +1044,7 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
     const comoSeguir = `Te quedaste sin uso de tu plan a mitad de este trabajo y ya se renovó (o el usuario eligió seguir con otro agente).
 ${pendiente}SIGUE DESDE DONDE IBAS: mira lo que ya hay en esta carpeta (notas.md, tus scripts, receta.json, salida/, revision/)
 y no rehagas lo que ya está hecho. Si un render quedó a medias, vuelve a lanzarlo en primer plano y espera a que acabe.
-Termina, compruébalo mirando fotogramas, escribe resultado.json como dice el manual y termina sin dejar procesos abiertos.${anunciar}`
+Termina, compruébalo mirando fotogramas, escribe resultado.json como dice el manual y termina sin dejar procesos abiertos.${hay && pedido ? anunciarCambio : anunciar}`
     const completoSeguir = `Lee AGENTS.md (tu manual). Otro turno de trabajo (quizá de otro agente) empezó este video y se cortó porque se acabó el uso del plan.
 
 ${contexto(c)}

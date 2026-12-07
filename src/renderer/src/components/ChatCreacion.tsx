@@ -194,13 +194,14 @@ export function ChatCreacion({
   desde?: number
   progreso: ProgresoCreacion | null
   /** Un mensaje para el agente de la creación (la charla del plan o un cambio que rehace el video). */
-  onPedir: (texto: string) => void
+  onPedir: (texto: string, adjuntos?: string[]) => Promise<boolean>
   onHazlo: () => void
   /** Sigue donde iba tras quedarse sin uso del plan (con el agente que esté elegido). */
   onSeguir: () => void
   onParar: () => void
   onAjustar: (ajustes: AjustesCreacion) => void
-  onAdjuntar: (rutas: string[]) => void
+  /** Material enviado sin texto: entra a la conversación sin llamar al agente. */
+  onAdjuntar: (rutas: string[]) => Promise<boolean>
   /** Deja en la conversación los mensajes de un cambio rápido. */
   onAnotar: (mensajes: Partial<MensajeCreacion>[]) => Promise<void>
   onConectar: () => void
@@ -215,7 +216,7 @@ export function ChatCreacion({
   /** Los videos anteriores de esta conversación, arriba de todo (como lo ya hablado en un chat). */
   antes?: React.ReactNode
   /** «Otro video así»: un video nuevo en esta conversación, con el mismo estilo (el de ahora queda intacto). */
-  onNuevoVideo?: (texto: string) => void
+  onNuevoVideo?: (texto: string, adjuntos: string[]) => Promise<boolean>
 }) {
   const c = creacion
   const lista = useRef<HTMLDivElement | null>(null)
@@ -235,9 +236,15 @@ export function ChatCreacion({
     const reloj = setInterval(contar, 500)
     return () => clearInterval(reloj)
   }, [inicio])
+  // Sigue el final solo si ya estabas abajo (o acabas de escribir): si subiste a leer, no te arrastra.
+  const abajo = useRef(true)
   useEffect(() => {
+    abajo.current = true
+  }, [c.id])
+  useEffect(() => {
+    if (c.mensajes.at(-1)?.rol !== 'usuario' && !rapido && !abajo.current) return
     lista.current?.scrollTo({ top: lista.current.scrollHeight, behavior: 'smooth' })
-  }, [c.mensajes.length, trabajando, rapido, progreso?.registro?.length])
+  }, [c.id, c.mensajes, trabajando, rapido, progreso?.registro?.length])
 
   // El plan vigente es el último que dejó la charla; «Hazlo» va en ese, mientras no haya video.
   const ultimoConPlan = [...c.mensajes].reverse().find((m) => m.plan)?.id
@@ -304,13 +311,18 @@ export function ChatCreacion({
     }
   }
 
-  function enviar(texto: string) {
-    if (ocupado) return
+  async function enviar(texto: string, adjuntos: string[] = []): Promise<boolean> {
+    if (ocupado) return false
     if (hayVideo && via === 'nuevo' && onNuevoVideo) {
+      if (!texto) return false
       setVia(editor ? 'rapido' : 'agente')
-      onNuevoVideo(texto)
-    } else if (hayVideo && editor && via === 'rapido') void cambioRapido(texto)
-    else onPedir(texto)
+      return onNuevoVideo(texto, adjuntos)
+    }
+    if (!texto) return onAdjuntar(adjuntos)
+    // Con material nuevo hace falta el agente: el cambio rápido de la timeline no lo mira.
+    if (hayVideo && editor && via === 'rapido' && !adjuntos.length) void cambioRapido(texto)
+    else return onPedir(texto, adjuntos)
+    return true
   }
 
   function parar() {
@@ -344,7 +356,21 @@ export function ChatCreacion({
       </div>
       )}
 
-      <div className="chat-lista" ref={lista}>
+      <div
+        className="chat-lista"
+        ref={lista}
+        onWheel={(e) => {
+          if (e.deltaY < 0) abajo.current = false
+        }}
+        onScroll={(e) => {
+          const l = e.currentTarget
+          if (l.scrollHeight - l.scrollTop - l.clientHeight < 60) abajo.current = true
+        }}
+        onPointerDown={(e) => {
+          // Arrastrando la barra de desplazamiento también se sube a leer.
+          if (e.target === e.currentTarget) abajo.current = false
+        }}
+      >
         {antes}
         <div className="chat-msg usuario">
           <p>{c.peticion}</p>
@@ -382,6 +408,7 @@ export function ChatCreacion({
                   )}
                 </div>
               ) : null}
+              {m.pasos?.length ? <PasosPlan pasos={m.pasos} actual={m.pasos.length + 1} /> : null}
               {m.plan && (
                 <TarjetaPlan
                   plan={m.plan}
@@ -429,7 +456,7 @@ export function ChatCreacion({
                         void window.recorte.gustoSenal('eligio', t)
                         if (/^seguir donde iba/i.test(t.trim()) && c.agente?.pausa) onSeguir()
                         else if (/^haz(lo)?\b/i.test(t.trim()) && !hayVideo) onHazlo()
-                        else enviar(t)
+                        else void enviar(t)
                       }}
                     >
                       {t}
@@ -514,6 +541,8 @@ export function ChatCreacion({
           </div>
         )}
         <CajaCrear
+          // Cada conversación, su caja: lo escrito y lo adjuntado no se pasan a otra.
+          key={c.id}
           agentes={agentes}
           creando={false}
           estilo={c.estilo}
@@ -524,7 +553,6 @@ export function ChatCreacion({
             onParar: parar,
             onEnviar: enviar,
             onAjustar,
-            onAdjuntar,
             placeholder: hayVideo
               ? via === 'nuevo'
                 ? 'De qué trata el video nuevo… (mismo estilo que este)'

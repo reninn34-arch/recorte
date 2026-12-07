@@ -86,17 +86,17 @@ function Opcion({ elegida, onClick, children, nota }: { elegida: boolean; onClic
 
 /**
  * La caja dentro del chat de una creación: las mismas herramientas, pero cada cambio vale
- * para el siguiente turno del agente (se guarda al elegirlo), el «+» añade material al
- * momento y, mientras el agente trabaja, el botón de enviar es el de parar.
+ * para el siguiente turno del agente (se guarda al elegirlo), el material del «+» se queda en
+ * la caja hasta enviar el mensaje (viaja con él) y, mientras el agente trabaja, el botón de enviar es el de parar.
  */
 export interface CajaEnChat {
   /** Lo elegido hasta ahora: el de una conversación o el del chat de un proyecto del editor. */
   creacion: AjustesCreacion
   ocupado: boolean
   onParar: () => void
-  onEnviar: (texto: string) => void
+  /** `adjuntos`: lo que añadió con el «+», soltando o pegando; false si no se pudo enviar (se queda en la caja). */
+  onEnviar: (texto: string, adjuntos: string[]) => void | Promise<boolean | void>
   onAjustar: (ajustes: AjustesCreacion) => void
-  onAdjuntar: (rutas: string[]) => void
   placeholder?: string
 }
 
@@ -228,11 +228,7 @@ export function CajaCrear({
 
   async function adjuntar() {
     const rutas = await window.recorte.elegirAdjuntos()
-    if (chat) {
-      if (rutas.length) chat.onAdjuntar(rutas)
-      return
-    }
-    if (rutas.length) setAdjuntos((a) => [...a, ...rutas.filter((r) => !a.includes(r))].slice(0, 12))
+    if (rutas.length) setAdjuntos((a) => [...a, ...rutas.filter((r) => !a.includes(r))].slice(0, 40))
   }
 
   // Archivos soltados o pegados en la caja (fotos, videos, audios, .zip o carpetas): entran como adjuntos.
@@ -240,23 +236,15 @@ export function CajaCrear({
   function adjuntarArchivos(archivos: File[]) {
     const rutas = archivos.map((f) => window.recorte.rutaDeArchivo(f)).filter((r): r is string => Boolean(r))
     if (!rutas.length) return
-    if (chat) {
-      chat.onAdjuntar(rutas)
-      return
-    }
     // Una carpeta llega como un archivo sin tipo ni extensión: se marca para verla como carpeta.
     const sinExtension = archivos.filter((f) => !f.type && !/\.[a-z0-9]{2,5}$/i.test(f.name)).map((f) => window.recorte.rutaDeArchivo(f))
     setCarpetas((c) => [...c, ...sinExtension.filter((r): r is string => Boolean(r) && !c.includes(r!))])
-    setAdjuntos((a) => [...a, ...rutas.filter((r) => !a.includes(r))].slice(0, 12))
+    setAdjuntos((a) => [...a, ...rutas.filter((r) => !a.includes(r))].slice(0, 40))
   }
 
   async function elegirCarpeta() {
     const ruta = await window.recorte.elegirCarpeta()
     if (!ruta) return
-    if (chat) {
-      chat.onAdjuntar([ruta])
-      return
-    }
     setCarpetas((c) => (c.includes(ruta) ? c : [...c, ruta]))
     setAdjuntos((a) => (a.includes(ruta) ? a : [...a, ruta]))
   }
@@ -303,9 +291,17 @@ export function CajaCrear({
 
   function enviar() {
     if (chat) {
-      if (!peticion.trim() || chat.ocupado) return
-      chat.onEnviar(peticion.trim())
+      if ((!peticion.trim() && !adjuntos.length) || chat.ocupado) return
+      const [texto, rutas, deCarpeta] = [peticion.trim(), adjuntos, carpetas]
       setPeticion('')
+      setAdjuntos([])
+      setCarpetas([])
+      void Promise.resolve(chat.onEnviar(texto, rutas)).then((ok) => {
+        if (ok !== false) return
+        setPeticion((p) => p || texto)
+        setAdjuntos((a) => (a.length ? a : rutas))
+        setCarpetas((c) => (c.length ? c : deCarpeta))
+      })
       return
     }
     if (!onCrear || !enAgente) return
@@ -601,7 +597,7 @@ export function CajaCrear({
               type="button"
               className="cc-enviar"
               onClick={enviar}
-              disabled={creando || !agentes.listo || (chat ? !peticion.trim() : !enAgente)}
+              disabled={creando || !agentes.listo || (chat ? !peticion.trim() && !adjuntos.length : !enAgente)}
               title={!agentes.listo || (!chat && !enAgente) ? 'Conecta un agente primero' : chat ? 'Enviar (Enter)' : 'Crear (Enter)'}
               aria-label={chat ? 'Enviar' : 'Crear'}
             >
