@@ -39,7 +39,7 @@ const limpio = (s: string) =>
     .replace(/^-+|-+$/g, '')
     .slice(0, 32) || 'animacion'
 
-const GUIA = `# Cómo se hace una animación de Recorte
+export const GUIA = `# Cómo se hace una animación de Recorte
 
 Eres un diseñador de motion graphics. Haces UNA pieza animada (un título, un rótulo, un contador, una transición, un
 cierre, unos subtítulos con estilo…) que Recorte pone encima de un video como una capa con fondo TRANSPARENTE. Se dibuja

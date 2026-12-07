@@ -24,6 +24,7 @@ import { ingerir } from './ingesta'
 import { seguirCreacion } from './pausasagente'
 import { animarPieza, dibujarGraficoEn, subtitulosListos } from './piezasgraficos'
 import { transcribirProyecto } from './proyectoseditor'
+import { crearAnimacionLibre, guiaAnimacionLibre } from './tallermcp'
 import { usoAhora } from './usoagentes'
 
 /** Lo que atiende a los agentes de fuera: Recorte por MCP y el servidor de los gráficos (y del armado) del kit. */
@@ -91,6 +92,7 @@ export function registrarServidores(): void {
       cargarLut: (id, ruta) => copiarLut(id, ruta)
     },
     piezas: { listar: listarPiezas, animar: animarPieza },
+    taller: { guia: guiaAnimacionLibre, crear: crearAnimacionLibre },
     dibujarGrafico: (id, g, letras) => dibujarGraficoEn(id, g, letras),
     subtitulos: (id, tl) => subtitulosListos(id, tl),
     persona: async (id, tl, clip) => {

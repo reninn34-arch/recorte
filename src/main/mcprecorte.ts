@@ -3,7 +3,8 @@ import { randomBytes } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, extname, join } from 'node:path'
-import { aplicarOperaciones, describirTimelineParaAgente, OPERACIONES_DOC, validarOperaciones, type OperacionTL } from '../shared/chat'
+import { aplicarOperaciones, describirTimelineParaAgente, SECCIONES_TIMELINE, validarOperaciones, type OperacionTL, type SeccionTimeline } from '../shared/chat'
+import { indiceTemas, temaDeOp, textoTema, TEMAS_VALIDOS } from '../shared/manualops'
 import type { EstadoUso, OpcionesExport, RenderResultado, TranscripcionResultado } from '../shared/api'
 import { COSTO_CLIP, ID_SEGURO, MAX_CLIPS_VEO, textoMuestra, VOCES_GEMINI, type Creacion, type PeticionCreacion } from '../shared/creacion'
 import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, MODELO_EDITAR_VIDEO, MODELOS_IMAGEN, modelosVideoVigentes, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
@@ -26,7 +27,7 @@ import { rutaScriptPython } from './transcribir'
 import { arreglarVoz, revisarAudio } from './revisaraudio'
 import { NOMBRE_PROBLEMA } from '../shared/audio'
 import type { PiezaAnimada, ValoresPieza } from '../shared/piezas'
-import type { HerramientaMcp, ResultadoHerramienta } from './mcp'
+import type { HerramientaMcp, ResultadoHerramienta, SesionMcp } from './mcp'
 import type { Proyectos } from './proyectos'
 
 /**
@@ -82,6 +83,11 @@ export interface ContextoMcp {
     listar: () => PiezaAnimada[]
     animar: (id: string, pieza: string, valores: ValoresPieza, duracion: number) => Promise<{ project: Project; medio: string; duracion: number }>
   }
+  /** Animaciones y gráficos libres: el agente escribe la pieza (HTML/CSS/SVG/GSAP) y Recorte la dibuja y se la muestra. */
+  taller?: {
+    guia: () => string
+    crear: (id: string, entrada: { id?: string; html: string; ficha: unknown }) => Promise<{ id: string; nombre: string; hoja: Buffer }>
+  }
   /** Anima una imagen de la biblioteca (respirar, balanceo, ondear, flotar, humo): la animación como medio nuevo. */
   animarImagen: (id: string, medio: string, tipo: string) => Promise<{ project: Project; medio: string; escala: number; avisos?: string[] }>
   // ===== Crear por MCP (6.3) =====
@@ -124,6 +130,10 @@ export const INSTRUCCIONES_MCP = `Recorte es un editor de video de escritorio qu
 Con estas herramientas ves y editas sus proyectos: lo que cambias aparece al momento en su editor,
 y el usuario lo puede retocar a mano o deshacerlo con Ctrl+Z. Empieza con listar_proyectos y
 ver_proyecto; usa ver_cuadro para mirar cómo queda un momento antes y después de cambiarlo.
+Para editar con editar_timeline, lee antes los temas que vas a usar con ayuda_operaciones (una vez; sin leerlos no cambia nada).
+Con ver_proyecto pide solo la parte que necesitas volver a mirar («secciones»). Antes de entregar, revisa el resultado con revisar_video
+y corrige lo que se vea mal. Si Recorte no trae lo que hace falta (una animación o un gráfico propio), créalo con crear_animacion.
+Lo que el usuario pida manda siempre sobre cualquier consejo de estilo (ayuda_operaciones, tema «estilo»).
 Exportar escribe un MP4 (o solo el audio) en su carpeta de Videos, con las opciones del panel de exportar. Habla con el usuario en español.
 Antes de editar material del usuario, o si pide «edítalo como este video», usa analizar_video: separa
 el video en tomas y dice cómo es cada una (cámara, encuadre, origen, fallos, ritmo de la música).
@@ -142,6 +152,24 @@ function timelineDe(p: Project): Timeline {
 
 function nombresDe(p: Project): Record<string, string> {
   return Object.fromEntries((p.medios ?? []).map((m) => [m.id, `${m.tipo === 'imagen' ? 'imagen' : 'video'} «${m.nombre}»`]))
+}
+
+/**
+ * Una copia más liviana de una imagen (hasta `ancho` px de ancho, JPG 85 %) al lado de la original, para mandarla al agente.
+ * Si ya es chica o no se puede achicar, la misma. Se guarda: la próxima vez no se rehace.
+ */
+function imagenLiviana(ruta: string, ancho: number): string {
+  try {
+    if (statSync(ruta).size < 180_000) return ruta
+    const chica = ruta.replace(/\.jpe?g$/i, `.${ancho}.jpg`)
+    if (chica === ruta) return ruta
+    if (!existsSync(chica) || statSync(chica).mtimeMs < statSync(ruta).mtimeMs) {
+      spawnSync(rutaFfmpeg(), ['-v', 'error', '-y', '-i', ruta, '-vf', `scale='min(${ancho},iw)':-2`, '-q:v', '4', chica])
+    }
+    return existsSync(chica) && statSync(chica).size < statSync(ruta).size ? chica : ruta
+  } catch {
+    return ruta
+  }
 }
 
 const ok = (texto: string): ResultadoHerramienta => ({ texto })
@@ -187,6 +215,34 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
   }
 
   const proyectoArg = { type: 'string', description: 'El id del proyecto o su nombre.' }
+
+  /**
+   * Los temas del manual de editar_timeline que cada agente ya leyó. Se recuerdan por cliente durante una hora (un agente que
+   * retoma su conversación abre otra sesión MCP: no hace falta que vuelva a leer lo que ya leyó).
+   */
+  const leidos = new Map<string, Map<string, number>>()
+  const HORA = 60 * 60_000
+  const temasLeidos = (sesion: SesionMcp): Map<string, number> => {
+    let m = leidos.get(sesion.cliente)
+    if (!m) leidos.set(sesion.cliente, (m = new Map()))
+    for (const [t, cuando] of m) if (Date.now() - cuando > HORA) m.delete(t)
+    return m
+  }
+  const marcarLeidos = (sesion: SesionMcp, temas: string[]): void => {
+    const m = temasLeidos(sesion)
+    for (const t of temas) m.set(t, Date.now())
+  }
+  /** Los temas que necesitan las operaciones que mandó y todavía no leyó (las desconocidas las rechaza la validación). */
+  const temasSinLeer = (sesion: SesionMcp, operaciones: unknown): string[] => {
+    if (opciones.interna || !Array.isArray(operaciones)) return []
+    const leidosYa = temasLeidos(sesion)
+    const faltan = new Set<string>()
+    for (const o of operaciones) {
+      const tema = o && typeof o === 'object' ? temaDeOp(String((o as { op?: unknown }).op ?? '')) : undefined
+      if (tema && !leidosYa.has(tema)) faltan.add(tema)
+    }
+    return [...faltan]
+  }
 
   /**
    * Lo que gasta créditos o cuota pide permiso: la primera llamada devuelve el costo y un código;
@@ -316,11 +372,25 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       descripcion:
         'Todo lo que tiene un proyecto: sus pistas (clips, rótulos, capas encima, narración, sonidos, música) con sus tiempos, ' +
         'los medios de su biblioteca con su id y lo que se dice en el video (si está transcrito).',
-      esquema: { type: 'object', properties: { proyecto: proyectoArg }, required: ['proyecto'] },
+      esquema: {
+        type: 'object',
+        properties: {
+          proyecto: proyectoArg,
+          secciones: {
+            type: 'array',
+            items: { type: 'string', enum: SECCIONES_TIMELINE },
+            description:
+              'Solo esas partes (clips, textos, capas, sonido, medios, voz). Sin ella, todo. Para volver a mirar lo que cambiaste, pide solo esa parte (así no relees la transcripción); ' +
+              'con «capas» ves el diseño completo de los gráficos.'
+          }
+        },
+        required: ['proyecto']
+      },
       soloLee: true,
       correr: async (args) => {
         const p = buscar(args.proyecto)
         const tl = timelineDe(p)
+        const secciones = Array.isArray(args.secciones) ? (args.secciones.filter((x) => SECCIONES_TIMELINE.includes(x as SeccionTimeline)) as SeccionTimeline[]) : []
         const cabeza = [
           `Proyecto «${p.name}» (id ${p.id}). Video principal: ${p.source.name}, ${p.source.width}×${p.source.height}.`,
           p.medios?.length ? `Biblioteca: ${p.medios.map((m) => `${m.id} = ${m.tipo} «${m.nombre}»${m.tipo === 'video' ? ` (${m.duracion.toFixed(1)} s)` : ''}`).join('; ')}.` : 'Biblioteca: solo el video principal.',
@@ -328,7 +398,13 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           ...(ctx.donde?.(p.id) ? [`Dónde está el usuario en el editor ahora: ${ctx.donde(p.id)}. Si dice «esto», «aquí» o «este clip», es eso.`] : []),
           ''
         ]
-        return ok(cabeza.join('\n') + describirTimelineParaAgente(tl, p.transcript, p.source.duration, 60_000, nombresDe(p)))
+        // La primera vista va completa pero sin el JSON entero de cada gráfico; con «secciones» solo lo pedido (y «capas» completo).
+        const conSecciones = secciones.length > 0
+        const cuerpo = describirTimelineParaAgente(tl, p.transcript, p.source.duration, 40_000, nombresDe(p), {
+          compacto: !secciones.includes('capas'),
+          ...(conSecciones ? { secciones } : {})
+        })
+        return ok((conSecciones ? cabeza.slice(0, 1).join('\n') + '\n' : cabeza.join('\n')) + cuerpo)
       }
     },
     {
@@ -356,6 +432,56 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           spawnSync(rutaFfmpeg(), ['-v', 'error', '-y', '-i', r.output, '-frames:v', '1', '-vf', "scale='min(960,iw)':-2", '-q:v', '4', jpg])
           if (!existsSync(jpg)) return fallo('No pude sacar el cuadro.')
           return { texto: `Cuadro del segundo ${t.toFixed(2)} de ${total.toFixed(1)}.`, imagen: { datos: readFileSync(jpg).toString('base64'), tipo: 'image/jpeg' } }
+        } finally {
+          rmSync(tmp, { recursive: true, force: true })
+        }
+      }
+    },
+    {
+      nombre: 'revisar_video',
+      descripcion:
+        'Revisa el video TERMINADO antes de entregarlo: lo exporta liviano y devuelve UNA imagen con cuadros repartidos de principio a fin ' +
+        '(de izquierda a derecha y de arriba abajo, con sus segundos en el texto) y avisos automáticos de tramos en negro o imagen congelada. ' +
+        'No gasta créditos. Hazlo siempre al terminar una edición y corrige lo que se vea mal (un rótulo que tapa, un logo fuera de sitio, un hueco negro); ' +
+        'para un detalle, ver_cuadro. El audio se revisa con revisar_audio.',
+      esquema: {
+        type: 'object',
+        properties: {
+          proyecto: proyectoArg,
+          cuadros: { type: 'number', description: 'Cuántos cuadros (6 a 16; por defecto, uno cada ~4 s, entre 8 y 12).' }
+        },
+        required: ['proyecto']
+      },
+      soloLee: true,
+      correr: async (args) => {
+        const p = buscar(args.proyecto)
+        const tl = timelineDe(p)
+        const total = duracionTimeline(tl)
+        if (total < 0.5) return fallo('La timeline está vacía.')
+        const n = Math.max(6, Math.min(16, Math.round(typeof args.cuadros === 'number' ? args.cuadros : Math.max(8, Math.min(12, total / 4)))))
+        const tmp = mkdtempSync(join(tmpdir(), 'recorte-revision-'))
+        try {
+          const r = await exportarTimeline(p, conSubtitulosAnimados(tl), ctx.proyectos.carpeta(p.id), { formato: 'original', subtitulos: false, resolucion: '720', calidad: 'ligera' }, () => {}, tmp)
+          if (!r.ok || !r.output) return fallo(r.error ?? 'No pude exportar el video para revisarlo.')
+          const paso = total / n
+          const horizontal = (p.source.width || 1920) >= (p.source.height || 1080)
+          const hoja = join(tmp, 'hoja.jpg')
+          spawnSync(rutaFfmpeg(), ['-v', 'error', '-y', '-ss', (paso / 2).toFixed(3), '-i', r.output, '-vf', `fps=${(1 / paso).toFixed(5)},scale=${horizontal ? '400:-2' : '-2:360'},tile=4x${Math.ceil(n / 4)}:padding=4:color=white`, '-frames:v', '1', '-q:v', '4', hoja])
+          if (!existsSync(hoja)) return fallo('No pude sacar los cuadros.')
+          // Avisos sin mirar: tramos en negro y la imagen que se queda quieta (puede ser a propósito, p. ej. una foto).
+          const det = spawnSync(rutaFfmpeg(), ['-v', 'info', '-i', r.output, '-vf', 'blackdetect=d=0.3:pix_th=0.1,freezedetect=n=0.003:d=2', '-an', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
+          const log = String(det.stderr ?? '')
+          const negros = [...log.matchAll(/black_start:([\d.]+)\s+black_end:([\d.]+)/g)].map((m) => `${Number(m[1]).toFixed(1)}–${Number(m[2]).toFixed(1)} s`)
+          const quietos = [...log.matchAll(/freeze_start:\s*([\d.]+)[\s\S]*?freeze_duration:\s*([\d.]+)/g)].map((m) => `${Number(m[1]).toFixed(1)} s (${Number(m[2]).toFixed(1)} s)`)
+          const tiempos = Array.from({ length: n }, (_, i) => ((i + 0.5) * paso).toFixed(1)).join(', ')
+          return {
+            texto:
+              `Revisión de «${p.name}» (${total.toFixed(1)} s). Los ${n} cuadros, en orden, son de los segundos: ${tiempos}.\n` +
+              `Tramos en negro: ${negros.length ? negros.join(', ') : 'ninguno'}.\n` +
+              `Imagen quieta: ${quietos.length ? `${quietos.slice(0, 8).join(', ')} (si no es a propósito, como una foto fija, es un fallo)` : 'ninguna'}.\n` +
+              'Mira los cuadros: texto cortado o tapando algo, logos o capas fuera de sitio, color que salta entre clips. Si algo está mal, corrígelo y vuelve a revisar solo si el cambio fue grande.',
+            imagen: { datos: readFileSync(hoja).toString('base64'), tipo: 'image/jpeg' }
+          }
         } finally {
           rmSync(tmp, { recursive: true, force: true })
         }
@@ -437,16 +563,42 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           'confírmalo en las imágenes. Para copiar un video: su letra (gruesa o fina, redonda o recta), sus colores, su sombra o ' +
           'su falta de sombra, cómo entra y se anima cada cosa y su cierre (logo, usuario, llamada a la acción); no quites el ' +
           'cierre sin preguntarle al usuario.'
-        const [primera, ...resto] = vistas.map((v) => ({ datos: readFileSync(v.ruta).toString('base64'), tipo: 'image/jpeg' as const }))
+        // Cada imagen ocupa en el historial del agente y se relee en cada paso: las grandes se achican (el texto sigue legible).
+        const [primera, ...resto] = vistas.map((v) => ({ datos: readFileSync(imagenLiviana(v.ruta, 1280)).toString('base64'), tipo: 'image/jpeg' as const }))
         return primera ? { texto: cuerpo, imagen: primera, imagenes: resto } : ok(cuerpo)
+      }
+    },
+    {
+      nombre: 'ayuda_operaciones',
+      descripcion:
+        'El manual de editar_timeline, por temas: cortes, imagen, texto, audio, capas, ia (y «estilo»: consejos de base para editar con gusto). ' +
+        'Pide de una vez los que vas a usar. Léelos una vez: valen para el resto de la conversación.',
+      esquema: {
+        type: 'object',
+        properties: {
+          temas: { type: 'array', items: { type: 'string', enum: [...TEMAS_VALIDOS, 'todo'] }, description: 'Los temas que quieres leer (o «todo»).' }
+        },
+        required: ['temas']
+      },
+      soloLee: true,
+      correr: async (args, sesion) => {
+        const pedidos = Array.isArray(args.temas) ? args.temas.map((t) => String(t)) : []
+        const temas = pedidos.includes('todo') ? TEMAS_VALIDOS : [...new Set(pedidos.filter((t) => TEMAS_VALIDOS.includes(t)))]
+        if (!temas.length) return fallo(`Dime qué temas: ${TEMAS_VALIDOS.join(', ')} (o «todo»).`)
+        marcarLeidos(sesion, temas)
+        return ok(temas.map((t) => textoTema(t)).join('\n\n'))
       }
     },
     {
       nombre: 'editar_timeline',
       descripcion:
         'Cambia la timeline de un proyecto con una lista de operaciones (se aplican en orden, como un solo paso que el usuario ' +
-        'puede deshacer con Ctrl+Z). Mira antes ver_proyecto: los números de clip, rótulo, capa y sonido son los que salen ahí.\n\n' +
-        OPERACIONES_DOC +
+        'puede deshacer con Ctrl+Z). Mira antes ver_proyecto: los números de clip, rótulo, capa y sonido son los que salen ahí. ' +
+        'Los tiempos van en segundos. Formato: [{"op":"anadir_texto","inicio":1.5,"texto":"Hola"}].\n\n' +
+        'EL MANUAL (los campos de cada operación, sus límites y sus trucos) está por temas en ayuda_operaciones. Lee de una vez los temas ' +
+        'que vas a usar, p. ej. {"temas":["texto","audio"]}: sin haber leído el tema de una operación, esta herramienta no cambia nada ' +
+        'y te devuelve ese tema (no adivines los campos). Los temas:\n' +
+        indiceTemas() +
         '\n\nLa voz nueva (cambiar_voz con "texto" o "voz", anadir_voz) se genera con Gemini y gasta cuota: la primera llamada ' +
         'devuelve el costo y un código; repítela con "confirmacion" si el usuario acepta. Las voces están en ver_voces.',
       esquema: {
@@ -460,6 +612,15 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       },
       correr: async (args, sesion) => {
         const p = buscar(args.proyecto)
+        // Sin haber leído el tema de una operación no se aplica nada: se le da el tema (así no adivina los campos).
+        const faltan = temasSinLeer(sesion, args.operaciones)
+        if (faltan.length) {
+          marcarLeidos(sesion, faltan)
+          return ok(
+            `No cambié nada: aún no leíste ${faltan.length === 1 ? 'el tema' : 'los temas'} ${faltan.map((t) => `«${t}»`).join(' y ')} de las operaciones que mandaste. ` +
+              `Aquí está; repite la llamada con lo mismo (ya cuenta como leído).\n\n${faltan.map((t) => textoTema(t)).join('\n\n')}`
+          )
+        }
         const ops = validarOperaciones(args.operaciones)
         if (!ops.length) return fallo('No entendí ninguna operación. Revisa el formato (mira la descripción de esta herramienta).')
         const conVoz = ops.filter((o) => o.op === 'anadir_voz' || (o.op === 'cambiar_voz' && (o.texto !== undefined || o.voz !== undefined)))
@@ -782,6 +943,41 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         ctx.proyectos.save(actual)
         ctx.avisarCambio(actual, sesion.cliente, true)
         return ok(`Puse «${pieza.nombre}» en ${inicio.toFixed(2)}–${(inicio + r.duracion).toFixed(2)} s como capa (pista 3 de Encima). Mírala con ver_cuadro.`)
+      }
+    },
+    {
+      nombre: 'crear_animacion',
+      descripcion:
+        'Diseña con código una animación o un gráfico que Recorte no trae (HTML + CSS + SVG + GSAP, fondo transparente) y la guarda en «Mis animaciones» ' +
+        'para ponerla con anadir_pieza. La escribes tú: no gasta créditos ni otra cuota. Sin "html", devuelve la guía (las reglas para que salga bien). ' +
+        'Con "html" y "ficha", la dibuja y devuelve 8 cuadros para que la mires y corrijas (vuelve a llamar con el mismo "id"). ' +
+        'Úsala cuando ninguna pieza de anadir_pieza ni gráfico editable sirve, o cuando el usuario pide algo distinto o propio.',
+      esquema: {
+        type: 'object',
+        properties: {
+          proyecto: proyectoArg,
+          html: { type: 'string', description: 'El fragmento de la pieza (<style>, elementos y un <script> con la línea de tiempo «tl» de GSAP). Mira la guía.' },
+          ficha: { type: 'object', description: 'Su ficha: {"nombre","para","duracion":{"defecto","min","max"},"capa":{"x","y","ancho"},"vars":[…]}.' },
+          id: { type: 'string', description: 'El id de una animación tuya ya creada, para cambiarla (sin él, se crea una nueva).' }
+        },
+        required: ['proyecto']
+      },
+      correr: async (args) => {
+        if (!ctx.taller) return fallo('Crear animaciones no está disponible aquí.')
+        const p = buscar(args.proyecto)
+        const html = texto(args.html)
+        if (!html) return ok(ctx.taller.guia())
+        try {
+          const r = await ctx.taller.crear(p.id, { id: texto(args.id) || undefined, html, ficha: args.ficha })
+          return {
+            texto:
+              `Animación «${r.nombre}» guardada (id ${r.id}). La imagen son 8 cuadros de principio a fin sobre un fondo gris (de izquierda a derecha y de arriba abajo). ` +
+              'Mírala: si algo no está bien, corrígelo y vuelve a llamar con este "id". Cuando esté bien, ponla con anadir_pieza (pieza = ese id).',
+            imagen: { datos: r.hoja.toString('base64'), tipo: 'image/jpeg' }
+          }
+        } catch (e) {
+          return fallo(e instanceof Error ? e.message : String(e))
+        }
       }
     },
     {

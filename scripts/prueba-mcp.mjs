@@ -155,6 +155,11 @@ try {
   for (const n of ['listar_proyectos', 'ver_proyecto', 'ver_cuadro', 'editar_timeline', 'agregar_medios', 'exportar']) assert.ok(nombres.includes(n), n)
 
   assert.match((await llamar('listar_proyectos', {})).content[0].text, /Clase de prueba · id p-prueba/)
+  // El manual va por temas: sin haber leído el tema, editar_timeline no cambia nada y lo devuelve.
+  const sinLeer = await llamar('editar_timeline', { proyecto: 'clase de prueba', operaciones: [{ op: 'anadir_texto', inicio: 0.5, texto: 'Hola' }] })
+  assert.match(sinLeer.content[0].text, /No cambié nada/)
+  assert.equal(proyectos.get(id).timeline?.textos?.length ?? 0, 0, 'sin leer el tema no se aplicó')
+  assert.match((await llamar('ayuda_operaciones', { temas: ['todo'] })).content[0].text, /TEMA «audio»/)
   const r = await llamar('editar_timeline', {
     proyecto: 'clase de prueba',
     operaciones: [

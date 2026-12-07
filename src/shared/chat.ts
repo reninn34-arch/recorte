@@ -1700,6 +1700,20 @@ function cambioDeCapa(o: CamposCapa, actual?: CapaTL): Partial<Omit<CapaTL, 'id'
   }
 }
 
+/** Las partes de la descripción de la timeline que se pueden pedir por separado. */
+export type SeccionTimeline = 'clips' | 'textos' | 'capas' | 'sonido' | 'medios' | 'voz'
+export const SECCIONES_TIMELINE: SeccionTimeline[] = ['clips', 'textos', 'capas', 'sonido', 'medios', 'voz']
+
+/** A qué sección pertenece un bloque de la descripción, por su primera línea. */
+function seccionDeBloque(cabeza: string): SeccionTimeline {
+  if (/^(Material fuente|Clips)/.test(cabeza)) return 'clips'
+  if (/^(Textos|Letras propias|Subtítulos animados)/.test(cabeza)) return 'textos'
+  if (/^(Capas|Marcadores|Filtros)/.test(cabeza)) return 'capas'
+  if (/^(Efectos de sonido|Narración|Música)/.test(cabeza)) return 'sonido'
+  if (/^Medios de la biblioteca/.test(cabeza)) return 'medios'
+  return 'voz'
+}
+
 /** Lo que el agente ve de la timeline: clips, textos y la voz en tiempo de timeline. */
 export function describirTimelineParaAgente(
   tl: Timeline,
@@ -1707,7 +1721,13 @@ export function describirTimelineParaAgente(
   duracionFuente: number,
   limite = 30_000,
   /** El nombre de cada medio del proyecto (para que sepa qué foto o qué video es cada clip). */
-  nombres: Record<string, string> = {}
+  nombres: Record<string, string> = {},
+  /**
+   * `compacto`: lo mismo con menos palabras (un gráfico se resume en sus textos en vez de todo su JSON; lo que quedó fuera de la
+   * timeline va solo si se pide la voz). `secciones`: solo esas partes (clips, textos, capas, sonido, medios, voz), para volver
+   * a mirar lo que se cambió sin releer la transcripción entera.
+   */
+  opciones: { compacto?: boolean; secciones?: SeccionTimeline[] } = {}
 ): string {
   const lineas: string[] = []
   lineas.push(`Material fuente: ${duracionFuente.toFixed(1)} s. Timeline: ${duracionTimeline(tl).toFixed(1)} s.`)
@@ -1787,7 +1807,11 @@ export function describirTimelineParaAgente(
           (c.oculto ? ', OCULTA (no se ve)' : '') +
           (c.bloqueado ? ', bloqueada' : '') +
           (c.durEntrada || c.durSalida ? `, dura la entrada ${c.durEntrada ?? 'normal'} y la salida ${c.durSalida ?? 'normal'}` : '') +
-          (c.grafico ? `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico): ${JSON.stringify(c.grafico)}` : '') +
+          (c.grafico
+            ? opciones.compacto
+              ? `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico; textos: ${(c.grafico.elementos ?? []).filter((e) => e.tipo === 'texto').map((e) => `«${String((e as { texto?: unknown }).texto ?? '').replace(/\n/g, ' / ')}»`).join(', ') || 'ninguno'}; el diseño completo, con secciones ["capas"])`
+              : `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico): ${JSON.stringify(c.grafico)}`
+            : '') +
           (c.voltearH ? ', volteada ↔' : '') +
           (c.voltearV ? ', volteada ↕' : '') +
           (c.fin ? ` → termina en x ${c.fin.x} y ${c.fin.y}, ancho ${c.fin.ancho}${c.fin.giro ? `, giro ${c.fin.giro}°` : ''}` : '')
@@ -1851,8 +1875,18 @@ export function describirTimelineParaAgente(
     lineas.push('El video aún no está transcrito: no sabes qué se dice.')
   }
 
-  const texto = lineas.join('\n')
-  return texto.length > limite ? `${texto.slice(0, limite)}\n… (recortado)` : texto
+  let texto = lineas.join('\n')
+  if (opciones.secciones?.length) {
+    // Solo las partes pedidas: un bloque es una línea sin sangría y las que la siguen con sangría.
+    const quiere = new Set(opciones.secciones)
+    const bloques: { seccion: SeccionTimeline; lineas: string[] }[] = []
+    for (const l of texto.split('\n')) {
+      if (!bloques.length || !/^\s/.test(l)) bloques.push({ seccion: seccionDeBloque(l), lineas: [l] })
+      else bloques[bloques.length - 1].lineas.push(l)
+    }
+    texto = bloques.filter((b) => quiere.has(b.seccion)).flatMap((b) => b.lineas).join('\n')
+  }
+  return texto.length > limite ? `${texto.slice(0, limite)}\n… (recortado${opciones.compacto ? ': pide solo una parte con «secciones»' : ''})` : texto
 }
 
 /** Las operaciones sobre la timeline: las usa el chat del editor y el MCP. */

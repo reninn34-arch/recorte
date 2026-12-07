@@ -53,6 +53,7 @@ const PRUEBAS = [
   // El agente, el MCP y los estilos.
   'mcp',
   'agente-ops',
+  'mcp-ahorro',
   'mcp-puerto',
   'adaptadores',
   'habilidades',
