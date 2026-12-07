@@ -65,6 +65,8 @@ await ok('crear_animacion: las variables mal hechas se rechazan antes de guardar
   assert.throws(() => validarVariables([{ id: 'logo', tipo: 'imagen', defecto: '/etc/passwd' }]), /solo puede valer/)
   assert.throws(() => validarVariables([{ id: 'a', tipo: 'texto' }, { id: 'a', tipo: 'texto' }]), /repetida/)
   assert.throws(() => validarVariables([{ id: 'a', tipo: 'raro' }]), /tipo/)
+  assert.throws(() => validarVariables([{ id: 'o', tipo: 'opcion', opciones: [{ valor: 'x'.repeat(81) }] }]), /80 caracteres/)
+  assert.equal(validarVariables([{ id: 'o', tipo: 'opcion', defecto: 'zz', opciones: [{ valor: 'a' }, { valor: 'b' }] }])[0].defecto, 'a')
   const v = validarVariables([{ id: 'texto', tipo: 'texto', nombre: 'Título', defecto: 'Hola' }, { id: 'logo', tipo: 'imagen', defecto: 'marca' }])
   assert.equal(v.length, 2)
   assert.equal(v[1].defecto, 'marca')

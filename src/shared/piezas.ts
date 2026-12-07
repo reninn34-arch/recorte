@@ -85,10 +85,20 @@ export function validarVariables(crudas: unknown): Record<string, unknown>[] {
     const salida: Record<string, unknown> = { id: v.id, tipo: v.tipo, nombre, defecto }
     if (v.tipo === 'opcion') {
       const ops = Array.isArray(v.opciones) ? v.opciones : []
-      salida.opciones = ops
-        .filter((o): o is { valor: string; nombre?: string } => Boolean(o) && typeof o === 'object' && typeof (o as { valor?: unknown }).valor === 'string')
-        .slice(0, 20)
-        .map((o) => ({ valor: o.valor.slice(0, 80), nombre: typeof o.nombre === 'string' ? o.nombre.slice(0, 80) : o.valor.slice(0, 80) }))
+      const vistas = new Set<string>()
+      const lista = ops.slice(0, 20).map((o, k) => {
+        const valor = o && typeof o === 'object' ? (o as { valor?: unknown }).valor : undefined
+        // El valor identifica la opción: no se corta (dos que compartieran el principio serían la misma); se rechaza si es largo o repetido.
+        if (typeof valor !== 'string' || !valor || valor.length > 80) throw new Error(`La opción ${k + 1} de «${v.id}» necesita un «valor» de texto de hasta 80 caracteres.`)
+        if (vistas.has(valor)) throw new Error(`La opción «${valor}» de «${v.id}» está repetida.`)
+        vistas.add(valor)
+        const nombreOpcion = (o as { nombre?: unknown }).nombre
+        return { valor, nombre: typeof nombreOpcion === 'string' && nombreOpcion.trim() ? nombreOpcion.slice(0, 80) : valor }
+      })
+      if (!lista.length) throw new Error(`La variable «${v.id}» es de opciones y no trae ninguna.`)
+      salida.opciones = lista
+      // El valor por defecto tiene que ser una de las opciones.
+      if (!vistas.has(String(salida.defecto))) salida.defecto = lista[0].valor
     }
     return salida
   })
