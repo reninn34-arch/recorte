@@ -2647,30 +2647,10 @@ def avisos_tapados(L, momentos):
     return avisos
 
 
-def avisos_montaje(r, momentos):
-    """Un video corto sin narración montado como un pase de diapositivas (todo dura igual, entra igual y se mueve igual)
-    se ve de aficionado aunque tenga buena letra."""
-    # Solo los planos: los textos van encima de uno y no cuentan como corte.
-    planos = [m for m in momentos if m.m.get('tipo') not in ('titulo', 'etiqueta', 'palabras')]
-    d = [m.hasta - m.desde for m in planos]
-    if r.get('voz') or r.get('subtitulos') or len(d) < 6 or planos[-1].hasta > 60:
-        return []
-    avisos = []
-    medio = sorted(d)[len(d) // 2]
-    if sum(abs(x - medio) <= 0.2 * medio for x in d) >= 0.65 * len(d):
-        avisos.append(f'Casi todos los planos duran lo mismo (~{medio:.1f} s): es un pase de diapositivas. Varía el ritmo: gancho '
-                      'corto, ráfagas de 0,4–0,8 s con corte seco y un plano que respira en el producto estrella y el cierre.')
-    entradas = ['corte' if getattr(m, 'entra', m.m.get('entra', 1)) <= 0.05 else m.m.get('transicion') or 'fundido' for m in planos[1:]]
-    if entradas.count('fundido') >= 0.8 * len(entradas):
-        avisos.append('Casi todo entra con fundido: se ve blando. Usa cortes secos en el golpe ("entra": 0.01) y reserva una o dos '
-                      'transiciones con movimiento (barrido, zoom, desenfoque) para los cambios de bloque.')
-    return avisos
-
-
 def avisos_receta(r, L, momentos):
     """Lo que suele salir mal y se ve feo: un texto que repite lo que dice el subtítulo (dos veces lo
     mismo, arriba y abajo) y algo encima en la franja de los subtítulos (una etiqueta tapada)."""
-    avisos = avisos_escena(r, L, momentos) + avisos_montaje(r, momentos)
+    avisos = avisos_escena(r, L, momentos)
     subs = (L.subs or {}).get('frases') or []
     if not subs:
         return avisos

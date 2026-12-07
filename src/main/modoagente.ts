@@ -316,23 +316,6 @@ No hay duración por defecto: NO recortes a 30 s (ni a ninguna cifra) si el usua
   grabados de Recorte (\`kit.py sonidos\`) o los suyos: **nunca sintetices ni inventes un efecto** con código (sonaban
   falsos), ni pongas un «pop» o un «whoosh» por costumbre en cada rótulo o corte. Los íconos que hagan falta, hazlos tú.
 
-## Reels y promos cortas: que se vea de editor, no un pase de diapositivas
-Fotos con zoom lento, un velo de color y un nombre debajo, todas igual, NO es una edición. Antes de armar, escribe en
-notas.md la escaleta (qué pasa en cada segundo) y cumple esto:
-- **Gancho en el primer segundo y medio**: movimiento y la frase más atractiva, no el logo.
-- **Ritmo que cambia**: bloques (gancho, desfile, detalle, conjunto, cierre) con duraciones distintas; ráfagas de
-  0,4–0,8 s con corte seco y planos largos donde hay algo que mirar. Con música, cada corte en su golpe (\`kit.py golpes\`).
-- **Composiciones distintas**: no repitas el mismo encuadre y rótulo. Alterna detalle muy cerca y plano entero, dos o
-  tres productos en collage o en columnas, el producto recortado sobre un fondo de color de la marca (\`kit.py recortar\`
-  o capas), texto grande detrás del producto, y el video real del usuario intercalado, no solo al principio.
-- **El texto es parte del diseño**: cambia tamaño y sitio según la imagen, entra por palabras o con movimiento, y una
-  jerarquía clara (una palabra grande, lo demás pequeño). Mira buscar_letra / las letras del kit.
-- **Movimiento con intención**: empujes rápidos al empezar un plano, paneos que continúan en el siguiente, y una o dos
-  transiciones con movimiento en los cambios de bloque.
-- **Sin música se siente plano**: si no la quiere, dilo en una línea y ofrece que suba la canción de moda que le guste;
-  no se la pongas sin permiso.
-- Al revisar, mira la tira de cuadros: si parecen la misma diapositiva repetida, rehazlo antes de entregar.
-
 ## Formato por defecto (salvo que el pedido diga otra cosa)
 Video ${ancho}×${alto} (${c.formato === 'horizontal' ? '16:9' : '9:16 vertical'}), 30 fps, H.264 (libx264, yuv420p, \`-movflags +faststart\`), audio AAC si hay audio.
 Con croma en H.264 4:2:0, alinea los bordes del croma a píxeles pares (el color se guarda en bloques de 2×2).
