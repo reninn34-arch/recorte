@@ -1,6 +1,6 @@
 import { ipcRenderer } from 'electron'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { closeSync, openSync, readSync, statSync, writeSync } from 'node:fs'
+import { closeSync, openSync, readSync, renameSync, statSync, writeSync } from 'node:fs'
 import { escenaEn, type PinturaCapa } from '../shared/motor/escena'
 import { Pintor, type TexturaFuente } from '../shared/motor/pintor'
 import type { FlujoRapido, FuenteRapida, PedidoRapido } from '../shared/motor/rapida'
@@ -394,7 +394,14 @@ async function exportar(p: PedidoRapido): Promise<void> {
   // Los rótulos se piden unos cuadros por delante: la app los fotografía mientras la tarjeta sigue con lo demás.
   const pedidos = new Map<number, Promise<Rotulos>>()
   let pedido = 0
-  const partes = p.tramos ?? [{ desde: 0, hasta: cuadros, salida: p.salida }]
+  const partes: { desde: number; hasta: number; salida: string; final?: string }[] = p.tramos ?? [{ desde: 0, hasta: cuadros, salida: p.salida }]
+  // Cada tramo terminado queda con su nombre al momento: si se corta la preparación, no se pierde.
+  const cerrarParte = (): void => {
+    closeSync(fd)
+    fd = -1
+    const x = partes[parte]
+    if (x.final) renameSync(x.salida, x.final)
+  }
   const orden = partes.flatMap((x) => Array.from({ length: x.hasta - x.desde }, (_, k) => x.desde + k))
   let parte = -1
   let hechos = 0
@@ -405,7 +412,8 @@ async function exportar(p: PedidoRapido): Promise<void> {
         // Antes de cambiar de archivo, que salga del codificador todo lo del tramo anterior.
         if (parte >= 0) {
           await codificador.flush()
-          closeSync(fd)
+          if (error) throw error
+          cerrarParte()
         }
         fd = openSync(partes[++parte].salida, 'w')
       }
@@ -467,6 +475,7 @@ async function exportar(p: PedidoRapido): Promise<void> {
     await codificador.flush()
     if (error) throw error
     if (gl.isContextLost()) throw new Error('La tarjeta gráfica se reinició a mitad de la exportación.')
+    cerrarParte()
   } finally {
     if (codificador.state !== 'closed') codificador.close()
     for (const l of lectores.values()) l.cerrar()

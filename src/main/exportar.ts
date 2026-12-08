@@ -429,9 +429,34 @@ let colaExport: Promise<unknown> = Promise.resolve()
  * proyecto (rótulos, filtros, curvas), y dos a la vez (una exportación y la vista previa del monitor) se pisarían.
  */
 export function exportarTimeline(...args: Parameters<typeof exportarTimelineAhora>): ReturnType<typeof exportarTimelineAhora> {
+  // Quien exporta no espera a la preparación de fondo: se corta (lo que ya preparó queda guardado).
+  preparando?.abort()
   const turno = colaExport.then(() => exportarTimelineAhora(...args))
   colaExport = turno.catch(() => {})
   return turno
+}
+
+let preparando: AbortController | null = null
+
+/** Para la preparación de fondo, si la hay. */
+export function dejarDePreparar(): void {
+  preparando?.abort()
+}
+
+/**
+ * Mientras se edita: deja hechos y guardados los tramos de la imagen y el sonido de la exportación rápida, para que al
+ * exportar solo haya que unirlos. No escribe ningún video. Si la edición no sirve para la rápida, no hace nada.
+ */
+export async function prepararTimeline(proyecto: Project, timeline: Timeline, carpeta: string, opciones: OpcionesExport): Promise<void> {
+  preparando?.abort()
+  const corte = new AbortController()
+  preparando = corte
+  const turno = colaExport.then(async () => {
+    if (corte.signal.aborted) return
+    await exportarTimelineAhora(proyecto, timeline, carpeta, { ...opciones, rapida: true, motor: false, preparar: corte.signal }, () => {})
+  })
+  colaExport = turno.catch(() => {})
+  await turno
 }
 
 /**
@@ -494,7 +519,7 @@ async function exportarTimelineAhora(
   proyecto: Project,
   timeline: Timeline,
   carpeta: string,
-  opciones: OpcionesExport,
+  opciones: OpcionesExport & { preparar?: AbortSignal },
   onProgreso: (pct: number, texto?: string) => void,
   /** La carpeta del usuario donde dejar el MP4 (si no, `salidas/` del proyecto). */
   destino?: string,
@@ -594,7 +619,7 @@ async function exportarTimelineAhora(
   const pideMonitor = (t: TextoTL) => t.interlineado !== undefined && (t.texto.trim().includes(String.fromCharCode(10)) || t.texto.length > 20)
   const conInterlineado = timeline.textos.some(pideMonitor)
   const alMotor = (t: TextoTL) => Boolean(opciones.motor) || pideMonitor(t)
-  if ((opciones.motor || conInterlineado) && !textosVivos && !opciones.soloAudio && hayFotografoTextos() && conTextos) {
+  if (!opciones.preparar && (opciones.motor || conInterlineado) && !textosVivos && !opciones.soloAudio && hayFotografoTextos() && conTextos) {
     const conFiltrosT = tramosFiltros(timeline).length > 0
     const grupos = {
       detras: timeline.textos.filter((t) => alMotor(t) && t.detras === true),
@@ -714,6 +739,7 @@ async function exportarTimelineAhora(
     !(timeline.portada?.alInicio && portadaDe(timeline, carpeta) && !conTramo) &&
     ancho % 2 === 0 &&
     alto % 2 === 0
+  if (opciones.preparar && (!rapida || opciones.preparar.aborted)) return { ok: false, error: 'Nada que preparar.' }
   if (opciones.rapida && !rapida && !opciones.soloAudio) {
     console.warn('[rápida] esta edición lleva algo que la exportación rápida no hace: se exporta como siempre')
     return exportarTimelineAhora(proyecto, timelineEntrada, carpeta, { ...opciones, rapida: false, motor: false }, onProgreso, destino)
@@ -1416,6 +1442,7 @@ async function exportarTimelineAhora(
   ]
 
   if (rapida && motor) {
+    const corte = opciones.preparar
     const trabajo = join(carpeta, 'rapida-tmp')
     const crudo = join(trabajo, 'imagen.h264')
     const sonido = salidaAudio ? join(trabajo, 'sonido.m4a') : null
@@ -1424,7 +1451,8 @@ async function exportarTimelineAhora(
       mkdirSync(trabajo, { recursive: true })
       onProgreso(0, 'Exportación rápida')
       // La imagen y el sonido, a la vez.
-      const preparado = process.env.RECORTE_PREPARADO === '1' ? join(carpeta, 'preparado') : undefined
+      // Un tramo suelto (entrada y salida) no se guarda: borraría lo preparado del video entero.
+      const preparado = conTramo ? undefined : join(carpeta, 'preparado')
       // El sonido también se guarda: con la misma mezcla y los mismos archivos, es el mismo.
       let guardado: string | null = null
       if (preparado && sonido) {
@@ -1438,32 +1466,34 @@ async function exportarTimelineAhora(
       }
       const hecho = Boolean(guardado && existsSync(guardado))
       if (hecho) copyFileSync(guardado!, sonido!)
-      const t0 = performance.now()
       const mezclar = sonido && !hecho
         ? new Promise<void>((resolver, rechazar) => {
-            const hijo = spawn(rutaFfmpeg(), ['-y', '-hide_banner', '-loglevel', 'error', ...cortas, '-/filter_complex', archivoFiltro, '-map', audioFinal, '-c:a', 'aac', '-b:a', '160k', sonido], { cwd: carpeta, windowsHide: true })
+            const hijo = spawn(rutaFfmpeg(), ['-y', '-hide_banner', '-loglevel', 'error', ...cortas, '-/filter_complex', archivoFiltro, '-map', audioFinal, '-c:a', 'aac', '-b:a', '160k', sonido], { cwd: carpeta, windowsHide: true, signal: corte })
+            // De fondo, por debajo de lo normal: el editor sigue respondiendo.
+            if (corte && hijo.pid) setPriority(hijo.pid, constants.priority.PRIORITY_BELOW_NORMAL)
             let fallo = ''
             hijo.stderr.on('data', (b) => (fallo = (fallo + b.toString()).slice(-4000)))
             hijo.on('error', rechazar)
             hijo.on('close', (c) => (c === 0 ? resolver() : rechazar(new Error(fallo.trim() || `FFmpeg terminó con código ${c}.`))))
           })
         : Promise.resolve()
-      void mezclar.then(() => preparado && console.warn(`[preparado] sonido en ${((performance.now() - t0) / 1000).toFixed(1)} s${hecho ? ' (ya estaba)' : ''}`)).catch(() => {})
       const pintar = videoRapido(motor, CRF_CALIDAD[opciones.calidad ?? 'normal'] + 2, trabajo, crudo, (v) => onProgreso(Math.min(0.98, v), 'Exportación rápida'),
         // En prueba: guardar la imagen por tramos y rehacer solo lo que cambió.
-        preparado)
+        preparado,
+        corte)
       const hechos = await Promise.allSettled([mezclar, pintar])
       for (const h of hechos) if (h.status === 'rejected') throw h.reason
       if (guardado && !hecho) copyFileSync(sonido!, guardado)
-      const t1 = performance.now()
+      // De sonidos guardados, solo el de ahora.
+      if (preparado && guardado) for (const f of readdirSync(preparado)) if (f.endsWith('.m4a') && join(preparado, f) !== guardado) rmSync(join(preparado, f), { force: true })
+      if (corte) return { ok: true }
       await juntar(crudo, sonido, salida, fps)
-      const t2 = performance.now()
       const propia = !conTramo ? portadaDe(timeline, carpeta) : null
       const cubierta = await (propia ? pegarPortada(salida, propia) : crearPortada(salida, duracion))
       onProgreso(1, 'Exportación lista')
-      if (preparado) console.warn(`[preparado] unir ${((t2 - t1) / 1000).toFixed(1)} s, portada ${((performance.now() - t2) / 1000).toFixed(1)} s`)
       return { ok: true, output: salida, cover: cubierta, conMotor: true, rapida: true }
     } catch (error) {
+      if (corte) return { ok: false, error: 'Preparación detenida.' }
       console.warn('[rápida] falló; exporto como siempre:', error)
       rmSync(salida, { force: true })
       return exportarTimelineAhora(proyecto, timelineEntrada, carpeta, { ...opciones, rapida: false, motor: false }, onProgreso, destino)

@@ -187,6 +187,8 @@ export interface ControlExportar {
   /** El material ya es vertical: el formato «original» ya es 9:16. */
   vertical: boolean
   onExportar: (opciones: OpcionesExport) => void
+  /** Ir dejando hecha la exportación (null: parar). */
+  onPreparar?: (timeline: Timeline | null, opciones: OpcionesExport | null) => void
   onAbrir: () => void
   /** Dónde va a quedar el MP4. */
   destino?: string
@@ -598,6 +600,20 @@ export function TimelineEditor({
   const [soloEntradaSalida, setSoloEntradaSalida] = useState(true)
   const [normalizar, setNormalizar] = useState(true)
   const [conMotor, setConMotor] = useState(false)
+  // Tras unos segundos sin cambios ni reproducción, la exportación se va preparando sola; cualquier cambio la detiene.
+  const preparar = useRef(exportar?.onPreparar)
+  preparar.current = exportar?.onPreparar
+  useEffect(() => {
+    if (reproduciendo || exportar?.activo || conMotor || !timeline.clips.length) return
+    const reloj = setTimeout(
+      () => preparar.current?.(timeline, { formato: exportar?.vertical ? 'original' : formato, subtitulos: subtitulos && Boolean(exportar?.hayTranscripcion), resolucion, calidad, normalizar }),
+      5000
+    )
+    return () => {
+      clearTimeout(reloj)
+      preparar.current?.(null, null)
+    }
+  }, [timeline, reproduciendo, exportar?.activo, exportar?.vertical, exportar?.hayTranscripcion, conMotor, formato, subtitulos, resolucion, calidad, normalizar])
   const [borrador, setBorrador] = useState<Timeline | null>(null)
   const [insercion, setInsercion] = useState<number | null>(null)
   const [zoom, setZoom] = useState(1)

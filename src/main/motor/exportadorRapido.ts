@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { FlujoRapido, FuenteRapida, PedidoRapido } from '../../shared/motor/rapida'
@@ -17,7 +17,7 @@ import { leerImagen, tamLectura, type PedidoVideoMotor } from './videoMotor'
  */
 
 export interface VentanaRapida {
-  exportar(p: PedidoRapido, rotulos: (indice: number) => Promise<unknown>, onAvance: (x: number) => void): Promise<void>
+  exportar(p: PedidoRapido, rotulos: (indice: number) => Promise<unknown>, onAvance: (x: number) => void, corte?: AbortSignal): Promise<void>
 }
 
 let ventana: VentanaRapida | null = null
@@ -73,7 +73,7 @@ interface Tramo {
  * La imagen partida en tramos de 2 s, cada uno con el nombre de lo que se ve en él: si nada de eso cambió, su archivo
  * ya está hecho y no se vuelve a pintar.
  */
-function partirEnTramos(p: PedidoImagen, qp: number, guardados: string): Tramo[] {
+async function partirEnTramos(p: PedidoImagen, qp: number, guardados: string, corte?: AbortSignal): Promise<Tramo[]> {
   const { ancho: W, alto: H, fps } = p
   const cuadros = Math.max(1, Math.round(duracionTimeline(p.timeline) * fps))
   const medidas = Object.fromEntries(Object.entries(p.fuentes).map(([k, f]) => [k, { w: f.ancho, h: f.alto }]))
@@ -92,6 +92,9 @@ function partirEnTramos(p: PedidoImagen, qp: number, guardados: string): Tramo[]
   const salida: Tramo[] = []
   for (let desde = 0; desde < cuadros; desde += fps * 2) {
     const hasta = Math.min(cuadros, desde + fps * 2)
+    // Entre tramo y tramo, que la app atienda lo suyo.
+    await new Promise(setImmediate)
+    corte?.throwIfAborted()
     const fuentes = new Set<string>()
     const h = createHash('sha1').update(JSON.stringify([1, W, H, fps, qp, desde, hasta, p.formato, p.luts, p.textos?.letras]))
     for (let i = desde; i < hasta; i++) {
@@ -108,7 +111,7 @@ function partirEnTramos(p: PedidoImagen, qp: number, guardados: string): Tramo[]
 }
 
 /** Pinta y codifica toda la imagen en `salida` (H.264 Annex B). `trabajo` es una carpeta para sus archivos. */
-export async function videoRapido(p: PedidoImagen, qp: number, trabajo: string, salida: string, onProgreso: (x: number) => void, guardados?: string): Promise<void> {
+export async function videoRapido(p: PedidoImagen, qp: number, trabajo: string, salida: string, onProgreso: (x: number) => void, guardados?: string, corte?: AbortSignal): Promise<void> {
   if (!ventana) throw new Error('La exportación rápida no está disponible.')
   const { ancho: W, alto: H, fps } = p
   mkdirSync(trabajo, { recursive: true })
@@ -116,12 +119,16 @@ export async function videoRapido(p: PedidoImagen, qp: number, trabajo: string, 
   let faltan: Tramo[] = []
   if (guardados) {
     mkdirSync(guardados, { recursive: true })
-    partes = partirEnTramos(p, qp, guardados)
+    partes = await partirEnTramos(p, qp, guardados, corte)
     faltan = partes.filter((x) => !existsSync(x.archivo))
-    console.warn(`[preparado] ${partes.length - faltan.length} de ${partes.length} tramos ya estaban hechos`)
   }
-  const unir = (): void => writeFileSync(salida, Buffer.concat(partes!.map((x) => readFileSync(x.archivo))))
-  if (partes && !faltan.length) return unir()
+  // Con todo hecho: se borran los tramos que ya no son de esta edición y, si se exporta, se unen.
+  const terminar = (): void => {
+    const sirven = new Set(partes!.map((x) => x.archivo))
+    for (const f of readdirSync(guardados!)) if (/\.(h264|tmp)$/.test(f) && !sirven.has(join(guardados!, f))) rmSync(join(guardados!, f), { force: true })
+    if (!corte) writeFileSync(salida, Buffer.concat(partes!.map((x) => readFileSync(x.archivo))))
+  }
+  if (partes && !faltan.length) return terminar()
   const usadas = new Set(tramos(p.timeline).map((t) => t.clip.fuente))
   if (p.capas) for (const c of p.timeline.capas ?? []) usadas.add(c.fuente)
   // Solo se prepara lo que sale en los tramos que faltan.
@@ -147,6 +154,7 @@ export async function videoRapido(p: PedidoImagen, qp: number, trabajo: string, 
       }
     })
   )
+  corte?.throwIfAborted()
   const textos = p.textos && (p.textos.debajo?.length || p.textos.encima?.length) ? p.textos : null
   const rotulos = textos ? new RotulosRapidos(textos, W, H) : null
   // De uno en uno y en orden: comparten la página que los fotografía y la cuenta de lo ya enviado.
@@ -158,17 +166,15 @@ export async function videoRapido(p: PedidoImagen, qp: number, trabajo: string, 
   }
   try {
     await ventana.exportar(
-      { timeline: p.timeline, fuentes, ancho: W, alto: H, fps, formato: p.formato, capas: Boolean(p.capas), luts: p.luts ?? {}, conTextos: Boolean(textos), qp, ffmpeg: rutaFfmpeg(), salida, ...(partes ? { tramos: faltan.map((x) => ({ desde: x.desde, hasta: x.hasta, salida: `${x.archivo}.tmp` })) } : {}) },
+      { timeline: p.timeline, fuentes, ancho: W, alto: H, fps, formato: p.formato, capas: Boolean(p.capas), luts: p.luts ?? {}, conTextos: Boolean(textos), qp, ffmpeg: rutaFfmpeg(), salida, ...(partes ? { tramos: faltan.map((x) => ({ desde: x.desde, hasta: x.hasta, salida: `${x.archivo}.tmp`, final: x.archivo })) } : {}) },
       pedirRotulos,
-      onProgreso
+      onProgreso,
+      corte
     )
   } finally {
     rotulos?.cerrar()
   }
-  if (partes) {
-    for (const x of faltan) renameSync(`${x.archivo}.tmp`, x.archivo)
-    unir()
-  }
+  if (partes) terminar()
 }
 
 /** Junta la imagen (H.264 en crudo) con el sonido ya mezclado, sin recodificar nada. */

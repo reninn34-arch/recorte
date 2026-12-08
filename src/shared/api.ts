@@ -415,6 +415,8 @@ export interface RecorteApi {
   preferenciasCargar: () => Promise<Preferencias>
   preferenciasGuardar: (cambio: Partial<Preferencias>) => Promise<Preferencias>
   /** Exporta la timeline tal como se ve en el monitor. */
+  /** Deja hecha de fondo la exportación de esta edición (con `opciones` null, para). */
+  prepararExportacion: (id: string, timeline: Timeline | null, opciones: OpcionesExport | null) => Promise<void>
   exportarTimeline: (id: string, timeline: Timeline, opciones: OpcionesExport) => Promise<RenderResultado>
   abrirExportacion: (id: string) => Promise<boolean>
   /** Elige un audio, lo copia a `media/` del proyecto y devuelve la pista lista para la timeline. */

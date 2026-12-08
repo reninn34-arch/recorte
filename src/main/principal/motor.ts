@@ -132,7 +132,7 @@ async function abrirFotografo(): Promise<FotografoTextos> {
 
 /** La ventana oculta de la exportación rápida (preload/rapida.ts): una por exportación. */
 const ventanaRapida: VentanaRapida = {
-  async exportar(pedido, rotulos, onAvance) {
+  async exportar(pedido, rotulos, onAvance, corte) {
     const ventana = new BrowserWindow({
       show: false,
       width: 64,
@@ -178,6 +178,8 @@ const ventanaRapida: VentanaRapida = {
         ipcMain.on('rapida:avance', alAvance)
         wc.once('render-process-gone', () => rechazar(new Error('Se cerró la ventana de la exportación rápida.')))
         vigilar()
+        if (corte?.aborted) return rechazar(new Error('Detenida.'))
+        corte?.addEventListener('abort', () => rechazar(new Error('Detenida.')), { once: true })
         wc.send('rapida:exportar', pedido)
       })
     } finally {

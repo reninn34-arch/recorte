@@ -7,7 +7,7 @@ import { duracionesDeMedios, duracionTimeline, FUENTE_PRINCIPAL, normalizarTimel
 import { resolverBinario } from '../binarios'
 import { carpetaDelProyecto, nombreArchivo, rutaLibre } from '../carpetas'
 import { ejecutar } from '../crear'
-import { exportarTimeline } from '../exportar'
+import { dejarDePreparar, exportarTimeline, prepararTimeline } from '../exportar'
 import { carpetaVideos } from './ajustesapp'
 import { enviarProgreso, proyectos } from './estado'
 import { subtitulosListos } from './piezasgraficos'
@@ -75,6 +75,21 @@ export async function exportarProyecto(id: unknown, timeline: unknown, opciones:
 
 /** Sus canales de la interfaz (y lo que arranca con ellos): una vez, al abrir la app. */
 export function registrarExportacion(): void {
+  // Mientras se edita, la exportación se va dejando hecha; con `opciones` null, se detiene.
+  ipcMain.handle('proyecto:preparar-exportacion', async (_evento, id: unknown, timeline: unknown, opciones: unknown) => {
+    const o = opciones as Partial<OpcionesExport> | null
+    if (!o || typeof id !== 'string' || enRender.has(id)) return dejarDePreparar()
+    const proyecto = proyectos.abrir(id)
+    if (!proyecto || !existsSync(proyecto.source.path)) return
+    const valida = normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios))
+    await prepararTimeline(proyecto, valida, proyectos.carpeta(id), {
+      formato: o.formato === 'vertical' ? 'vertical' : 'original',
+      subtitulos: o.subtitulos === true,
+      ...(o.resolucion === '1080' || o.resolucion === '720' ? { resolucion: o.resolucion } : {}),
+      ...(o.calidad === 'alta' || o.calidad === 'ligera' ? { calidad: o.calidad } : {}),
+      ...(o.normalizar === true ? { normalizar: true } : {})
+    }).catch(() => {})
+  })
   ipcMain.handle('proyecto:exportar-timeline', (_evento, id: unknown, timeline: unknown, opciones: unknown) => exportarProyecto(id, timeline, opciones))
   // Exportar el cuadro del cabezal como imagen (la cámara de Premiere): con todo lo de encima, a la medida del video.
   ipcMain.handle('proyecto:exportar-cuadro', async (_evento, id: unknown, timeline: unknown, segundo: unknown) => {
