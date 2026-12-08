@@ -598,7 +598,7 @@ export function TimelineEditor({
   const [soloEntradaSalida, setSoloEntradaSalida] = useState(true)
   const [normalizar, setNormalizar] = useState(true)
   const [conMotor, setConMotor] = useState(false)
-  const [rapida, setRapida] = useState(() => localStorage.getItem('exportacion-rapida') === '1')
+  const [rapida, setRapida] = useState(() => localStorage.getItem('exportacion-rapida') !== '0')
   const [borrador, setBorrador] = useState<Timeline | null>(null)
   const [insercion, setInsercion] = useState<number | null>(null)
   const [zoom, setZoom] = useState(1)
@@ -3446,7 +3446,7 @@ export function TimelineEditor({
                       resolucion,
                       calidad,
                       normalizar,
-                      ...(rapida ? { rapida: true } : conMotor ? { motor: true } : {}),
+                      ...(conMotor ? { motor: true } : rapida ? { rapida: true } : {}),
                       ...(hayRango && soloEntradaSalida ? { desde: rango.entrada, hasta: rango.salida } : {})
                     })
                   }
