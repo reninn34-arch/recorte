@@ -357,9 +357,7 @@ async function exportar(p: PedidoRapido): Promise<void> {
     return texturas.poner(textura, `${fuente}@${indice}`, f.lectura.w, f.lectura.h, () => datos)
   }
 
-  let fd = -1
   let error: Error | null = null
-  let ultimo = -1
   const cfg: VideoEncoderConfig = {
     codec: codecSalida(W, H, fps),
     width: W,
@@ -372,19 +370,6 @@ async function exportar(p: PedidoRapido): Promise<void> {
     alpha: 'discard'
   }
   if (!(await VideoEncoder.isConfigSupported(cfg)).supported) throw new Error('La tarjeta gráfica no codifica H.264 a esta medida.')
-  const codificador = new VideoEncoder({
-    output: (trozo) => {
-      // El MP4 se arma con el flujo en crudo: si el codificador reordenara cuadros, los tiempos saldrían mal.
-      if (trozo.timestamp <= ultimo) error = new Error('El codificador de la tarjeta reordenó los cuadros.')
-      ultimo = trozo.timestamp
-      const b = new Uint8Array(trozo.byteLength)
-      trozo.copyTo(b)
-      writeSync(fd, b)
-    },
-    error: (e) => (error = e)
-  })
-  codificador.configure(cfg)
-
   const cuadros = Math.max(1, Math.round(duracionTimeline(p.timeline) * fps))
   const medidas = Object.fromEntries(Object.entries(p.fuentes).map(([k, f]) => [k, { w: f.ancho, h: f.alto }]))
   const duraciones = Object.fromEntries(Object.entries(p.fuentes).flatMap(([k, f]) => (f.tipo === 'video' && f.duracion ? [[k, f.duracion]] : [])))
@@ -395,28 +380,49 @@ async function exportar(p: PedidoRapido): Promise<void> {
   const pedidos = new Map<number, Promise<Rotulos>>()
   let pedido = 0
   const partes: { desde: number; hasta: number; salida: string; final?: string }[] = p.tramos ?? [{ desde: 0, hasta: cuadros, salida: p.salida }]
-  // Cada tramo terminado queda con su nombre al momento: si se corta la preparación, no se pierde.
-  const cerrarParte = (): void => {
-    closeSync(fd)
-    fd = -1
-    const x = partes[parte]
+  const orden = partes.flatMap((x) => Array.from({ length: x.hasta - x.desde }, (_, k) => x.desde + k))
+  /** De qué tramo es cada cuadro. */
+  const tramoDe = new Map(partes.flatMap((x, k) => Array.from({ length: x.hasta - x.desde }, (_, n) => [x.desde + n, k] as const)))
+  const abiertos = new Map<number, { fd: number; faltan: number }>()
+  /** Un cuadro ya codificado, al archivo de su tramo. Con el último, queda con su nombre: si se corta, no se pierde. */
+  const guardar = (n: number, trozo: EncodedVideoChunk): void => {
+    const k = tramoDe.get(n)!
+    const x = partes[k]
+    let a = abiertos.get(k)
+    if (!a) abiertos.set(k, (a = { fd: openSync(x.salida, 'w'), faltan: x.hasta - x.desde }))
+    const b = new Uint8Array(trozo.byteLength)
+    trozo.copyTo(b)
+    writeSync(a.fd, b)
+    if (--a.faltan) return
+    closeSync(a.fd)
+    abiertos.delete(k)
     if (x.final) renameSync(x.salida, x.final)
   }
-  const orden = partes.flatMap((x) => Array.from({ length: x.hasta - x.desde }, (_, k) => x.desde + k))
-  let parte = -1
+  // La tarjeta codifica a la vez dos tramos mejor que uno (un 30 % más): uno cada codificador, por turnos.
+  const codificadores = Array.from({ length: Math.min(2, partes.length) }, () => {
+    let ultimo = -1
+    const c = new VideoEncoder({
+      output: (trozo) => {
+        // El MP4 se arma con el flujo en crudo: si el codificador reordenara cuadros, los tiempos saldrían mal.
+        if (trozo.timestamp <= ultimo) error = new Error('El codificador de la tarjeta reordenó los cuadros.')
+        ultimo = trozo.timestamp
+        try {
+          guardar(Math.round((trozo.timestamp * fps) / 1e6), trozo)
+        } catch (e) {
+          error = e as Error
+        }
+      },
+      error: (e) => (error = e)
+    })
+    c.configure(cfg)
+    return c
+  })
   let hechos = 0
   try {
     for (const i of orden) {
       if (error) throw error
-      if (parte < 0 || i >= partes[parte].hasta || i < partes[parte].desde) {
-        // Antes de cambiar de archivo, que salga del codificador todo lo del tramo anterior.
-        if (parte >= 0) {
-          await codificador.flush()
-          if (error) throw error
-          cerrarParte()
-        }
-        fd = openSync(partes[++parte].salida, 'w')
-      }
+      const tramo = tramoDe.get(i)!
+      const codificador = codificadores[tramo % codificadores.length]
       const t = i / fps
       for (; pedido < orden.length && pedido <= hechos + 20; pedido++) {
         const n = orden[pedido]
@@ -461,26 +467,26 @@ async function exportar(p: PedidoRapido): Promise<void> {
         pintor.encima(limpias, W, H, (f, tf) => imagenes.get(`${f}@${tf}`) ?? null)
       }
       const cuadro = new VideoFrame(lienzo, { timestamp: Math.round((i * 1e6) / fps), duration: Math.round(1e6 / fps) })
-      // Una cola larga mantiene ocupado el codificador; más allá solo ocupa memoria.
-      while (codificador.encodeQueueSize > 24 && !error) {
+      // La cola da para casi un tramo: mientras un codificador la vacía, al otro ya le llega el siguiente.
+      while (codificador.encodeQueueSize > 48 && !error) {
         await new Promise<void>((r) => {
           codificador.addEventListener('dequeue', () => r(), { once: true })
           setTimeout(r, 20)
         })
       }
-      codificador.encode(cuadro, { keyFrame: (i - partes[parte].desde) % (fps * 2) === 0, avc: { quantizer: p.qp } } as VideoEncoderEncodeOptions)
+      codificador.encode(cuadro, { keyFrame: (i - partes[tramo].desde) % (fps * 2) === 0, avc: { quantizer: p.qp } } as VideoEncoderEncodeOptions)
       cuadro.close()
       if (hechos++ % 5 === 0) ipcRenderer.send('rapida:avance', hechos / orden.length)
     }
-    await codificador.flush()
+    await Promise.all(codificadores.map((c) => c.flush()))
     if (error) throw error
     if (gl.isContextLost()) throw new Error('La tarjeta gráfica se reinició a mitad de la exportación.')
-    cerrarParte()
+    if (abiertos.size) throw new Error('El codificador de la tarjeta no devolvió todos los cuadros.')
   } finally {
-    if (codificador.state !== 'closed') codificador.close()
+    for (const c of codificadores) if (c.state !== 'closed') c.close()
     for (const l of lectores.values()) l.cerrar()
     for (const f of flujos.values()) f.cerrar()
-    if (fd >= 0) closeSync(fd)
+    for (const a of abiertos.values()) closeSync(a.fd)
   }
 }
 
