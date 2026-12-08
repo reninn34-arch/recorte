@@ -157,13 +157,7 @@ export async function videoRapido(p: PedidoImagen, qp: number, trabajo: string, 
   corte?.throwIfAborted()
   const textos = p.textos && (p.textos.debajo?.length || p.textos.encima?.length) ? p.textos : null
   const rotulos = textos ? new RotulosRapidos(textos, W, H) : null
-  // De uno en uno y en orden: comparten la página que los fotografía y la cuenta de lo ya enviado.
-  let turno: Promise<unknown> = Promise.resolve()
-  const pedirRotulos = (i: number) => {
-    const r = turno.then(() => rotulos!.cuadro(i, i / fps))
-    turno = r.catch(() => {})
-    return r
-  }
+  const pedirRotulos = (i: number) => rotulos!.cuadro(i, i / fps)
   try {
     await ventana.exportar(
       { timeline: p.timeline, fuentes, ancho: W, alto: H, fps, formato: p.formato, capas: Boolean(p.capas), luts: p.luts ?? {}, conTextos: Boolean(textos), qp, ffmpeg: rutaFfmpeg(), salida, ...(partes ? { tramos: faltan.map((x) => ({ desde: x.desde, hasta: x.hasta, salida: `${x.archivo}.tmp`, final: x.archivo })) } : {}) },

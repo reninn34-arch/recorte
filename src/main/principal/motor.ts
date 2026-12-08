@@ -83,30 +83,38 @@ async function abrirFotografo(): Promise<FotografoTextos> {
   const wc = ventana.webContents
   await wc.executeJavaScript(`new Promise((r) => { const ver = () => (window.pintarTextos ? r() : setTimeout(ver, 20)); ver() })`, true)
   let tam = { w: 0, h: 0 }
+  let marcas = 0
   return {
     pintar: async (d: DatosTextos) => {
       if (tam.w !== d.ancho || tam.h !== d.alto) {
         ventana.setContentSize(d.ancho, d.alto)
         tam = { w: d.ancho, h: d.alto }
       }
-      await wc.executeJavaScript(`window.pintarTextos(${JSON.stringify(d)})`, true)
-      // A veces (Windows) la foto falla una vez sin motivo (UnknownVizError): se vuelve a intentar.
+      // Con la tarjeta ocupada, la foto puede traer todavía el cuadro anterior: la marca de la esquina lo dice.
+      const marca = (marcas = (marcas + 1) % 36)
+      await wc.executeJavaScript(`window.pintarTextos(${JSON.stringify({ ...d, marca })})`, true)
       let foto: Electron.NativeImage | null = null
+      let bgra: Buffer = Buffer.alloc(0)
+      const esquina = ((d.alto - 4) * d.ancho + d.ancho - 4) * 4
       for (let intento = 1; !foto; intento++) {
         try {
+          // A veces (Windows) la foto falla una vez sin motivo (UnknownVizError): se vuelve a intentar.
           foto = await wc.capturePage({ x: 0, y: 0, width: d.ancho, height: d.alto })
           if (foto.isEmpty()) throw new Error('La foto de los textos salió vacía.')
+          const t = foto.getSize()
+          // En pantallas con escala (125 %, 150 %) la foto sale más grande: se deja del tamaño del video.
+          if (t.width !== d.ancho || t.height !== d.alto) foto = foto.resize({ width: d.ancho, height: d.alto, quality: 'best' })
+          bgra = foto.toBitmap()
+          if (Math.abs(bgra[esquina + 2] - (marca % 6) * 51) > 20 || Math.abs(bgra[esquina + 1] - Math.floor(marca / 6) * 51) > 20 || bgra[esquina] < 235)
+            throw new Error('La foto de los textos no es de este cuadro.')
         } catch (error) {
           foto = null
-          if (intento >= 3) throw error
-          await new Promise((r) => setTimeout(r, 50 * intento))
+          if (intento >= 8) throw error
+          await new Promise((r) => setTimeout(r, 8 * intento))
         }
       }
-      const t = foto.getSize()
-      // En pantallas con escala (125 %, 150 %) la foto sale más grande: se deja del tamaño del video.
-      if (t.width !== d.ancho || t.height !== d.alto) foto = foto.resize({ width: d.ancho, height: d.alto, quality: 'best' })
+      for (let y = d.alto - 8; y < d.alto; y++) bgra.fill(0, (y * d.ancho + d.ancho - 8) * 4, (y + 1) * d.ancho * 4)
       // BGRA con el color multiplicado por la transparencia: a RGBA sin multiplicar, como lo espera FFmpeg.
-      let bgra = foto.toBitmap()
       if (bgra.byteOffset % 4) bgra = Buffer.from(bgra)
       const rgba = new Uint8Array(d.ancho * d.alto * 4)
       // Casi todo el cuadro va transparente: se salta de cuatro en cuatro bytes de una vez.

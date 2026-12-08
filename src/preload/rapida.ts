@@ -424,7 +424,7 @@ async function exportar(p: PedidoRapido): Promise<void> {
       const tramo = tramoDe.get(i)!
       const codificador = codificadores[tramo % codificadores.length]
       const t = i / fps
-      for (; pedido < orden.length && pedido <= hechos + 20; pedido++) {
+      for (; pedido < orden.length && pedido <= hechos + 40; pedido++) {
         const n = orden[pedido]
         if (!conRotulo(n / fps)) continue
         const r = ipcRenderer.invoke('rapida:rotulos', n) as Promise<Rotulos>

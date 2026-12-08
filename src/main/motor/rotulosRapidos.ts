@@ -39,8 +39,11 @@ function finEntrada(t: TextoTL): number {
 }
 
 export class RotulosRapidos {
-  private fotografo: Promise<FotografoTextos> | null = null
-  private quietas = new Map<string, Foto | null>()
+  // Varias páginas a la vez: cada foto tarda unos 50 ms y casi todo es esperar a que la página pinte.
+  private paginas: { abre: Promise<FotografoTextos> | null; cola: Promise<unknown> }[] = Array.from({ length: 3 }, () => ({ abre: null, cola: Promise.resolve() }))
+  private turno = 0
+  private orden: Promise<unknown> = Promise.resolve()
+  private quietas = new Map<string, Promise<Foto | null>>()
   private enviadas = new Set<string>()
   private readonly t: NonNullable<PedidoVideoMotor['textos']>
   private readonly W: number
@@ -52,16 +55,53 @@ export class RotulosRapidos {
     this.H = H
   }
 
-  private async fotografiar(texto: TextoTL, tiempo: number): Promise<Foto | null> {
-    this.fotografo ??= abrirFotografoTextos()
-    const datos = await (await this.fotografo).pintar({ ancho: this.W, alto: this.H, tiempo, textos: [texto], letras: this.t.letras, urlLetras: this.t.urlLetras })
+  private fotografiar(texto: TextoTL, tiempo: number): Promise<Foto | null> {
+    const pagina = this.paginas[this.turno++ % this.paginas.length]
+    const foto = pagina.cola.then(async () => {
+      pagina.abre ??= abrirFotografoTextos()
+      return this.recortada(await pagina.abre, texto, tiempo)
+    })
+    pagina.cola = foto.catch(() => {})
+    return foto
+  }
+
+  private async recortada(fotografo: FotografoTextos, texto: TextoTL, tiempo: number): Promise<Foto | null> {
+    const datos = await fotografo.pintar({ ancho: this.W, alto: this.H, tiempo, textos: [texto], letras: this.t.letras, urlLetras: this.t.urlLetras })
     if (datos.length !== this.W * this.H * 4) throw new Error('El motor de textos devolvió un cuadro de otro tamaño.')
     const r = ocupado(datos, this.W, this.H)
     return r ? { r, datos: recortar(datos, this.W, r) } : null
   }
 
-  /** Lo que se ve de los rótulos en el cuadro `i`, en el segundo `tiempo`. */
-  async cuadro(i: number, tiempo: number): Promise<CuadroRotulos> {
+  /**
+   * Lo que se ve de los rótulos en el cuadro `i`, en el segundo `tiempo`. Las fotos se piden ya (se hacen a la vez);
+   * las respuestas se arman en el orden en que se pidieron los cuadros, que es en el que los usa la tarjeta.
+   */
+  cuadro(i: number, tiempo: number): Promise<CuadroRotulos> {
+    const fotos = new Map<string, Promise<Foto | null>>()
+    for (const grupo of ['debajo', 'encima'] as const) {
+      for (const [n, x] of (this.t[grupo] ?? []).entries()) {
+        if (!x.texto.trim() || tiempo < x.inicio || tiempo >= x.inicio + x.duracion) continue
+        const fuente = `texto:${grupo}:${n}`
+        if (x.claves || tiempo - x.inicio < finEntrada(x)) {
+          fotos.set(fuente, this.fotografiar(x, tiempo))
+          continue
+        }
+        let quieta = this.quietas.get(fuente)
+        if (!quieta) {
+          const entero = animaEntero(x.animacion) && x.animacion !== 'juntar'
+          quieta = this.fotografiar({ ...x, salida: undefined, bucle: undefined, ...(entero ? { animacion: undefined } : {}) }, tiempo)
+          this.quietas.set(fuente, quieta)
+        }
+        fotos.set(fuente, quieta)
+      }
+    }
+    for (const f of fotos.values()) f.catch(() => {})
+    const armado = this.orden.then(() => this.armar(i, tiempo, fotos))
+    this.orden = armado.catch(() => {})
+    return armado
+  }
+
+  private async armar(i: number, tiempo: number, fotos: Map<string, Promise<Foto | null>>): Promise<CuadroRotulos> {
     const sal: CuadroRotulos = { debajo: [], encima: [], imagenes: {} }
     for (const grupo of ['debajo', 'encima'] as const) {
       const lista = this.t[grupo] ?? []
@@ -73,21 +113,9 @@ export class RotulosRapidos {
         const porCuadro = Boolean(x.claves)
         const entero = !porCuadro && animaEntero(x.animacion) && x.animacion !== 'juntar'
         const cambia = porCuadro || dt < finEntrada(x)
-        let foto: Foto | null
-        let nueva = false
-        if (cambia) {
-          foto = await this.fotografiar(x, tiempo)
-          nueva = true
-          this.enviadas.delete(fuente)
-        } else {
-          let guardada = this.quietas.get(fuente)
-          if (guardada === undefined) {
-            const quieto: TextoTL = { ...x, salida: undefined, bucle: undefined, ...(entero ? { animacion: undefined } : {}) }
-            guardada = await this.fotografiar(quieto, tiempo)
-            this.quietas.set(fuente, guardada)
-          }
-          foto = guardada
-        }
+        const nueva = cambia
+        if (cambia) this.enviadas.delete(fuente)
+        const foto = await fotos.get(fuente)!
         if (!foto) continue
         const { r } = foto
 
@@ -141,6 +169,6 @@ export class RotulosRapidos {
   }
 
   cerrar(): void {
-    this.fotografo?.then((f) => f.cerrar()).catch(() => {})
+    for (const p of this.paginas) p.abre?.then((f) => f.cerrar()).catch(() => {})
   }
 }
