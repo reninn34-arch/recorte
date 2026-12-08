@@ -3,6 +3,7 @@ import { ColorBoton, coloresDelProyecto } from './ControlesTexto'
 import { CurvaLibre } from './CurvaLibre'
 import {
   COLOR_BRILLO,
+  INTERLINEADO_TEXTO,
   LIMITE_BRILLO,
   cambiarTexto,
   bezierClaveTexto,
@@ -213,6 +214,7 @@ export function EstiloTexto({
         <span>MAYÚSCULAS</span>
       </label>
       {ajuste('Espaciado', t.espaciado ?? 0, -0.1, 0.5, 0.01, (v) => `${Math.round(v * 100)}`, (v) => cambiar({ espaciado: v }), 0, 'El espacio entre letras')}
+      {ajuste('Interlineado', t.interlineado ?? INTERLINEADO_TEXTO, 0.7, 2.5, 0.05, (v) => v.toFixed(2), (v) => cambiar({ interlineado: v }), INTERLINEADO_TEXTO, 'El espacio entre líneas')}
       {ajuste('Opacidad', ahora.opacidad ?? 1, 0, 1, 0.01, (v) => `${Math.round(v * 100)} %`, (v) => cambiarAhora({ opacidad: v }), 1, undefined, {
         params: ['opacidad'],
         valor: () => ({ opacidad: ahora.opacidad ?? 1 })

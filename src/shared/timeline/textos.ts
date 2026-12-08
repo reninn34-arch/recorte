@@ -74,6 +74,8 @@ export interface TextoTL {
   alineacion?: AlineacionTexto
   /** El espacio de más entre letras, en fracción del tamaño (−0,1 a 0,5); sin él, 0. */
   espaciado?: number
+  /** La altura de cada línea, en veces el tamaño de la letra (0,7 a 2,5); sin ella, INTERLINEADO_TEXTO. */
+  interlineado?: number
   /** Todo en mayúsculas (el texto se guarda como se escribió). */
   mayusculas?: boolean
   /** 0 (invisible) a 1; sin ella, 1. */
@@ -109,6 +111,8 @@ export const LIMITE_BRILLO = 0.5
 export const COLOR_BRILLO = '#ffd23f'
 /** La eme de la letra en el monitor es el 93 % del tamaño del rótulo del MP4 (ver `letra` en el monitor): el contorno, la sombra y el espaciado se miden con ella. */
 export const EME_ROTULO = 0.93
+/** El interlineado de siempre (el line-height del rótulo en el monitor). */
+export const INTERLINEADO_TEXTO = 1.2
 
 /**
  * El contorno y la sombra de un rótulo sin caja, si se eligieron (si no, null: lleva el halo de siempre). Con caja no
@@ -441,7 +445,7 @@ const COLOR_HEX = /^#[0-9a-f]{6}$/i
 
 /** El estilo de un rótulo, limpio: lo neutro no se guarda. */
 /** Los campos de estilo de un rótulo (los que `estiloTexto` limpia). */
-export const CAMPOS_ESTILO_TEXTO = ['tamano', 'color', 'sinCaja', 'fuente', 'caja', 'animacion', 'pintado', 'colorClave', 'contorno', 'colorContorno', 'sombra', 'colorSombra', 'alineacion', 'espaciado', 'mayusculas', 'opacidad', 'giro', 'salida', 'durSalida', 'bucle', 'brillo', 'colorBrillo'] as const
+export const CAMPOS_ESTILO_TEXTO = ['tamano', 'color', 'sinCaja', 'fuente', 'caja', 'animacion', 'pintado', 'colorClave', 'contorno', 'colorContorno', 'sombra', 'colorSombra', 'alineacion', 'espaciado', 'interlineado', 'mayusculas', 'opacidad', 'giro', 'salida', 'durSalida', 'bucle', 'brillo', 'colorBrillo'] as const
 type EstiloTexto = Pick<TextoTL, (typeof CAMPOS_ESTILO_TEXTO)[number]>
 
 /** El estilo de un rótulo para copiarlo en otro (Copiar estilo / Pegar estilo). */
@@ -450,7 +454,7 @@ export function estiloDeTexto(t: TextoTL): EstiloTexto {
 }
 
 /** Lo que es la «pinta» de un texto (lo que aplica un estilo listo o uno guardado): no su tamaño, sitio ni animación. */
-export const CAMPOS_PINTA_TEXTO = ['fuente', 'color', 'sinCaja', 'caja', 'contorno', 'colorContorno', 'sombra', 'colorSombra', 'brillo', 'colorBrillo', 'mayusculas', 'espaciado'] as const
+export const CAMPOS_PINTA_TEXTO = ['fuente', 'color', 'sinCaja', 'caja', 'contorno', 'colorContorno', 'sombra', 'colorSombra', 'brillo', 'colorBrillo', 'mayusculas', 'espaciado', 'interlineado'] as const
 export type PintaTexto = Pick<TextoTL, (typeof CAMPOS_PINTA_TEXTO)[number]>
 
 /** La pinta de un texto (o de algo que llega de fuera, ya limpio): solo sus campos de pinta. */
@@ -526,6 +530,7 @@ export function estiloTexto(t: Partial<TextoTL>): EstiloTexto {
     ...(typeof t.colorSombra === 'string' && COLOR_HEX.test(t.colorSombra) && t.colorSombra.toLowerCase() !== '#000000' ? { colorSombra: t.colorSombra.toLowerCase() } : {}),
     ...(t.alineacion === 'izquierda' || t.alineacion === 'derecha' ? { alineacion: t.alineacion } : {}),
     ...(num(t.espaciado) && Math.abs(t.espaciado) > 0.002 ? { espaciado: r(pinza(t.espaciado, -0.1, 0.5)) } : {}),
+    ...(num(t.interlineado) && Math.abs(t.interlineado - INTERLINEADO_TEXTO) > 0.005 ? { interlineado: r(pinza(t.interlineado, 0.7, 2.5), 100) } : {}),
     ...(t.mayusculas === true ? { mayusculas: true } : {}),
     ...(num(t.opacidad) && t.opacidad < 0.995 ? { opacidad: r(pinza(t.opacidad, 0, 1), 100) } : {}),
     ...(num(t.giro) && Math.abs(t.giro) > 0.05 ? { giro: r(pinza(t.giro, -180, 180), 10) } : {}),

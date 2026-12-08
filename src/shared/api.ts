@@ -54,6 +54,11 @@ export interface OpcionesExport {
    * exportar): hoy exporta más lento que FFmpeg solo.
    */
   motor?: boolean
+  /**
+   * Exportación rápida: la tarjeta gráfica decodifica, pinta y codifica la imagen. Si la edición lleva algo que no sabe
+   * hacer, o falla, se exporta como siempre.
+   */
+  rapida?: boolean
 }
 
 export interface EstadoAgente {

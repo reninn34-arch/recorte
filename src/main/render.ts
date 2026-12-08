@@ -14,6 +14,8 @@ export interface ResultadoRender {
   cover?: string
   /** La imagen la pintó el motor (fase 2). */
   conMotor?: boolean
+  /** Salió por la exportación rápida (todo en la tarjeta gráfica). */
+  rapida?: boolean
   /** Los rótulos los pintó el motor (como en el monitor) y no libass. */
   textosConMotor?: boolean
   /** Las capas de encima también las pintó el motor. */

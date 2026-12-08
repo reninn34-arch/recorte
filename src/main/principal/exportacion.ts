@@ -37,6 +37,7 @@ export async function exportarProyecto(id: unknown, timeline: unknown, opciones:
       ...(crudas.normalizar === true ? { normalizar: true } : {}),
       // El motor solo si se pide: hoy exporta más lento que FFmpeg solo (lo mide npm run medir:exportar).
       ...(crudas.motor === true ? { motor: true } : {}),
+      ...(crudas.rapida === true ? { rapida: true } : {}),
       ...(crudas.soloAudio === 'wav' || crudas.soloAudio === 'mp3' ? { soloAudio: crudas.soloAudio } : {})
     }
     // Se exporta la timeline que ve el usuario, validada contra el material.

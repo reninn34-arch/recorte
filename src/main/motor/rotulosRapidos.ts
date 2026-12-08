@@ -1,0 +1,146 @@
+import { animaEntero, entradaEntera, tamLetraRotulo } from '../../shared/entradaTexto'
+import type { PinturaCapa } from '../../shared/motor/escena'
+import { bucleTexto, pasoAnimacion, porPalabras, salidaTexto, tiemposPalabras, type TextoTL } from '../../shared/timeline'
+import { abrirFotografoTextos, type FotografoTextos } from './textosMotor'
+import { ocupado, recortar, type PedidoVideoMotor } from './videoMotor'
+
+/**
+ * Los rótulos de la exportación rápida. Fotografiar la página de textos en cada cuadro era casi todo lo que tardaba:
+ * aquí cada rótulo se fotografía quieto una sola vez y su entrada, su salida y su bucle (que lo mueven entero) los hace
+ * la tarjeta gráfica. Solo lo que cambia por dentro (palabra a palabra, karaoke, fotogramas clave) se vuelve a fotografiar.
+ */
+
+interface Foto {
+  r: { x: number; y: number; w: number; h: number }
+  datos: Uint8Array
+}
+
+export interface RotuloCuadro {
+  capa: PinturaCapa
+  clave: string
+  /** Un subtítulo: va sobre los filtros, sin que lo toquen. */
+  limpio?: boolean
+}
+
+export interface CuadroRotulos {
+  debajo: RotuloCuadro[]
+  encima: RotuloCuadro[]
+  imagenes: Record<string, { ancho: number; alto: number; datos: Uint8Array }>
+}
+
+/** Hasta qué segundo cambia por dentro un rótulo que aparece por partes. */
+function finEntrada(t: TextoTL): number {
+  if (!t.animacion || (animaEntero(t.animacion) && t.animacion !== 'juntar')) return 0
+  if (t.animacion === 'juntar') return 1.2
+  if (t.animacion === 'maquina') return pasoAnimacion(t) * t.texto.length + 0.35
+  const tiempos = tiemposPalabras(t)
+  if (!tiempos.length || (!porPalabras(t.animacion) && t.animacion !== 'pintar')) return t.duracion
+  return Math.max(...tiempos.map((x) => x.inicio + Math.max(x.dura, 0.35))) + 0.05
+}
+
+export class RotulosRapidos {
+  private fotografo: Promise<FotografoTextos> | null = null
+  private quietas = new Map<string, Foto | null>()
+  private enviadas = new Set<string>()
+  private readonly t: NonNullable<PedidoVideoMotor['textos']>
+  private readonly W: number
+  private readonly H: number
+
+  constructor(t: NonNullable<PedidoVideoMotor['textos']>, W: number, H: number) {
+    this.t = t
+    this.W = W
+    this.H = H
+  }
+
+  private async fotografiar(texto: TextoTL, tiempo: number): Promise<Foto | null> {
+    this.fotografo ??= abrirFotografoTextos()
+    const datos = await (await this.fotografo).pintar({ ancho: this.W, alto: this.H, tiempo, textos: [texto], letras: this.t.letras, urlLetras: this.t.urlLetras })
+    if (datos.length !== this.W * this.H * 4) throw new Error('El motor de textos devolvió un cuadro de otro tamaño.')
+    const r = ocupado(datos, this.W, this.H)
+    return r ? { r, datos: recortar(datos, this.W, r) } : null
+  }
+
+  /** Lo que se ve de los rótulos en el cuadro `i`, en el segundo `tiempo`. */
+  async cuadro(i: number, tiempo: number): Promise<CuadroRotulos> {
+    const sal: CuadroRotulos = { debajo: [], encima: [], imagenes: {} }
+    for (const grupo of ['debajo', 'encima'] as const) {
+      const lista = this.t[grupo] ?? []
+      for (const [n, x] of lista.entries()) {
+        if (!x.texto.trim() || tiempo < x.inicio || tiempo >= x.inicio + x.duracion) continue
+        const dt = tiempo - x.inicio
+        const fuente = `texto:${grupo}:${n}`
+        // Con fotogramas clave, todo lo hace la página, cuadro a cuadro.
+        const porCuadro = Boolean(x.claves)
+        const entero = !porCuadro && animaEntero(x.animacion) && x.animacion !== 'juntar'
+        const cambia = porCuadro || dt < finEntrada(x)
+        let foto: Foto | null
+        let nueva = false
+        if (cambia) {
+          foto = await this.fotografiar(x, tiempo)
+          nueva = true
+          this.enviadas.delete(fuente)
+        } else {
+          let guardada = this.quietas.get(fuente)
+          if (guardada === undefined) {
+            const quieto: TextoTL = { ...x, salida: undefined, bucle: undefined, ...(entero ? { animacion: undefined } : {}) }
+            guardada = await this.fotografiar(quieto, tiempo)
+            this.quietas.set(fuente, guardada)
+          }
+          foto = guardada
+        }
+        if (!foto) continue
+        const { r } = foto
+
+        // La salida, el bucle y las entradas enteras mueven la foto como el CSS movía el rótulo.
+        let escala = 1
+        let opacidad = 1
+        let giro = 0
+        let desenfoque = 0
+        let dx = 0
+        let dy = 0
+        const letra = tamLetraRotulo(this.W, this.H) * (x.tamano ?? 1)
+        if (!porCuadro) {
+          const s = salidaTexto(x, dt)
+          const b = bucleTexto(x, dt)
+          escala = s.escala * b.escala
+          opacidad = s.opacidad
+          desenfoque = s.desenfoque
+          giro = b.giro
+          if (entero) {
+            const e = entradaEntera(x, dt)
+            escala *= e.escala
+            opacidad *= e.opacidad
+            desenfoque += e.desenfoque
+            const a = ((x.giro ?? 0) * Math.PI) / 180
+            const lado = (e.lado ?? 0) * 1.2 * letra
+            const sube = e.sube * 0.6 * letra
+            dx = lado * Math.cos(a) - sube * Math.sin(a)
+            dy = lado * Math.sin(a) + sube * Math.cos(a)
+          }
+        }
+        const libre = typeof x.x === 'number' && typeof x.y === 'number'
+        const ancla = {
+          x: libre && x.alineacion === 'izquierda' ? 0 : libre && x.alineacion === 'derecha' ? 1 : 0.5,
+          y: !libre && x.sinCaja && x.posicion === 'arriba' ? 0 : !libre && x.sinCaja && x.posicion === 'abajo' ? 1 : 0.5
+        }
+        const capa: PinturaCapa = {
+          id: fuente, fuente, tFuente: nueva ? i : 0,
+          pivote: { x: r.x + r.w * ancla.x + dx, y: r.y + r.h * ancla.y + dy }, ancla, tam: { w: r.w * escala, h: r.h * escala },
+          giro, opacidad, voltearH: false, voltearV: false, recorte: { izq: 0, der: 0, arr: 0, aba: 0 }, marco: null, sombra: null,
+          desenfoque: desenfoque * letra, fusion: null
+        }
+        const clave = `${fuente}@${capa.tFuente}`
+        // La foto quieta viaja una sola vez: después, sin datos.
+        const mandar = nueva || !this.enviadas.has(fuente)
+        if (!nueva) this.enviadas.add(fuente)
+        sal.imagenes[clave] = { ancho: r.w, alto: r.h, datos: mandar ? foto.datos : new Uint8Array(0) }
+        sal[grupo].push({ capa, clave, limpio: grupo === 'encima' && x.subtitulo === true })
+      }
+    }
+    return sal
+  }
+
+  cerrar(): void {
+    this.fotografo?.then((f) => f.cerrar()).catch(() => {})
+  }
+}

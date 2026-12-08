@@ -516,6 +516,21 @@ interface Programa {
   u: (nombre: string) => WebGLUniformLocation | null
 }
 
+/** La viñeta, con la cuenta del filtro «vignette» de FFmpeg (que en YUV de rango limitado hunde también el negro). */
+const VINETA = `#version 300 es
+precision highp float;
+out vec4 color;
+uniform vec2 cuadro;
+uniform float angulo;
+void main() {
+  float d = length(gl_FragCoord.xy - 0.5 - cuadro * 0.5) / length(cuadro * 0.5);
+  float c = cos(angulo * min(d, 1.0));
+  float f = c * c * c * c;
+  // Un grano fijo de medio nivel: sin él, el degradado sale en anillos.
+  float grano = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+  color = vec4(vec3((1.0 - f) * 16.0 / 219.0 + grano), f);
+}`
+
 export class Pintor {
   readonly gl: WebGL2RenderingContext
   private clip: Programa
@@ -529,6 +544,7 @@ export class Pintor {
   private borron: Programa
   private deYuv: Programa
   private aYuv: Programa
+  private vinetaP: Programa
   /** Los cuadros YUV subidos en este cuadro (planos y su conversión a RGB), por orden: se reusan de un cuadro a otro. */
   private yuv: { planos: WebGLTexture[]; rgb: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number }[] = []
   /** Para leer en YUV: una copia del cuadro y los tres planos. */
@@ -562,10 +578,11 @@ export class Pintor {
     this.borron = this.programa(BORRON)
     this.deYuv = this.programa(DE_YUV)
     this.aYuv = this.programa(A_YUV)
+    this.vinetaP = this.programa(VINETA)
     const b = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, b)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-    for (const pr of [this.clip, this.desenfoque, this.poner, this.capa, this.caja, this.difuminar, this.componer, this.transicion, this.borron, this.deYuv, this.aYuv]) {
+    for (const pr of [this.clip, this.desenfoque, this.poner, this.capa, this.caja, this.difuminar, this.componer, this.transicion, this.borron, this.deYuv, this.aYuv, this.vinetaP]) {
       const loc = gl.getAttribLocation(pr.p, 'p')
       gl.enableVertexAttribArray(loc)
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
@@ -656,6 +673,35 @@ export class Pintor {
     if (tr) this.pintarTransicion(escena, tr, W, H, imagen, previo)
     else for (const p of escena.pinturas) this.pintarClip(p, W, H, imagen(p.fuente, p.tFuente))
     for (const c of escena.capas ?? []) {
+      const img = imagen(c.fuente, c.tFuente)
+      if (img) this.pintarCapa(c, W, H, img)
+    }
+  }
+
+  /** Oscurece las esquinas del cuadro ya pintado (`fuerza` de 0 a 1, la del filtro «viñeta»). */
+  vineta(fuerza: number): void {
+    const gl = this.gl
+    const { width: W, height: H } = gl.canvas
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.viewport(0, 0, W, H)
+    gl.useProgram(this.vinetaP.p)
+    gl.uniform2f(this.vinetaP.u('cuadro'), W, H)
+    gl.uniform1f(this.vinetaP.u('angulo'), 0.2 + 0.6 * fuerza)
+    gl.enable(gl.BLEND)
+    // Lo que queda: cuadro × f − (lo que se hunde el negro).
+    gl.blendEquation(gl.FUNC_REVERSE_SUBTRACT)
+    gl.blendFunc(gl.ONE, gl.SRC_ALPHA)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    gl.blendEquation(gl.FUNC_ADD)
+    gl.disable(gl.BLEND)
+  }
+
+  /** Capas que van sobre el cuadro ya terminado (los subtítulos, que los filtros no tocan). */
+  encima(capas: Escena['capas'], W: number, H: number, imagen: (fuente: string, tFuente: number) => ImagenFuente | null): void {
+    const gl = this.gl
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.viewport(0, 0, W, H)
+    for (const c of capas ?? []) {
       const img = imagen(c.fuente, c.tFuente)
       if (img) this.pintarCapa(c, W, H, img)
     }

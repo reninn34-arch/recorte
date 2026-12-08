@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { Escena } from '../../shared/motor/escena'
 import type { LutPintor } from '../../shared/motor/pintor'
 import { usarPintorMotor, type ImagenRgba, type PintorMotor } from '../motor/videoMotor'
+import { usarVentanaRapida, type VentanaRapida } from '../motor/exportadorRapido'
 import { usarFotografoTextos, type DatosTextos, type FotografoTextos } from '../motor/textosMotor'
 
 /**
@@ -129,7 +130,68 @@ async function abrirFotografo(): Promise<FotografoTextos> {
   }
 }
 
+/** La ventana oculta de la exportación rápida (preload/rapida.ts): una por exportación. */
+const ventanaRapida: VentanaRapida = {
+  async exportar(pedido, rotulos, onAvance) {
+    const ventana = new BrowserWindow({
+      show: false,
+      width: 64,
+      height: 64,
+      webPreferences: { preload: join(__dirname, '../preload/rapida.js'), sandbox: false, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
+    })
+    const wc = ventana.webContents
+    let alListo: (e: IpcMainEvent) => void = () => {}
+    let alFin: (e: IpcMainEvent, error: string | null) => void = () => {}
+    let alAvance: (e: IpcMainEvent, x: number) => void = () => {}
+    let reloj: NodeJS.Timeout | undefined
+    try {
+      const listo = new Promise<void>((resolver, rechazar) => {
+        alListo = (e) => {
+          if (e.sender === wc) resolver()
+        }
+        ipcMain.on('rapida:listo', alListo)
+        setTimeout(() => rechazar(new Error('La ventana de la exportación rápida no arrancó.')), 20_000)
+      })
+      listo.catch(() => {})
+      wc.ipc.handle('rapida:rotulos', (_e, i: number) => rotulos(i))
+      // Una página de la app (no «data:»): sin un origen seguro no hay WebCodecs.
+      if (process.env.ELECTRON_RENDERER_URL) await ventana.loadURL(`${process.env.ELECTRON_RENDERER_URL}/textos.html`)
+      else await ventana.loadFile(join(__dirname, '../renderer/textos.html'))
+      await listo
+      await new Promise<void>((resolver, rechazar) => {
+        // Si la tarjeta se queda callada medio minuto, se da por colgada y se exporta como siempre.
+        const vigilar = () => {
+          clearTimeout(reloj)
+          reloj = setTimeout(() => rechazar(new Error('La exportación rápida dejó de avanzar.')), 30_000)
+        }
+        alFin = (e, error) => {
+          if (e.sender !== wc) return
+          if (error) rechazar(new Error(error))
+          else resolver()
+        }
+        alAvance = (e, x) => {
+          if (e.sender !== wc) return
+          vigilar()
+          onAvance(x)
+        }
+        ipcMain.on('rapida:fin', alFin)
+        ipcMain.on('rapida:avance', alAvance)
+        wc.once('render-process-gone', () => rechazar(new Error('Se cerró la ventana de la exportación rápida.')))
+        vigilar()
+        wc.send('rapida:exportar', pedido)
+      })
+    } finally {
+      clearTimeout(reloj)
+      ipcMain.removeListener('rapida:listo', alListo)
+      ipcMain.removeListener('rapida:fin', alFin)
+      ipcMain.removeListener('rapida:avance', alAvance)
+      if (!ventana.isDestroyed()) ventana.destroy()
+    }
+  }
+}
+
 export function registrarMotor(): void {
+  usarVentanaRapida(ventanaRapida)
   usarPintorMotor(abrirPintor)
   usarFotografoTextos(abrirFotografo)
 }

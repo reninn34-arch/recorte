@@ -1,0 +1,137 @@
+import { execFile, spawn } from 'node:child_process'
+import { mkdirSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import type { FlujoRapido, FuenteRapida, PedidoRapido } from '../../shared/motor/rapida'
+import { tramos } from '../../shared/timeline'
+import { rutaFfmpeg, rutaFfprobe } from '../ffmpeg'
+import { RotulosRapidos } from './rotulosRapidos'
+import { leerImagen, tamLectura, type PedidoVideoMotor } from './videoMotor'
+
+/**
+ * La exportación rápida, del lado de la app: prepara las fuentes (el flujo de cada video para que lo decodifique la
+ * tarjeta, las imágenes y los rótulos) y se lo pasa a la ventana oculta (preload/rapida.ts), que deja la imagen en
+ * H.264 en crudo. El sonido lo hace FFmpeg como siempre (exportar.ts) y al final solo se juntan, sin recodificar.
+ */
+
+export interface VentanaRapida {
+  exportar(p: PedidoRapido, rotulos: (indice: number) => Promise<unknown>, onAvance: (x: number) => void): Promise<void>
+}
+
+let ventana: VentanaRapida | null = null
+
+export function usarVentanaRapida(v: VentanaRapida | null): void {
+  ventana = v
+}
+
+export function hayExportadorRapido(): boolean {
+  return ventana !== null
+}
+
+const exec = promisify(execFile)
+
+/** Prepara el flujo de un video para la tarjeta; null si ella no puede con él (se leerá con FFmpeg). */
+async function prepararFlujo(ruta: string, archivo: string): Promise<FlujoRapido | null> {
+  const { stdout } = await exec(
+    rutaFfprobe(),
+    ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,profile,level,pix_fmt,field_order,color_space,color_range:stream_side_data=rotation:packet=pts_time,flags', '-of', 'json', ruta],
+    { maxBuffer: 256 * 1024 * 1024, windowsHide: true }
+  )
+  const datos = JSON.parse(stdout) as {
+    streams?: { codec_name?: string; profile?: string; level?: number; pix_fmt?: string; field_order?: string; color_space?: string; color_range?: string; side_data_list?: { rotation?: number }[] }[]
+    packets?: { pts_time?: string; flags?: string }[]
+  }
+  const s = datos.streams?.[0]
+  const paquetes = datos.packets ?? []
+  if (!s || !paquetes.length) return null
+  const codec = s.codec_name === 'h264' ? 'h264' : s.codec_name === 'hevc' ? 'hevc' : null
+  if (!codec || s.pix_fmt !== 'yuv420p' || s.color_range === 'pc') return null
+  if (s.field_order && s.field_order !== 'progressive' && s.field_order !== 'unknown') return null
+  if (s.color_space && !['bt709', 'unknown', 'smpte170m', 'bt470bg'].includes(s.color_space)) return null
+  if (s.side_data_list?.some((d) => Math.abs(Number(d.rotation ?? 0)) > 0)) return null
+  // Con cuadros que el archivo manda descartar (cortes sin recodificar), la cuenta no cuadraría.
+  if (paquetes.some((p) => p.pts_time === undefined || p.flags?.includes('D'))) return null
+  const base = Math.min(...paquetes.map((p) => Number(p.pts_time)))
+  const perfil = s.profile?.includes('Baseline') ? '42' : s.profile === 'Main' ? '4d' : '64'
+  const codigo = codec === 'h264' ? `avc1.${perfil}00${(s.level && s.level > 0 ? s.level : 52).toString(16).padStart(2, '0')}` : 'hev1.1.6.L153.B0'
+  await exec(rutaFfmpeg(), ['-v', 'error', '-y', '-i', ruta, '-map', '0:v:0', '-c', 'copy', '-bsf:v', `${codec}_mp4toannexb,${codec}_metadata=aud=insert`, '-f', codec, archivo], { windowsHide: true })
+  return { archivo, codec, codigo, cuadros: paquetes.map((p) => ({ t: Number(p.pts_time) - base, clave: Boolean(p.flags?.includes('K')) })) }
+}
+
+type PedidoImagen = Omit<PedidoVideoMotor, 'salida' | 'onProgreso' | 'yuv' | 'debajo'>
+
+/** Pinta y codifica toda la imagen en `salida` (H.264 Annex B). `trabajo` es una carpeta para sus archivos. */
+export async function videoRapido(p: PedidoImagen, qp: number, trabajo: string, salida: string, onProgreso: (x: number) => void): Promise<void> {
+  if (!ventana) throw new Error('La exportación rápida no está disponible.')
+  const { ancho: W, alto: H, fps } = p
+  mkdirSync(trabajo, { recursive: true })
+  const usadas = new Set(tramos(p.timeline).map((t) => t.clip.fuente))
+  if (p.capas) for (const c of p.timeline.capas ?? []) usadas.add(c.fuente)
+  const fuentes: Record<string, FuenteRapida> = {}
+  const ids = [...usadas].filter((id) => p.fuentes[id])
+  let k = 0
+  // De cuatro en cuatro: con cientos de imágenes, de una en una tardaría más que la propia exportación.
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      while (k < ids.length) {
+        const n = k++
+        const id = ids[n]
+        const f = p.fuentes[id]
+        const lectura = tamLectura(f, W, H)
+        const r: FuenteRapida = { ...f, lectura }
+        if (f.tipo === 'imagen') r.datos = await leerImagen(f, lectura)
+        else r.flujo = (await prepararFlujo(f.ruta, join(trabajo, `v${n}.bin`))) ?? undefined
+        fuentes[id] = r
+      }
+    })
+  )
+  const textos = p.textos && (p.textos.debajo?.length || p.textos.encima?.length) ? p.textos : null
+  const rotulos = textos ? new RotulosRapidos(textos, W, H) : null
+  // De uno en uno y en orden: comparten la página que los fotografía y la cuenta de lo ya enviado.
+  let turno: Promise<unknown> = Promise.resolve()
+  const pedirRotulos = (i: number) => {
+    const r = turno.then(() => rotulos!.cuadro(i, i / fps))
+    turno = r.catch(() => {})
+    return r
+  }
+  try {
+    await ventana.exportar(
+      { timeline: p.timeline, fuentes, ancho: W, alto: H, fps, formato: p.formato, capas: Boolean(p.capas), luts: p.luts ?? {}, conTextos: Boolean(textos), qp, ffmpeg: rutaFfmpeg(), salida },
+      pedirRotulos,
+      onProgreso
+    )
+  } finally {
+    rotulos?.cerrar()
+  }
+}
+
+/** Junta la imagen (H.264 en crudo) con el sonido ya mezclado, sin recodificar nada. */
+export function juntar(video: string, audio: string | null, salida: string, fps: number): Promise<void> {
+  return new Promise((resolver, rechazar) => {
+    const hijo = spawn(
+      rutaFfmpeg(),
+      [
+        '-y', '-hide_banner', '-loglevel', 'error',
+        '-f', 'h264', '-framerate', String(fps), '-i', video,
+        ...(audio ? ['-i', audio] : []),
+        '-map', '0:v', ...(audio ? ['-map', '1:a'] : []),
+        '-c', 'copy',
+        '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0',
+        '-movflags', '+faststart', salida
+      ],
+      { windowsHide: true }
+    )
+    let error = ''
+    hijo.stderr.on('data', (b: Buffer) => (error = (error + b.toString()).slice(-2000)))
+    hijo.on('error', rechazar)
+    hijo.on('close', (c) => (c === 0 ? resolver() : rechazar(new Error(error.trim() || `FFmpeg terminó con código ${c}.`))))
+  })
+}
+
+export function borrarTrabajo(carpeta: string): void {
+  try {
+    rmSync(carpeta, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  } catch {
+    // Si Windows aún tiene un archivo abierto, se borra la próxima vez.
+  }
+}

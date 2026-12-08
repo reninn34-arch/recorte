@@ -113,6 +113,7 @@ import type { Project } from '../shared/types'
 /** Igual que en el monitor (`DUCKING_FACTOR` de la interfaz): la música baja a un cuarto con voz. */
 const DUCKING_FACTOR = 0.25
 import { A_BT709, argsH264, codificadorH264, ETIQUETAS_BT709, haySetparamsUbicacionColor, hayTransicionXfade, probeVideo, rutaFfmpeg } from './ffmpeg'
+import { borrarTrabajo, hayExportadorRapido, juntar, videoRapido } from './motor/exportadorRapido'
 import { hayPintorMotor, pintarVideoMotor, type FuenteMotor, type PedidoVideoMotor } from './motor/videoMotor'
 import { hayFotografoTextos, pintarTextosMotor } from './motor/textosMotor'
 import { faltanEnCapas, faltanEnTimeline } from '../shared/motor/escena'
@@ -575,23 +576,30 @@ async function exportarTimelineAhora(
   // Las letras propias, por el protocolo de la app (como en el monitor: mediaUrl).
   const urlLetras = Object.fromEntries((timeline.letras ?? []).map((l) => [l.archivo, `recorte-media://${proyecto.id}/${l.archivo.split('/').map(encodeURIComponent).join('/')}`]))
   // Con capas «Debajo» (por detrás del video), el motor no las pinta: se exporta con FFmpeg.
-  const puedeMotor = Boolean(opciones.motor) && !hayCapasDebajo(timeline) && !sinVideoMotor && !opciones.soloAudio && hayPintorMotor() && faltanEnTimeline(timeline).length === 0
+  const puedeMotor = Boolean(opciones.motor || (opciones.rapida && hayExportadorRapido())) && !hayCapasDebajo(timeline) && !sinVideoMotor && !opciones.soloAudio && hayPintorMotor() && faltanEnTimeline(timeline).length === 0
   // Si el motor pinta todo el video (con sus capas), los rótulos van en cada cuadro como una capa más, sin pintarlos
   // antes en un video aparte. No cuando algo va entre ellos y el video (filtros, capas de ajuste, capas que pone FFmpeg).
+  // La viñeta es el único filtro que sabe hacer la exportación rápida.
+  const soloVineta = tramosFiltros(timeline).every(({ filtros: f }) => !f.trama && !f.polvo && !f.grano && !f.parpadeo)
   const textosVivos =
     puedeMotor &&
     conTextos &&
     hayFotografoTextos() &&
-    tramosFiltros(timeline).length === 0 &&
+    (tramosFiltros(timeline).length === 0 || (Boolean(opciones.rapida) && soloVineta)) &&
     !timeline.ajustesCapa?.length &&
     (!timeline.capas?.length || faltanEnCapas(timeline).length === 0)
-  if (opciones.motor && !textosVivos && !opciones.soloAudio && hayFotografoTextos() && conTextos) {
+  // libass no sabe de interlineado: con uno propio, los rótulos se pintan como en el monitor.
+  // Solo esos (y solo si tienen o pueden tener varias líneas): pintarlos todos haría la exportación mucho más lenta.
+  const pideMonitor = (t: TextoTL) => t.interlineado !== undefined && (t.texto.trim().includes(String.fromCharCode(10)) || t.texto.length > 20)
+  const conInterlineado = timeline.textos.some(pideMonitor)
+  const alMotor = (t: TextoTL) => Boolean(opciones.motor) || pideMonitor(t)
+  if ((opciones.motor || conInterlineado) && !textosVivos && !opciones.soloAudio && hayFotografoTextos() && conTextos) {
     const conFiltrosT = tramosFiltros(timeline).length > 0
     const grupos = {
-      detras: timeline.textos.filter((t) => t.detras === true),
+      detras: timeline.textos.filter((t) => alMotor(t) && t.detras === true),
       ...(conFiltrosT
-        ? { rotulos: timeline.textos.filter((t) => !t.detras && !t.subtitulo), subtitulos: timeline.textos.filter((t) => !t.detras && t.subtitulo) }
-        : { todos: timeline.textos.filter((t) => !t.detras) })
+        ? { rotulos: timeline.textos.filter((t) => alMotor(t) && !t.detras && !t.subtitulo), subtitulos: timeline.textos.filter((t) => alMotor(t) && !t.detras && t.subtitulo) }
+        : { todos: timeline.textos.filter((t) => alMotor(t) && !t.detras) })
     }
     antesDelVideo = 0.2
     try {
@@ -618,7 +626,7 @@ async function exportarTimelineAhora(
   }
   const textosConMotor = textosVivos || Object.keys(capasTexto).length > 0
   // Con los rótulos del motor, libass solo pone la voz.
-  const paraAss = textosConMotor ? { ...timeline, textos: [] } : timeline
+  const paraAss = textosConMotor ? { ...timeline, textos: textosVivos ? [] : timeline.textos.filter((t) => !alMotor(t)) } : timeline
   let ass: string | null
   let assDetras: string | null
   let assBajoFiltros: string | null = null
@@ -686,6 +694,23 @@ async function exportarTimelineAhora(
   // Los rótulos iban a ir con el motor: sin él, otra vez por el camino de siempre.
   if (textosVivos && !motor) return exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, true)
   const videoMotor = motor !== null
+  // Exportación rápida: solo si la tarjeta puede con toda la imagen (con sus capas y rótulos); si no, como siempre.
+  const rapida =
+    Boolean(opciones.rapida) &&
+    hayExportadorRapido() &&
+    motor !== null &&
+    (!conTextos || textosVivos) &&
+    (!timeline.capas?.length || capasMotor) &&
+    soloVineta &&
+    !timeline.ajustesCapa?.length &&
+    !voz.length &&
+    !(timeline.portada?.alInicio && portadaDe(timeline, carpeta) && !conTramo) &&
+    ancho % 2 === 0 &&
+    alto % 2 === 0
+  if (opciones.rapida && !rapida && !opciones.soloAudio) {
+    console.warn('[rápida] esta edición lleva algo que la exportación rápida no hace: se exporta como siempre')
+    return exportarTimelineAhora(proyecto, timelineEntrada, carpeta, { ...opciones, rapida: false, motor: false }, onProgreso, destino)
+  }
   /** Cuánto lleva FFmpeg (0 a 1) en el avance de toda la exportación: con el motor, va después de pintar. */
   const avanceFfmpeg = (x: number) => antesDelVideo + (1 - antesDelVideo) * x
   /** Pone encima de `base` una capa de rótulos del motor (con transparencia) y la deja en `salida`. */
@@ -981,7 +1006,11 @@ async function exportarTimelineAhora(
   const bus = conMusica ? '[vozcat]' : '[aout]'
   // La imagen: los clips uno tras otro. Un clip con fundido entra encima del anterior, que se
   // queda congelado en su último cuadro esos segundos (tpad): la duración total no cambia.
-  if (videoMotor) {
+  if (rapida) {
+    // La imagen la hace la tarjeta aparte: aquí FFmpeg solo mezcla el sonido. Esta entrada guarda el sitio.
+    entradas.push('-f', 'lavfi', '-t', '0.1', '-i', 'nullsrc=s=16x16')
+    n++
+  } else if (videoMotor) {
     // La pista de video pintada por el motor, cuadro a cuadro por la entrada estándar, en BT.709 4:2:0 como el resto:
     // en YUV ya viene así (lo convierte la tarjeta) y solo se etiqueta; en RGBA, el paso a 4:2:0 es el mismo en todas
     // las versiones de FFmpeg. El color, marcado a la izquierda (como lo marca H.264): sin marca, FFmpeg 9.1 lo corre
@@ -1243,7 +1272,7 @@ async function exportarTimelineAhora(
   // Los filtros (grano, polvo, trama, viñeta, parpadeo), de todo el video o los propios de cada clip en su tramo: por
   // encima de los rótulos (también los gastan, como en el kit) y por debajo de los subtítulos, que se leen nítidos.
   const conFiltros = tramosFiltros(timeline)
-  if (conFiltros.length) {
+  if (conFiltros.length && !rapida) {
     if (capasTexto.rotulos) {
       ponerTextos(capaBase, capasTexto.rotulos, '[conRotulosMotor]')
       capaBase = '[conRotulosMotor]'
@@ -1272,7 +1301,7 @@ async function exportarTimelineAhora(
     ponerTextos(capaBase, textosArriba, '[conTextosMotor]')
     capaBase = '[conTextosMotor]'
   }
-  partes.push(ass ? `${capaBase}subtitles=${ass}${letrasEn(carpeta) ? ':fontsdir=fuentes' : ''}${finalVideo}` : `${capaBase}null${finalVideo}`)
+  if (!rapida) partes.push(ass ? `${capaBase}subtitles=${ass}${letrasEn(carpeta) ? ':fontsdir=fuentes' : ''}${finalVideo}` : `${capaBase}null${finalVideo}`)
   if (conPortadaAlInicio) {
     entradas.push('-loop', '1', '-framerate', String(fps), '-t', '0.5', '-i', portada!)
     const k = n++
@@ -1378,6 +1407,41 @@ async function exportarTimelineAhora(
     '-nostats',
     salida
   ]
+
+  if (rapida && motor) {
+    const trabajo = join(carpeta, 'rapida-tmp')
+    const crudo = join(trabajo, 'imagen.h264')
+    const sonido = salidaAudio ? join(trabajo, 'sonido.m4a') : null
+    try {
+      borrarTrabajo(trabajo)
+      mkdirSync(trabajo, { recursive: true })
+      onProgreso(0, 'Exportación rápida')
+      // La imagen y el sonido, a la vez.
+      const mezclar = sonido
+        ? new Promise<void>((resolver, rechazar) => {
+            const hijo = spawn(rutaFfmpeg(), ['-y', '-hide_banner', '-loglevel', 'error', ...cortas, '-/filter_complex', archivoFiltro, '-map', audioFinal, '-c:a', 'aac', '-b:a', '160k', sonido], { cwd: carpeta, windowsHide: true })
+            let fallo = ''
+            hijo.stderr.on('data', (b) => (fallo = (fallo + b.toString()).slice(-4000)))
+            hijo.on('error', rechazar)
+            hijo.on('close', (c) => (c === 0 ? resolver() : rechazar(new Error(fallo.trim() || `FFmpeg terminó con código ${c}.`))))
+          })
+        : Promise.resolve()
+      const pintar = videoRapido(motor, CRF_CALIDAD[opciones.calidad ?? 'normal'] + 2, trabajo, crudo, (v) => onProgreso(Math.min(0.98, v), 'Exportación rápida'))
+      const hechos = await Promise.allSettled([mezclar, pintar])
+      for (const h of hechos) if (h.status === 'rejected') throw h.reason
+      await juntar(crudo, sonido, salida, fps)
+      const propia = !conTramo ? portadaDe(timeline, carpeta) : null
+      const cubierta = await (propia ? pegarPortada(salida, propia) : crearPortada(salida, duracion))
+      onProgreso(1, 'Exportación lista')
+      return { ok: true, output: salida, cover: cubierta, conMotor: true, rapida: true }
+    } catch (error) {
+      console.warn('[rápida] falló; exporto como siempre:', error)
+      rmSync(salida, { force: true })
+      return exportarTimelineAhora(proyecto, timelineEntrada, carpeta, { ...opciones, rapida: false, motor: false }, onProgreso, destino)
+    } finally {
+      borrarTrabajo(trabajo)
+    }
+  }
 
   const etapa = motor ? 'Exportando con el motor' : 'Exportando la timeline'
   onProgreso(avanceFfmpeg(0), etapa)

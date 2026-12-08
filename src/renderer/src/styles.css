@@ -3560,3 +3560,6 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .ef-datos strong { color: var(--text); }
 .ef-form { display: flex; flex-direction: column; }
 @media (max-width: 760px) { .ef-camara, .ef-galeria { grid-template-columns: 1fr; } }
+
+/* Sin caja no hay relleno a los lados: con una letra muy grande, el relleno estrechaba el texto y se salía por la derecha. */
+.monitor-rotulo.sin-caja { padding-left: 0; padding-right: 0; }

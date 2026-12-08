@@ -170,6 +170,7 @@ export type OperacionTL =
       /** izquierda, derecha o centro (con posición libre: x es el borde de ese lado). */
       alineacion?: 'izquierda' | 'derecha' | 'centro'
       espaciado?: number
+      interlineado?: number
       mayusculas?: boolean
       opacidad?: number
       giro?: number
@@ -491,6 +492,7 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
             ...(typeof x.color_sombra === 'string' && /^#[0-9a-f]{6}$/i.test(x.color_sombra) ? { color_sombra: x.color_sombra } : {}),
             ...(x.alineacion === 'izquierda' || x.alineacion === 'derecha' || x.alineacion === 'centro' ? { alineacion: x.alineacion } : {}),
             ...(num(x.espaciado) !== null ? { espaciado: num(x.espaciado)! } : {}),
+            ...(num(x.interlineado) !== null ? { interlineado: num(x.interlineado)! } : {}),
             ...(typeof x.mayusculas === 'boolean' ? { mayusculas: x.mayusculas } : {}),
             ...(num(x.opacidad) !== null ? { opacidad: num(x.opacidad)! } : {}),
             ...(num(x.giro) !== null ? { giro: num(x.giro)! } : {}),
@@ -956,6 +958,7 @@ export function aplicarOperaciones(
         if (o.color_sombra !== undefined) cambio.colorSombra = o.color_sombra
         if (o.alineacion !== undefined) cambio.alineacion = o.alineacion === 'centro' ? undefined : o.alineacion
         if (o.espaciado !== undefined) cambio.espaciado = o.espaciado
+        if (o.interlineado !== undefined) cambio.interlineado = o.interlineado
         if (o.mayusculas !== undefined) cambio.mayusculas = o.mayusculas
         if (o.opacidad !== undefined) cambio.opacidad = o.opacidad
         if (o.giro !== undefined) cambio.giro = o.giro
@@ -1761,6 +1764,7 @@ export function describirTimelineParaAgente(
       t.sombra !== undefined ? `sombra ${t.sombra}${t.colorSombra ? ` ${t.colorSombra}` : ''}` : '',
       t.alineacion ? `alineado a la ${t.alineacion}` : '',
       t.espaciado ? `espaciado ${t.espaciado}` : '',
+      t.interlineado ? `interlineado ${t.interlineado}` : '',
       t.mayusculas ? 'mayúsculas' : '',
       t.opacidad !== undefined ? `opacidad ${t.opacidad}` : '',
       t.giro ? `giro ${t.giro}°` : '',
@@ -1934,7 +1938,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
 - {"op":"anadir_voz","inicio":T,"texto":"…","voz":"Kore"}  añade una frase de narración nueva en el segundo T (sin "voz", la de las demás frases).
 - {"op":"borrar_voz","voz_n":N}
 - {"op":"cambiar_texto","texto_n":N,"x":0.5,"y":0.3}  pone el rótulo donde quieras: x, y son su centro en fracción del cuadro (0 izquierda/arriba, 1 derecha/abajo). Para volver a arriba, centro o abajo, usa "posicion".
-- {"op":"cambiar_texto","texto_n":N,"sin_caja":true,"contorno":0.08,"color_contorno":"#000000","sombra":0.05,"color_sombra":"#000000","alineacion":"izquierda","espaciado":0.05,"mayusculas":true,"opacidad":0.9,"giro":-8}  más estilo: sin caja, "contorno" (grosor 0–0.25 del tamaño de la letra; 0 sin contorno) y "sombra" (lo que se separa, 0–0.25) con sus colores, en vez del halo oscuro de siempre (null vuelve al halo). "alineacion" izquierda, derecha o centro: con x, y, x es el borde de ese lado. "espaciado" entre letras (−0.1 a 0.5), "mayusculas", "opacidad" 0–1 y "giro" en grados a favor del reloj (−180 a 180; gira sobre su punto x, y). "salida":"fundido|encoger|desenfoque|golpe" es cómo se va al terminar y "dur_salida" lo que tarda (0.1–2 s). Más entradas en "animacion": "desenfoque" (de borroso a nítido) y "palabras-desenfoque" (palabra a palabra, cada una de borrosa a nítida, al ritmo de "tiempos").
+- {"op":"cambiar_texto","texto_n":N,"sin_caja":true,"contorno":0.08,"color_contorno":"#000000","sombra":0.05,"color_sombra":"#000000","alineacion":"izquierda","espaciado":0.05,"mayusculas":true,"opacidad":0.9,"giro":-8}  más estilo: sin caja, "contorno" (grosor 0–0.25 del tamaño de la letra; 0 sin contorno) y "sombra" (lo que se separa, 0–0.25) con sus colores, en vez del halo oscuro de siempre (null vuelve al halo). "alineacion" izquierda, derecha o centro: con x, y, x es el borde de ese lado. "espaciado" entre letras (−0.1 a 0.5), "interlineado" entre líneas (0.7 a 2.5; normal 1.2), "mayusculas", "opacidad" 0–1 y "giro" en grados a favor del reloj (−180 a 180; gira sobre su punto x, y). "salida":"fundido|encoger|desenfoque|golpe" es cómo se va al terminar y "dur_salida" lo que tarda (0.1–2 s). Más entradas en "animacion": "desenfoque" (de borroso a nítido) y "palabras-desenfoque" (palabra a palabra, cada una de borrosa a nítida, al ritmo de "tiempos").
 - {"op":"anadir_capa","medio":"ID","inicio":T,"duracion":S,"x":0.5,"y":0.5,"ancho":0.25,"giro":0,"entrada":"pop|fundido|izquierda|derecha|arriba|abajo|corte"}  pone encima del video un medio de la biblioteca (un logo, un ícono, una foto, una toma de apoyo), por su id. x, y = su centro y ancho = su ancho, en fracción del cuadro; giro en grados. "pop" (por defecto) entra rebotando; úsalo para logos e íconos que aparecen cuando se nombran. "izquierda/derecha/arriba/abajo" entra deslizándose desde fuera. No tapes caras ni manos que importan.
   Para que SE MUEVA mientras está, di dónde termina: "fin_x","fin_y","fin_ancho","fin_giro" (lo que no pongas, igual que al empezar; se puede terminar fuera del cuadro, de -0.5 a 1.5). Va suave de un sitio al otro durante toda su duración. Ejemplos: un avión que cruza ("x":-0.2 → "fin_x":1.2), paralaje (un fondo que se desliza 0.04 y crece 1.05), una foto que se acerca ("fin_ancho" 1.3 veces el ancho), algo que gira ("fin_giro":15). Con "quieta":true deja de moverse.
   ESCENA 2.5D: "profundidad" de 0 a 1 hace que la capa siga a la cámara del clip de debajo (su zoom, acercamiento y paneo): 0 se mueve pegada al fondo, 1 (muy cerca) se mueve y crece 2,5 veces más. Así un paisaje armado con recortes (montañas 0.2, una casa 0.5, una bandera 0.6, la persona 0.4) se siente con distancia cuando la cámara se mueve. "profundidad":"fija" la vuelve a pegar a la pantalla (para logos y textos). "desenfoque" de 0 a 1: fuera de foco, para lo que está muy cerca (un primer plano) o muy lejos.

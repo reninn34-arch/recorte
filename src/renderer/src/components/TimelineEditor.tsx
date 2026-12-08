@@ -598,6 +598,7 @@ export function TimelineEditor({
   const [soloEntradaSalida, setSoloEntradaSalida] = useState(true)
   const [normalizar, setNormalizar] = useState(true)
   const [conMotor, setConMotor] = useState(false)
+  const [rapida, setRapida] = useState(() => localStorage.getItem('exportacion-rapida') === '1')
   const [borrador, setBorrador] = useState<Timeline | null>(null)
   const [insercion, setInsercion] = useState<number | null>(null)
   const [zoom, setZoom] = useState(1)
@@ -1920,9 +1921,22 @@ export function TimelineEditor({
   // ===== Teclado =====
 
   /**
-   * Alt + flechas: mueve la capa o el texto elegido un poco (con Mayús, diez veces más). Teclas seguidas son un solo
-   * paso de deshacer. Un texto sin sitio propio lo toma donde se ve.
+   * Flechas (o Alt + flechas): mueve la capa o el texto elegido un poco (con Mayús, diez veces más). Teclas seguidas
+   * son un solo paso de deshacer. Un texto sin sitio propio lo toma donde se ve.
    */
+  // Si lo último que se tocó fueron las pistas, las flechas solas siguen siendo del cabezal.
+  const enPistas = useRef(false)
+  useEffect(() => {
+    const oyente = (e: PointerEvent) => {
+      const el = e.target as HTMLElement | null
+      enPistas.current = Boolean(el?.closest?.('.tl-scroll'))
+      // Un deslizador que se quedó con el foco no debe quedarse también las flechas.
+      const foco = document.activeElement as HTMLInputElement | null
+      if (foco && foco !== el && (foco.type === 'range' || foco.type === 'checkbox' || foco.getAttribute('role') === 'slider')) foco.blur()
+    }
+    window.addEventListener('pointerdown', oyente, true)
+    return () => window.removeEventListener('pointerdown', oyente, true)
+  }, [])
   const ultimoFino = useRef(0)
   function moverFino(tecla: string, mucho: boolean) {
     // Una milésima del cuadro: más o menos un píxel de un video de 1080.
@@ -1953,6 +1967,13 @@ export function TimelineEditor({
     ultimoFino.current = performance.now()
     if (seguido) historial.reemplazar(nueva)
     else historial.aplicar(nueva)
+  }
+
+  /** Con Alt, siempre; las flechas solas, si lo elegido se está viendo y no se venía de las pistas. */
+  function mueveConFlechas(alt: boolean): boolean {
+    const x = capaElegida ?? textoElegido
+    if (!x) return false
+    return alt || (!enPistas.current && tiempo >= x.inicio - 0.001 && tiempo <= x.inicio + x.duracion + 0.001)
   }
 
   // Los atajos que la persona cambió en Ajustes (la tecla de siempre → la nueva); se recargan al guardarlos.
@@ -2026,7 +2047,7 @@ export function TimelineEditor({
     else if (tecla === 'k') reproduciendo && onAlternar()
     else if (tecla === 'l') (reproduciendo ? onBuscar(Math.min(total, tiempo + 5)) : onAlternar())
     else if (tecla === 'j') onBuscar(Math.max(0, tiempo - 5))
-    else if (e.altKey && e.key.startsWith('Arrow') && (capaElegida || textoElegido)) {
+    else if (e.key.startsWith('Arrow') && mueveConFlechas(e.altKey)) {
       if (!(capaElegida ?? textoElegido)?.bloqueado) moverFino(e.key, e.shiftKey)
     }
     else if (e.key === 'ArrowUp') saltar(cortes, false)
@@ -3379,6 +3400,17 @@ export function TimelineEditor({
                   <input type="checkbox" checked={normalizar} onChange={(e) => setNormalizar(e.target.checked)} />
                   Volumen para redes
                 </label>
+                <label className="tl-check" title="La tarjeta gráfica hace toda la imagen. Si la edición lleva algo que no sabe hacer, se exporta como siempre.">
+                  <input
+                    type="checkbox"
+                    checked={rapida}
+                    onChange={(e) => {
+                      setRapida(e.target.checked)
+                      localStorage.setItem('exportacion-rapida', e.target.checked ? '1' : '0')
+                    }}
+                  />
+                  Exportación rápida
+                </label>
                 <label className="tl-check" title="Pinta la imagen con la tarjeta gráfica, igual que el monitor (los rótulos, las capas y las transiciones salen idénticos). Tarda bastante más que exportar normal.">
                   <input type="checkbox" checked={conMotor} onChange={(e) => setConMotor(e.target.checked)} />
                   Igual que el monitor (más lento)
@@ -3414,7 +3446,7 @@ export function TimelineEditor({
                       resolucion,
                       calidad,
                       normalizar,
-                      ...(conMotor ? { motor: true } : {}),
+                      ...(rapida ? { rapida: true } : conMotor ? { motor: true } : {}),
                       ...(hayRango && soloEntradaSalida ? { desde: rango.entrada, hasta: rango.salida } : {})
                     })
                   }
@@ -4715,7 +4747,7 @@ export function TimelineEditor({
               onCopiarEstilo={copiarEstilo}
               onPegarEstilo={pegarEstilo}
             />
-            <span className="tl-dim">En el monitor: las esquinas cambian el tamaño, el tirador redondo la gira y los de los lados la recortan. Alt + flechas la mueven un poco.</span>
+            <span className="tl-dim">En el monitor: las esquinas cambian el tamaño, el tirador redondo la gira y los de los lados la recortan. Las flechas la mueven un poco (con Mayús, más).</span>
             <div
               className="tl-ajuste aj en-linea"
               title="Escena 2.5D: la capa sigue a la cámara del clip de debajo (zoom, acercar y paneo). Lejos se mueve con el fondo; cerca, mucho más: así se nota la distancia."
@@ -5226,7 +5258,7 @@ export function TimelineEditor({
               <dd>Copiar, cortar y pegar en el cabezal</dd>
               <dt>Ctrl+D</dt>
               <dd>Duplicar el clip</dd>
-              <dt>Alt+flechas</dt>
+              <dt>Flechas</dt>
               <dd>Mover un poco la capa o el texto elegido (con Mayús, más)</dd>
               <dt>Mayús al girar</dt>
               <dd>Girar de 15 en 15° con el tirador redondo</dd>
