@@ -357,7 +357,7 @@ async function exportar(p: PedidoRapido): Promise<void> {
     return texturas.poner(textura, `${fuente}@${indice}`, f.lectura.w, f.lectura.h, () => datos)
   }
 
-  const fd = openSync(p.salida, 'w')
+  let fd = -1
   let error: Error | null = null
   let ultimo = -1
   const cfg: VideoEncoderConfig = {
@@ -394,15 +394,28 @@ async function exportar(p: PedidoRapido): Promise<void> {
   // Los rótulos se piden unos cuadros por delante: la app los fotografía mientras la tarjeta sigue con lo demás.
   const pedidos = new Map<number, Promise<Rotulos>>()
   let pedido = 0
+  const partes = p.tramos ?? [{ desde: 0, hasta: cuadros, salida: p.salida }]
+  const orden = partes.flatMap((x) => Array.from({ length: x.hasta - x.desde }, (_, k) => x.desde + k))
+  let parte = -1
+  let hechos = 0
   try {
-    for (let i = 0; i < cuadros; i++) {
+    for (const i of orden) {
       if (error) throw error
+      if (parte < 0 || i >= partes[parte].hasta || i < partes[parte].desde) {
+        // Antes de cambiar de archivo, que salga del codificador todo lo del tramo anterior.
+        if (parte >= 0) {
+          await codificador.flush()
+          closeSync(fd)
+        }
+        fd = openSync(partes[++parte].salida, 'w')
+      }
       const t = i / fps
-      for (; pedido < cuadros && pedido <= i + 20; pedido++) {
-        if (!conRotulo(pedido / fps)) continue
-        const r = ipcRenderer.invoke('rapida:rotulos', pedido) as Promise<Rotulos>
+      for (; pedido < orden.length && pedido <= hechos + 20; pedido++) {
+        const n = orden[pedido]
+        if (!conRotulo(n / fps)) continue
+        const r = ipcRenderer.invoke('rapida:rotulos', n) as Promise<Rotulos>
         r.catch(() => {})
-        pedidos.set(pedido, r)
+        pedidos.set(n, r)
       }
       const escena = escenaEn(p.timeline, t, { ancho: W, alto: H, formato: p.formato, medidas, fps, ...(p.capas ? { capas: { duraciones } } : {}) })
       const imagenes = new Map<string, TexturaFuente>()
@@ -447,9 +460,9 @@ async function exportar(p: PedidoRapido): Promise<void> {
           setTimeout(r, 20)
         })
       }
-      codificador.encode(cuadro, { keyFrame: i % (fps * 2) === 0, avc: { quantizer: p.qp } } as VideoEncoderEncodeOptions)
+      codificador.encode(cuadro, { keyFrame: (i - partes[parte].desde) % (fps * 2) === 0, avc: { quantizer: p.qp } } as VideoEncoderEncodeOptions)
       cuadro.close()
-      if (i % 5 === 0) ipcRenderer.send('rapida:avance', (i + 1) / cuadros)
+      if (hechos++ % 5 === 0) ipcRenderer.send('rapida:avance', hechos / orden.length)
     }
     await codificador.flush()
     if (error) throw error
@@ -458,7 +471,7 @@ async function exportar(p: PedidoRapido): Promise<void> {
     if (codificador.state !== 'closed') codificador.close()
     for (const l of lectores.values()) l.cerrar()
     for (const f of flujos.values()) f.cerrar()
-    closeSync(fd)
+    if (fd >= 0) closeSync(fd)
   }
 }
 

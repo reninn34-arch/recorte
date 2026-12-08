@@ -47,4 +47,6 @@ export interface PedidoRapido {
   ffmpeg: string
   /** El H.264 en crudo que escribe. */
   salida: string
+  /** Preparado por tramos: solo estos cuadros, cada tramo en su archivo y empezando en un cuadro clave. */
+  tramos?: { desde: number; hasta: number; salida: string }[]
 }

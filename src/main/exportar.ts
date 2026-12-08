@@ -2,7 +2,8 @@ import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { escribirCube, leerCube, mezclarLut, type Lut3D } from '../shared/lut'
 import { rutaScriptPython } from './transcribir'
-import { extname, isAbsolute, join } from 'node:path'
+import { extname, isAbsolute, join, resolve } from 'node:path'
+import { createHash } from 'node:crypto'
 import { constants, setPriority } from 'node:os'
 import {
   ajustesDe,
@@ -660,15 +661,21 @@ async function exportarTimelineAhora(
       const fuentes: Record<string, FuenteMotor> = {}
       const ids = new Set(lista.map((t) => t.clip.fuente))
       if (capasMotor) for (const c of timeline.capas ?? []) if (fuenteDe(c.fuente)) ids.add(c.fuente)
-      for (const id of ids) {
-        const f = fuenteDe(id)!
-        if (id === FUENTE_PRINCIPAL && proyecto.source.width && proyecto.source.height)
-          fuentes[id] = { ruta: f.ruta, tipo: f.tipo, ancho: proyecto.source.width, alto: proyecto.source.height, fps: proyecto.source.fps || fps }
-        else {
-          const info = await probeVideo(f.ruta)
-          fuentes[id] = { ruta: f.ruta, tipo: f.tipo, ancho: info.width, alto: info.height, fps: info.fps || fps, duracion: info.duration }
-        }
-      }
+      // De ocho en ocho: con cientos de imágenes, preguntar su medida de una en una tardaba más de diez segundos.
+      const pendientes = [...ids]
+      await Promise.all(
+        Array.from({ length: 8 }, async () => {
+          for (let id = pendientes.pop(); id !== undefined; id = pendientes.pop()) {
+            const f = fuenteDe(id)!
+            if (id === FUENTE_PRINCIPAL && proyecto.source.width && proyecto.source.height)
+              fuentes[id] = { ruta: f.ruta, tipo: f.tipo, ancho: proyecto.source.width, alto: proyecto.source.height, fps: proyecto.source.fps || fps }
+            else {
+              const info = await probeVideo(f.ruta)
+              fuentes[id] = { ruta: f.ruta, tipo: f.tipo, ancho: info.width, alto: info.height, fps: info.fps || fps, duracion: info.duration }
+            }
+          }
+        })
+      )
       // Los LUT de los clips, leídos una vez (un archivo que ya no se lee: el clip sale sin él, como en FFmpeg).
       const luts: Record<string, Lut3D> = {}
       for (const t of lista) {
@@ -1417,7 +1424,22 @@ async function exportarTimelineAhora(
       mkdirSync(trabajo, { recursive: true })
       onProgreso(0, 'Exportación rápida')
       // La imagen y el sonido, a la vez.
-      const mezclar = sonido
+      const preparado = process.env.RECORTE_PREPARADO === '1' ? join(carpeta, 'preparado') : undefined
+      // El sonido también se guarda: con la misma mezcla y los mismos archivos, es el mismo.
+      let guardado: string | null = null
+      if (preparado && sonido) {
+        const h = createHash('sha1').update(JSON.stringify([cortas, audioFinal])).update(readFileSync(resolve(carpeta, archivoFiltro)))
+        for (let k = 1; k < cortas.length; k++) {
+          const ruta = cortas[k - 1] === '-i' ? resolve(carpeta, cortas[k]) : ''
+          if (ruta && existsSync(ruta)) h.update(`${statSync(ruta).size}:${statSync(ruta).mtimeMs}`)
+        }
+        mkdirSync(preparado, { recursive: true })
+        guardado = join(preparado, `${h.digest('hex')}.m4a`)
+      }
+      const hecho = Boolean(guardado && existsSync(guardado))
+      if (hecho) copyFileSync(guardado!, sonido!)
+      const t0 = performance.now()
+      const mezclar = sonido && !hecho
         ? new Promise<void>((resolver, rechazar) => {
             const hijo = spawn(rutaFfmpeg(), ['-y', '-hide_banner', '-loglevel', 'error', ...cortas, '-/filter_complex', archivoFiltro, '-map', audioFinal, '-c:a', 'aac', '-b:a', '160k', sonido], { cwd: carpeta, windowsHide: true })
             let fallo = ''
@@ -1426,13 +1448,20 @@ async function exportarTimelineAhora(
             hijo.on('close', (c) => (c === 0 ? resolver() : rechazar(new Error(fallo.trim() || `FFmpeg terminó con código ${c}.`))))
           })
         : Promise.resolve()
-      const pintar = videoRapido(motor, CRF_CALIDAD[opciones.calidad ?? 'normal'] + 2, trabajo, crudo, (v) => onProgreso(Math.min(0.98, v), 'Exportación rápida'))
+      void mezclar.then(() => preparado && console.warn(`[preparado] sonido en ${((performance.now() - t0) / 1000).toFixed(1)} s${hecho ? ' (ya estaba)' : ''}`)).catch(() => {})
+      const pintar = videoRapido(motor, CRF_CALIDAD[opciones.calidad ?? 'normal'] + 2, trabajo, crudo, (v) => onProgreso(Math.min(0.98, v), 'Exportación rápida'),
+        // En prueba: guardar la imagen por tramos y rehacer solo lo que cambió.
+        preparado)
       const hechos = await Promise.allSettled([mezclar, pintar])
       for (const h of hechos) if (h.status === 'rejected') throw h.reason
+      if (guardado && !hecho) copyFileSync(sonido!, guardado)
+      const t1 = performance.now()
       await juntar(crudo, sonido, salida, fps)
+      const t2 = performance.now()
       const propia = !conTramo ? portadaDe(timeline, carpeta) : null
       const cubierta = await (propia ? pegarPortada(salida, propia) : crearPortada(salida, duracion))
       onProgreso(1, 'Exportación lista')
+      if (preparado) console.warn(`[preparado] unir ${((t2 - t1) / 1000).toFixed(1)} s, portada ${((performance.now() - t2) / 1000).toFixed(1)} s`)
       return { ok: true, output: salida, cover: cubierta, conMotor: true, rapida: true }
     } catch (error) {
       console.warn('[rápida] falló; exporto como siempre:', error)
