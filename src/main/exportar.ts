@@ -687,7 +687,30 @@ async function exportarTimelineAhora(
       const ids = new Set(lista.map((t) => t.clip.fuente))
       if (capasMotor) for (const c of timeline.capas ?? []) if (fuenteDe(c.fuente)) ids.add(c.fuente)
       // De ocho en ocho: con cientos de imágenes, preguntar su medida de una en una tardaba más de diez segundos.
+      // Lo que ya se preguntó (mismo archivo, misma fecha y tamaño) queda en el proyecto: al abrir la app no se repite.
       const pendientes = [...ids]
+      const archivoSondeos = join(carpeta, 'preparado', 'sondeos.json')
+      let sondeos: Record<string, Awaited<ReturnType<typeof probeVideo>>> = {}
+      try {
+        sondeos = JSON.parse(readFileSync(archivoSondeos, 'utf8'))
+      } catch {
+        // Sin él, se pregunta todo.
+      }
+      let sondeosNuevos = false
+      const sondear = async (ruta: string): ReturnType<typeof probeVideo> => {
+        let clave = ''
+        try {
+          const s = statSync(ruta)
+          clave = `${ruta}|${s.mtimeMs}|${s.size}`
+        } catch {
+          return probeVideo(ruta)
+        }
+        if (sondeos[clave]) return sondeos[clave]
+        const info = await probeVideo(ruta)
+        sondeos[clave] = info
+        sondeosNuevos = true
+        return info
+      }
       await Promise.all(
         Array.from({ length: 8 }, async () => {
           for (let id = pendientes.pop(); id !== undefined; id = pendientes.pop()) {
@@ -695,12 +718,19 @@ async function exportarTimelineAhora(
             if (id === FUENTE_PRINCIPAL && proyecto.source.width && proyecto.source.height)
               fuentes[id] = { ruta: f.ruta, tipo: f.tipo, ancho: proyecto.source.width, alto: proyecto.source.height, fps: proyecto.source.fps || fps }
             else {
-              const info = await probeVideo(f.ruta)
+              const info = await sondear(f.ruta)
               fuentes[id] = { ruta: f.ruta, tipo: f.tipo, ancho: info.width, alto: info.height, fps: info.fps || fps, duracion: info.duration }
             }
           }
         })
       )
+      if (sondeosNuevos)
+        try {
+          mkdirSync(join(carpeta, 'preparado'), { recursive: true })
+          writeFileSync(archivoSondeos, JSON.stringify(sondeos))
+        } catch {
+          // Sin guardar: la próxima vez se preguntan otra vez.
+        }
       // Los LUT de los clips, leídos una vez (un archivo que ya no se lee: el clip sale sin él, como en FFmpeg).
       const luts: Record<string, Lut3D> = {}
       for (const t of lista) {
@@ -1487,7 +1517,8 @@ async function exportarTimelineAhora(
       // De sonidos guardados, solo el de ahora.
       if (preparado && guardado) for (const f of readdirSync(preparado)) if (f.endsWith('.m4a') && join(preparado, f) !== guardado) rmSync(join(preparado, f), { force: true })
       if (corte) return { ok: true }
-      await juntar(crudo, sonido, salida, fps)
+      const tramosListos = hechos[1].status === 'fulfilled' ? hechos[1].value : undefined
+      await juntar(Array.isArray(tramosListos) ? tramosListos : crudo, sonido, salida, fps)
       const propia = !conTramo ? portadaDe(timeline, carpeta) : null
       const cubierta = await (propia ? pegarPortada(salida, propia) : crearPortada(salida, duracion))
       onProgreso(1, 'Exportación lista')

@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { FlujoRapido, FuenteRapida, PedidoRapido } from '../../shared/motor/rapida'
@@ -111,7 +111,7 @@ async function partirEnTramos(p: PedidoImagen, qp: number, guardados: string, co
 }
 
 /** Pinta y codifica toda la imagen en `salida` (H.264 Annex B). `trabajo` es una carpeta para sus archivos. */
-export async function videoRapido(p: PedidoImagen, qp: number, trabajo: string, salida: string, onProgreso: (x: number) => void, guardados?: string, corte?: AbortSignal): Promise<void> {
+export async function videoRapido(p: PedidoImagen, qp: number, trabajo: string, salida: string, onProgreso: (x: number) => void, guardados?: string, corte?: AbortSignal): Promise<string[] | void> {
   if (!ventana) throw new Error('La exportación rápida no está disponible.')
   const { ancho: W, alto: H, fps } = p
   mkdirSync(trabajo, { recursive: true })
@@ -123,10 +123,11 @@ export async function videoRapido(p: PedidoImagen, qp: number, trabajo: string, 
     faltan = partes.filter((x) => !existsSync(x.archivo))
   }
   // Con todo hecho: se borran los tramos que ya no son de esta edición y, si se exporta, se unen.
-  const terminar = (): void => {
+  const terminar = (): string[] => {
     const sirven = new Set(partes!.map((x) => x.archivo))
     for (const f of readdirSync(guardados!)) if (/\.(h264|tmp)$/.test(f) && !sirven.has(join(guardados!, f))) rmSync(join(guardados!, f), { force: true })
-    if (!corte) writeFileSync(salida, Buffer.concat(partes!.map((x) => readFileSync(x.archivo))))
+    // Sin unirlos en un archivo: ffmpeg los lee uno tras otro (se ahorra escribir y volver a leer todo el video).
+    return partes!.map((x) => x.archivo)
   }
   if (partes && !faltan.length) return terminar()
   const usadas = new Set(tramos(p.timeline).map((t) => t.clip.fuente))
@@ -168,17 +169,17 @@ export async function videoRapido(p: PedidoImagen, qp: number, trabajo: string, 
   } finally {
     rotulos?.cerrar()
   }
-  if (partes) terminar()
+  if (partes) return terminar()
 }
 
 /** Junta la imagen (H.264 en crudo) con el sonido ya mezclado, sin recodificar nada. */
-export function juntar(video: string, audio: string | null, salida: string, fps: number): Promise<void> {
+export function juntar(video: string | string[], audio: string | null, salida: string, fps: number): Promise<void> {
   return new Promise((resolver, rechazar) => {
     const hijo = spawn(
       rutaFfmpeg(),
       [
         '-y', '-hide_banner', '-loglevel', 'error',
-        '-f', 'h264', '-framerate', String(fps), '-i', video,
+        '-f', 'h264', '-framerate', String(fps), '-i', typeof video === 'string' ? video : 'pipe:0',
         ...(audio ? ['-i', audio] : []),
         '-map', '0:v', ...(audio ? ['-map', '1:a'] : []),
         '-c', 'copy',
@@ -191,6 +192,21 @@ export function juntar(video: string, audio: string | null, salida: string, fps:
     hijo.stderr.on('data', (b: Buffer) => (error = (error + b.toString()).slice(-2000)))
     hijo.on('error', rechazar)
     hijo.on('close', (c) => (c === 0 ? resolver() : rechazar(new Error(error.trim() || `FFmpeg terminó con código ${c}.`))))
+    if (typeof video !== 'string') {
+      // Los tramos, uno detrás de otro por la entrada de ffmpeg.
+      hijo.stdin.on('error', () => {})
+      const siguiente = (i: number): void => {
+        if (i >= video.length) return void hijo.stdin.end()
+        const lectura = createReadStream(video[i])
+        lectura.on('error', (e) => {
+          hijo.kill()
+          rechazar(e)
+        })
+        lectura.on('end', () => siguiente(i + 1))
+        lectura.pipe(hijo.stdin, { end: false })
+      }
+      siguiente(0)
+    }
   })
 }
 

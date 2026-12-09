@@ -600,14 +600,14 @@ export function TimelineEditor({
   const [soloEntradaSalida, setSoloEntradaSalida] = useState(true)
   const [normalizar, setNormalizar] = useState(true)
   const [conMotor, setConMotor] = useState(false)
-  // Tras unos segundos sin cambios ni reproducción, la exportación se va preparando sola; cualquier cambio la detiene.
+  // Apenas se suelta un cambio (un segundo y medio sin tocar nada ni reproducir), la exportación se va preparando sola: solo lo que cambió. Cualquier cambio la detiene.
   const preparar = useRef(exportar?.onPreparar)
   preparar.current = exportar?.onPreparar
   useEffect(() => {
     if (reproduciendo || exportar?.activo || conMotor || !timeline.clips.length) return
     const reloj = setTimeout(
       () => preparar.current?.(timeline, { formato: exportar?.vertical ? 'original' : formato, subtitulos: subtitulos && Boolean(exportar?.hayTranscripcion), resolucion, calidad, normalizar }),
-      5000
+      1500
     )
     return () => {
       clearTimeout(reloj)

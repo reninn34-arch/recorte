@@ -1,5 +1,6 @@
 import { execFile, spawn, spawnSync } from 'node:child_process'
 import { promisify } from 'node:util'
+import { statSync } from 'node:fs'
 
 const exec = promisify(execFile)
 
@@ -110,7 +111,28 @@ function tieneAlfa(video: { pix_fmt?: string; tags?: Record<string, string> }): 
   return /^(yuva|rgba|bgra|argb|abgr|gbrap|ya)/.test(video.pix_fmt ?? '')
 }
 
-export async function probeVideo(ruta: string): Promise<VideoInfo> {
+const sondeados = new Map<string, Promise<VideoInfo>>()
+
+/** Lo que dice ffprobe de un archivo; el mismo archivo (misma fecha y tamaño) no se pregunta dos veces. */
+export function probeVideo(ruta: string): Promise<VideoInfo> {
+  let clave = ruta
+  try {
+    const s = statSync(ruta)
+    clave = `${ruta}|${s.mtimeMs}|${s.size}`
+  } catch {
+    return sondear(ruta)
+  }
+  let hecho = sondeados.get(clave)
+  if (!hecho) {
+    hecho = sondear(ruta)
+    sondeados.set(clave, hecho)
+    hecho.catch(() => sondeados.delete(clave))
+    if (sondeados.size > 500) sondeados.delete(sondeados.keys().next().value!)
+  }
+  return hecho
+}
+
+async function sondear(ruta: string): Promise<VideoInfo> {
   const { stdout } = await exec(
     rutaFfprobe(),
     ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', ruta],

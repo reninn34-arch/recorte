@@ -38,10 +38,51 @@ function finEntrada(t: TextoTL): number {
   return Math.max(...tiempos.map((x) => x.inicio + Math.max(x.dura, 0.35))) + 0.05
 }
 
+/**
+ * Las páginas de fotos, ya abiertas: abrir cada una (ventana + página + letras) tarda más de un segundo, y al cambiar
+ * una cosa y exportar, casi todo el tiempo era eso. Al terminar una exportación se quedan esperando un rato.
+ */
+const libres: Promise<FotografoTextos>[] = []
+let cierre: ReturnType<typeof setTimeout> | undefined
+const ESPERA_CERRAR = 3 * 60_000
+
+function tomarPagina(): Promise<FotografoTextos> {
+  return libres.pop() ?? abrirFotografoTextos()
+}
+
+let saliendo = false
+
+function devolverPagina(p: Promise<FotografoTextos>): void {
+  if (saliendo) return void p.then((f) => f.cerrar()).catch(() => {})
+  libres.push(p)
+  clearTimeout(cierre)
+  cierre = setTimeout(() => {
+    for (const x of libres.splice(0)) x.then((f) => f.cerrar()).catch(() => {})
+  }, ESPERA_CERRAR)
+  cierre.unref?.()
+}
+
+/** Cierra las que esperan. */
+export function cerrarPaginasLibres(): void {
+  saliendo = true
+  clearTimeout(cierre)
+  for (const x of libres.splice(0)) x.then((f) => f.cerrar()).catch(() => {})
+}
+
+/** Abre ya las páginas (para cuando se espera exportar enseguida). */
+export function calentarPaginas(n = 3): void {
+  while (libres.length < n) {
+    const p = abrirFotografoTextos()
+    p.catch(() => {})
+    devolverPagina(p)
+  }
+}
+
 export class RotulosRapidos {
   // Varias páginas a la vez: cada foto tarda unos 50 ms y casi todo es esperar a que la página pinte.
   private paginas: { abre: Promise<FotografoTextos> | null; cola: Promise<unknown> }[] = Array.from({ length: 3 }, () => ({ abre: null, cola: Promise.resolve() }))
   private turno = 0
+  private fallo = false
   private orden: Promise<unknown> = Promise.resolve()
   private quietas = new Map<string, Promise<Foto | null>>()
   private enviadas = new Set<string>()
@@ -58,10 +99,12 @@ export class RotulosRapidos {
   private fotografiar(texto: TextoTL, tiempo: number): Promise<Foto | null> {
     const pagina = this.paginas[this.turno++ % this.paginas.length]
     const foto = pagina.cola.then(async () => {
-      pagina.abre ??= abrirFotografoTextos()
+      pagina.abre ??= tomarPagina()
       return this.recortada(await pagina.abre, texto, tiempo)
     })
-    pagina.cola = foto.catch(() => {})
+    pagina.cola = foto.catch(() => {
+      this.fallo = true
+    })
     return foto
   }
 
@@ -169,6 +212,11 @@ export class RotulosRapidos {
   }
 
   cerrar(): void {
-    for (const p of this.paginas) p.abre?.then((f) => f.cerrar()).catch(() => {})
+    // Las que no fallaron quedan abiertas para la próxima; una que falló se cierra.
+    for (const p of this.paginas) {
+      const abre = p.abre
+      if (!abre) continue
+      p.cola.then(() => (this.fallo ? abre.then((f) => f.cerrar()) : devolverPagina(abre))).catch(() => {})
+    }
   }
 }
