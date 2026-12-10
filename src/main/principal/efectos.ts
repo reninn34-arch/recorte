@@ -119,7 +119,7 @@ export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
           ...(texto(a.conservar) ? { conservar: texto(a.conservar) } : {}),
           ...(guias.length ? { referencias: guias } : {}),
           ...(a.sinFondo === true ? { fondo_transparente: true } : {}),
-          ...(texto(a.modelo, 40) ? { modelo: texto(a.modelo, 40) } : {}),
+          ...(texto(a.modelo, 80) ? { modelo: texto(a.modelo, 80) } : {}),
         });
       } catch (e) {
         throw new Error(quitarPrefijo(e));
