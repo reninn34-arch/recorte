@@ -2131,8 +2131,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             let tl = timelineDe(actual)
             const total = duracionTimeline(tl)
             const inicio = typeof args.inicio === 'number' ? Math.max(0, Math.min(args.inicio, Math.max(0, total - 0.2))) : 0
-            const duracion = Math.min(typeof args.duracion === 'number' ? Math.max(0.2, args.duracion) : 5, total - inicio)
-            if (duracion < 0.199) {
+            const duracion = Math.round(Math.min(typeof args.duracion === 'number' ? Math.max(0.2, args.duracion) : 5, total - inicio) * 1000) / 1000
+            if (duracion < 0.1) {
               ctx.avisarCambio(agregado.project, sesion.cliente)
               return ok(`Capas: ${nuevos.map((x) => x.id).join(', ')}.\nSalieron ${nombres.length}: ${nombres.join(', ')}. No las puse en la línea de tiempo porque no hay nada en ella; están en la biblioteca.${faltan.length ? ` Sin capa: ${faltan.join('; ')}.` : ''} La original no se tocó.`)
             }
