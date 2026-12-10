@@ -57,7 +57,7 @@ export const NOVEDADES: VersionNovedades[] = [
       {
         icono: 'check',
         titulo: 'Más control para el agente',
-        texto: 'Al crear imágenes, el agente puede usar hasta 14 imágenes de referencia para mantener el mismo personaje o producto, y pedir un fondo transparente.'
+        texto: 'Un agente conectado por MCP puede crear imágenes con hasta 14 imágenes de referencia para mantener el mismo personaje o producto, y pedir un fondo transparente.'
       }
     ]
   },
