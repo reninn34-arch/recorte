@@ -1927,12 +1927,11 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             referencias: {
               type: 'array',
               items: { type: 'string' },
-              description: `Ids de imágenes de la biblioteca (hasta ${MAX_REFERENCIAS_IMAGEN}) que Flow usa para mantener el mismo personaje, producto o estilo. Solo imágenes; el usuario debe haber confirmado sus derechos en Ajustes → Google Flow.`
+              description: 'Imágenes guía (ids).'
             },
             fondo_transparente: {
               type: 'boolean',
-              description:
-                'Imagen: que salga ya como PNG con transparencia (Nano Banana 3), lista para usar como capa. Si el modelo no lo hace, se le quita el fondo como en «para_recortar».'
+              description: 'Imagen sin fondo.'
             },
             para_recortar: {
               type: 'boolean',
@@ -1999,24 +1998,15 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       {
         nombre: 'editar_imagen_con_flow',
         descripcion:
-          'Cambia una imagen de la biblioteca con una orden en palabras, conservando todo lo demás: otro color de ropa o de producto, quitar o ' +
-          'añadir un objeto, cambiar el texto de un cartel, otra luz o fondo. Usa Nano Banana 3 de Google Flow si está disponible. La imagen ' +
-          'editada queda como un medio nuevo (la original no se toca). Se pueden sumar más imágenes de referencia para pedir «con el estilo de ' +
-          'esta» o «con este producto». No gasta créditos. Para quitar solo el fondo usa quitar_fondo.',
+          'Cambia una imagen de la biblioteca con una orden en palabras. Queda como medio nuevo.',
         esquema: {
           type: 'object',
           properties: {
             proyecto: proyectoArg,
-            medio: { type: 'string', description: 'El id de la imagen de la biblioteca que se cambia (ver_proyecto).' },
-            cambio: { type: 'string', description: 'Qué cambiar, con detalle y en palabras del usuario: «el vestido de rojo a verde esmeralda», «quita la silla del fondo».' },
-            conservar: { type: 'string', description: 'Qué no tocar (opcional): «la cara, el peinado y la luz».' },
-            referencias: {
-              type: 'array',
-              items: { type: 'string' },
-              description: `Ids de otras imágenes de la biblioteca (hasta ${MAX_REFERENCIAS_IMAGEN - 1}) que sirven de guía para el cambio.`
-            },
-            fondo_transparente: { type: 'boolean', description: 'Que el resultado salga con fondo transparente (solo con Nano Banana 3; si no, se le quita el fondo).' },
-            modelo: { type: 'string', description: `Un modelo de imagen de Flow: ${modelosImagenActuales().join(', ')}. Por defecto, el más preciso disponible.` }
+            medio: { type: 'string', description: 'Id de la imagen (ver_proyecto).' },
+            cambio: { type: 'string', description: 'Qué cambiar, con detalle.' },
+            conservar: { type: 'string', description: 'Qué no tocar.' },
+            referencias: { type: 'array', items: { type: 'string' }, description: 'Imágenes guía.' }
           },
           required: ['proyecto', 'medio', 'cambio']
         },
@@ -2029,9 +2019,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           if (!cambio) return fallo('Falta «cambio»: qué hay que cambiar en la imagen.')
           if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Recorte, Ajustes → Google Flow.')
           if (!ctx.flow.derechos()) return fallo('Para mandarle una imagen a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
-          const lista = modelosImagenActuales()
-          const modelo = texto(args.modelo) || modeloImagenPrecision()
-          if (!lista.includes(modelo)) return fallo(`Modelo desconocido. Usa uno de: ${lista.join(', ')}.`)
+          const modelo = modeloImagenPrecision()
           const extra = rutasDeReferencias(p, args.referencias)
           if ('error' in extra) return fallo(extra.error)
           if (extra.rutas.length + 1 > MAX_REFERENCIAS_IMAGEN) return fallo(`Flow admite ${MAX_REFERENCIAS_IMAGEN} imágenes en total.`)
