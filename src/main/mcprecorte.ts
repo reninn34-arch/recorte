@@ -2005,7 +2005,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             proyecto: proyectoArg,
             medio: { type: 'string', description: 'Id de la imagen.' },
             cambio: { type: 'string', description: 'Qué cambiar.' },
-            conservar: { type: 'string', description: 'Qué no tocar.' },
+            conservar: { type: 'string', description: 'No tocar.' },
             referencias: { type: 'array', items: { type: 'string' }, description: 'Imágenes guía.' },
             fondo_transparente: { type: 'boolean' },
             modelo: { type: 'string' }
