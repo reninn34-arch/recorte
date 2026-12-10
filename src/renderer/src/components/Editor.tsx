@@ -22,6 +22,7 @@ import { useHistorial, useReproductor, type FuentesVista } from '../hooks/timeli
 import { Monitor } from './Monitor'
 import { MediosPanel } from './MediosPanel'
 import { AnimarCamara } from './AnimarCamara'
+import { EditarImagenIA } from './EditarImagenIA'
 import { EfectosVideo } from './EfectosVideo'
 import { TimelineEditor, type Elegido } from './TimelineEditor'
 import type { PuenteEditor } from './ChatAgente'
@@ -298,6 +299,7 @@ export function Editor({
   const [estabilizando, setEstabilizando] = useState<string | null>(null)
   /** Las ventanas de Flow: movimiento de cámara para una imagen y efectos para un clip. */
   const [camaraDe, setCamaraDe] = useState<MedioProyecto | null>(null)
+  const [editarImgDe, setEditarImgDe] = useState<MedioProyecto | null>(null)
   const [efectosDe, setEfectosDe] = useState<{ clip: string; inicio: number; fin: number; apertura: number } | null>(null)
   const aperturas = useRef(0)
   // Si la timeline cambia por fuera con «Efectos» abierto (el clip se movió o ya no está), la ventana se cierra: no aplica a otro tramo.
@@ -677,6 +679,7 @@ export function Editor({
         void importarArchivos([...e.dataTransfer.files], e.target as Element, e.clientX, e.clientY)
       }}
     >
+      {editarImgDe && <EditarImagenIA proyecto={proyecto} medio={editarImgDe} onCerrar={() => setEditarImgDe(null)} onAviso={onAviso} />}
       {camaraDe && <AnimarCamara proyecto={proyecto} medio={camaraDe} onCerrar={() => setCamaraDe(null)} onAviso={onAviso} />}
       {efectosDe && <EfectosVideo key={efectosDe.apertura} proyectoId={proyecto.id} clipId={efectosDe.clip} inicio={efectosDe.inicio} fin={efectosDe.fin} onCerrar={() => { const mia = efectosDe.apertura; setEfectosDe((a) => (a && a.apertura === mia ? null : a)) }} onAviso={onAviso} antesDeAplicar={() => window.recorte.guardarProyecto({ ...proyecto, timeline: timelineRef.current })} />}
       <div className="ed-arriba">
@@ -779,6 +782,7 @@ export function Editor({
               }}
               onQuitar={(m) => void quitarMedio(m)}
               onAnimarCamara={(m) => setCamaraDe(m)}
+              onEditarImagen={(m) => setEditarImgDe(m)}
             />
             <button className="ed-fila" onClick={() => llevarATimeline(timelineInicial(proyecto.source.duration))} title="La línea de tiempo vuelve a ser el video completo">
               <Icon name="film" size={14} />

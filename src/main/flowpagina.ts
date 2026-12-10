@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import type { Browser, Locator, Page } from 'playwright-core'
-import { costoDe, creditosDe, ICONO_FORMATO, MIN_EDITAR_VIDEO_S, MODELOS_IMAGEN, MODELOS_VIDEO, PALABRA_CREDITOS, type PedidoFlow } from '../shared/flow'
+import { costoDe, creditosDe, ICONO_FORMATO, imagenesDelMenu, MIN_EDITAR_VIDEO_S, modeloImagenBase, MODELOS_VIDEO, PALABRA_CREDITOS, type PedidoFlow } from '../shared/flow'
 
 /**
  * Lo que Recorte hace en la página de Google Flow, como lo haría la persona: entrar al
@@ -142,11 +142,51 @@ async function elegir(page: Page, p: PedidoFlow): Promise<number> {
   if (p.tipo === 'video') await opcion('chrome_extension').click({ timeout: 10_000 })
   await opcion(ICONO_FORMATO[p.formato] ?? ICONO_FORMATO['9:16']).click({ timeout: 10_000 })
   await page.getByRole('radio', { name: 'x1', exact: true }).click({ timeout: 10_000 })
-  const modelo = p.modelo ?? (p.tipo === 'video' ? MODELOS_VIDEO[0] : MODELOS_IMAGEN[0])
+  const modelo = p.modelo ?? (p.tipo === 'video' ? MODELOS_VIDEO[0] : modeloImagenBase())
   await page.locator('button:has(mat-icon:text-is("arrow_drop_down"))').first().click({ timeout: 10_000 })
+  if (p.tipo === 'imagen') {
+    // Flow enseña aquí sus modelos: se aprovecha para enterarse de los nuevos (Recorte los ofrece solo).
+    const vistos = imagenesDelMenu(await page.getByRole('menuitem').allInnerTexts().catch(() => []))
+    if (vistos.length) modelosVistos.alVer(vistos)
+  }
   await page.getByRole('menuitem').filter({ hasText: modelo }).first().click({ timeout: 10_000 })
   return costoEnPanel(page)
 }
+
+/**
+ * Lee el menú de modelos de imagen de Flow (sin generar nada): abre el panel del compositor, elige «imagen» y mira el
+ * desplegable de modelos. Devuelve los de imagen en el orden de Flow, o [] si no pudo leerlos.
+ */
+export async function leerModelosImagen(page: Page): Promise<string[]> {
+  try {
+    await page.locator('.base-prompt-box button:has(mat-icon:text-matches("^crop_"))').first().click({ timeout: 15_000 })
+    await page.locator('[role=radio]:has(mat-icon:text-is("image"))').click({ timeout: 10_000 })
+    await page.locator('button:has(mat-icon:text-is("arrow_drop_down"))').first().click({ timeout: 10_000 })
+    const items = page.getByRole('menuitem')
+    await items.first().waitFor({ timeout: 10_000 })
+    return imagenesDelMenu(await items.allInnerTexts())
+  } catch {
+    return []
+  } finally {
+    await cerrarPaneles(page).catch(() => {})
+  }
+}
+
+/** Entra al proyecto de Recorte de una cuenta y lee ahí los modelos de imagen. [] si no hay proyecto o no pudo. */
+export async function leerModelosDeProyecto(page: Page, url: string | undefined): Promise<string[]> {
+  if (!url) return []
+  try {
+    await ir(page, url)
+    await caja(page).waitFor({ timeout: 15_000 })
+    await page.keyboard.press('Escape').catch(() => {})
+    return await leerModelosImagen(page)
+  } catch {
+    return []
+  }
+}
+
+/** Quien quiera enterarse de los modelos de imagen que Flow enseña al elegir (main/flow.ts los guarda). */
+export const modelosVistos: { alVer: (imagenes: string[]) => void } = { alVer: () => {} }
 
 /** Lee el costo en el panel de ajustes del compositor (abierto): vale cuando dos lecturas seguidas coinciden. Lo cierra. */
 async function costoEnPanel(page: Page): Promise<number> {

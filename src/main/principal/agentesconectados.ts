@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import { type AgenteId, type Creacion, type EleccionTarea, ID_SEGURO, type NivelModelo, type TareasCreacion } from '../../shared/creacion'
-import { MODELO_CHATGPT, MODELOS_IMAGEN, modelosVideoVigentes } from '../../shared/flow'
+import { MODELO_CHATGPT, modelosImagenActuales, modelosVideoVigentes } from '../../shared/flow'
 import type { AjustesIA } from '../../shared/types'
 import { agenteDeOrden, conectarAgente, desconectarAgente, estadoAgentes, marcarSesionCaida, VARIABLE_LLAVE, versionesAgentes } from '../agentes'
 import { calentarAntigravity } from '../antigravity'
@@ -81,7 +81,7 @@ export const limpiarFlow = (x: unknown): Creacion['flow'] | undefined => {
   return {
     imagenes: Boolean(f.imagenes),
     videos: Boolean(f.videos),
-    ...(typeof f.modeloImagen === 'string' && (MODELOS_IMAGEN.includes(f.modeloImagen) || f.modeloImagen === MODELO_CHATGPT)
+    ...(typeof f.modeloImagen === 'string' && (modelosImagenActuales().includes(f.modeloImagen) || f.modeloImagen === MODELO_CHATGPT)
       ? { modeloImagen: f.modeloImagen }
       : {}),
     ...(typeof f.modeloVideo === 'string' && modelosVideoVigentes().includes(f.modeloVideo) ? { modeloVideo: f.modeloVideo } : {})

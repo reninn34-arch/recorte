@@ -4,7 +4,7 @@ import { duracionesDeMedios } from '../../../shared/timeline'
 import type { AjustesCreacion, Creacion, MensajeCreacion } from '../../../shared/creacion'
 import { clipsDelPlan, type PlanAgente } from '../../../shared/modoagente'
 import { COSTO_CLIP } from '../../../shared/creacion'
-import { MODELO_CHATGPT, MODELOS_IMAGEN, modelosVideoVigentes } from '../../../shared/flow'
+import { MODELO_CHATGPT, modeloImagenBase, modelosVideoVigentes, ponerModelosImagen } from '../../../shared/flow'
 import type { Project } from '../../../shared/types'
 import type { Agentes } from '../hooks/agentes'
 import { Icon } from '../Icons'
@@ -298,10 +298,11 @@ export function ChatCreacion({
     const plan = [...c.mensajes].reverse().find((m) => m.plan)?.plan
     if (que === 'voz' && plan?.sugiere?.voz) return onAjustar({ vozElegida: plan.sugiere.voz })
     const [flow, gpt] = await Promise.all([window.recorte.flowEstado().catch(() => null), window.recorte.chatgptEstado().catch(() => null)])
+    ponerModelosImagen(flow?.modelosImagen)
     const conFlow = Boolean(flow?.cuentas.length)
     const base = c.flow ?? { imagenes: false, videos: false }
     if (que === 'imagenes') {
-      const modeloImagen = base.modeloImagen ?? (conFlow ? MODELOS_IMAGEN[0] : gpt?.conectado ? MODELO_CHATGPT : undefined)
+      const modeloImagen = base.modeloImagen ?? (conFlow ? modeloImagenBase() : gpt?.conectado ? MODELO_CHATGPT : undefined)
       if (!modeloImagen) return
       onAjustar({ flow: { ...base, imagenes: true, modeloImagen } })
     } else if (que === 'clips' && conFlow) {

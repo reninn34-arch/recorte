@@ -101,6 +101,32 @@ export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
     },
   );
   ipcMain.handle(
+    "efectos:editar-imagen",
+    async (_e, proyecto: unknown, medio: unknown, ajustes: unknown) => {
+      const a = (ajustes ?? {}) as Record<string, unknown>;
+      if (typeof proyecto !== "string" || typeof medio !== "string")
+        throw new Error("Pedido inválido.");
+      const cambio = texto(a.cambio, 1500);
+      if (!cambio) throw new Error("Escribe qué quieres cambiar en la imagen.");
+      const guias = Array.isArray(a.guias)
+        ? a.guias.filter((x): x is string => typeof x === "string").slice(0, 13)
+        : [];
+      try {
+        return await correr("editar_imagen_con_flow", {
+          proyecto,
+          medio,
+          cambio,
+          ...(texto(a.conservar) ? { conservar: texto(a.conservar) } : {}),
+          ...(guias.length ? { referencias: guias } : {}),
+          ...(a.sinFondo === true ? { fondo_transparente: true } : {}),
+          ...(texto(a.modelo, 40) ? { modelo: texto(a.modelo, 40) } : {}),
+        });
+      } catch (e) {
+        throw new Error(quitarPrefijo(e));
+      }
+    },
+  );
+  ipcMain.handle(
     "efectos:camara",
     async (_e, proyecto: unknown, medio: unknown, ajustes: unknown) => {
       const a = (ajustes ?? {}) as Record<string, unknown>;

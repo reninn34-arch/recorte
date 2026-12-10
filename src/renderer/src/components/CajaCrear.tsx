@@ -9,7 +9,7 @@ import {
   type PeticionCreacion,
   VOCES_GEMINI
 } from '../../../shared/creacion'
-import { avisoRetiro, MODELO_CHATGPT, MODELOS_IMAGEN, modelosVideoVigentes } from '../../../shared/flow'
+import { avisoRetiro, MODELO_CHATGPT, modeloImagenBase, modelosImagenActuales, modelosVideoVigentes, ponerModelosImagen } from '../../../shared/flow'
 import { favorito } from '../../../shared/gustos'
 import type { Agentes } from '../hooks/agentes'
 import { Icon } from '../Icons'
@@ -191,8 +191,10 @@ export function CajaCrear({
   // Google Flow
   const [conFlow, setConFlow] = useState(false)
   const [conChatGPT, setConChatGPT] = useState(false)
+  // Los modelos de imagen que Flow tiene (los lee Recorte de su menú; ver shared/flow.ts).
+  const [modelosImg, setModelosImg] = useState<string[]>(() => modelosImagenActuales())
   const [derechos, setDerechos] = useState(false)
-  const [modeloImagen, setModeloImagen] = useState<string | null>(c0?.flow?.imagenes ? (c0.flow.modeloImagen ?? MODELOS_IMAGEN[0] ?? null) : null)
+  const [modeloImagen, setModeloImagen] = useState<string | null>(c0?.flow?.imagenes ? (c0.flow.modeloImagen ?? modeloImagenBase() ?? null) : null)
   const [modeloVideo, setModeloVideo] = useState<string | null>(c0?.flow?.videos ? (c0.flow.modeloVideo ?? null) : null)
   const tocado = useRef(false)
 
@@ -221,10 +223,12 @@ export function CajaCrear({
     void window.recorte
       .flowEstado()
       .then((e) => {
+        ponerModelosImagen(e.modelosImagen)
+        setModelosImg(modelosImagenActuales())
         setConFlow(e.cuentas.length > 0)
         setDerechos(e.derechos)
         // Sin Flow, Nano Banana no está: se empieza sin imágenes (o con ChatGPT, si lo elige).
-        if (!e.cuentas.length) setModeloImagen((m) => (m && MODELOS_IMAGEN.includes(m) ? null : m))
+        if (!e.cuentas.length) setModeloImagen((m) => (m && modelosImagenActuales().includes(m) ? null : m))
       })
       .catch(() => {})
   }, [])
@@ -265,7 +269,7 @@ export function CajaCrear({
     setVoz(c0.vozElegida ?? null)
     setDirecto(Boolean(c0.directo))
     setTVideo(c0.tareas?.video ?? null)
-    setModeloImagen(c0.flow?.imagenes ? (c0.flow.modeloImagen ?? MODELOS_IMAGEN[0] ?? null) : null)
+    setModeloImagen(c0.flow?.imagenes ? (c0.flow.modeloImagen ?? modeloImagenBase() ?? null) : null)
     setModeloVideo(c0.flow?.videos ? (c0.flow.modeloVideo ?? null) : null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deFuera])
@@ -285,7 +289,7 @@ export function CajaCrear({
     const guardado = JSON.stringify([
       c0?.vozElegida ?? null,
       Boolean(c0?.directo),
-      c0?.flow?.imagenes ? (c0.flow.modeloImagen ?? MODELOS_IMAGEN[0] ?? null) : null,
+      c0?.flow?.imagenes ? (c0.flow.modeloImagen ?? modeloImagenBase() ?? null) : null,
       c0?.flow?.videos ? (c0.flow.modeloVideo ?? null) : null,
       c0?.tareas?.video ?? null
     ])
@@ -477,7 +481,7 @@ export function CajaCrear({
                     </Opcion>
                     {conFlow && <span className="cc-grupo-nombre">Google Flow</span>}
                     {conFlow &&
-                      MODELOS_IMAGEN.map((m) => (
+                      modelosImg.map((m) => (
                         <Opcion key={m} elegida={modeloImagen === m} onClick={() => (setModeloImagen(m), cerrar())} nota="gratis">
                           {m}
                         </Opcion>

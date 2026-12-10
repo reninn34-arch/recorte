@@ -7,7 +7,47 @@
 
 export type TipoFlow = 'imagen' | 'video'
 
+/** Respaldo: los modelos de imagen que Flow tenía al escribir esto. La lista real se lee de Flow (ver `ponerModelosImagen`). */
 export const MODELOS_IMAGEN = ['Nano Banana 2.1', 'Nano Banana Pro', 'Nano Banana 2 Lite']
+
+let imagenLeidos: string[] = []
+
+/** Guarda los modelos de imagen que se leyeron del menú de Flow (vacía = usar el respaldo). */
+export function ponerModelosImagen(leidos: string[] | undefined): void {
+  imagenLeidos = (leidos ?? []).filter((m) => typeof m === 'string' && m.trim()).slice(0, 20)
+}
+
+/** Los modelos de imagen de Flow: los leídos de su menú (salen y se van solos) o, si aún no se leyeron, el respaldo. */
+export function modelosImagenActuales(): string[] {
+  return imagenLeidos.length ? imagenLeidos : MODELOS_IMAGEN
+}
+
+/** El modelo de imagen por defecto: el de siempre si Flow lo sigue teniendo; si no, el primero de su menú. */
+export function modeloImagenBase(): string {
+  const l = modelosImagenActuales()
+  return l.includes(MODELOS_IMAGEN[0]) ? MODELOS_IMAGEN[0] : l[0]
+}
+
+/** Hasta cuántas fotos de referencia admite Flow en una imagen (Nano Banana 3). */
+export const MAX_REFERENCIAS_IMAGEN = 14
+
+/** El modelo de imagen para editar y para lo que pide precisión: Nano Banana 3 si Flow ya lo tiene; si no, el de siempre. */
+export function modeloImagenPrecision(): string {
+  return modelosImagenActuales().find((m) => /banana\s*3/i.test(m)) ?? modeloImagenBase()
+}
+
+/** ¿Es Nano Banana 3 (el que da transparencia nativa)? */
+export const esNanoBanana3 = (m: string): boolean => /banana\s*3/i.test(m)
+
+/** Lo que se añade al pedido para que Nano Banana 3 entregue un PNG con fondo transparente. */
+export const PARA_TRANSPARENTE =
+  ' Entrega el sujeto aislado como PNG con fondo transparente (canal alfa), entero dentro del encuadre con un poco de margen, sin suelo ni sombra proyectada sobre el fondo, sin texto.'
+
+/** Del menú de modelos de Flow, los que son de imagen (Nano Banana); un menú de video no se toma. */
+export function imagenesDelMenu(items: string[]): string[] {
+  const nombres = items.map((t) => t.split('\n').map((l) => l.trim()).find(Boolean) ?? '').filter(Boolean)
+  return [...new Set(nombres)].filter((n) => /banana|imagen|image/i.test(n))
+}
 /** Imágenes con la cuenta de ChatGPT del usuario, vía Codex (ver main/imagenchatgpt.ts). */
 export const MODELO_CHATGPT = 'ChatGPT Imágenes'
 export const MODELOS_VIDEO = ['Veo 3.1 - Lite', 'Omni 1.2 Flash', 'Veo 3.1 - Fast', 'Veo 3.1 - Quality', 'Omni 1.1 Flash']
@@ -105,6 +145,8 @@ export interface EstadoFlow {
   error?: string
   /** Hay Edge en el equipo (hace falta para entrar con Google). */
   navegador: boolean
+  /** Los modelos de imagen que Flow enseñó en su menú la última vez que se leyó (vacío = aún no). */
+  modelosImagen?: string[]
 }
 
 export interface PedidoFlow {

@@ -399,6 +399,7 @@ export interface RecorteApi {
   /** Aplica un efecto a un clip de la timeline: el resultado queda encima del clip. Devuelve el aviso para el usuario. */
   efectosAplicar: (proyecto: string, clip: string, efecto: string, tramo?: { desde?: number; hasta?: number }) => Promise<string>
   /** Convierte una imagen de la biblioteca en un clip con movimiento de cámara. */
+  efectosEditarImagen: (proyecto: string, medio: string, ajustes: { cambio: string; conservar?: string; sinFondo?: boolean; guias?: string[]; modelo?: string }) => Promise<string>
   efectosCamara: (proyecto: string, medio: string, ajustes: { movimiento: string; velocidad: string; escena?: string; modelo?: string }) => Promise<string>
   /** Hace el video de vista previa de los efectos listos que faltan. */
   efectosGenerarVistas: () => Promise<{ listas: number; faltaban: number; error?: string }>
