@@ -2069,16 +2069,15 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       {
         nombre: 'separar_en_capas',
         descripcion:
-          'Separa una imagen de la biblioteca en capas con Nano Banana 3 (no gasta créditos): cada elemento sale como PNG transparente en ' +
-          'su sitio y el fondo se reconstruye aparte. Con "poner" en true las apila en la línea de tiempo (el fondo en la pista 1 de Encima ' +
-          'y cada elemento en una pista más arriba). Sin "elementos" separa personas, objetos y textos. Tarda alrededor de un minuto.',
+          'Separa una imagen en capas PNG transparentes (Nano Banana 3, sin créditos): cada elemento en su sitio y el fondo aparte. ' +
+          '"poner" las apila en Encima de la línea de tiempo. Sin "elementos" separa personas, objetos y textos. Tarda ~1 min.',
         esquema: {
           type: 'object',
           properties: {
             proyecto: proyectoArg,
             medio: { type: 'string', description: 'Id de la imagen.' },
-            elementos: { type: 'array', items: { type: 'string' }, description: 'Qué separar, uno por capa: «la taza», «el título».' },
-            poner: { type: 'boolean', description: 'Ponerlas en la línea de tiempo.' },
+            elementos: { type: 'array', items: { type: 'string' }, description: 'Una capa por elemento.' },
+            poner: { type: 'boolean' },
             inicio: { type: 'number' },
             duracion: { type: 'number' }
           },

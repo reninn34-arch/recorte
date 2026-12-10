@@ -31,7 +31,8 @@ await ok('las definiciones pesan mucho menos que antes (62.000 caracteres)', () 
   const total = herramientas.reduce((n, t) => n + peso(t), 0)
   console.log(`      definiciones: ${herramientas.length} herramientas, ${total} caracteres (~${Math.round(total / 3.6)} tokens); editar_timeline ${peso(h('editar_timeline'))}`)
   assert.ok(peso(h('editar_timeline')) < 4000)
-  assert.ok(total < 36000)
+  // Tope subido de 36.000 a 37.000 al sumar separar_en_capas (herramienta nueva, 0.8.0): sigue siendo ~40 % menos que antes.
+  assert.ok(total < 37000)
 })
 await ok('sin leer el tema, editar_timeline no cambia nada y devuelve el tema', async () => {
   const ops = [{ op: 'anadir_texto', inicio: 1, duracion: 2, texto: 'Hola' }]
