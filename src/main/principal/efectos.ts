@@ -106,7 +106,7 @@ export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
       const a = (ajustes ?? {}) as Record<string, unknown>;
       if (typeof proyecto !== "string" || typeof medio !== "string")
         throw new Error("Pedido inválido.");
-      const cambio = texto(a.cambio, 1500);
+      const cambio = texto(a.cambio, 4000);
       if (!cambio) throw new Error("Escribe qué quieres cambiar en la imagen.");
       const zonas = Array.isArray(a.zonas) ? a.zonas.slice(0, 5) : [];
       const guias = Array.isArray(a.guias)

@@ -3537,12 +3537,14 @@ def recortar(ruta, salida=None, tolerancia=None, modo='auto'):
     en_borde = np.unique(np.concatenate([etiquetas[0], etiquetas[-1], etiquetas[:, 0], etiquetas[:, -1]]))
     en_borde = en_borde[en_borde != 0]
     es_fondo = np.isin(etiquetas, en_borde) & (parecido > 0)
+    sin_huecos = float(es_fondo.mean())  # el fondo de verdad, antes de vaciar los huecos de letras
     es_fondo |= huecos_de_fondo(etiquetas, en_borde, dist, dist_borde)
     # Lo que quede suelto y diminuto dentro del fondo (motas del croma) también es fondo.
     es_fondo = cv2.morphologyEx(es_fondo.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
     quitado = float(es_fondo.mean())
-    if quitado < 0.04 or quitado > 0.985:
-        if quitado <= 0.985 and modo == 'auto':
+    # Que no haya sujeto se juzga sin contar los huecos recién vaciados: un marco con un hueco grande sigue siendo un sujeto.
+    if quitado < 0.04 or sin_huecos > 0.985:
+        if sin_huecos <= 0.985 and modo == 'auto':
             return recortar(ruta, salida, modo='modelo')
         raise SystemExit(f'No encontré un fondo que quitar (salía el {quitado * 100:.0f} % de la imagen).')
     # Borde suave: en la franja que toca el fondo, la transparencia sigue a cuánto se parece al fondo.

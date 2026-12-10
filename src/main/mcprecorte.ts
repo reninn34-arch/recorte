@@ -2040,7 +2040,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           if (!existsSync(m.ruta)) return fallo('No encuentro el archivo de esa imagen.')
           // Lo que la ventana «Editar con IA» hace en el equipo, sin Flow (no está en el esquema: un agente ya tiene editar_timeline).
           if (args.local === 'recortar') {
-            const caja = limpiarZonas([args.caja])[0]
+            // Un recorte puede ser muy estrecho (9:16 sobre una imagen larguísima): solo se pide que tenga tamaño.
+            const caja = limpiarZonas([args.caja], 0)[0]
             if (!caja) return fallo('Marca en la imagen qué parte quieres conservar.')
             const destino = join(ctx.proyectos.carpeta(p.id), 'flow', `recorte-${randomBytes(4).toString('hex')}.png`)
             mkdirSync(join(ctx.proyectos.carpeta(p.id), 'flow'), { recursive: true })
@@ -2066,7 +2067,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             ctx.avisarCambio(actual, sesion.cliente, true)
             return ok(`Puesta en la línea de tiempo desde el segundo 0, en la pista ${pista} de Encima.`)
           }
-          const cambio = texto(args.cambio).slice(0, 1500)
+          // Con zonas, la orden junta las instrucciones de cada una: cabe más texto.
+          const cambio = texto(args.cambio).slice(0, Array.isArray(args.zonas) && args.zonas.length ? 4000 : 1500)
           if (!cambio) return fallo('Falta «cambio»: qué hay que cambiar en la imagen.')
           if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Recorte, Ajustes → Google Flow.')
           if (!ctx.flow.derechos()) return fallo('Para mandarle una imagen a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
@@ -2075,10 +2077,11 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           if (!lista.includes(modelo)) return fallo(`Modelo desconocido. Usa uno de: ${lista.join(', ')}.`)
           const extra = rutasDeReferencias(p, args.referencias)
           if ('error' in extra) return fallo(extra.error)
-          if (extra.rutas.length + 1 > MAX_REFERENCIAS_IMAGEN) return fallo(`Flow admite ${MAX_REFERENCIAS_IMAGEN} imágenes en total.`)
+          const zonas = limpiarZonas(args.zonas)
+          // La copia con recuadros que se manda como guía cuenta como una imagen más.
+          if (extra.rutas.length + 1 + (zonas.length ? 1 : 0) > MAX_REFERENCIAS_IMAGEN) return fallo(`Flow admite ${MAX_REFERENCIAS_IMAGEN} imágenes en total${zonas.length ? ', contando la guía de zonas' : ''}.`)
           const conservar = texto(args.conservar).slice(0, 600)
           const nativa = args.fondo_transparente === true && esNanoBanana3(modelo)
-          const zonas = limpiarZonas(args.zonas)
           const extraer = args.extraer === true && zonas.length > 0
           const pedido = extraer
             ? `De la primera imagen, ${cambio}.${PARA_TRANSPARENTE}`
@@ -2088,9 +2091,10 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           // El resultado queda en la carpeta del proyecto: la biblioteca apunta a ese archivo, no a una carpeta temporal.
           const tmp = join(ctx.proyectos.carpeta(p.id), 'flow')
           mkdirSync(tmp, { recursive: true })
+          let guia: string | null = null
           try {
             const formato = formatoParecido(m.ancho ?? 0, m.alto ?? 0)
-            const guia = zonas.length ? guiaDeZonas(m.ruta, zonas, tmp) : null
+            guia = zonas.length ? guiaDeZonas(m.ruta, zonas, tmp) : null
             const marcas = guia ? ' La segunda imagen es una copia de la primera con recuadros de colores que solo señalan las zonas: el resultado no lleva ningún recuadro.' : ''
             const r = await ctx.flow.generar({ tipo: 'imagen', prompt: pedido + marcas, formato, modelo, referencias: [m.ruta, ...(guia ? [guia] : []), ...extra.rutas] }, tmp)
             const agregado = await ctx.agregarRutas(p.id, [r.archivo])
@@ -2105,11 +2109,16 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
                 nota = ` Sin fondo: ${sin.medio}.`
               } catch (e) {
                 nota = ` No pude quitarle el fondo: ${e instanceof Error ? e.message : String(e)}`
+                // «Extraer» sin transparencia no sirve: se avisa como fallo en vez de dar la imagen opaca por buena.
+                if (extraer) return fallo(`Se separó lo marcado pero no pude dejarlo sin fondo.${nota}`)
               }
             }
             return ok(`Listo: ${nuevo.id} = la imagen editada («${nuevo.nombre}»); la original sigue en ${m.id}.${nota} Úsala con editar_timeline.`)
           } catch (e) {
             return fallo(`Flow no pudo: ${e instanceof Error ? e.message : String(e)}`)
+          } finally {
+            // La guía solo sirve para esta edición: no se queda en la carpeta del proyecto.
+            if (guia) rmSync(guia, { force: true })
           }
         }
       },

@@ -77,7 +77,7 @@ export const COLORES_ZONA = [
 
 const dentro = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0)
 
-export function limpiarZonas(v: unknown): Zona[] {
+export function limpiarZonas(v: unknown, minimo = 0.005): Zona[] {
   if (!Array.isArray(v)) return []
   return v
     .slice(0, COLORES_ZONA.length)
@@ -95,7 +95,7 @@ export function limpiarZonas(v: unknown): Zona[] {
         color: typeof a.color === 'string' && /^#[0-9a-f]{6}$/i.test(a.color) ? a.color : '#c9f26a'
       }
     })
-    .filter((z) => z.w > 0.005 && z.h > 0.005)
+    .filter((z) => z.w > minimo && z.h > minimo)
 }
 
 const donde = (z: Zona, i: number): string => {

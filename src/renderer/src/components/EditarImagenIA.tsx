@@ -160,7 +160,12 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
     if (trabajando || sinFlow || !zonas.length) return
     void hacer(() => window.recorte.efectosEditarImagen(proyecto.id, actual, { cambio: pedidoDeExtraer(zonas), sinFondo: true, modelo, zonas, extraer: true }))
   }
-  const ponerEnLinea = () => void hacer(() => window.recorte.efectosImagenLocal(proyecto.id, actual, 'poner'))
+  // Antes de poner la imagen se guarda la línea de tiempo que se ve ahora: el guardado normal espera 700 ms y se perderían los últimos cambios.
+  const ponerEnLinea = () =>
+    void hacer(async () => {
+      await window.recorte.guardarProyecto(proyecto)
+      return window.recorte.efectosImagenLocal(proyecto.id, actual, 'poner')
+    })
 
   // Marcar con el ratón sobre la imagen (las zonas o la parte que se recorta).
   const punto = (e: React.PointerEvent) => {
