@@ -405,6 +405,10 @@ export interface RecorteApi {
   efectosAplicar: (proyecto: string, clip: string, efecto: string, tramo?: { desde?: number; hasta?: number }) => Promise<string>
   /** Convierte una imagen de la biblioteca en un clip con movimiento de cámara. */
   efectosEditarImagen: (proyecto: string, medio: string, ajustes: { cambio: string; conservar?: string; sinFondo?: boolean; guias?: string[]; modelo?: string }) => Promise<string>
+  /** Quita el fondo de una imagen de la biblioteca (en el equipo): queda como una imagen nueva. */
+  efectosQuitarFondo: (proyecto: string, medio: string) => Promise<string>
+  /** Separa una imagen en capas transparentes (y su fondo); con `poner`, las apila en la línea de tiempo. */
+  efectosSepararCapas: (proyecto: string, medio: string, ajustes: { elementos?: string; poner?: boolean }) => Promise<string>
   efectosCamara: (proyecto: string, medio: string, ajustes: { movimiento: string; velocidad: string; escena?: string; modelo?: string }) => Promise<string>
   /** Hace el video de vista previa de los efectos listos que faltan. */
   efectosGenerarVistas: () => Promise<{ listas: number; faltaban: number; error?: string }>

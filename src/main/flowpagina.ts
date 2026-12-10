@@ -134,16 +134,35 @@ async function proyecto(page: Page, url: string | undefined): Promise<string> {
 }
 
 /** Elige tipo, formato, cantidad y modelo en el panel del compositor; devuelve el costo. */
+/** Los desplegables del panel del compositor: el de la proporción enseña «9:16»; el del modelo, su nombre. */
+const desplegables = (page: Page) => page.locator('button:has(mat-icon:text-is("arrow_drop_down"))')
+const desplegableModelo = (page: Page) => desplegables(page).filter({ hasNotText: /\d+:\d+/ }).first()
+
+/**
+ * La proporción. Para imágenes, Flow la pasó a un desplegable (diciembre de 2026, con Nano Banana 3); para video sigue
+ * siendo un botón por proporción. Se prueba lo que haya.
+ */
+async function elegirFormato(page: Page, formato: string) {
+  const icono = ICONO_FORMATO[formato] ?? ICONO_FORMATO['9:16']
+  const boton = page.locator(`[role=radio]:has(mat-icon:text-is("${icono}"))`)
+  const lista = desplegables(page).filter({ hasText: /\d+:\d+/ }).first()
+  await boton.or(lista).first().waitFor({ timeout: 10_000 })
+  if (await boton.count()) return boton.click({ timeout: 10_000 })
+  await lista.click({ timeout: 10_000 })
+  const ratio = ICONO_FORMATO[formato] ? formato : '9:16'
+  await page.locator('[role=option], [role=menuitemradio], [role=menuitem]').filter({ hasText: new RegExp(`^\s*(crop\w*\s+)?${ratio}(?!\d)`) }).first().click({ timeout: 10_000 })
+}
+
 async function elegir(page: Page, p: PedidoFlow): Promise<number> {
   await page.locator('.base-prompt-box button:has(mat-icon:text-matches("^crop_"))').first().click({ timeout: 15_000 })
   const opcion = (icono: string) => page.locator(`[role=radio]:has(mat-icon:text-is("${icono}"))`)
   await opcion(p.tipo === 'video' ? 'videocam' : 'image').click({ timeout: 10_000 })
   // Video por «ingredientes» (texto y referencias), no por fotogramas.
   if (p.tipo === 'video') await opcion('chrome_extension').click({ timeout: 10_000 })
-  await opcion(ICONO_FORMATO[p.formato] ?? ICONO_FORMATO['9:16']).click({ timeout: 10_000 })
+  await elegirFormato(page, p.formato)
   await page.getByRole('radio', { name: 'x1', exact: true }).click({ timeout: 10_000 })
   const modelo = p.modelo ?? (p.tipo === 'video' ? MODELOS_VIDEO[0] : modeloImagenBase())
-  await page.locator('button:has(mat-icon:text-is("arrow_drop_down"))').first().click({ timeout: 10_000 })
+  await desplegableModelo(page).click({ timeout: 10_000 })
   if (p.tipo === 'imagen') {
     // Flow enseña aquí sus modelos: se aprovecha para enterarse de los nuevos (Recorte los ofrece solo).
     const vistos = imagenesDelMenu(await page.getByRole('menuitem').allInnerTexts().catch(() => []))
@@ -161,7 +180,7 @@ export async function leerModelosImagen(page: Page): Promise<string[]> {
   try {
     await page.locator('.base-prompt-box button:has(mat-icon:text-matches("^crop_"))').first().click({ timeout: 15_000 })
     await page.locator('[role=radio]:has(mat-icon:text-is("image"))').click({ timeout: 10_000 })
-    await page.locator('button:has(mat-icon:text-is("arrow_drop_down"))').first().click({ timeout: 10_000 })
+    await desplegableModelo(page).click({ timeout: 10_000 })
     const items = page.getByRole('menuitem')
     await items.first().waitFor({ timeout: 10_000 })
     return imagenesDelMenu(await items.allInnerTexts())
