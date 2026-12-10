@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tamLetraRotulo } from '../shared/entradaTexto'
 import { escribirCube, leerCube, mezclarLut, type Lut3D } from '../shared/lut'
 import { rutaScriptPython } from './transcribir'
 import { extname, isAbsolute, join, resolve } from 'node:path'
@@ -292,7 +293,7 @@ function escribirAss(
       // El punto de anclaje: el centro del texto o, alineado, su borde (el monitor deja 0,6 em de margen dentro de la caja).
       const ax = libre ? Math.round(t.x! * ancho) : 0
       const ay = libre ? Math.round(t.y! * alto) : 0
-      const margen = Math.round(0.6 * eme)
+      const margen = t.sinCaja ? 0 : Math.round(0.6 * eme)
       // Con caja: la caja es un dibujo aparte (redondeado, debajo) con las medidas del monitor, y el texto va centrado en ella.
       const anchoTexto = !t.sinCaja ? anchosCaja?.get(claveAnchoCaja(completo)) : undefined
       const caja = anchoTexto !== undefined ? cajaDeRotulo(t, anchoTexto * (t.tamano ?? 1), eme, ancho, alto) : null
@@ -429,18 +430,20 @@ let colaExport: Promise<unknown> = Promise.resolve()
  * proyecto (rótulos, filtros, curvas), y dos a la vez (una exportación y la vista previa del monitor) se pisarían.
  */
 export function exportarTimeline(...args: Parameters<typeof exportarTimelineAhora>): ReturnType<typeof exportarTimelineAhora> {
-  // Quien exporta no espera a la preparación de fondo: se corta (lo que ya preparó queda guardado).
-  preparando?.abort()
+  // Quien exporta no espera a la preparación de fondo: se corta (lo que ya preparó queda guardado). La vista previa
+  // del monitor, que va sola, sí la espera: cortarla dejaría la edición sin preparar.
+  if (!args[3].segundoPlano) preparando?.abort()
   const turno = colaExport.then(() => exportarTimelineAhora(...args))
   colaExport = turno.catch(() => {})
   return turno
 }
 
 let preparando: AbortController | null = null
+let preparandoId: string | null = null
 
-/** Para la preparación de fondo, si la hay. */
-export function dejarDePreparar(): void {
-  preparando?.abort()
+/** Para la preparación de fondo, si la hay (con `id`, solo si es la de ese proyecto). */
+export function dejarDePreparar(id?: string): void {
+  if (!id || id === preparandoId) preparando?.abort()
 }
 
 /**
@@ -451,6 +454,7 @@ export async function prepararTimeline(proyecto: Project, timeline: Timeline, ca
   preparando?.abort()
   const corte = new AbortController()
   preparando = corte
+  preparandoId = proyecto.id
   const turno = colaExport.then(async () => {
     if (corte.signal.aborted) return
     await exportarTimelineAhora(proyecto, timeline, carpeta, { ...opciones, rapida: true, motor: false, preparar: corte.signal }, () => {})
@@ -616,9 +620,17 @@ async function exportarTimelineAhora(
     (!timeline.capas?.length || faltanEnCapas(timeline).length === 0)
   // libass no sabe de interlineado: con uno propio, los rótulos se pintan como en el monitor.
   // Solo esos (y solo si tienen o pueden tener varias líneas): pintarlos todos haría la exportación mucho más lenta.
-  const pideMonitor = (t: TextoTL) => t.interlineado !== undefined && (t.texto.trim().includes(String.fromCharCode(10)) || t.texto.length > 20)
-  const conInterlineado = timeline.textos.some(pideMonitor)
-  const alMotor = (t: TextoTL) => Boolean(opciones.motor) || pideMonitor(t)
+  // Puede partirse si lleva un salto o si, a su tamaño, no cabe en el ancho (a lo ancho de una letra, por lo alto).
+  const pideMonitor = (t: TextoTL) =>
+    t.interlineado !== undefined &&
+    (t.texto.trim().includes(String.fromCharCode(10)) || t.texto.trim().length * 0.7 * tamLetraRotulo(ancho, alto) * (t.tamano ?? 1) > 0.8 * ancho)
+  // Con ellos van los que comparten grupo y se ven a la vez: repartidos entre el motor y libass, cambiaría cuál tapa a cuál.
+  const delMotor = new Set(timeline.textos.filter(pideMonitor))
+  const mismoGrupo = (a: TextoTL, b: TextoTL) => Boolean(a.detras) === Boolean(b.detras) && Boolean(a.subtitulo) === Boolean(b.subtitulo)
+  const aLaVez = (a: TextoTL, b: TextoTL) => a.inicio < b.inicio + b.duracion && b.inicio < a.inicio + a.duracion
+  for (const a of delMotor) for (const b of timeline.textos) if (!delMotor.has(b) && mismoGrupo(a, b) && aLaVez(a, b)) delMotor.add(b)
+  const conInterlineado = delMotor.size > 0
+  const alMotor = (t: TextoTL) => Boolean(opciones.motor) || delMotor.has(t)
   if (!opciones.preparar && (opciones.motor || conInterlineado) && !textosVivos && !opciones.soloAudio && hayFotografoTextos() && conTextos) {
     const conFiltrosT = tramosFiltros(timeline).length > 0
     const grupos = {

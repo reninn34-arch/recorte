@@ -63,6 +63,11 @@ function devolverPagina(p: Promise<FotografoTextos>): void {
 }
 
 /** Cierra las que esperan. */
+/** Con una ventana nueva (en Mac la app sigue viva sin ninguna), las páginas vuelven a guardarse. */
+export function reservarPaginas(): void {
+  saliendo = false
+}
+
 export function cerrarPaginasLibres(): void {
   saliendo = true
   clearTimeout(cierre)
@@ -126,7 +131,8 @@ export class RotulosRapidos {
         if (!x.texto.trim() || tiempo < x.inicio || tiempo >= x.inicio + x.duracion) continue
         const fuente = `texto:${grupo}:${n}`
         if (x.claves || tiempo - x.inicio < finEntrada(x)) {
-          fotos.set(fuente, this.fotografiar(x, tiempo))
+          // La salida y el bucle los hace la tarjeta (en armar): en la foto no van, o contarían dos veces.
+          fotos.set(fuente, this.fotografiar(x.claves ? x : { ...x, salida: undefined, bucle: undefined }, tiempo))
           continue
         }
         let quieta = this.quietas.get(fuente)
@@ -194,6 +200,9 @@ export class RotulosRapidos {
           x: libre && x.alineacion === 'izquierda' ? 0 : libre && x.alineacion === 'derecha' ? 1 : 0.5,
           y: !libre && x.sinCaja && x.posicion === 'arriba' ? 0 : !libre && x.sinCaja && x.posicion === 'abajo' ? 1 : 0.5
         }
+        // Un rótulo libre que se sale del cuadro: gira y crece sobre su sitio, no sobre el centro de lo que se ve.
+        if (libre && (r.x === 0 || r.x + r.w === this.W)) ancla.x = (x.x! * this.W - r.x) / r.w
+        if (libre && (r.y === 0 || r.y + r.h === this.H)) ancla.y = (x.y! * this.H - r.y) / r.h
         const capa: PinturaCapa = {
           id: fuente, fuente, tFuente: nueva ? i : 0,
           pivote: { x: r.x + r.w * ancla.x + dx, y: r.y + r.h * ancla.y + dy }, ancla, tam: { w: r.w * escala, h: r.h * escala },

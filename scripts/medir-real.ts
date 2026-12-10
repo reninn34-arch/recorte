@@ -2,13 +2,15 @@
 //   node scripts/medir-real-armar.mjs && electron out/medir/real.js <destino> <id> [id…]     MEDIR_MODOS=normal,rapida
 import { app, protocol, net } from 'electron'
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, copyFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { exportarTimeline } from '../src/main/exportar'
 import { registrarMotor } from '../src/main/principal/motor'
 import { duracionesDeMedios, duracionTimeline, normalizarTimeline } from '../src/shared/timeline'
 
-const [destino, ...ids] = process.argv.slice(2).filter((x) => !x.startsWith('-'))
+const [dado, ...ids] = process.argv.slice(2).filter((x) => !x.startsWith('-'))
+// Electron pide rutas absolutas, y FFmpeg trabaja dentro de la carpeta del proyecto.
+const destino = resolve(dado)
 const proyectos = join(app.getPath('appData'), 'recorte', 'proyectos')
 const modos = (process.env.MEDIR_MODOS ?? 'normal,rapida').split(',')
 const log = (s: string) => appendFileSync(join(destino, 'medir.log'), s + '\n')

@@ -33,11 +33,11 @@ export function hayExportadorRapido(): boolean {
 const exec = promisify(execFile)
 
 /** Prepara el flujo de un video para la tarjeta; null si ella no puede con él (se leerá con FFmpeg). */
-async function prepararFlujo(ruta: string, archivo: string): Promise<FlujoRapido | null> {
+async function prepararFlujo(ruta: string, archivo: string, signal?: AbortSignal): Promise<FlujoRapido | null> {
   const { stdout } = await exec(
     rutaFfprobe(),
     ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,profile,level,pix_fmt,field_order,color_space,color_range:stream_side_data=rotation:packet=pts_time,flags', '-of', 'json', ruta],
-    { maxBuffer: 256 * 1024 * 1024, windowsHide: true }
+    { maxBuffer: 256 * 1024 * 1024, windowsHide: true, signal }
   )
   const datos = JSON.parse(stdout) as {
     streams?: { codec_name?: string; profile?: string; level?: number; pix_fmt?: string; field_order?: string; color_space?: string; color_range?: string; side_data_list?: { rotation?: number }[] }[]
@@ -56,7 +56,7 @@ async function prepararFlujo(ruta: string, archivo: string): Promise<FlujoRapido
   const base = Math.min(...paquetes.map((p) => Number(p.pts_time)))
   const perfil = s.profile?.includes('Baseline') ? '42' : s.profile === 'Main' ? '4d' : '64'
   const codigo = codec === 'h264' ? `avc1.${perfil}00${(s.level && s.level > 0 ? s.level : 52).toString(16).padStart(2, '0')}` : 'hev1.1.6.L153.B0'
-  await exec(rutaFfmpeg(), ['-v', 'error', '-y', '-i', ruta, '-map', '0:v:0', '-c', 'copy', '-bsf:v', `${codec}_mp4toannexb,${codec}_metadata=aud=insert`, '-f', codec, archivo], { windowsHide: true })
+  await exec(rutaFfmpeg(), ['-v', 'error', '-y', '-i', ruta, '-map', '0:v:0', '-c', 'copy', '-bsf:v', `${codec}_mp4toannexb,${codec}_metadata=aud=insert`, '-f', codec, archivo], { windowsHide: true, signal })
   return { archivo, codec, codigo, cuadros: paquetes.map((p) => ({ t: Number(p.pts_time) - base, clave: Boolean(p.flags?.includes('K')) })) }
 }
 
@@ -144,13 +144,15 @@ export async function videoRapido(p: PedidoImagen, qp: number, trabajo: string, 
   await Promise.all(
     Array.from({ length: 4 }, async () => {
       while (k < ids.length) {
+        // Si mientras tanto se pide exportar, la preparación se deja aquí.
+        corte?.throwIfAborted()
         const n = k++
         const id = ids[n]
         const f = p.fuentes[id]
         const lectura = tamLectura(f, W, H)
         const r: FuenteRapida = { ...f, lectura }
         if (f.tipo === 'imagen') r.datos = await leerImagen(f, lectura)
-        else r.flujo = (await prepararFlujo(f.ruta, join(trabajo, `v${n}.bin`))) ?? undefined
+        else r.flujo = (await prepararFlujo(f.ruta, join(trabajo, `v${n}.bin`), corte)) ?? undefined
         fuentes[id] = r
       }
     })
@@ -191,13 +193,23 @@ export function juntar(video: string | string[], audio: string | null, salida: s
     let error = ''
     hijo.stderr.on('data', (b: Buffer) => (error = (error + b.toString()).slice(-2000)))
     hijo.on('error', rechazar)
-    hijo.on('close', (c) => (c === 0 ? resolver() : rechazar(new Error(error.trim() || `FFmpeg terminó con código ${c}.`))))
+    let leyendo: ReturnType<typeof createReadStream> | null = null
+    let cerrado = false
+    hijo.on('close', (c) => {
+      // Si ffmpeg se fue antes de leerlo todo, el tramo que iba no se queda abierto.
+      cerrado = true
+      leyendo?.destroy()
+      if (c === 0) resolver()
+      else rechazar(new Error(error.trim() || `FFmpeg terminó con código ${c}.`))
+    })
     if (typeof video !== 'string') {
       // Los tramos, uno detrás de otro por la entrada de ffmpeg.
       hijo.stdin.on('error', () => {})
       const siguiente = (i: number): void => {
+        if (cerrado) return
         if (i >= video.length) return void hijo.stdin.end()
         const lectura = createReadStream(video[i])
+        leyendo = lectura
         lectura.on('error', (e) => {
           hijo.kill()
           rechazar(e)

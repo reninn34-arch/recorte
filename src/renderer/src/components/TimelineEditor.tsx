@@ -1944,7 +1944,7 @@ export function TimelineEditor({
   useEffect(() => {
     const oyente = (e: PointerEvent) => {
       const el = e.target as HTMLElement | null
-      enPistas.current = Boolean(el?.closest?.('.tl-scroll'))
+      enPistas.current = Boolean(el?.closest?.('.tl-scroll, .tl-nombres'))
       // Un deslizador que se quedó con el foco no debe quedarse también las flechas.
       const foco = document.activeElement as HTMLInputElement | null
       if (foco && foco !== el && (foco.type === 'range' || foco.type === 'checkbox' || foco.getAttribute('role') === 'slider')) foco.blur()
@@ -1988,7 +1988,8 @@ export function TimelineEditor({
   function mueveConFlechas(alt: boolean): boolean {
     const x = capaElegida ?? textoElegido
     if (!x) return false
-    return alt || (!enPistas.current && tiempo >= x.inicio - 0.001 && tiempo <= x.inicio + x.duracion + 0.001)
+    // Bloqueada, las flechas solas siguen siendo del cabezal.
+    return alt || (!enPistas.current && !x.bloqueado && tiempo >= x.inicio - 0.001 && tiempo <= x.inicio + x.duracion + 0.001)
   }
 
   // Los atajos que la persona cambió en Ajustes (la tecla de siempre → la nueva); se recargan al guardarlos.

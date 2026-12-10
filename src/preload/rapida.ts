@@ -72,6 +72,8 @@ class LectorGpu {
   private avisar: (() => void) | null = null
   /** Los segundos de los cuadros, en el orden en que se ven. */
   private readonly orden: number[]
+  /** Dónde está cada cuadro clave, en orden: para no recorrer el video entero en cada cuadro. */
+  private readonly claves: number[]
   private readonly cfg: FlujoRapido
   private readonly flujo: Flujo
 
@@ -79,6 +81,7 @@ class LectorGpu {
     this.cfg = cfg
     this.flujo = flujo
     this.orden = cfg.cuadros.map((c) => c.t).sort((a, b) => a - b)
+    this.claves = cfg.cuadros.flatMap((c, i) => (c.clave ? [i] : []))
   }
 
   private aviso = (): void => {
@@ -120,7 +123,13 @@ class LectorGpu {
     const quiero = Math.round(this.orden[k] * 1e6)
     const cuadros = this.cfg.cuadros
     let clave = 0
-    for (let i = 0; i < cuadros.length; i++) if (cuadros[i].clave && cuadros[i].t <= this.orden[k] + 1e-6) clave = i
+    for (let lo = 0, hi = this.claves.length - 1; lo <= hi; ) {
+      const m = (lo + hi) >> 1
+      if (cuadros[this.claves[m]].t <= this.orden[k] + 1e-6) {
+        clave = this.claves[m]
+        lo = m + 1
+      } else hi = m - 1
+    }
     if (!this.dec || (this.actual && this.actual.timestamp > quiero) || clave > this.enviado) this.abrir(clave)
     let desde = performance.now()
     for (;;) {
@@ -180,6 +189,9 @@ class LectorFfmpeg {
   private pend: Buffer[] = []
   private hay = 0
   private fin = false
+  private fallo: Error | null = null
+  /** Cuántas veces se ha arrancado: el cuadro 0 de un arranque no es el de otro. */
+  private serie = 0
   private avisar: (() => void) | null = null
   private readonly bytes: number
   private readonly f: FuenteRapida
@@ -199,6 +211,8 @@ class LectorFfmpeg {
     this.pend = []
     this.hay = 0
     this.fin = false
+    this.fallo = null
+    this.serie++
     const fps = this.f.fps > 0 ? this.f.fps : 30
     const hijo = spawn(
       this.ffmpeg,
@@ -220,17 +234,21 @@ class LectorFfmpeg {
       if (this.hay > this.bytes * 4) hijo.stdout.pause()
       aviso()
     })
-    const acabar = (): void => {
+    let dicho = ''
+    hijo.stderr.on('data', (b: Buffer) => (dicho = (dicho + b.toString()).slice(-1000)))
+    const acabar = (fallo: Error | null): void => {
       if (this.hijo !== hijo) return
       this.fin = true
+      this.fallo ??= fallo
       aviso()
     }
-    hijo.stdout.on('end', acabar)
+    // El final normal (se acabó el video) repite el último cuadro; un fallo de FFmpeg se dice.
+    hijo.on('close', (c) => acabar(c === 0 ? null : new Error(dicho.trim() || `FFmpeg no pudo leer ${this.f.ruta} (código ${c}).`)))
     hijo.on('error', acabar)
     this.hijo = hijo
   }
 
-  async en(t: number): Promise<{ datos: Buffer; indice: number }> {
+  async en(t: number): Promise<{ datos: Buffer; version: string }> {
     const fps = this.f.fps > 0 ? this.f.fps : 30
     let k = Math.round((t - this.desde) * fps)
     if (!this.hijo || k < this.indice || k - this.indice > fps * 2) {
@@ -245,7 +263,10 @@ class LectorFfmpeg {
           setTimeout(r, 20)
         })
       }
-      if (this.hay < this.bytes) break
+      if (this.hay < this.bytes) {
+        if (this.fallo) throw this.fallo
+        break
+      }
       const cuadro = Buffer.alloc(this.bytes)
       for (let lleno = 0; lleno < this.bytes; ) {
         const b = this.pend[0]
@@ -260,7 +281,7 @@ class LectorFfmpeg {
       this.indice++
     }
     this.actual ??= Buffer.alloc(this.bytes)
-    return { datos: this.actual, indice: this.indice }
+    return { datos: this.actual, version: `${this.serie}:${this.indice}` }
   }
 
   cerrar(): void {
@@ -353,8 +374,8 @@ async function exportar(p: PedidoRapido): Promise<void> {
       const v = await l.en(t, 0.5 / fps)
       return texturas.poner(textura, `${fuente}@${v.timestamp}`, v.displayWidth, v.displayHeight, () => v)
     }
-    const { datos, indice } = await l.en(t)
-    return texturas.poner(textura, `${fuente}@${indice}`, f.lectura.w, f.lectura.h, () => datos)
+    const { datos, version } = await l.en(t)
+    return texturas.poner(textura, `${fuente}@${version}`, f.lectura.w, f.lectura.h, () => datos)
   }
 
   let error: Error | null = null
@@ -392,7 +413,12 @@ async function exportar(p: PedidoRapido): Promise<void> {
     if (!a) abiertos.set(k, (a = { fd: openSync(x.salida, 'w'), faltan: x.hasta - x.desde }))
     const b = new Uint8Array(trozo.byteLength)
     trozo.copyTo(b)
-    writeSync(a.fd, b)
+    // Una escritura puede quedarse corta (disco lleno): hasta que esté todo, el tramo no cuenta.
+    for (let escrito = 0; escrito < b.length; ) {
+      const n = writeSync(a.fd, b, escrito)
+      if (n <= 0) throw new Error('No se pudo escribir la exportación (¿disco lleno?).')
+      escrito += n
+    }
     if (--a.faltan) return
     closeSync(a.fd)
     abiertos.delete(k)
@@ -404,8 +430,13 @@ async function exportar(p: PedidoRapido): Promise<void> {
     const c = new VideoEncoder({
       output: (trozo) => {
         // El MP4 se arma con el flujo en crudo: si el codificador reordenara cuadros, los tiempos saldrían mal.
-        if (trozo.timestamp <= ultimo) error = new Error('El codificador de la tarjeta reordenó los cuadros.')
+        if (trozo.timestamp <= ultimo) {
+          // Sin guardarlo: un tramo con los cuadros cambiados no debe quedar como hecho.
+          error = new Error('El codificador de la tarjeta reordenó los cuadros.')
+          return
+        }
         ultimo = trozo.timestamp
+        if (error) return
         try {
           guardar(Math.round((trozo.timestamp * fps) / 1e6), trozo)
         } catch (e) {

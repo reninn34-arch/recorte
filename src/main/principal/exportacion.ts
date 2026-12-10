@@ -78,7 +78,7 @@ export function registrarExportacion(): void {
   // Mientras se edita, la exportación se va dejando hecha; con `opciones` null, se detiene.
   ipcMain.handle('proyecto:preparar-exportacion', async (_evento, id: unknown, timeline: unknown, opciones: unknown) => {
     const o = opciones as Partial<OpcionesExport> | null
-    if (!o || typeof id !== 'string' || enRender.has(id)) return dejarDePreparar()
+    if (!o || typeof id !== 'string' || enRender.has(id)) return dejarDePreparar(typeof id === 'string' ? id : undefined)
     const proyecto = proyectos.abrir(id)
     if (!proyecto || !existsSync(proyecto.source.path)) return
     const valida = normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios))

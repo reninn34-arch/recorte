@@ -174,7 +174,7 @@ async function exportar(timeline, nombre) {
   assert.match(ass, /\\frz-90/, 'el giro va en el ASS (contra el reloj es positivo)')
   assert.match(ass, /\\bord\d/, 'el contorno va en el ASS')
   const img = cuadro(mp4, 1)
-  // Rótulo 1: lo blanco empieza en x ≈ 0,1·640 + 0,6 em (el margen que deja el monitor dentro de la caja).
+  // Rótulo 1: lo blanco empieza en x ≈ 0,1·640: sin caja, el monitor no deja margen a los lados.
   const eme = Math.round(Math.min(W, H) * 0.065) * 1.5 * EME_ROTULO
   let izq = W
   let rojos = 0
@@ -184,7 +184,7 @@ async function exportar(timeline, nombre) {
       if (c[0] > 200 && c[1] > 200 && c[2] > 200) izq = Math.min(izq, x)
       if (rojo(c)) rojos++
     }
-  const esperado = 0.1 * W + 0.6 * eme
+  const esperado = 0.1 * W
   assert.ok(Math.abs(izq - esperado) < eme * 0.25, `alineado a la izquierda: la letra empieza en ${izq}, el monitor la pone en ${esperado.toFixed(0)}`)
   assert.ok(rojos > 200, `el contorno rojo se ve (${rojos} píxeles)`)
   // Rótulo 2: girado 90°, lo blanco es más alto que ancho, centrado en (448, 216).
