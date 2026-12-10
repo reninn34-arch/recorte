@@ -29,10 +29,12 @@ function tienePngAlfa(ruta: string): boolean {
   }
 }
 
-/** ¿Se ve algo en un PNG transparente? Se mira su canal alfa en pequeño. */
+/** ¿Se ve algo (aunque sea tenue) y hay huecos transparentes en un PNG? Se mira su canal alfa en pequeño. */
 function tieneContenido(ruta: string): boolean {
   const r = spawnSync(rutaFfmpeg(), ['-v', 'error', '-i', ruta, '-vf', 'alphaextract,scale=96:96', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { windowsHide: true })
-  return r.status !== 0 || (r.stdout as Buffer).some((a) => a > 128)
+  if (r.status !== 0) return true
+  const alfa = r.stdout as Buffer
+  return alfa.some((a) => a > 8) && alfa.some((a) => a < 250)
 }
 
 /** Las fotos de la biblioteca que se mandan a Flow como referencia: sus rutas, o el motivo por el que no se puede. */
@@ -2100,7 +2102,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const hechas = await Promise.allSettled(
             // Las imágenes no gastan: si una no sale o no baja, se pide una vez más.
             pedidos.map(async (q) => {
-              const generar = () => ctx.flow.generar({ tipo: 'imagen', prompt: q.prompt, formato, modelo, referencias: [m.ruta] }, tmp)
+              const generar = () => ctx.flow.generar({ tipo: 'imagen', prompt: q.prompt, formato, modelo, referencias: [m.ruta], tope: 0 }, tmp)
               return { ...q, r: await generar().catch(generar) }
             })
           )
@@ -2130,6 +2132,10 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             const total = duracionTimeline(tl)
             const inicio = typeof args.inicio === 'number' ? Math.max(0, Math.min(args.inicio, Math.max(0, total - 0.2))) : 0
             const duracion = Math.min(typeof args.duracion === 'number' ? Math.max(0.2, args.duracion) : 5, total - inicio)
+            if (duracion < 0.2) {
+              ctx.avisarCambio(agregado.project, sesion.cliente)
+              return ok(`Capas: ${nuevos.map((x) => x.id).join(', ')}.\nSalieron ${nombres.length}: ${nombres.join(', ')}. No las puse en la línea de tiempo porque no hay nada en ella; están en la biblioteca.${faltan.length ? ` Sin capa: ${faltan.join('; ')}.` : ''} La original no se tocó.`)
+            }
             const cuadro = actual.source.width / actual.source.height
             const medios = { principal: actual.source.duration, ...duracionesDeMedios(actual.medios) }
             let pista = 0

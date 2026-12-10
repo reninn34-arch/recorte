@@ -150,7 +150,7 @@ async function elegirFormato(page: Page, formato: string) {
   if (await boton.count()) return boton.click({ timeout: 10_000 })
   await lista.click({ timeout: 10_000 })
   const ratio = ICONO_FORMATO[formato] ? formato : '9:16'
-  await page.locator('[role=option], [role=menuitemradio], [role=menuitem]').filter({ hasText: new RegExp(`^\s*(crop\w*\s+)?${ratio}(?!\d)`) }).first().click({ timeout: 10_000 })
+  await page.locator('[role=option], [role=menuitemradio], [role=menuitem]').filter({ hasText: new RegExp(`^\\s*(crop\\w*\\s+)?${ratio}(?!\\d)`) }).first().click({ timeout: 10_000 })
 }
 
 async function elegir(page: Page, p: PedidoFlow): Promise<number> {
