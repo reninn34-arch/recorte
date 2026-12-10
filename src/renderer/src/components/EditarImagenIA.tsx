@@ -22,7 +22,10 @@ function leerHistorial(clave: string, original: string, existentes: string[]): H
     const versiones = [original, ...h.versiones.filter((id) => id !== original && sirve(id))]
     const pasos = h.pasos.filter(sirve)
     if (!pasos.length) return inicio
-    return { versiones, pasos, pos: Math.max(0, Math.min(pasos.length - 1, Number.isInteger(h.pos) ? h.pos : pasos.length - 1)) }
+    // La posición sigue a la versión que estaba elegida, aunque se hayan quitado pasos de antes.
+    const elegida = h.pasos[Number.isInteger(h.pos) ? h.pos : h.pasos.length - 1]
+    const donde = pasos.lastIndexOf(elegida)
+    return { versiones, pasos, pos: donde >= 0 ? donde : pasos.length - 1 }
   } catch {
     return inicio
   }

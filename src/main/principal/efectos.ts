@@ -134,7 +134,7 @@ export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
         throw new Error("Pedido inválido.");
       // Primero con Nano Banana 3 (cuenta de Flow): entiende letras y círculos. Si Flow no puede, el quitafondos del equipo.
       try {
-        return await correr("editar_imagen_con_flow", {
+        const r = await correr("editar_imagen_con_flow", {
           proyecto,
           medio,
           cambio:
@@ -143,6 +143,8 @@ export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
             "el sujeto, los textos, las letras, los colores, las formas y las proporciones tal como están",
           fondo_transparente: true,
         });
+        // Si Flow devolvió una imagen opaca y el recorte del equipo tampoco pudo, no se da por buena.
+        if (!/No pude quitarle el fondo/.test(r)) return r;
       } catch {
         // Flow no está conectado o no pudo: se sigue con el quitafondos del equipo.
       }
