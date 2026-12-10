@@ -3473,11 +3473,38 @@ def guardar_recorte(rgb, alfa, salida, extra):
     return {'archivo': salida, 'ancho': int(x1 - x0), 'alto': int(y1 - y0), **extra}
 
 
+def huecos_de_fondo(etiquetas, en_borde, dist, dist_borde):
+    """Los huecos encerrados donde se ve el fondo: el interior de una «a», una «o» o un «6».
+
+    No tocan el borde de la imagen, así que se reconocen por el color: la mitad de sus píxeles es tan igual al fondo
+    como lo es el borde mismo (un blanco con sombra dentro de un sujeto sobre blanco no llega). Los muy chicos (un
+    brillo) y los muy grandes (una cara de un empaque) se dejan.
+    """
+    import numpy as np
+    huecos = np.zeros(etiquetas.shape, dtype=bool)
+    areas = np.bincount(etiquetas.ravel())
+    areas[0] = 0
+    areas[en_borde] = 0
+    minimo, maximo = max(12, etiquetas.size // 100_000), etiquetas.size * 0.08
+    candidatos = np.flatnonzero((areas >= minimo) & (areas <= maximo))
+    if not len(candidatos):
+        return huecos
+    limite = max(4.0, float(np.percentile(dist_borde, 75)))
+    orden = np.argsort(etiquetas, axis=None, kind='stable')
+    inicio = np.concatenate([[0], np.cumsum(np.bincount(etiquetas.ravel()))])
+    plano, dist_plana = huecos.ravel(), dist.ravel()
+    for i in candidatos:
+        pixeles = orden[inicio[i]:inicio[i + 1]]
+        if float(np.median(dist_plana[pixeles])) <= limite:
+            plano[pixeles] = True
+    return huecos
+
+
 def recortar(ruta, salida=None, tolerancia=None, modo='auto'):
     """Quita el fondo de una imagen y la deja en un PNG con transparencia, recortado al sujeto.
 
     - Fondo liso (verde croma, blanco o un color): es fondo lo que se parece al color de los bordes Y toca los
-      bordes, así no se agujerea un sujeto que tenga ese color por dentro. Borde suave y sin halo verde. Rápido.
+      bordes (más los huecos encerrados del mismo color, como el interior de las letras). Borde suave y sin halo verde. Rápido.
     - Cualquier otra foto (una sala, la calle): con el modelo ISNet, que encuentra al sujeto principal.
     `modo`: «auto» (liso si el fondo lo es; si no, el modelo), «liso» o «modelo».
     """
@@ -3510,11 +3537,14 @@ def recortar(ruta, salida=None, tolerancia=None, modo='auto'):
     en_borde = np.unique(np.concatenate([etiquetas[0], etiquetas[-1], etiquetas[:, 0], etiquetas[:, -1]]))
     en_borde = en_borde[en_borde != 0]
     es_fondo = np.isin(etiquetas, en_borde) & (parecido > 0)
+    sin_huecos = float(es_fondo.mean())  # el fondo de verdad, antes de vaciar los huecos de letras
+    es_fondo |= huecos_de_fondo(etiquetas, en_borde, dist, dist_borde)
     # Lo que quede suelto y diminuto dentro del fondo (motas del croma) también es fondo.
     es_fondo = cv2.morphologyEx(es_fondo.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
     quitado = float(es_fondo.mean())
-    if quitado < 0.04 or quitado > 0.985:
-        if quitado <= 0.985 and modo == 'auto':
+    # Que no haya sujeto se juzga sin contar los huecos recién vaciados: un marco con un hueco grande sigue siendo un sujeto.
+    if quitado < 0.04 or sin_huecos > 0.985:
+        if sin_huecos <= 0.985 and modo == 'auto':
             return recortar(ruta, salida, modo='modelo')
         raise SystemExit(f'No encontré un fondo que quitar (salía el {quitado * 100:.0f} % de la imagen).')
     # Borde suave: en la franja que toca el fondo, la transparencia sigue a cuánto se parece al fondo.

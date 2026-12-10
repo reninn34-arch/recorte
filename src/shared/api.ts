@@ -1,3 +1,4 @@
+import type { Zona } from './editarimagen'
 import type { MensajeChat, OperacionTL } from './chat'
 import type { Gustos, SenalGusto } from './gustos'
 
@@ -404,7 +405,9 @@ export interface RecorteApi {
   /** Aplica un efecto a un clip de la timeline: el resultado queda encima del clip. Devuelve el aviso para el usuario. */
   efectosAplicar: (proyecto: string, clip: string, efecto: string, tramo?: { desde?: number; hasta?: number }) => Promise<string>
   /** Convierte una imagen de la biblioteca en un clip con movimiento de cámara. */
-  efectosEditarImagen: (proyecto: string, medio: string, ajustes: { cambio: string; conservar?: string; sinFondo?: boolean; guias?: string[]; modelo?: string }) => Promise<string>
+  efectosEditarImagen: (proyecto: string, medio: string, ajustes: { zonas?: Zona[]; extraer?: boolean; cambio: string; conservar?: string; sinFondo?: boolean; guias?: string[]; modelo?: string }) => Promise<string>
+  /** Recorta una imagen (queda como una nueva) o la pone en la línea de tiempo, sin Flow. */
+  efectosImagenLocal: (proyecto: string, medio: string, accion: 'recortar' | 'poner', caja?: { x: number; y: number; w: number; h: number }) => Promise<string>
   /** Quita el fondo de una imagen de la biblioteca (en el equipo): queda como una imagen nueva. */
   efectosQuitarFondo: (proyecto: string, medio: string) => Promise<string>
   /** Separa una imagen en capas transparentes (y su fondo); con `poner`, las apila en la línea de tiempo. */
