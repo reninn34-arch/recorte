@@ -40,6 +40,23 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.8.1',
+    fecha: '2026-12-10',
+    resumen: 'Quitar fondo con Nano Banana 3 y deshacer en el estudio de imagen.',
+    novedades: [
+      {
+        icono: 'image',
+        titulo: 'Quitar fondo con Nano Banana 3',
+        texto: 'En Editar con IA, «Quitar fondo» usa tu cuenta de Flow y quita también el interior de letras y círculos (la A, la O, los aros), que el quitafondos del equipo dejaba con color. Si Flow no puede, se hace en tu equipo como antes.'
+      },
+      {
+        icono: 'undo',
+        titulo: 'Deshacer y rehacer en Editar con IA',
+        texto: 'Botones de deshacer, rehacer y volver a la original (también Ctrl+Z y Ctrl+Y). Tu historial de cada imagen se guarda: al volver a abrir la ventana siguen tus versiones.'
+      }
+    ]
+  },
+  {
     version: '0.8.0',
     fecha: '2026-12-10',
     resumen: 'Un estudio para tus imágenes: edítalas con palabras y sepáralas en capas.',
