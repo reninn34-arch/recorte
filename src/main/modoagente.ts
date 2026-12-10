@@ -4,7 +4,7 @@ import { open } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { COSTO_CLIP, MAX_CLIPS_VEO, VOCES_GEMINI, type Creacion } from '../shared/creacion'
 import { audiosSubidos, clasificarAudio, subtitulosQueFaltan } from './subtitulosreceta'
-import { MODELO_CHATGPT, MODELOS_IMAGEN, modelosVideoVigentes } from '../shared/flow'
+import { MODELO_CHATGPT, modelosImagenActuales, modelosVideoVigentes } from '../shared/flow'
 import { estiloPorId } from '../shared/estilos'
 import {
   MAX_REGISTRO,
@@ -848,7 +848,7 @@ async function seccionHerramientas(c: Creacion): Promise<string> {
     `- ${nombre}: ${elegido ? `ELEGIDO (${elegido}).` : conectado ? `conectado pero NO elegido (${detalle}).` : 'no está conectado.'}`
   return `## Todas tus herramientas (úsalas para el mejor resultado)
 ${linea('Voz que narra', c.vozElegida ?? null, k.voz, `voces de Gemini: ${VOCES_GEMINI.map((v) => v.id).join(', ')}`)}
-${linea('Imágenes generadas', m.imagenes ?? null, k.flow || k.chatgpt, [k.flow && `Google Flow: ${MODELOS_IMAGEN.join(', ')} (gratis)`, k.chatgpt && `ChatGPT: ${MODELO_CHATGPT}`].filter(Boolean).join('; '))}
+${linea('Imágenes generadas', m.imagenes ?? null, k.flow || k.chatgpt, [k.flow && `Google Flow: ${modelosImagenActuales().join(', ')} (gratis)`, k.chatgpt && `ChatGPT: ${MODELO_CHATGPT}`].filter(Boolean).join('; '))}
 ${linea('Clips generados', m.clips ?? null, k.flow, `Google Flow: ${costos}`)}
 - Su material: ${fotos} ${fotos === 1 ? 'foto' : 'fotos'}, ${videos} ${videos === 1 ? 'video' : 'videos'}${narracion ? ' y su narración grabada' : ''}.
 Lo ELEGIDO lo usas. Lo conectado pero NO elegido todavía no lo puedes usar (Recorte no atiende el pedido), pero si

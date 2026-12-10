@@ -7,7 +7,7 @@ import { aplicarOperaciones, describirTimelineParaAgente, SECCIONES_TIMELINE, va
 import { indiceTemas, temaDeOp, textoTema, TEMAS_VALIDOS } from '../shared/manualops'
 import type { EstadoUso, OpcionesExport, RenderResultado, TranscripcionResultado } from '../shared/api'
 import { COSTO_CLIP, ID_SEGURO, MAX_CLIPS_VEO, textoMuestra, VOCES_GEMINI, type Creacion, type PeticionCreacion } from '../shared/creacion'
-import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, MODELO_EDITAR_VIDEO, MODELOS_IMAGEN, modelosVideoVigentes, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
+import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, esNanoBanana3, MAX_REFERENCIAS_IMAGEN, MODELO_EDITAR_VIDEO, modeloImagenPrecision, modelosImagenActuales, modelosVideoVigentes, PARA_TRANSPARENTE, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
 import { cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, esIdLetra, LETRAS_LIBRES, movimientoDeTexto, pintaDeTexto, ponerPlantillaTexto, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
 import type { Project } from '../shared/types'
 import { prepararGraficos, type Grafico } from '../shared/grafico'
@@ -18,6 +18,30 @@ import { buscarSonidosIA, crearSonidoIA, estadoActualIA, oirSonidoIA, textoSonid
 /** Lo que se añade a un pedido de imagen o clip «para recortar» (lo mismo que PARA_RECORTAR del kit). */
 const PARA_RECORTAR =
   ' Aislado sobre un fondo verde croma liso y uniforme (#00B140), sin degradados, sin sombras ni suelo en el fondo, el sujeto entero dentro del encuadre con un poco de margen, sin texto.'
+/** ¿Es un PNG con canal de transparencia? (el tipo de color 4 o 6 de su cabecera) */
+function tienePngAlfa(ruta: string): boolean {
+  try {
+    const b = readFileSync(ruta)
+    return b.length > 26 && b.readUInt32BE(0) === 0x89504e47 && (b[25] === 4 || b[25] === 6)
+  } catch {
+    return false
+  }
+}
+
+/** Las fotos de la biblioteca que se mandan a Flow como referencia: sus rutas, o el motivo por el que no se puede. */
+function rutasDeReferencias(p: Project, ids: unknown): { rutas: string[] } | { error: string } {
+  const lista = Array.isArray(ids) ? ids.map((x) => String(x)).filter(Boolean) : []
+  if (lista.length > MAX_REFERENCIAS_IMAGEN) return { error: `Flow admite ${MAX_REFERENCIAS_IMAGEN} referencias como mucho; mandaste ${lista.length}.` }
+  const rutas: string[] = []
+  for (const id of lista) {
+    const m = p.medios?.find((x) => x.id === id)
+    if (!m || m.tipo !== 'imagen') return { error: `«${id}» no es una imagen de la biblioteca (ver_proyecto).` }
+    if (!existsSync(m.ruta)) return { error: `No encuentro el archivo de «${id}».` }
+    rutas.push(m.ruta)
+  }
+  return { rutas }
+}
+
 import { EFECTOS_LISTOS, MOVIMIENTOS_CAMARA, VELOCIDADES_CAMARA, pedidoDeEfecto, promptCamara, type Efecto } from '../shared/efectos'
 import { borrarEfectoPropio, firmaDe, guardarEfectoPropio, guardarVista, listarEfectosPropios, vistasHechas } from './efectospropios'
 import { analisisGuardado, analizarVideo, type VideoAnalizado } from './analizarvideo'
@@ -1898,8 +1922,18 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             proyecto: proyectoArg,
             tipo: { type: 'string', enum: ['imagen', 'video'] },
             prompt: { type: 'string', description: 'Qué se ve, en detalle (sujeto, encuadre, luz, estilo, movimiento si es clip).' },
-            modelo: { type: 'string', description: `Imagen: ${MODELOS_IMAGEN.join(', ')}. Video: ${modelosVideoVigentes().join(', ')}. Por defecto, el primero.` },
+            modelo: { type: 'string', description: `Imagen: ${modelosImagenActuales().join(', ')}. Video: ${modelosVideoVigentes().join(', ')}. Por defecto, el primero.` },
             formato: { type: 'string', enum: ['9:16', '16:9', '1:1'], description: 'Por defecto, el del video del proyecto.' },
+            referencias: {
+              type: 'array',
+              items: { type: 'string' },
+              description: `Ids de imágenes de la biblioteca (hasta ${MAX_REFERENCIAS_IMAGEN}) que Flow usa para mantener el mismo personaje, producto o estilo. Solo imágenes; el usuario debe haber confirmado sus derechos en Ajustes → Google Flow.`
+            },
+            fondo_transparente: {
+              type: 'boolean',
+              description:
+                'Imagen: que salga ya como PNG con transparencia (Nano Banana 3), lista para usar como capa. Si el modelo no lo hace, se le quita el fondo como en «para_recortar».'
+            },
             para_recortar: {
               type: 'boolean',
               description:
@@ -1916,7 +1950,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const prompt = texto(args.prompt).slice(0, 2000)
           if (!tipo || !prompt) return fallo('Faltan «tipo» (imagen o video) y «prompt».')
           if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Recorte, Ajustes → Google Flow.')
-          const lista = tipo === 'video' ? modelosVideoVigentes() : MODELOS_IMAGEN
+          const lista = tipo === 'video' ? modelosVideoVigentes() : modelosImagenActuales()
           const modelo = texto(args.modelo) || lista[0]
           if (!lista.includes(modelo)) return fallo(`Modelo desconocido. Para ${tipo}: ${lista.join(', ')}.`)
           const formato = typeof args.formato === 'string' && ['9:16', '16:9', '1:1'].includes(args.formato) ? args.formato : p.source.height > p.source.width ? '9:16' : '16:9'
@@ -1925,18 +1959,27 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             const clave = `flow:${p.id}:${modelo}:${formato}:${prompt}`
             if (!confirmado(clave, args)) return pedirPermiso(clave, `un clip de ${modelo} en Google Flow: unos ${costo} créditos de tus cuentas.`)
           }
-          const recortar = args.para_recortar === true
+          const refs = rutasDeReferencias(p, args.referencias)
+          if ('error' in refs) return fallo(refs.error)
+          if (refs.rutas.length && tipo === 'video') return fallo('Las referencias son para imágenes. Para animar una imagen usa animar_con_camara.')
+          if (refs.rutas.length && !ctx.flow.derechos()) return fallo('Para mandarle imágenes a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
+          // Transparencia nativa solo con Nano Banana 3; con otro modelo se pide sobre verde y se recorta, como siempre.
+          const nativa = args.fondo_transparente === true && tipo === 'imagen' && esNanoBanana3(modelo)
+          const recortar = args.para_recortar === true || (args.fondo_transparente === true && !nativa)
           const tmp = mkdtempSync(join(tmpdir(), 'recorte-flow-'))
           try {
-            const pedido = recortar ? `${prompt}${PARA_RECORTAR}` : prompt
+            const pedido = nativa ? `${prompt}${PARA_TRANSPARENTE}` : recortar ? `${prompt}${PARA_RECORTAR}` : prompt
             // Una imagen para recortar va cuadrada (la pieza entera, con margen); un clip, en el formato del video (Veo no hace 1:1).
-            const r = await ctx.flow.generar({ tipo, prompt: pedido, formato: recortar && tipo === 'imagen' ? '1:1' : formato, modelo, ...(costo ? { tope: costo } : {}) }, tmp)
+            const r = await ctx.flow.generar({ tipo, prompt: pedido, formato: (recortar || nativa) && tipo === 'imagen' ? '1:1' : formato, modelo, ...(costo ? { tope: costo } : {}), ...(refs.rutas.length ? { referencias: refs.rutas } : {}) }, tmp)
             const agregado = await ctx.agregarRutas(p.id, [r.archivo])
             ctx.avisarCambio(agregado.project, sesion.cliente)
             const medio = (agregado.project.medios ?? []).find((m) => agregado.agregados.includes(m.id))
             if (!medio) return fallo(`Se generó pero no pude agregarlo: ${agregado.fallos.join(', ') || 'archivo inválido'}.`)
             let recorte = ''
-            if (recortar) {
+            // Con transparencia nativa, si Flow no entregó un PNG con alfa se le quita el fondo como siempre.
+            const hacerRecorte = recortar || (nativa && !tienePngAlfa(r.archivo))
+            if (nativa && !hacerRecorte) recorte = ' Ya viene con fondo transparente (úsalo como capa).'
+            if (hacerRecorte) {
               try {
                 const sin = await ctx.quitarFondo(p.id, medio.id)
                 ctx.avisarCambio(sin.project, sesion.cliente)
@@ -1946,6 +1989,77 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
               }
             }
             return ok(`Listo: ${medio.id} = ${medio.tipo} «${medio.nombre}»${r.creditos ? ` (gastó ${r.creditos} créditos de ${r.correo})` : ''}.${recorte} Úsalo con editar_timeline.`)
+          } catch (e) {
+            return fallo(`Flow no pudo: ${e instanceof Error ? e.message : String(e)}`)
+          } finally {
+            rmSync(tmp, { recursive: true, force: true })
+          }
+        }
+      },
+      {
+        nombre: 'editar_imagen_con_flow',
+        descripcion:
+          'Cambia una imagen de la biblioteca con una orden en palabras, conservando todo lo demás: otro color de ropa o de producto, quitar o ' +
+          'añadir un objeto, cambiar el texto de un cartel, otra luz o fondo. Usa Nano Banana 3 de Google Flow si está disponible. La imagen ' +
+          'editada queda como un medio nuevo (la original no se toca). Se pueden sumar más imágenes de referencia para pedir «con el estilo de ' +
+          'esta» o «con este producto». No gasta créditos. Para quitar solo el fondo usa quitar_fondo.',
+        esquema: {
+          type: 'object',
+          properties: {
+            proyecto: proyectoArg,
+            medio: { type: 'string', description: 'El id de la imagen de la biblioteca que se cambia (ver_proyecto).' },
+            cambio: { type: 'string', description: 'Qué cambiar, con detalle y en palabras del usuario: «el vestido de rojo a verde esmeralda», «quita la silla del fondo».' },
+            conservar: { type: 'string', description: 'Qué no tocar (opcional): «la cara, el peinado y la luz».' },
+            referencias: {
+              type: 'array',
+              items: { type: 'string' },
+              description: `Ids de otras imágenes de la biblioteca (hasta ${MAX_REFERENCIAS_IMAGEN - 1}) que sirven de guía para el cambio.`
+            },
+            fondo_transparente: { type: 'boolean', description: 'Que el resultado salga con fondo transparente (solo con Nano Banana 3; si no, se le quita el fondo).' },
+            modelo: { type: 'string', description: `Un modelo de imagen de Flow: ${modelosImagenActuales().join(', ')}. Por defecto, el más preciso disponible.` }
+          },
+          required: ['proyecto', 'medio', 'cambio']
+        },
+        correr: async (args, sesion) => {
+          const p = buscar(args.proyecto)
+          const m = p.medios?.find((x) => x.id === texto(args.medio))
+          if (!m || m.tipo !== 'imagen') return fallo('Ese medio no es una imagen de la biblioteca (ver_proyecto).')
+          if (!existsSync(m.ruta)) return fallo('No encuentro el archivo de esa imagen.')
+          const cambio = texto(args.cambio).slice(0, 1500)
+          if (!cambio) return fallo('Falta «cambio»: qué hay que cambiar en la imagen.')
+          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Recorte, Ajustes → Google Flow.')
+          if (!ctx.flow.derechos()) return fallo('Para mandarle una imagen a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
+          const lista = modelosImagenActuales()
+          const modelo = texto(args.modelo) || modeloImagenPrecision()
+          if (!lista.includes(modelo)) return fallo(`Modelo desconocido. Usa uno de: ${lista.join(', ')}.`)
+          const extra = rutasDeReferencias(p, args.referencias)
+          if ('error' in extra) return fallo(extra.error)
+          if (extra.rutas.length + 1 > MAX_REFERENCIAS_IMAGEN) return fallo(`Flow admite ${MAX_REFERENCIAS_IMAGEN} imágenes en total.`)
+          const conservar = texto(args.conservar).slice(0, 600)
+          const nativa = args.fondo_transparente === true && esNanoBanana3(modelo)
+          const pedido =
+            `Edita la primera imagen: ${cambio}. Conserva todo lo demás igual (composición, encuadre, personas, luz y colores que no se mencionan)` +
+            `${conservar ? `, y no toques: ${conservar}` : ''}.${extra.rutas.length ? ' Las demás imágenes son solo de referencia.' : ''}` +
+            `${nativa ? PARA_TRANSPARENTE : ''}`
+          const tmp = mkdtempSync(join(tmpdir(), 'recorte-flow-'))
+          try {
+            const formato = m.alto && m.ancho ? (m.alto > m.ancho * 1.15 ? '9:16' : m.ancho > m.alto * 1.15 ? '16:9' : '1:1') : '1:1'
+            const r = await ctx.flow.generar({ tipo: 'imagen', prompt: pedido, formato, modelo, referencias: [m.ruta, ...extra.rutas] }, tmp)
+            const agregado = await ctx.agregarRutas(p.id, [r.archivo])
+            ctx.avisarCambio(agregado.project, sesion.cliente)
+            const nuevo = (agregado.project.medios ?? []).find((x) => agregado.agregados.includes(x.id))
+            if (!nuevo) return fallo(`Se editó pero no pude agregarla: ${agregado.fallos.join(', ') || 'archivo inválido'}.`)
+            let nota = ''
+            if (args.fondo_transparente === true && !(nativa && tienePngAlfa(r.archivo))) {
+              try {
+                const sin = await ctx.quitarFondo(p.id, nuevo.id)
+                ctx.avisarCambio(sin.project, sesion.cliente)
+                nota = ` Sin fondo: ${sin.medio}.`
+              } catch (e) {
+                nota = ` No pude quitarle el fondo: ${e instanceof Error ? e.message : String(e)}`
+              }
+            }
+            return ok(`Listo: ${nuevo.id} = la imagen editada («${nuevo.nombre}»); la original sigue en ${m.id}.${nota} Úsala con editar_timeline.`)
           } catch (e) {
             return fallo(`Flow no pudo: ${e instanceof Error ? e.message : String(e)}`)
           } finally {

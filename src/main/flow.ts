@@ -7,6 +7,7 @@ import {
   DESCANSO_MS,
   MAX_CUENTAS,
   motivoDe,
+  ponerModelosImagen,
   TOPE_POR_DEFECTO,
   type CuentaFlowEstado,
   type EstadoFlow,
@@ -24,6 +25,8 @@ import {
   correoEnFlow,
   generarEnPestana,
   leerCreditos,
+  leerModelosDeProyecto,
+  modelosVistos,
   NoEmpezo,
   ponerAyudarAMejorar,
   URL_FLOW,
@@ -60,6 +63,8 @@ interface Archivo {
   uso: Record<string, Record<string, UsoFlow>>
   aportar?: boolean
   derechos?: string
+  /** Modelos de imagen que Flow enseñó la última vez (ver `ponerModelosImagen`). */
+  modelosImagen?: string[]
 }
 
 interface Cuenta {
@@ -91,6 +96,7 @@ try {
 } catch {
   // Aún no se usó Flow.
 }
+ponerModelosImagen(datos.modelosImagen)
 const guardarDatos = () => {
   mkdirSync(carpeta(), { recursive: true })
   guardar(rutaArchivo(), JSON.stringify(datos, null, 1))
@@ -311,6 +317,7 @@ export function estadoFlow(): EstadoFlow {
     derechos: Boolean(datos.derechos),
     agregando,
     leyendo,
+    ...(datos.modelosImagen?.length ? { modelosImagen: datos.modelosImagen } : {}),
     ...(error ? { error } : {}),
     navegador: Boolean(edgeExe())
   }
@@ -322,6 +329,17 @@ export function ajustesFlow(cambio: { aportar?: boolean; derechos?: boolean }): 
   guardarDatos()
   return estadoFlow()
 }
+
+/** Guarda los modelos de imagen que Flow enseñó, si cambiaron, y los pone a la vista de todo Recorte. */
+function guardarModelos(vistos: string[]): void {
+  if (!vistos.length) return
+  if (JSON.stringify(vistos) !== JSON.stringify(datos.modelosImagen)) {
+    datos.modelosImagen = vistos
+    guardarDatos()
+  }
+  ponerModelosImagen(vistos)
+}
+modelosVistos.alVer = guardarModelos
 
 /** Lee el saldo de cada cuenta libre (sin generar nada). */
 export async function leerSaldosFlow(): Promise<EstadoFlow> {
@@ -336,7 +354,9 @@ export async function leerSaldosFlow(): Promise<EstadoFlow> {
             .enEdge(async (b) => {
               const page = await abrirPagina(b)
               try {
-                return await leerCreditos(page)
+                const n = await leerCreditos(page)
+                guardarModelos(await leerModelosDeProyecto(page, datos.proyectos[c.correo]))
+                return n
               } finally {
                 await page.close().catch(() => {})
               }
