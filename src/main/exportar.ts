@@ -1,8 +1,10 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tamLetraRotulo } from '../shared/entradaTexto'
 import { escribirCube, leerCube, mezclarLut, type Lut3D } from '../shared/lut'
 import { rutaScriptPython } from './transcribir'
-import { extname, isAbsolute, join } from 'node:path'
+import { extname, isAbsolute, join, resolve } from 'node:path'
+import { createHash } from 'node:crypto'
 import { constants, setPriority } from 'node:os'
 import {
   ajustesDe,
@@ -113,6 +115,7 @@ import type { Project } from '../shared/types'
 /** Igual que en el monitor (`DUCKING_FACTOR` de la interfaz): la música baja a un cuarto con voz. */
 const DUCKING_FACTOR = 0.25
 import { A_BT709, argsH264, codificadorH264, ETIQUETAS_BT709, haySetparamsUbicacionColor, hayTransicionXfade, probeVideo, rutaFfmpeg } from './ffmpeg'
+import { borrarTrabajo, hayExportadorRapido, juntar, videoRapido } from './motor/exportadorRapido'
 import { hayPintorMotor, pintarVideoMotor, type FuenteMotor, type PedidoVideoMotor } from './motor/videoMotor'
 import { hayFotografoTextos, pintarTextosMotor } from './motor/textosMotor'
 import { faltanEnCapas, faltanEnTimeline } from '../shared/motor/escena'
@@ -290,7 +293,7 @@ function escribirAss(
       // El punto de anclaje: el centro del texto o, alineado, su borde (el monitor deja 0,6 em de margen dentro de la caja).
       const ax = libre ? Math.round(t.x! * ancho) : 0
       const ay = libre ? Math.round(t.y! * alto) : 0
-      const margen = Math.round(0.6 * eme)
+      const margen = t.sinCaja ? 0 : Math.round(0.6 * eme)
       // Con caja: la caja es un dibujo aparte (redondeado, debajo) con las medidas del monitor, y el texto va centrado en ella.
       const anchoTexto = !t.sinCaja ? anchosCaja?.get(claveAnchoCaja(completo)) : undefined
       const caja = anchoTexto !== undefined ? cajaDeRotulo(t, anchoTexto * (t.tamano ?? 1), eme, ancho, alto) : null
@@ -427,9 +430,37 @@ let colaExport: Promise<unknown> = Promise.resolve()
  * proyecto (rótulos, filtros, curvas), y dos a la vez (una exportación y la vista previa del monitor) se pisarían.
  */
 export function exportarTimeline(...args: Parameters<typeof exportarTimelineAhora>): ReturnType<typeof exportarTimelineAhora> {
+  // Quien exporta no espera a la preparación de fondo: se corta (lo que ya preparó queda guardado). La vista previa
+  // del monitor, que va sola, sí la espera: cortarla dejaría la edición sin preparar.
+  if (!args[3].segundoPlano) preparando?.abort()
   const turno = colaExport.then(() => exportarTimelineAhora(...args))
   colaExport = turno.catch(() => {})
   return turno
+}
+
+let preparando: AbortController | null = null
+let preparandoId: string | null = null
+
+/** Para la preparación de fondo, si la hay (con `id`, solo si es la de ese proyecto). */
+export function dejarDePreparar(id?: string): void {
+  if (!id || id === preparandoId) preparando?.abort()
+}
+
+/**
+ * Mientras se edita: deja hechos y guardados los tramos de la imagen y el sonido de la exportación rápida, para que al
+ * exportar solo haya que unirlos. No escribe ningún video. Si la edición no sirve para la rápida, no hace nada.
+ */
+export async function prepararTimeline(proyecto: Project, timeline: Timeline, carpeta: string, opciones: OpcionesExport): Promise<void> {
+  preparando?.abort()
+  const corte = new AbortController()
+  preparando = corte
+  preparandoId = proyecto.id
+  const turno = colaExport.then(async () => {
+    if (corte.signal.aborted) return
+    await exportarTimelineAhora(proyecto, timeline, carpeta, { ...opciones, rapida: true, motor: false, preparar: corte.signal }, () => {})
+  })
+  colaExport = turno.catch(() => {})
+  await turno
 }
 
 /**
@@ -492,7 +523,7 @@ async function exportarTimelineAhora(
   proyecto: Project,
   timeline: Timeline,
   carpeta: string,
-  opciones: OpcionesExport,
+  opciones: OpcionesExport & { preparar?: AbortSignal },
   onProgreso: (pct: number, texto?: string) => void,
   /** La carpeta del usuario donde dejar el MP4 (si no, `salidas/` del proyecto). */
   destino?: string,
@@ -575,23 +606,38 @@ async function exportarTimelineAhora(
   // Las letras propias, por el protocolo de la app (como en el monitor: mediaUrl).
   const urlLetras = Object.fromEntries((timeline.letras ?? []).map((l) => [l.archivo, `recorte-media://${proyecto.id}/${l.archivo.split('/').map(encodeURIComponent).join('/')}`]))
   // Con capas «Debajo» (por detrás del video), el motor no las pinta: se exporta con FFmpeg.
-  const puedeMotor = Boolean(opciones.motor) && !hayCapasDebajo(timeline) && !sinVideoMotor && !opciones.soloAudio && hayPintorMotor() && faltanEnTimeline(timeline).length === 0
+  const puedeMotor = Boolean(opciones.motor || (opciones.rapida && hayExportadorRapido())) && !hayCapasDebajo(timeline) && !sinVideoMotor && !opciones.soloAudio && hayPintorMotor() && faltanEnTimeline(timeline).length === 0
   // Si el motor pinta todo el video (con sus capas), los rótulos van en cada cuadro como una capa más, sin pintarlos
   // antes en un video aparte. No cuando algo va entre ellos y el video (filtros, capas de ajuste, capas que pone FFmpeg).
+  // La viñeta es el único filtro que sabe hacer la exportación rápida.
+  const soloVineta = tramosFiltros(timeline).every(({ filtros: f }) => !f.trama && !f.polvo && !f.grano && !f.parpadeo)
   const textosVivos =
     puedeMotor &&
     conTextos &&
     hayFotografoTextos() &&
-    tramosFiltros(timeline).length === 0 &&
+    (tramosFiltros(timeline).length === 0 || (Boolean(opciones.rapida) && soloVineta)) &&
     !timeline.ajustesCapa?.length &&
     (!timeline.capas?.length || faltanEnCapas(timeline).length === 0)
-  if (opciones.motor && !textosVivos && !opciones.soloAudio && hayFotografoTextos() && conTextos) {
+  // libass no sabe de interlineado: con uno propio, los rótulos se pintan como en el monitor.
+  // Solo esos (y solo si tienen o pueden tener varias líneas): pintarlos todos haría la exportación mucho más lenta.
+  // Puede partirse si lleva un salto o si, a su tamaño, no cabe en el ancho (a lo ancho de una letra, por lo alto).
+  const pideMonitor = (t: TextoTL) =>
+    t.interlineado !== undefined &&
+    (t.texto.trim().includes(String.fromCharCode(10)) || t.texto.trim().length * 0.7 * tamLetraRotulo(ancho, alto) * (t.tamano ?? 1) > 0.8 * ancho)
+  // Con ellos van los que comparten grupo y se ven a la vez: repartidos entre el motor y libass, cambiaría cuál tapa a cuál.
+  const delMotor = new Set(timeline.textos.filter(pideMonitor))
+  const mismoGrupo = (a: TextoTL, b: TextoTL) => Boolean(a.detras) === Boolean(b.detras) && Boolean(a.subtitulo) === Boolean(b.subtitulo)
+  const aLaVez = (a: TextoTL, b: TextoTL) => a.inicio < b.inicio + b.duracion && b.inicio < a.inicio + a.duracion
+  for (const a of delMotor) for (const b of timeline.textos) if (!delMotor.has(b) && mismoGrupo(a, b) && aLaVez(a, b)) delMotor.add(b)
+  const conInterlineado = delMotor.size > 0
+  const alMotor = (t: TextoTL) => Boolean(opciones.motor) || delMotor.has(t)
+  if (!opciones.preparar && (opciones.motor || conInterlineado) && !textosVivos && !opciones.soloAudio && hayFotografoTextos() && conTextos) {
     const conFiltrosT = tramosFiltros(timeline).length > 0
     const grupos = {
-      detras: timeline.textos.filter((t) => t.detras === true),
+      detras: timeline.textos.filter((t) => alMotor(t) && t.detras === true),
       ...(conFiltrosT
-        ? { rotulos: timeline.textos.filter((t) => !t.detras && !t.subtitulo), subtitulos: timeline.textos.filter((t) => !t.detras && t.subtitulo) }
-        : { todos: timeline.textos.filter((t) => !t.detras) })
+        ? { rotulos: timeline.textos.filter((t) => alMotor(t) && !t.detras && !t.subtitulo), subtitulos: timeline.textos.filter((t) => alMotor(t) && !t.detras && t.subtitulo) }
+        : { todos: timeline.textos.filter((t) => alMotor(t) && !t.detras) })
     }
     antesDelVideo = 0.2
     try {
@@ -618,7 +664,7 @@ async function exportarTimelineAhora(
   }
   const textosConMotor = textosVivos || Object.keys(capasTexto).length > 0
   // Con los rótulos del motor, libass solo pone la voz.
-  const paraAss = textosConMotor ? { ...timeline, textos: [] } : timeline
+  const paraAss = textosConMotor ? { ...timeline, textos: textosVivos ? [] : timeline.textos.filter((t) => !alMotor(t)) } : timeline
   let ass: string | null
   let assDetras: string | null
   let assBajoFiltros: string | null = null
@@ -652,15 +698,51 @@ async function exportarTimelineAhora(
       const fuentes: Record<string, FuenteMotor> = {}
       const ids = new Set(lista.map((t) => t.clip.fuente))
       if (capasMotor) for (const c of timeline.capas ?? []) if (fuenteDe(c.fuente)) ids.add(c.fuente)
-      for (const id of ids) {
-        const f = fuenteDe(id)!
-        if (id === FUENTE_PRINCIPAL && proyecto.source.width && proyecto.source.height)
-          fuentes[id] = { ruta: f.ruta, tipo: f.tipo, ancho: proyecto.source.width, alto: proyecto.source.height, fps: proyecto.source.fps || fps }
-        else {
-          const info = await probeVideo(f.ruta)
-          fuentes[id] = { ruta: f.ruta, tipo: f.tipo, ancho: info.width, alto: info.height, fps: info.fps || fps, duracion: info.duration }
-        }
+      // De ocho en ocho: con cientos de imágenes, preguntar su medida de una en una tardaba más de diez segundos.
+      // Lo que ya se preguntó (mismo archivo, misma fecha y tamaño) queda en el proyecto: al abrir la app no se repite.
+      const pendientes = [...ids]
+      const archivoSondeos = join(carpeta, 'preparado', 'sondeos.json')
+      let sondeos: Record<string, Awaited<ReturnType<typeof probeVideo>>> = {}
+      try {
+        sondeos = JSON.parse(readFileSync(archivoSondeos, 'utf8'))
+      } catch {
+        // Sin él, se pregunta todo.
       }
+      let sondeosNuevos = false
+      const sondear = async (ruta: string): ReturnType<typeof probeVideo> => {
+        let clave = ''
+        try {
+          const s = statSync(ruta)
+          clave = `${ruta}|${s.mtimeMs}|${s.size}`
+        } catch {
+          return probeVideo(ruta)
+        }
+        if (sondeos[clave]) return sondeos[clave]
+        const info = await probeVideo(ruta)
+        sondeos[clave] = info
+        sondeosNuevos = true
+        return info
+      }
+      await Promise.all(
+        Array.from({ length: 8 }, async () => {
+          for (let id = pendientes.pop(); id !== undefined; id = pendientes.pop()) {
+            const f = fuenteDe(id)!
+            if (id === FUENTE_PRINCIPAL && proyecto.source.width && proyecto.source.height)
+              fuentes[id] = { ruta: f.ruta, tipo: f.tipo, ancho: proyecto.source.width, alto: proyecto.source.height, fps: proyecto.source.fps || fps }
+            else {
+              const info = await sondear(f.ruta)
+              fuentes[id] = { ruta: f.ruta, tipo: f.tipo, ancho: info.width, alto: info.height, fps: info.fps || fps, duracion: info.duration }
+            }
+          }
+        })
+      )
+      if (sondeosNuevos)
+        try {
+          mkdirSync(join(carpeta, 'preparado'), { recursive: true })
+          writeFileSync(archivoSondeos, JSON.stringify(sondeos))
+        } catch {
+          // Sin guardar: la próxima vez se preguntan otra vez.
+        }
       // Los LUT de los clips, leídos una vez (un archivo que ya no se lee: el clip sale sin él, como en FFmpeg).
       const luts: Record<string, Lut3D> = {}
       for (const t of lista) {
@@ -686,6 +768,24 @@ async function exportarTimelineAhora(
   // Los rótulos iban a ir con el motor: sin él, otra vez por el camino de siempre.
   if (textosVivos && !motor) return exportarTimelineAhora(proyecto, timelineEntrada, carpeta, opciones, onProgreso, destino, true)
   const videoMotor = motor !== null
+  // Exportación rápida: solo si la tarjeta puede con toda la imagen (con sus capas y rótulos); si no, como siempre.
+  const rapida =
+    Boolean(opciones.rapida) &&
+    hayExportadorRapido() &&
+    motor !== null &&
+    (!conTextos || textosVivos) &&
+    (!timeline.capas?.length || capasMotor) &&
+    soloVineta &&
+    !timeline.ajustesCapa?.length &&
+    !voz.length &&
+    !(timeline.portada?.alInicio && portadaDe(timeline, carpeta) && !conTramo) &&
+    ancho % 2 === 0 &&
+    alto % 2 === 0
+  if (opciones.preparar && (!rapida || opciones.preparar.aborted)) return { ok: false, error: 'Nada que preparar.' }
+  if (opciones.rapida && !rapida && !opciones.soloAudio) {
+    console.warn('[rápida] esta edición lleva algo que la exportación rápida no hace: se exporta como siempre')
+    return exportarTimelineAhora(proyecto, timelineEntrada, carpeta, { ...opciones, rapida: false, motor: false }, onProgreso, destino)
+  }
   /** Cuánto lleva FFmpeg (0 a 1) en el avance de toda la exportación: con el motor, va después de pintar. */
   const avanceFfmpeg = (x: number) => antesDelVideo + (1 - antesDelVideo) * x
   /** Pone encima de `base` una capa de rótulos del motor (con transparencia) y la deja en `salida`. */
@@ -981,7 +1081,11 @@ async function exportarTimelineAhora(
   const bus = conMusica ? '[vozcat]' : '[aout]'
   // La imagen: los clips uno tras otro. Un clip con fundido entra encima del anterior, que se
   // queda congelado en su último cuadro esos segundos (tpad): la duración total no cambia.
-  if (videoMotor) {
+  if (rapida) {
+    // La imagen la hace la tarjeta aparte: aquí FFmpeg solo mezcla el sonido. Esta entrada guarda el sitio.
+    entradas.push('-f', 'lavfi', '-t', '0.1', '-i', 'nullsrc=s=16x16')
+    n++
+  } else if (videoMotor) {
     // La pista de video pintada por el motor, cuadro a cuadro por la entrada estándar, en BT.709 4:2:0 como el resto:
     // en YUV ya viene así (lo convierte la tarjeta) y solo se etiqueta; en RGBA, el paso a 4:2:0 es el mismo en todas
     // las versiones de FFmpeg. El color, marcado a la izquierda (como lo marca H.264): sin marca, FFmpeg 9.1 lo corre
@@ -1243,7 +1347,7 @@ async function exportarTimelineAhora(
   // Los filtros (grano, polvo, trama, viñeta, parpadeo), de todo el video o los propios de cada clip en su tramo: por
   // encima de los rótulos (también los gastan, como en el kit) y por debajo de los subtítulos, que se leen nítidos.
   const conFiltros = tramosFiltros(timeline)
-  if (conFiltros.length) {
+  if (conFiltros.length && !rapida) {
     if (capasTexto.rotulos) {
       ponerTextos(capaBase, capasTexto.rotulos, '[conRotulosMotor]')
       capaBase = '[conRotulosMotor]'
@@ -1272,7 +1376,7 @@ async function exportarTimelineAhora(
     ponerTextos(capaBase, textosArriba, '[conTextosMotor]')
     capaBase = '[conTextosMotor]'
   }
-  partes.push(ass ? `${capaBase}subtitles=${ass}${letrasEn(carpeta) ? ':fontsdir=fuentes' : ''}${finalVideo}` : `${capaBase}null${finalVideo}`)
+  if (!rapida) partes.push(ass ? `${capaBase}subtitles=${ass}${letrasEn(carpeta) ? ':fontsdir=fuentes' : ''}${finalVideo}` : `${capaBase}null${finalVideo}`)
   if (conPortadaAlInicio) {
     entradas.push('-loop', '1', '-framerate', String(fps), '-t', '0.5', '-i', portada!)
     const k = n++
@@ -1378,6 +1482,68 @@ async function exportarTimelineAhora(
     '-nostats',
     salida
   ]
+
+  if (rapida && motor) {
+    const corte = opciones.preparar
+    const trabajo = join(carpeta, 'rapida-tmp')
+    const crudo = join(trabajo, 'imagen.h264')
+    const sonido = salidaAudio ? join(trabajo, 'sonido.m4a') : null
+    try {
+      borrarTrabajo(trabajo)
+      mkdirSync(trabajo, { recursive: true })
+      onProgreso(0, 'Exportación rápida')
+      // La imagen y el sonido, a la vez.
+      // Un tramo suelto (entrada y salida) no se guarda: borraría lo preparado del video entero.
+      const preparado = conTramo ? undefined : join(carpeta, 'preparado')
+      // El sonido también se guarda: con la misma mezcla y los mismos archivos, es el mismo.
+      let guardado: string | null = null
+      if (preparado && sonido) {
+        const h = createHash('sha1').update(JSON.stringify([cortas, audioFinal])).update(readFileSync(resolve(carpeta, archivoFiltro)))
+        for (let k = 1; k < cortas.length; k++) {
+          const ruta = cortas[k - 1] === '-i' ? resolve(carpeta, cortas[k]) : ''
+          if (ruta && existsSync(ruta)) h.update(`${statSync(ruta).size}:${statSync(ruta).mtimeMs}`)
+        }
+        mkdirSync(preparado, { recursive: true })
+        guardado = join(preparado, `${h.digest('hex')}.m4a`)
+      }
+      const hecho = Boolean(guardado && existsSync(guardado))
+      if (hecho) copyFileSync(guardado!, sonido!)
+      const mezclar = sonido && !hecho
+        ? new Promise<void>((resolver, rechazar) => {
+            const hijo = spawn(rutaFfmpeg(), ['-y', '-hide_banner', '-loglevel', 'error', ...cortas, '-/filter_complex', archivoFiltro, '-map', audioFinal, '-c:a', 'aac', '-b:a', '160k', sonido], { cwd: carpeta, windowsHide: true, signal: corte })
+            // De fondo, por debajo de lo normal: el editor sigue respondiendo.
+            if (corte && hijo.pid) setPriority(hijo.pid, constants.priority.PRIORITY_BELOW_NORMAL)
+            let fallo = ''
+            hijo.stderr.on('data', (b) => (fallo = (fallo + b.toString()).slice(-4000)))
+            hijo.on('error', rechazar)
+            hijo.on('close', (c) => (c === 0 ? resolver() : rechazar(new Error(fallo.trim() || `FFmpeg terminó con código ${c}.`))))
+          })
+        : Promise.resolve()
+      const pintar = videoRapido(motor, CRF_CALIDAD[opciones.calidad ?? 'normal'] + 2, trabajo, crudo, (v) => onProgreso(Math.min(0.98, v), 'Exportación rápida'),
+        // En prueba: guardar la imagen por tramos y rehacer solo lo que cambió.
+        preparado,
+        corte)
+      const hechos = await Promise.allSettled([mezclar, pintar])
+      for (const h of hechos) if (h.status === 'rejected') throw h.reason
+      if (guardado && !hecho) copyFileSync(sonido!, guardado)
+      // De sonidos guardados, solo el de ahora.
+      if (preparado && guardado) for (const f of readdirSync(preparado)) if (f.endsWith('.m4a') && join(preparado, f) !== guardado) rmSync(join(preparado, f), { force: true })
+      if (corte) return { ok: true }
+      const tramosListos = hechos[1].status === 'fulfilled' ? hechos[1].value : undefined
+      await juntar(Array.isArray(tramosListos) ? tramosListos : crudo, sonido, salida, fps)
+      const propia = !conTramo ? portadaDe(timeline, carpeta) : null
+      const cubierta = await (propia ? pegarPortada(salida, propia) : crearPortada(salida, duracion))
+      onProgreso(1, 'Exportación lista')
+      return { ok: true, output: salida, cover: cubierta, conMotor: true, rapida: true }
+    } catch (error) {
+      if (corte) return { ok: false, error: 'Preparación detenida.' }
+      console.warn('[rápida] falló; exporto como siempre:', error)
+      rmSync(salida, { force: true })
+      return exportarTimelineAhora(proyecto, timelineEntrada, carpeta, { ...opciones, rapida: false, motor: false }, onProgreso, destino)
+    } finally {
+      borrarTrabajo(trabajo)
+    }
+  }
 
   const etapa = motor ? 'Exportando con el motor' : 'Exportando la timeline'
   onProgreso(avanceFfmpeg(0), etapa)

@@ -40,6 +40,28 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.7.7',
+    fecha: '2026-12-10',
+    resumen: 'Exportar es mucho más rápido: la tarjeta gráfica hace todo el video.',
+    novedades: [
+      {
+        icono: 'sparkles',
+        titulo: 'Exportación rápida',
+        texto: 'La tarjeta gráfica lee, pinta y codifica el video. Va sola, sin marcar nada; si una edición usa algo que todavía no sabe pintar, se exporta como antes.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Se va preparando mientras editas',
+        texto: 'Al soltar un cambio, Recorte prepara solo el pedazo que cambió. Cuando pulsas Exportar, muchas veces solo falta unir las partes.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Interlineado y flechas',
+        texto: 'Ajusta el espacio entre líneas de un texto, y mueve textos e imágenes sobre el video con las flechas del teclado (con Mayús, de a pasos más grandes).'
+      }
+    ]
+  },
+  {
     version: '0.7.6',
     fecha: '2026-12-09',
     resumen: 'Nano Banana 3 de Google Flow en Recorte: edita tus imágenes con palabras.',

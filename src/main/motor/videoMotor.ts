@@ -65,7 +65,7 @@ export interface FuenteMotor {
 const par = (t: { w: number; h: number }): boolean => t.w % 2 === 0 && t.h % 2 === 0
 
 /** Lo más grande que se lee una fuente: el doble del cuadro (de más no se ve, y por la tarjeta pasaría de sobra). */
-function tamLectura(f: FuenteMotor, W: number, H: number): { w: number; h: number } {
+export function tamLectura(f: FuenteMotor, W: number, H: number): { w: number; h: number } {
   const k = Math.min(1, Math.max((2 * W) / f.ancho, (2 * H) / f.alto))
   const par = (x: number) => Math.max(2, Math.round(x / 2) * 2)
   return k < 1 ? { w: par(f.ancho * k), h: par(f.alto * k) } : { w: f.ancho, h: f.alto }
@@ -200,7 +200,7 @@ class Lector {
 }
 
 /** Una imagen fija, leída una vez. */
-function leerImagen(f: FuenteMotor, tam: { w: number; h: number }): Promise<Uint8Array> {
+export function leerImagen(f: FuenteMotor, tam: { w: number; h: number }): Promise<Uint8Array> {
   return new Promise((resolver, rechazar) => {
     const hijo = spawn(
       rutaFfmpeg(),
@@ -427,7 +427,7 @@ export async function pintarVideoMotor(p: PedidoVideoMotor): Promise<void> {
 const EN_VUELO = 3
 
 /** Lo que ocupa una imagen RGBA: el rectángulo con algo de transparencia distinta de 0 (null si está vacía). */
-function ocupado(datos: Uint8Array, W: number, H: number): { x: number; y: number; w: number; h: number } | null {
+export function ocupado(datos: Uint8Array, W: number, H: number): { x: number; y: number; w: number; h: number } | null {
   if (datos.byteOffset % 4) datos = datos.slice()
   const px = new Uint32Array(datos.buffer, datos.byteOffset, W * H)
   // La transparencia es el byte alto de cada píxel (RGBA en memoria de orden little-endian).
@@ -471,7 +471,7 @@ function ocupado(datos: Uint8Array, W: number, H: number): { x: number; y: numbe
 }
 
 /** Un trozo de una imagen RGBA. */
-function recortar(datos: Uint8Array, W: number, r: { x: number; y: number; w: number; h: number }): Uint8Array {
+export function recortar(datos: Uint8Array, W: number, r: { x: number; y: number; w: number; h: number }): Uint8Array {
   const sal = new Uint8Array(r.w * r.h * 4)
   for (let y = 0; y < r.h; y++) {
     const desde = ((r.y + y) * W + r.x) * 4

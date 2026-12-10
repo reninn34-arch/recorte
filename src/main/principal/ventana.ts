@@ -1,6 +1,7 @@
 import { BrowserWindow, Menu, shell } from 'electron'
 import { join } from 'node:path'
 import { prepararEscala } from '../escala'
+import { cerrarPaginasLibres, reservarPaginas } from '../motor/rotulosRapidos'
 
 /** La ventana de Recorte. */
 
@@ -23,6 +24,9 @@ export function crearVentana(): void {
   })
 
   ventana.on('ready-to-show', () => ventana.show())
+  // Las páginas de fotos que esperan abiertas no deben mantener viva la app al cerrar su ventana.
+  reservarPaginas()
+  ventana.on('close', cerrarPaginasLibres)
   // La interfaz crece o se achica con la ventana (o con Ctrl + / Ctrl −).
   prepararEscala(ventana)
 

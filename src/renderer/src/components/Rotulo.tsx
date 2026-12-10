@@ -4,7 +4,6 @@ import {
   bucleTexto,
   COLOR_PINTADO,
   DESENFOQUE_TEXTO,
-  juntarExtra,
   letraDe,
   letraOscura,
   partesClave,
@@ -17,16 +16,14 @@ import {
   type TextoTL
 } from '../../../shared/timeline'
 import { anclajeRotulo, estiloRotulo } from '../rotulos'
+import { animaEntero, entradaEntera, tamLetraRotulo } from '../../../shared/entradaTexto'
+
+export { tamLetraRotulo }
 
 /**
  * Un rótulo de la timeline como se ve: el mismo en el monitor y en el MP4 que pinta el motor (textos.tsx). Lo que
  * cambia en el monitor (elegirlo, arrastrarlo, sus tiradores) llega por `clase`, `estiloAntes`, los eventos y `children`.
  */
-
-/** El tamaño de la letra de los rótulos (la variable CSS --rotulo) en un cuadro de `cw` × `ch` píxeles. */
-export function tamLetraRotulo(cw: number, ch: number): number {
-  return Math.min(cw, ch) * (ch > cw ? 0.06 : 0.065) * 0.93
-}
 
 /** Las letras propias del proyecto como @font-face, con la URL de cada archivo. */
 export function cssLetras(letras: LetraTL[] | undefined, url: (archivo: string) => string): string {
@@ -100,28 +97,6 @@ function ConClave({ texto }: { texto: TextoTL }) {
  * Un rótulo yéndose (salidaTexto): su opacidad (por la suya), su escala y su desenfoque. Se encoge hacia su punto de
  * anclaje, como en el MP4 (arriba, abajo o su sitio propio).
  */
-/** Las entradas que mueven el rótulo entero (con su caja, como en el MP4): no las de palabra o letra a letra. */
-const animaEntero = (a: TextoTL['animacion']): boolean =>
-  a === 'pop' || a === 'rotulo' || a === 'subir' || a === 'desenfoque' || a === 'zoom' || a === 'izquierda' || a === 'derecha' || a === 'juntar'
-
-/** Cómo está la entrada de un rótulo que se anima entero `dt` segundos después de aparecer (lo mismo que animarAss). */
-function entradaEntera(r: TextoTL, dt: number): { opacidad: number; escala: number; sube: number; desenfoque: number; lado?: number; espacio?: number } {
-  if (r.animacion === 'pop') {
-    const e = dt < 0.13 ? 0.45 + (dt / 0.13) * 0.72 : dt < 0.24 ? 1.17 - ((dt - 0.13) / 0.11) * 0.17 : 1
-    return { opacidad: Math.min(1, dt / 0.08), escala: e, sube: 0, desenfoque: 0 }
-  }
-  if (r.animacion === 'rotulo') return { opacidad: Math.min(1, dt / 0.15), escala: 0.86 + 0.14 * Math.min(1, dt / 0.2), sube: 0, desenfoque: 0 }
-  if (r.animacion === 'subir') return { opacidad: Math.min(1, dt / 0.25), escala: 1, sube: Math.max(0, 1 - dt / 0.35), desenfoque: 0 }
-  if (r.animacion === 'desenfoque') return { opacidad: Math.min(1, dt / 0.25), escala: 1, sube: 0, desenfoque: DESENFOQUE_TEXTO * (1 - Math.min(1, dt / 0.35)) }
-  if (r.animacion === 'zoom') return { opacidad: Math.min(1, dt / 0.2), escala: 1.6 - 0.6 * Math.min(1, dt / 0.3), sube: 0, desenfoque: 0 }
-  // Las letras se juntan: entran separadas (con su caja más ancha) y se acercan hasta su espaciado.
-  if (r.animacion === 'juntar') return { opacidad: Math.min(1, dt / 0.25), escala: 1, sube: 0, desenfoque: 0, espacio: juntarExtra(dt) }
-  // Desde un lado: lo que le falta por llegar, hacia la izquierda (-) o la derecha (+).
-  if (r.animacion === 'izquierda' || r.animacion === 'derecha')
-    return { opacidad: Math.min(1, dt / 0.25), escala: 1, sube: 0, desenfoque: 0, lado: (r.animacion === 'izquierda' ? -1 : 1) * Math.max(0, 1 - dt / 0.35) }
-  return { opacidad: 1, escala: 1, sube: 0, desenfoque: 0 }
-}
-
 /**
  * Un rótulo entrando o yéndose, entero (la letra y su caja, como el MP4): su opacidad (por la suya), su escala, lo que
  * sube y su desenfoque. Se escala sobre su punto de anclaje, después de colocarlo.

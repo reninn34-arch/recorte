@@ -20,6 +20,8 @@ export interface DatosTextos {
   letras?: LetraTL[]
   /** La URL de cada archivo de letra propia (por su `archivo`). */
   urlLetras?: Record<string, string>
+  /** Un número que se pinta como color en la esquina: dice si la foto ya es de este cuadro. */
+  marca?: number
 }
 
 declare global {
@@ -42,6 +44,9 @@ function Cuadro({ d }: { d: DatosTextos }) {
           return <Rotulo key={r.id} r={r} tiempo={d.tiempo} animado letras={d.letras} libre={libre} />
         })}
       </div>
+      {d.marca !== undefined && (
+        <div style={{ position: 'fixed', left: d.ancho - 8, top: d.alto - 8, width: 8, height: 8, zIndex: 2147483647, background: `rgb(${(d.marca % 6) * 51}, ${(Math.floor(d.marca / 6) % 6) * 51}, 255)` }} />
+      )}
     </>
   )
 }

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { Escena } from '../../shared/motor/escena'
 import type { LutPintor } from '../../shared/motor/pintor'
 import { usarPintorMotor, type ImagenRgba, type PintorMotor } from '../motor/videoMotor'
+import { usarVentanaRapida, type VentanaRapida } from '../motor/exportadorRapido'
 import { usarFotografoTextos, type DatosTextos, type FotografoTextos } from '../motor/textosMotor'
 
 /**
@@ -82,30 +83,38 @@ async function abrirFotografo(): Promise<FotografoTextos> {
   const wc = ventana.webContents
   await wc.executeJavaScript(`new Promise((r) => { const ver = () => (window.pintarTextos ? r() : setTimeout(ver, 20)); ver() })`, true)
   let tam = { w: 0, h: 0 }
+  let marcas = 0
   return {
     pintar: async (d: DatosTextos) => {
       if (tam.w !== d.ancho || tam.h !== d.alto) {
         ventana.setContentSize(d.ancho, d.alto)
         tam = { w: d.ancho, h: d.alto }
       }
-      await wc.executeJavaScript(`window.pintarTextos(${JSON.stringify(d)})`, true)
-      // A veces (Windows) la foto falla una vez sin motivo (UnknownVizError): se vuelve a intentar.
+      // Con la tarjeta ocupada, la foto puede traer todavía el cuadro anterior: la marca de la esquina lo dice.
+      const marca = (marcas = (marcas + 1) % 36)
+      await wc.executeJavaScript(`window.pintarTextos(${JSON.stringify({ ...d, marca })})`, true)
       let foto: Electron.NativeImage | null = null
+      let bgra: Buffer = Buffer.alloc(0)
+      const esquina = ((d.alto - 4) * d.ancho + d.ancho - 4) * 4
       for (let intento = 1; !foto; intento++) {
         try {
+          // A veces (Windows) la foto falla una vez sin motivo (UnknownVizError): se vuelve a intentar.
           foto = await wc.capturePage({ x: 0, y: 0, width: d.ancho, height: d.alto })
           if (foto.isEmpty()) throw new Error('La foto de los textos salió vacía.')
+          const t = foto.getSize()
+          // En pantallas con escala (125 %, 150 %) la foto sale más grande: se deja del tamaño del video.
+          if (t.width !== d.ancho || t.height !== d.alto) foto = foto.resize({ width: d.ancho, height: d.alto, quality: 'best' })
+          bgra = foto.toBitmap()
+          if (Math.abs(bgra[esquina + 2] - (marca % 6) * 51) > 20 || Math.abs(bgra[esquina + 1] - Math.floor(marca / 6) * 51) > 20 || bgra[esquina] < 235)
+            throw new Error('La foto de los textos no es de este cuadro.')
         } catch (error) {
           foto = null
-          if (intento >= 3) throw error
-          await new Promise((r) => setTimeout(r, 50 * intento))
+          if (intento >= 8) throw error
+          await new Promise((r) => setTimeout(r, 8 * intento))
         }
       }
-      const t = foto.getSize()
-      // En pantallas con escala (125 %, 150 %) la foto sale más grande: se deja del tamaño del video.
-      if (t.width !== d.ancho || t.height !== d.alto) foto = foto.resize({ width: d.ancho, height: d.alto, quality: 'best' })
+      for (let y = d.alto - 8; y < d.alto; y++) bgra.fill(0, (y * d.ancho + d.ancho - 8) * 4, (y + 1) * d.ancho * 4)
       // BGRA con el color multiplicado por la transparencia: a RGBA sin multiplicar, como lo espera FFmpeg.
-      let bgra = foto.toBitmap()
       if (bgra.byteOffset % 4) bgra = Buffer.from(bgra)
       const rgba = new Uint8Array(d.ancho * d.alto * 4)
       // Casi todo el cuadro va transparente: se salta de cuatro en cuatro bytes de una vez.
@@ -129,7 +138,70 @@ async function abrirFotografo(): Promise<FotografoTextos> {
   }
 }
 
+/** La ventana oculta de la exportación rápida (preload/rapida.ts): una por exportación. */
+const ventanaRapida: VentanaRapida = {
+  async exportar(pedido, rotulos, onAvance, corte) {
+    const ventana = new BrowserWindow({
+      show: false,
+      width: 64,
+      height: 64,
+      webPreferences: { preload: join(__dirname, '../preload/rapida.js'), sandbox: false, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
+    })
+    const wc = ventana.webContents
+    let alListo: (e: IpcMainEvent) => void = () => {}
+    let alFin: (e: IpcMainEvent, error: string | null) => void = () => {}
+    let alAvance: (e: IpcMainEvent, x: number) => void = () => {}
+    let reloj: NodeJS.Timeout | undefined
+    try {
+      const listo = new Promise<void>((resolver, rechazar) => {
+        alListo = (e) => {
+          if (e.sender === wc) resolver()
+        }
+        ipcMain.on('rapida:listo', alListo)
+        setTimeout(() => rechazar(new Error('La ventana de la exportación rápida no arrancó.')), 20_000)
+      })
+      listo.catch(() => {})
+      wc.ipc.handle('rapida:rotulos', (_e, i: number) => rotulos(i))
+      // Una página de la app (no «data:»): sin un origen seguro no hay WebCodecs.
+      if (process.env.ELECTRON_RENDERER_URL) await ventana.loadURL(`${process.env.ELECTRON_RENDERER_URL}/textos.html`)
+      else await ventana.loadFile(join(__dirname, '../renderer/textos.html'))
+      await listo
+      await new Promise<void>((resolver, rechazar) => {
+        // Si la tarjeta se queda callada medio minuto, se da por colgada y se exporta como siempre.
+        const vigilar = () => {
+          clearTimeout(reloj)
+          reloj = setTimeout(() => rechazar(new Error('La exportación rápida dejó de avanzar.')), 30_000)
+        }
+        alFin = (e, error) => {
+          if (e.sender !== wc) return
+          if (error) rechazar(new Error(error))
+          else resolver()
+        }
+        alAvance = (e, x) => {
+          if (e.sender !== wc) return
+          vigilar()
+          onAvance(x)
+        }
+        ipcMain.on('rapida:fin', alFin)
+        ipcMain.on('rapida:avance', alAvance)
+        wc.once('render-process-gone', () => rechazar(new Error('Se cerró la ventana de la exportación rápida.')))
+        vigilar()
+        if (corte?.aborted) return rechazar(new Error('Detenida.'))
+        corte?.addEventListener('abort', () => rechazar(new Error('Detenida.')), { once: true })
+        wc.send('rapida:exportar', pedido)
+      })
+    } finally {
+      clearTimeout(reloj)
+      ipcMain.removeListener('rapida:listo', alListo)
+      ipcMain.removeListener('rapida:fin', alFin)
+      ipcMain.removeListener('rapida:avance', alAvance)
+      if (!ventana.isDestroyed()) ventana.destroy()
+    }
+  }
+}
+
 export function registrarMotor(): void {
+  usarVentanaRapida(ventanaRapida)
   usarPintorMotor(abrirPintor)
   usarFotografoTextos(abrirFotografo)
 }

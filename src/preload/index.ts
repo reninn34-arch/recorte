@@ -71,6 +71,7 @@ const api: RecorteApi = {
   marcaElegirLogo: () => ipcRenderer.invoke('marca:elegir-logo'),
   preferenciasCargar: () => ipcRenderer.invoke('preferencias:cargar'),
   preferenciasGuardar: (cambio) => ipcRenderer.invoke('preferencias:guardar', cambio),
+  prepararExportacion: (id, timeline, opciones) => ipcRenderer.invoke('proyecto:preparar-exportacion', id, timeline, opciones),
   exportarTimeline: (id, timeline, opciones) => ipcRenderer.invoke('proyecto:exportar-timeline', id, timeline, opciones),
   abrirExportacion: (id) => ipcRenderer.invoke('proyecto:abrir-exportacion', id),
   vozFrase: (id, pedido) => ipcRenderer.invoke('proyecto:voz-frase', id, pedido),

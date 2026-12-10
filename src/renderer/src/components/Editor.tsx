@@ -963,6 +963,7 @@ export function Editor({
           hayTranscripcion: Boolean(proyecto.transcript?.length),
           hayArchivo: Boolean(proyecto.timelineSalida),
           vertical: proyecto.source.height > proyecto.source.width,
+          onPreparar: (tl, opciones) => void window.recorte.prepararExportacion(proyecto.id, tl, opciones),
           onExportar: (opciones) => {
             reproductor.pausar()
             onExportar(opciones)

@@ -10,7 +10,7 @@ export default defineConfig({
   preload: {
     plugins: [externalizeDepsPlugin()],
     // index: la API de la app; motor: la ventana oculta del motor (principal/motor.ts).
-    build: { rollupOptions: { input: { index: resolve('src/preload/index.ts'), motor: resolve('src/preload/motor.ts') } } },
+    build: { rollupOptions: { input: { index: resolve('src/preload/index.ts'), motor: resolve('src/preload/motor.ts'), rapida: resolve('src/preload/rapida.ts') } } },
     resolve: { alias: { '@shared': resolve('src/shared') } }
   },
   renderer: {

@@ -42,6 +42,7 @@ export function estiloRotulo(t: TextoTL): React.CSSProperties {
   return {
     ...(t.mayusculas ? { textTransform: 'uppercase' } : {}),
     ...(t.espaciado ? { letterSpacing: `${t.espaciado}em` } : {}),
+    ...(t.interlineado ? { lineHeight: t.interlineado } : {}),
     ...(t.opacidad !== undefined ? { opacity: t.opacidad } : {}),
     // El contorno por fuera de la letra (como \bord): el trazo es el doble y la letra se pinta encima.
     ...(trazo

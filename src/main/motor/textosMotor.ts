@@ -19,6 +19,7 @@ export interface DatosTextos {
   textos: TextoTL[]
   letras?: LetraTL[]
   urlLetras?: Record<string, string>
+  marca?: number
 }
 
 /** Quien pinta los rótulos de un cuadro y devuelve la imagen (RGBA sin premultiplicar, primera fila arriba). */
