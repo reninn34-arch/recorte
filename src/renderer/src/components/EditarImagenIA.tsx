@@ -6,6 +6,28 @@ import type { MedioProyecto, Project } from '../../../shared/types'
 import { Icon } from '../Icons'
 import { mediaUrl } from '../media'
 
+interface Historial {
+  versiones: string[]
+  pasos: string[]
+  pos: number
+}
+
+/** El historial guardado de una imagen, sin las versiones que ya no están en la biblioteca. */
+function leerHistorial(clave: string, original: string, existentes: string[]): Historial {
+  const inicio: Historial = { versiones: [original], pasos: [original], pos: 0 }
+  try {
+    const h = JSON.parse(localStorage.getItem(clave) ?? 'null') as Historial | null
+    if (!h || !Array.isArray(h.versiones) || !Array.isArray(h.pasos)) return inicio
+    const sirve = (id: unknown): id is string => typeof id === 'string' && (id === original || existentes.includes(id))
+    const versiones = [original, ...h.versiones.filter((id) => id !== original && sirve(id))]
+    const pasos = h.pasos.filter(sirve)
+    if (!pasos.length) return inicio
+    return { versiones, pasos, pos: Math.max(0, Math.min(pasos.length - 1, Number.isInteger(h.pos) ? h.pos : pasos.length - 1)) }
+  } catch {
+    return inicio
+  }
+}
+
 const sinPrefijo = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
 
 /**
@@ -28,8 +50,23 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
   const [modelo, setModelo] = useState(modeloImagenPrecision())
   const [modelos, setModelos] = useState<string[]>(modelosImagenActuales())
   const [ajustes, setAjustes] = useState(false)
-  const [versiones, setVersiones] = useState<string[]>([medio.id])
-  const [actual, setActual] = useState(medio.id)
+  // El historial de esta imagen se guarda en el equipo: al reabrir la ventana siguen las versiones y los pasos.
+  const clave = `recorte.editarIA.${proyecto.id}.${medio.id}`
+  const [hist, setHist] = useState<Historial>(() => leerHistorial(clave, medio.id, (proyecto.medios ?? []).map((m) => m.id)))
+  const { versiones, pasos, pos } = hist
+  const actual = pasos[pos]
+  const setVersiones = (f: (v: string[]) => string[]) => setHist((h) => ({ ...h, versiones: f(h.versiones) }))
+  /** Ir a una versión: queda como un paso nuevo (lo que había «adelante» se descarta, como en cualquier editor). */
+  const ir = (id: string) => setHist((h) => (h.pasos[h.pos] === id ? h : { ...h, pasos: [...h.pasos.slice(0, h.pos + 1), id], pos: h.pos + 1 }))
+  const deshacer = () => setHist((h) => (h.pos > 0 ? { ...h, pos: h.pos - 1 } : h))
+  const rehacer = () => setHist((h) => (h.pos < h.pasos.length - 1 ? { ...h, pos: h.pos + 1 } : h))
+  useEffect(() => {
+    try {
+      localStorage.setItem(clave, JSON.stringify(hist))
+    } catch {
+      /* sin espacio: no pasa nada, solo no se recuerda */
+    }
+  }, [clave, hist])
   const [comparando, setComparando] = useState(false)
   const [trabajando, setTrabajando] = useState(false)
   const [error, setError] = useState('')
@@ -65,7 +102,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
       const id = idEditada(r)
       if (id) {
         setVersiones((v) => (v.includes(id) ? v : [...v, id]))
-        setActual(id)
+        ir(id)
         setCambio('')
         setObjeto('')
         setNuevo('')
@@ -100,16 +137,33 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
   const campo = (valor: string, poner: (v: string) => void, texto: string, enfocar = false) => (
     <input className="ia-campo" value={valor} maxLength={600} placeholder={texto} aria-label={texto} onChange={(e) => poner(e.target.value)} onKeyDown={alPulsarEnter} disabled={trabajando} autoFocus={enfocar} />
   )
+  const alTeclado = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape' && !trabajando) return onCerrar()
+    const enCampo = e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)
+    if (!(e.ctrlKey || e.metaKey) || enCampo || trabajando) return
+    const k = e.key.toLowerCase()
+    if (k === 'z' && !e.shiftKey) (e.preventDefault(), deshacer())
+    else if (k === 'y' || (k === 'z' && e.shiftKey)) (e.preventDefault(), rehacer())
+  }
   const info = HERRAMIENTAS_IMAGEN.find((h) => h.id === herramienta)!
 
   return (
     <div className="ia-fondo" role="dialog" aria-modal="true" aria-labelledby="eim-titulo">
-      <div className="ef-ventana ia-estudio" onKeyDown={(e) => e.key === 'Escape' && !trabajando && onCerrar()}>
+      <div className="ef-ventana ia-estudio" onKeyDown={alTeclado}>
         <header className="ia-cabeza">
           <h2 id="eim-titulo">
             <Icon name="sparkles" size={15} /> Editar con IA
           </h2>
           <span className="ia-nombre">{imagenes.find((m) => m.id === actual)?.nombre ?? medio.nombre}</span>
+          <button className="ia-icono" onClick={deshacer} disabled={trabajando || pos === 0} aria-label="Deshacer" title="Deshacer (Ctrl+Z)">
+            <Icon name="undo" size={16} />
+          </button>
+          <button className="ia-icono" onClick={rehacer} disabled={trabajando || pos >= pasos.length - 1} aria-label="Rehacer" title="Rehacer (Ctrl+Y)">
+            <Icon name="redo" size={16} />
+          </button>
+          <button className="ia-icono" onClick={() => ir(medio.id)} disabled={trabajando || actual === medio.id} aria-label="Volver a la original" title="Volver a la original">
+            <Icon name="image" size={16} />
+          </button>
           <button className="ia-icono" onClick={onCerrar} disabled={trabajando} aria-label="Cerrar" title="Cerrar (Esc)">
             <Icon name="x" size={16} />
           </button>
@@ -141,7 +195,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
 
         <aside className="ia-versiones" aria-label="Versiones">
           {versiones.map((id, i) => (
-            <button key={id} className={actual === id ? 'on' : ''} onClick={() => setActual(id)} disabled={trabajando} title={i === 0 ? 'Original' : `Versión ${i}`}>
+            <button key={id} className={actual === id ? 'on' : ''} onClick={() => ir(id)} disabled={trabajando} title={i === 0 ? 'Original' : `Versión ${i}`}>
               <img src={url(id)} alt={i === 0 ? 'Original' : `Versión ${i}`} draggable={false} />
             </button>
           ))}
@@ -232,7 +286,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
               <Icon name="enviar" size={17} />
             </button>
           </div>
-          <p className="ia-nota">{trabajando ? (capas ? 'Separando las capas… puede tardar un minuto' : 'Creando la imagen…') : 'Cada resultado es una imagen nueva en tu biblioteca. La original no se toca.'}</p>
+          <p className="ia-nota">{trabajando ? (capas ? 'Separando las capas… puede tardar un minuto' : 'Creando la imagen…') : 'Cada resultado es una imagen nueva en tu biblioteca y tu historial se guarda: puedes deshacer, rehacer o volver a la original.'}</p>
         </footer>
       </div>
     </div>
