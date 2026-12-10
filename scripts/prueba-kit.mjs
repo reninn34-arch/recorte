@@ -460,6 +460,11 @@ try {
   }
   // Con croma, el verde de dentro es fondo que se ve por un hueco: queda transparente; el sujeto, opaco.
   if (alfa(100, 170) > 10 || alfa(40, 60) < 250) throw new Error(`El croma no se quitó bien: hueco ${alfa(100, 170)}, sujeto ${alfa(40, 60)}`)
+  // Un fondo de color (no croma): el hueco de una letra se vacía; un tono parecido pero distinto por dentro se queda.
+  correr('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=0xFFFFFF:s=400x500', '-vf', "drawbox=x=100:y=80:w=200:h=340:color=0x3C2814:t=fill,drawbox=x=180:y=150:w=40:h=40:color=0xFFFFFF:t=fill,drawbox=x=180:y=280:w=40:h=40:color=0xF0F0F0:t=fill", '-frames:v', '1', 'letra.png'], trabajo)
+  const letra = json(correr(python, ['kit/kit.py', 'recortar', 'letra.png'], trabajo))
+  const alfaLetra = (x, y) => spawnSync('ffmpeg', ['-v', 'error', '-i', letra.archivo, '-vf', `crop=1:1:${x}:${y},format=rgba`, '-f', 'rawvideo', '-'], { cwd: trabajo }).stdout[3]
+  if (alfaLetra(100, 90) > 10 || alfaLetra(100, 220) < 250) throw new Error(`Huecos de letras: hueco ${alfaLetra(100, 90)}, tono distinto ${alfaLetra(100, 220)}`)
   const conSala = spawnSync(python, ['kit/kit.py', 'recortar', 'negro.jpg'], { cwd: trabajo, encoding: 'utf8' })
   if (conSala.status === 0) throw new Error('Una imagen de un solo color entera no tiene sujeto: debía decirlo')
   console.log(`recortes: el sujeto queda solo (${rec.ancho}×${rec.alto}), con sus huecos vacíos, y sin sujeto lo dice ✓`)

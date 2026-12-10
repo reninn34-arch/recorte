@@ -40,6 +40,28 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.8.2',
+    fecha: '2026-12-10',
+    resumen: 'En «Editar con IA»: selecciona zonas, recorta y lleva la imagen a la línea de tiempo.',
+    novedades: [
+      {
+        icono: 'sparkles',
+        titulo: 'Selecciona y cambia solo esa parte',
+        texto: 'Marca hasta 5 zonas sobre la imagen y pide en cada una cambiar algo, ponerle un color o borrarlo, todo de una vez. «Extraer» deja solo lo marcado, sin fondo.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Recortar y a la línea de tiempo',
+        texto: 'Recorta libre o en 9:16, 4:5, 1:1 y 16:9, y pon la imagen encima del video con un botón.'
+      },
+      {
+        icono: 'image',
+        titulo: 'Letras limpias al quitar el fondo en tu equipo',
+        texto: 'El quitafondos del equipo ya vacía también el interior de las letras y los números.'
+      }
+    ]
+  },
+  {
     version: '0.8.1',
     fecha: '2026-12-10',
     resumen: 'Quitar fondo con Nano Banana 3 y deshacer en el estudio de imagen.',

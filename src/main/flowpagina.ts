@@ -233,6 +233,8 @@ async function costoEnPanel(page: Page): Promise<number> {
 
 /** Sube una referencia en el panel del «+» del compositor. El usuario ya confirmó sus derechos. */
 async function subirReferencia(page: Page, ruta: string): Promise<void> {
+  // Un menú o panel que quedó abierto (del pedido o la referencia anterior) tapa el botón de añadir.
+  await cerrarPaneles(page).catch(() => {})
   await page.locator('.base-prompt-box button:has(mat-icon:text-is("add"))').first().click({ timeout: 10_000 })
   const panel = page.locator('.cdk-overlay-pane').filter({ has: page.locator('mat-icon:text-is("upload")') }).last()
   const [selector] = await Promise.all([

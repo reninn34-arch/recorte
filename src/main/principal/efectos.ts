@@ -108,6 +108,7 @@ export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
         throw new Error("Pedido inválido.");
       const cambio = texto(a.cambio, 1500);
       if (!cambio) throw new Error("Escribe qué quieres cambiar en la imagen.");
+      const zonas = Array.isArray(a.zonas) ? a.zonas.slice(0, 5) : [];
       const guias = Array.isArray(a.guias)
         ? a.guias.filter((x): x is string => typeof x === "string").slice(0, 13)
         : [];
@@ -119,6 +120,7 @@ export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
           ...(texto(a.conservar) ? { conservar: texto(a.conservar) } : {}),
           ...(guias.length ? { referencias: guias } : {}),
           ...(a.sinFondo === true ? { fondo_transparente: true } : {}),
+          ...(zonas.length ? { zonas, extraer: a.extraer === true } : {}),
           ...(texto(a.modelo, 80) ? { modelo: texto(a.modelo, 80) } : {}),
         });
       } catch (e) {
@@ -150,6 +152,19 @@ export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
       }
       try {
         return await correr("quitar_fondo", { proyecto, medio });
+      } catch (e) {
+        throw new Error(quitarPrefijo(e));
+      }
+    },
+  );
+  /** «Recortar» y «Poner en la línea de tiempo» del estudio de imagen: sin Flow. */
+  ipcMain.handle(
+    "efectos:imagen-local",
+    async (_e, proyecto: unknown, medio: unknown, accion: unknown, caja: unknown) => {
+      if (typeof proyecto !== "string" || typeof medio !== "string" || (accion !== "recortar" && accion !== "poner"))
+        throw new Error("Pedido inválido.");
+      try {
+        return await correr("editar_imagen_con_flow", { proyecto, medio, cambio: accion, local: accion, caja });
       } catch (e) {
         throw new Error(quitarPrefijo(e));
       }

@@ -6,6 +6,7 @@ import { basename, extname, join } from 'node:path'
 import { aplicarOperaciones, describirTimelineParaAgente, SECCIONES_TIMELINE, validarOperaciones, type OperacionTL, type SeccionTimeline } from '../shared/chat'
 import { indiceTemas, temaDeOp, textoTema, TEMAS_VALIDOS } from '../shared/manualops'
 import type { EstadoUso, OpcionesExport, RenderResultado, TranscripcionResultado } from '../shared/api'
+import { COLORES_ZONA, limpiarZonas, type Zona } from '../shared/editarimagen'
 import { anchoQueCabe, elementosDe, formatoParecido, pedidoDeElemento, pedidoDeFondo } from '../shared/capasimagen'
 import { COSTO_CLIP, ID_SEGURO, MAX_CLIPS_VEO, textoMuestra, VOCES_GEMINI, type Creacion, type PeticionCreacion } from '../shared/creacion'
 import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, esNanoBanana3, MAX_REFERENCIAS_IMAGEN, MODELO_EDITAR_VIDEO, modeloImagenPrecision, modelosImagenActuales, modelosVideoVigentes, PARA_TRANSPARENTE, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
@@ -35,6 +36,17 @@ function tieneContenido(ruta: string): boolean {
   if (r.status !== 0) return true
   const alfa = r.stdout as Buffer
   return alfa.some((a) => a > 8) && alfa.some((a) => a < 250)
+}
+
+/** La imagen con las zonas marcadas, para que Nano Banana sepa cuál es cada una. */
+function guiaDeZonas(ruta: string, zonas: Zona[], carpeta: string): string {
+  const destino = join(carpeta, `guia-${randomBytes(4).toString('hex')}.png`)
+  const cajas = zonas
+    .map((z, i) => `drawbox=x=iw*${z.x}:y=ih*${z.y}:w=iw*${z.w}:h=ih*${z.h}:color=0x${COLORES_ZONA[i].hex.slice(1)}:t=max(4\\,iw/150)`)
+    .join(',')
+  const r = spawnSync(rutaFfmpeg(), ['-v', 'error', '-i', ruta, '-vf', cajas, '-frames:v', '1', destino], { windowsHide: true })
+  if (r.status !== 0 || !existsSync(destino)) throw new Error('No pude marcar las zonas en la imagen.')
+  return destino
 }
 
 /** Las fotos de la biblioteca que se mandan a Flow como referencia: sus rutas, o el motivo por el que no se puede. */
@@ -2026,6 +2038,34 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const m = p.medios?.find((x) => x.id === texto(args.medio))
           if (!m || m.tipo !== 'imagen') return fallo('Ese medio no es una imagen de la biblioteca (ver_proyecto).')
           if (!existsSync(m.ruta)) return fallo('No encuentro el archivo de esa imagen.')
+          // Lo que la ventana «Editar con IA» hace en el equipo, sin Flow (no está en el esquema: un agente ya tiene editar_timeline).
+          if (args.local === 'recortar') {
+            const caja = limpiarZonas([args.caja])[0]
+            if (!caja) return fallo('Marca en la imagen qué parte quieres conservar.')
+            const destino = join(ctx.proyectos.carpeta(p.id), 'flow', `recorte-${randomBytes(4).toString('hex')}.png`)
+            mkdirSync(join(ctx.proyectos.carpeta(p.id), 'flow'), { recursive: true })
+            const r = spawnSync(rutaFfmpeg(), ['-v', 'error', '-i', m.ruta, '-vf', `format=rgba,crop=max(2\\,iw*${caja.w}):max(2\\,ih*${caja.h}):iw*${caja.x}:ih*${caja.y}`, '-frames:v', '1', destino], { windowsHide: true })
+            if (r.status !== 0 || !existsSync(destino)) return fallo('No pude recortar esa imagen.')
+            const agregado = await ctx.agregarRutas(p.id, [destino])
+            ctx.avisarCambio(agregado.project, sesion.cliente)
+            const nuevo = agregado.agregados[0]
+            return nuevo ? ok(`Listo: ${nuevo} = la imagen recortada; la original sigue en ${m.id}.`) : fallo('No pude agregar el recorte.')
+          }
+          if (args.local === 'poner') {
+            const actual = ctx.proyectos.get(p.id)!
+            const tl = timelineDe(actual)
+            const total = duracionTimeline(tl)
+            if (total < 0.2) return fallo('No hay nada en la línea de tiempo todavía: la imagen está en tu biblioteca.')
+            const medios = { principal: actual.source.duration, ...duracionesDeMedios(actual.medios) }
+            const pista = Math.max(0, ...(tl.capas ?? []).map((x) => x.pista ?? 1)) + 1
+            const ancho = anchoQueCabe((m.ancho ?? 0) / (m.alto || 1), actual.source.width / actual.source.height)
+            actual.timeline = anadirCapa(tl, { fuente: m.id, inicio: 0, duracion: Math.min(5, total), x: 0.5, y: 0.5, ancho, pista }, medios).timeline
+            delete actual.timelinePendiente
+            actual.updatedAt = Date.now()
+            ctx.proyectos.save(actual)
+            ctx.avisarCambio(actual, sesion.cliente, true)
+            return ok(`Puesta en la línea de tiempo desde el segundo 0, en la pista ${pista} de Encima.`)
+          }
           const cambio = texto(args.cambio).slice(0, 1500)
           if (!cambio) return fallo('Falta «cambio»: qué hay que cambiar en la imagen.')
           if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Recorte, Ajustes → Google Flow.')
@@ -2038,16 +2078,21 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           if (extra.rutas.length + 1 > MAX_REFERENCIAS_IMAGEN) return fallo(`Flow admite ${MAX_REFERENCIAS_IMAGEN} imágenes en total.`)
           const conservar = texto(args.conservar).slice(0, 600)
           const nativa = args.fondo_transparente === true && esNanoBanana3(modelo)
-          const pedido =
-            `Edita la primera imagen: ${cambio}. Conserva todo lo demás igual (composición, encuadre, personas, luz y colores que no se mencionan)` +
+          const zonas = limpiarZonas(args.zonas)
+          const extraer = args.extraer === true && zonas.length > 0
+          const pedido = extraer
+            ? `De la primera imagen, ${cambio}.${PARA_TRANSPARENTE}`
+            : `Edita la primera imagen: ${cambio}. Conserva todo lo demás igual (composición, encuadre, personas, luz y colores que no se mencionan)` +
             `${conservar ? `, y no toques: ${conservar}` : ''}.${extra.rutas.length ? ' Las demás imágenes son solo de referencia.' : ''}` +
             `${nativa ? PARA_TRANSPARENTE : ''}`
           // El resultado queda en la carpeta del proyecto: la biblioteca apunta a ese archivo, no a una carpeta temporal.
           const tmp = join(ctx.proyectos.carpeta(p.id), 'flow')
           mkdirSync(tmp, { recursive: true })
           try {
-            const formato = m.alto && m.ancho ? (m.alto > m.ancho * 1.15 ? '9:16' : m.ancho > m.alto * 1.15 ? '16:9' : '1:1') : '1:1'
-            const r = await ctx.flow.generar({ tipo: 'imagen', prompt: pedido, formato, modelo, referencias: [m.ruta, ...extra.rutas] }, tmp)
+            const formato = formatoParecido(m.ancho ?? 0, m.alto ?? 0)
+            const guia = zonas.length ? guiaDeZonas(m.ruta, zonas, tmp) : null
+            const marcas = guia ? ' La segunda imagen es una copia de la primera con recuadros de colores que solo señalan las zonas: el resultado no lleva ningún recuadro.' : ''
+            const r = await ctx.flow.generar({ tipo: 'imagen', prompt: pedido + marcas, formato, modelo, referencias: [m.ruta, ...(guia ? [guia] : []), ...extra.rutas] }, tmp)
             const agregado = await ctx.agregarRutas(p.id, [r.archivo])
             ctx.avisarCambio(agregado.project, sesion.cliente)
             const nuevo = (agregado.project.medios ?? []).find((x) => agregado.agregados.includes(x.id))

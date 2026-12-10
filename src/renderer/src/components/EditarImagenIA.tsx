@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { MAX_REFERENCIAS_IMAGEN, modelosImagenActuales, ponerModelosImagen, modeloImagenPrecision, type EstadoFlow } from '../../../shared/flow'
-import { HERRAMIENTAS_IMAGEN, ESTILOS_IMAGEN, pedidoDeImagen, idEditada, type HerramientaImagen } from '../../../shared/editarimagen'
+import { HERRAMIENTAS_IMAGEN, ESTILOS_IMAGEN, pedidoDeImagen, idEditada, COLORES_ZONA, pedidoDeZonas, pedidoDeExtraer, type HerramientaImagen, type Zona } from '../../../shared/editarimagen'
 import { idsDeCapas } from '../../../shared/capasimagen'
 import type { MedioProyecto, Project } from '../../../shared/types'
 import { Icon } from '../Icons'
@@ -31,12 +31,20 @@ function leerHistorial(clave: string, original: string, existentes: string[]): H
   }
 }
 
+const PROPORCIONES = [
+  { nombre: '9:16', r: 9 / 16 },
+  { nombre: '4:5', r: 4 / 5 },
+  { nombre: '1:1', r: 1 },
+  { nombre: '16:9', r: 16 / 9 }
+]
+type Caja = { x: number; y: number; w: number; h: number }
+
 const sinPrefijo = (e: unknown): string => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
 
 /**
  * «Editar con IA»: el estudio de una imagen de la biblioteca. La imagen en grande, las herramientas al lado y una barra
  * de pedido abajo (Nano Banana en Google Flow). Cada resultado es una imagen nueva que se puede seguir editando; la
- * original no se toca. «Quitar fondo» se hace en el equipo y no necesita cuenta.
+ * original no se toca. «Quitar fondo» usa Nano Banana 3 (sin Flow, el del equipo); recortar es siempre en el equipo.
  */
 export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyecto: Project; medio: MedioProyecto; onCerrar: () => void; onAviso: (t: string) => void }) {
   const [herramienta, setHerramienta] = useState<HerramientaImagen>('editar')
@@ -71,6 +79,17 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
     }
   }, [clave, hist])
   const [comparando, setComparando] = useState(false)
+  const [zonas, setZonas] = useState<Zona[]>([])
+  const [caja, setCaja] = useState<Caja | null>(null)
+  const [marca, setMarca] = useState<Caja | null>(null)
+  const inicioMarca = useRef<{ x: number; y: number } | null>(null)
+  const foto = useRef<HTMLImageElement>(null)
+  const [aviso, setAviso] = useState('')
+  // Lo marcado es de la imagen que se ve y de la herramienta en uso.
+  useEffect(() => {
+    setZonas([])
+    setCaja(null)
+  }, [actual, herramienta])
   const [trabajando, setTrabajando] = useState(false)
   const [error, setError] = useState('')
   const [flow, setFlow] = useState<EstadoFlow | null>(null)
@@ -99,6 +118,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
   async function hacer(accion: () => Promise<string>) {
     setTrabajando(true)
     setError('')
+    setAviso('')
     try {
       const r = await accion()
       onAviso(r)
@@ -109,7 +129,8 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
         setCambio('')
         setObjeto('')
         setNuevo('')
-      }
+        setAviso('Guardada en tu biblioteca como imagen nueva.')
+      } else if (/^Puesta/.test(r)) setAviso(r)
     } catch (e) {
       setError(sinPrefijo(e))
     } finally {
@@ -124,12 +145,64 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
       setVersiones((v) => [...v, ...idsDeCapas(r).filter((id) => !v.includes(id))])
       return r
     })
+  const enZonas = herramienta === 'zonas'
+  const enRecortar = herramienta === 'recortar'
+  const listo = capas || (enZonas ? Boolean(pedidoDeZonas(zonas)) : enRecortar ? Boolean(caja) : Boolean(pedido))
+  const necesitaFlow = !enRecortar
   const generar = () => {
-    if (trabajando || sinFlow) return
+    if (trabajando || !listo || (necesitaFlow && sinFlow)) return
     if (capas) return separar()
-    if (!pedido) return
-    void hacer(() => window.recorte.efectosEditarImagen(proyecto.id, actual, { cambio: pedido, conservar, sinFondo, guias: guias.filter((g) => g !== actual), modelo }))
+    if (enRecortar) return void hacer(() => window.recorte.efectosImagenLocal(proyecto.id, actual, 'recortar', caja!))
+    const cambioFinal = enZonas ? pedidoDeZonas(zonas) : pedido
+    void hacer(() => window.recorte.efectosEditarImagen(proyecto.id, actual, { cambio: cambioFinal, conservar, sinFondo, guias: guias.filter((g) => g !== actual), modelo, ...(enZonas ? { zonas } : {}) }))
   }
+  const extraer = () => {
+    if (trabajando || sinFlow || !zonas.length) return
+    void hacer(() => window.recorte.efectosEditarImagen(proyecto.id, actual, { cambio: pedidoDeExtraer(zonas), sinFondo: true, modelo, zonas, extraer: true }))
+  }
+  const ponerEnLinea = () => void hacer(() => window.recorte.efectosImagenLocal(proyecto.id, actual, 'poner'))
+
+  // Marcar con el ratón sobre la imagen (las zonas o la parte que se recorta).
+  const punto = (e: React.PointerEvent) => {
+    const r = foto.current!.getBoundingClientRect()
+    return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }
+  }
+  const cajaDe = (a: { x: number; y: number }, b: { x: number; y: number }): Caja => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) })
+  const marcando = (enZonas || enRecortar) && !trabajando && !comparando
+  const empezar = (e: React.PointerEvent) => {
+    if (!marcando || e.button !== 0 || (enZonas && zonas.length >= COLORES_ZONA.length)) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    inicioMarca.current = punto(e)
+  }
+  const arrastrar = (e: React.PointerEvent) => {
+    if (inicioMarca.current) setMarca(cajaDe(inicioMarca.current, punto(e)))
+  }
+  const soltar = (e: React.PointerEvent) => {
+    if (!inicioMarca.current) return
+    const c = cajaDe(inicioMarca.current, punto(e))
+    inicioMarca.current = null
+    setMarca(null)
+    if (c.w < 0.02 || c.h < 0.02) return
+    if (enRecortar) setCaja(c)
+    else setZonas((v) => [...v, { ...c, accion: 'editar', texto: '', color }])
+  }
+  const proporcion = (r: number) => {
+    const img = foto.current
+    if (!img?.naturalWidth) return
+    const propia = img.naturalWidth / img.naturalHeight
+    const w = Math.min(1, r / propia)
+    const h = Math.min(1, propia / r)
+    setCaja({ x: (1 - w) / 2, y: (1 - h) / 2, w, h })
+  }
+  const cambiarZona = (i: number, c: Partial<Zona>) => setZonas((v) => v.map((z, j) => (j === i ? { ...z, ...c } : z)))
+  const gotero = async (i: number) => {
+    const Ojo = (window as unknown as { EyeDropper?: new () => { open(): Promise<{ sRGBHex: string }> } }).EyeDropper
+    if (!Ojo) return
+    const r = await new Ojo().open().catch(() => null)
+    if (r) cambiarZona(i, { color: r.sRGBHex })
+  }
+  const estiloCaja = (c: Caja) => ({ left: `${c.x * 100}%`, top: `${c.y * 100}%`, width: `${c.w * 100}%`, height: `${c.h * 100}%` })
+
   const quitarFondo = () => void hacer(() => window.recorte.efectosQuitarFondo(proyecto.id, actual))
   const alPulsarEnter = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -140,7 +213,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
   const campo = (valor: string, poner: (v: string) => void, texto: string, enfocar = false) => (
     <input className="ia-campo" value={valor} maxLength={600} placeholder={texto} aria-label={texto} onChange={(e) => poner(e.target.value)} onKeyDown={alPulsarEnter} disabled={trabajando} autoFocus={enfocar} />
   )
-  const alTeclado = (e: React.KeyboardEvent) => {
+  const alTeclado = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && !trabajando) return onCerrar()
     const enCampo = e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)
     if (!(e.ctrlKey || e.metaKey) || enCampo || trabajando) return
@@ -148,11 +221,19 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
     if (k === 'z' && !e.shiftKey) (e.preventDefault(), deshacer())
     else if (k === 'y' || (k === 'z' && e.shiftKey)) (e.preventDefault(), rehacer())
   }
+  // Esc y Ctrl+Z / Ctrl+Y se oyen en toda la ventana: al apagarse un botón, el foco se sale del estudio.
+  const teclas = useRef(alTeclado)
+  teclas.current = alTeclado
+  useEffect(() => {
+    const oir = (e: KeyboardEvent) => teclas.current(e)
+    window.addEventListener('keydown', oir)
+    return () => window.removeEventListener('keydown', oir)
+  }, [])
   const info = HERRAMIENTAS_IMAGEN.find((h) => h.id === herramienta)!
 
   return (
     <div className="ia-fondo" role="dialog" aria-modal="true" aria-labelledby="eim-titulo">
-      <div className="ef-ventana ia-estudio" onKeyDown={alTeclado}>
+      <div className="ef-ventana ia-estudio">
         <header className="ia-cabeza">
           <h2 id="eim-titulo">
             <Icon name="sparkles" size={15} /> Editar con IA
@@ -166,6 +247,9 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
           </button>
           <button className="ia-icono" onClick={() => ir(medio.id)} disabled={trabajando || actual === medio.id} aria-label="Volver a la original" title="Volver a la original">
             <Icon name="image" size={16} />
+          </button>
+          <button className="ia-poner-linea" onClick={ponerEnLinea} disabled={trabajando} title="Pone esta imagen encima del video, desde el principio">
+            <Icon name="plus" size={14} /> A la línea de tiempo
           </button>
           <button className="ia-icono" onClick={onCerrar} disabled={trabajando} aria-label="Cerrar" title="Cerrar (Esc)">
             <Icon name="x" size={16} />
@@ -187,7 +271,18 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
 
         <main className="ia-lienzo">
           <div className={`ia-imagen${trabajando ? ' creando' : ''}`}>
-            <img key={comparando ? medio.id : actual} src={url(comparando ? medio.id : actual)} alt="" draggable={false} />
+            <div className={`ia-marco${marcando ? ' marcando' : ''}`} onPointerDown={empezar} onPointerMove={arrastrar} onPointerUp={soltar}>
+              <img ref={foto} key={comparando ? medio.id : actual} src={url(comparando ? medio.id : actual)} alt="" draggable={false} />
+              {!comparando &&
+                enZonas &&
+                zonas.map((z, i) => (
+                  <span key={i} className="ia-zona" style={{ ...estiloCaja(z), borderColor: COLORES_ZONA[i].hex }}>
+                    <b style={{ background: COLORES_ZONA[i].hex }}>{i + 1}</b>
+                  </span>
+                ))}
+              {!comparando && enRecortar && caja && <span className="ia-corte" style={estiloCaja(caja)} />}
+              {marca && <span className="ia-zona" style={estiloCaja(marca)} />}
+            </div>
           </div>
           {actual !== medio.id && (
             <button className="ia-comparar" onPointerDown={() => setComparando(true)} onPointerUp={() => setComparando(false)} onPointerLeave={() => setComparando(false)}>
@@ -205,7 +300,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
         </aside>
 
         <footer className="ia-pie">
-          {(sinFlow || error) && (
+          {((sinFlow && necesitaFlow) || error) && (
             <p className="ia-aviso" role="alert">
               {error || (sinCuentas ? 'Conecta una cuenta de Google Flow en Ajustes → Google Flow.' : 'En Ajustes → Google Flow confirma que tienes los derechos de lo que mandas a Flow.')}
             </p>
@@ -256,6 +351,43 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
             </div>
           )}
 
+          {enZonas && zonas.length > 0 && (
+            <div className="ia-lista">
+              {zonas.map((z, i) => (
+                <div key={i} className="ia-fila">
+                  <b style={{ background: COLORES_ZONA[i].hex }}>{i + 1}</b>
+                  <select className="ia-campo" value={z.accion} onChange={(e) => cambiarZona(i, { accion: e.target.value as Zona['accion'] })} disabled={trabajando} aria-label={`Qué hacer en la zona ${i + 1}`}>
+                    <option value="editar">Cambiar</option>
+                    <option value="color">Color</option>
+                    <option value="quitar">Borrar</option>
+                  </select>
+                  {campo(z.texto, (v) => cambiarZona(i, { texto: v }), z.accion === 'editar' ? '¿Qué cambia aquí?' : '¿Qué es? (opcional)', i === zonas.length - 1)}
+                  {z.accion === 'color' && (
+                    <>
+                      <input type="color" className="ia-color" value={z.color} onChange={(e) => cambiarZona(i, { color: e.target.value })} disabled={trabajando} aria-label="Color nuevo" />
+                      <button className="ia-icono" onClick={() => void gotero(i)} disabled={trabajando} aria-label="Tomar un color de la pantalla" title="Tomar un color de la pantalla">
+                        <Icon name="gotero" size={15} />
+                      </button>
+                    </>
+                  )}
+                  <button className="ia-icono" onClick={() => setZonas((v) => v.filter((_, j) => j !== i))} disabled={trabajando} aria-label={`Quitar la zona ${i + 1}`} title="Quitar esta zona">
+                    <Icon name="x" size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {enRecortar && (
+            <div className="ia-estilos">
+              {PROPORCIONES.map((p) => (
+                <button key={p.nombre} onClick={() => proporcion(p.r)} disabled={trabajando}>
+                  {p.nombre}
+                </button>
+              ))}
+            </div>
+          )}
+
           {capas && (
             <label className="ia-poner">
               <input type="checkbox" checked={poner} onChange={(e) => setPoner(e.target.checked)} disabled={trabajando} /> Ponerlas en la línea de tiempo, una pista por capa
@@ -282,14 +414,20 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
               </>
             )}
             {herramienta === 'estilo' && campo(cambio, setCambio, info.ayuda)}
+            {(enZonas || enRecortar) && <span className="ia-pista">{enRecortar ? (caja ? 'Enter o la flecha para recortar' : info.ayuda) : zonas.length ? `Aplica ${zonas.length === 1 ? 'el cambio' : `los ${zonas.length} cambios`} con la flecha` : info.ayuda}</span>}
+            {enZonas && (
+              <button className="ia-extraer" onClick={extraer} disabled={trabajando || sinFlow || !zonas.length} title="Deja solo lo marcado, en su sitio y sin fondo">
+                Extraer
+              </button>
+            )}
             <button className={`ia-icono${ajustes ? ' on' : ''}`} onClick={() => setAjustes(!ajustes)} aria-label="Más opciones" aria-expanded={ajustes} title="Más opciones">
               <Icon name="sliders" size={16} />
             </button>
-            <button className="ia-enviar" onClick={generar} disabled={trabajando || sinFlow || (!capas && !pedido)} aria-label={capas ? 'Separar en capas' : 'Crear imagen'} title={capas ? 'Separar en capas (Enter)' : 'Crear imagen (Enter)'}>
+            <button className="ia-enviar" onClick={generar} disabled={trabajando || !listo || (necesitaFlow && sinFlow)} aria-label={capas ? 'Separar en capas' : enRecortar ? 'Recortar' : 'Crear imagen'} title={capas ? 'Separar en capas (Enter)' : enRecortar ? 'Recortar (Enter)' : 'Crear imagen (Enter)'}>
               <Icon name="enviar" size={17} />
             </button>
           </div>
-          <p className="ia-nota">{trabajando ? (capas ? 'Separando las capas… puede tardar un minuto' : 'Creando la imagen…') : 'Cada resultado es una imagen nueva en tu biblioteca y tu historial se guarda: puedes deshacer, rehacer o volver a la original.'}</p>
+          <p className="ia-nota">{trabajando ? (capas ? 'Separando las capas… puede tardar un minuto' : 'Creando la imagen…') : aviso || 'Cada resultado es una imagen nueva en tu biblioteca y tu historial se guarda: puedes deshacer, rehacer o volver a la original.'}</p>
         </footer>
       </div>
     </div>

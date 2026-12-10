@@ -1,4 +1,5 @@
 import {
+  Crop,
   Scan,
   ArrowUp,
   Eye,
@@ -85,6 +86,7 @@ import {
  */
 
 const ICONOS = {
+  recortar: Crop,
   scissors: Scissors,
   folder: Folder,
   palette: Palette,

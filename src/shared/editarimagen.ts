@@ -3,10 +3,12 @@
  * aquí se arma esa orden y se lee qué imagen salió.
  */
 
-export type HerramientaImagen = 'capas' | 'editar' | 'quitar' | 'color' | 'texto' | 'estilo'
+export type HerramientaImagen = 'zonas' | 'recortar' | 'capas' | 'editar' | 'quitar' | 'color' | 'texto' | 'estilo'
 
 export const HERRAMIENTAS_IMAGEN = [
   { id: 'editar', nombre: 'Editar', icono: 'sparkles', ayuda: 'Describe el cambio: «pon luz cálida de atardecer»' },
+  { id: 'zonas', nombre: 'Seleccionar', icono: 'seleccion', ayuda: 'Arrastra sobre la imagen para marcar hasta 5 zonas' },
+  { id: 'recortar', nombre: 'Recortar', icono: 'recortar', ayuda: 'Arrastra sobre la imagen o elige una proporción' },
   { id: 'capas', nombre: 'Capas', icono: 'layers', ayuda: 'Todo (personas, objetos, textos) o di cuáles: «la taza, el título»' },
   { id: 'quitar', nombre: 'Borrar', icono: 'trash', ayuda: '¿Qué quito? «la silla del fondo»' },
   { id: 'color', nombre: 'Color', icono: 'palette', ayuda: '¿Qué cambia de color? «el vestido»' },
@@ -51,4 +53,71 @@ export function pedidoDeImagen(h: HerramientaImagen, c: CamposImagen): string {
 /** El id de la imagen que quedó, del texto que responde la herramienta (la versión sin fondo manda). */
 export function idEditada(respuesta: string): string {
   return respuesta.match(/Sin fondo: ([\w-]+)\./)?.[1] ?? respuesta.match(/Listo: ([\w-]+) = /)?.[1] ?? ''
+}
+
+/** Una parte de la imagen marcada con un recuadro (en fracciones de 0 a 1) y lo que se le hace. */
+export interface Zona {
+  x: number
+  y: number
+  w: number
+  h: number
+  accion: 'editar' | 'color' | 'quitar'
+  texto: string
+  color: string
+}
+
+/** Los recuadros de la guía que se le manda a Nano Banana, en orden: así cada cambio nombra el suyo. */
+export const COLORES_ZONA = [
+  { nombre: 'rojo', hex: '#ff2d2d' },
+  { nombre: 'azul', hex: '#2d7bff' },
+  { nombre: 'verde', hex: '#22c55e' },
+  { nombre: 'amarillo', hex: '#ffd21f' },
+  { nombre: 'morado', hex: '#b04dff' }
+]
+
+const dentro = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0)
+
+export function limpiarZonas(v: unknown): Zona[] {
+  if (!Array.isArray(v)) return []
+  return v
+    .slice(0, COLORES_ZONA.length)
+    .map((z): Zona => {
+      const a = (z ?? {}) as Record<string, unknown>
+      const x = dentro(a.x)
+      const y = dentro(a.y)
+      return {
+        x,
+        y,
+        w: Math.min(dentro(a.w), 1 - x),
+        h: Math.min(dentro(a.h), 1 - y),
+        accion: a.accion === 'color' || a.accion === 'quitar' ? a.accion : 'editar',
+        texto: typeof a.texto === 'string' ? a.texto.trim().slice(0, 300) : '',
+        color: typeof a.color === 'string' && /^#[0-9a-f]{6}$/i.test(a.color) ? a.color : '#c9f26a'
+      }
+    })
+    .filter((z) => z.w > 0.005 && z.h > 0.005)
+}
+
+const donde = (z: Zona, i: number): string => {
+  const pc = (n: number): number => Math.round(n * 100)
+  return `recuadro ${COLORES_ZONA[i].nombre} (del ${pc(z.x)} % al ${pc(z.x + z.w)} % del ancho y del ${pc(z.y)} % al ${pc(z.y + z.h)} % del alto)`
+}
+
+/** Todos los cambios marcados, en una sola orden. '' si a alguna zona de «Cambiar» le falta decir qué. */
+export function pedidoDeZonas(zonas: Zona[]): string {
+  if (!zonas.length || zonas.some((z) => z.accion === 'editar' && !z.texto.trim())) return ''
+  return zonas
+    .map((z, i) => {
+      const cosa = z.texto.trim()
+      if (z.accion === 'quitar') return `borra ${cosa || 'lo que hay'} dentro del ${donde(z, i)} y rellena con el fondo que habría detrás`
+      if (z.accion === 'color') return `cambia el color de ${cosa || 'el elemento principal'} dentro del ${donde(z, i)} al color ${z.color}, con su textura, sombras y luz`
+      return `dentro del ${donde(z, i)}: ${cosa}`
+    })
+    .join('; ')
+}
+
+/** «Extraer»: solo lo marcado, sin fondo y en su sitio. */
+export function pedidoDeExtraer(zonas: Zona[]): string {
+  const cosas = zonas.map((z, i) => `${z.texto.trim() || 'el elemento'} del ${donde(z, i)}`).join(' y ')
+  return `deja solo ${cosas}, sin cambiar su forma, color, tamaño ni posición en el lienzo; todo lo demás queda transparente`
 }
