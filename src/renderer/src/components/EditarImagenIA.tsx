@@ -122,7 +122,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
               <span>{h.nombre}</span>
             </button>
           ))}
-          <button className="ia-separado" onClick={quitarFondo} disabled={trabajando} title="Deja solo el sujeto, sin fondo. Se hace en tu equipo.">
+          <button className="ia-separado" onClick={quitarFondo} disabled={trabajando} title="Deja solo el sujeto, sin fondo, con Nano Banana 3 (tu cuenta de Flow, sin créditos). Si Flow no puede, se hace en tu equipo.">
             <Icon name="scissors" size={18} />
             <span>Quitar fondo</span>
           </button>

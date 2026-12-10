@@ -2053,7 +2053,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             const nuevo = (agregado.project.medios ?? []).find((x) => agregado.agregados.includes(x.id))
             if (!nuevo) return fallo(`Se editó pero no pude agregarla: ${agregado.fallos.join(', ') || 'archivo inválido'}.`)
             let nota = ''
-            if (args.fondo_transparente === true && !(nativa && tienePngAlfa(r.archivo))) {
+            if (args.fondo_transparente === true && !(nativa && tienePngAlfa(r.archivo) && tieneContenido(r.archivo))) {
               try {
                 const sin = await ctx.quitarFondo(p.id, nuevo.id)
                 ctx.avisarCambio(sin.project, sesion.cliente)

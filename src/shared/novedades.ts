@@ -40,6 +40,18 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.8.1',
+    fecha: '2026-12-10',
+    resumen: 'Quitar fondo ahora lo hace Nano Banana 3.',
+    novedades: [
+      {
+        icono: 'image',
+        titulo: 'Quitar fondo con Nano Banana 3',
+        texto: 'En Editar con IA, «Quitar fondo» usa tu cuenta de Flow y quita también el interior de letras y círculos (la A, la O, los aros), que el quitafondos del equipo dejaba con color. Si Flow no puede, se hace en tu equipo como antes.'
+      }
+    ]
+  },
+  {
     version: '0.8.0',
     fecha: '2026-12-10',
     resumen: 'Un estudio para tus imágenes: edítalas con palabras y sepáralas en capas.',
