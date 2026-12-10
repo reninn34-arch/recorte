@@ -1965,7 +1965,9 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           // Transparencia nativa solo con Nano Banana 3; con otro modelo se pide sobre verde y se recorta, como siempre.
           const nativa = args.fondo_transparente === true && tipo === 'imagen' && esNanoBanana3(modelo)
           const recortar = args.para_recortar === true || (args.fondo_transparente === true && !nativa)
-          const tmp = mkdtempSync(join(tmpdir(), 'recorte-flow-'))
+          // El resultado queda en la carpeta del proyecto: la biblioteca apunta a ese archivo, no a una carpeta temporal.
+          const tmp = join(ctx.proyectos.carpeta(p.id), 'flow')
+          mkdirSync(tmp, { recursive: true })
           try {
             const pedido = nativa ? `${prompt}${PARA_TRANSPARENTE}` : recortar ? `${prompt}${PARA_RECORTAR}` : prompt
             // Una imagen para recortar va cuadrada (la pieza entera, con margen); un clip, en el formato del video (Veo no hace 1:1).
@@ -1990,23 +1992,22 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             return ok(`Listo: ${medio.id} = ${medio.tipo} «${medio.nombre}»${r.creditos ? ` (gastó ${r.creditos} créditos de ${r.correo})` : ''}.${recorte} Úsalo con editar_timeline.`)
           } catch (e) {
             return fallo(`Flow no pudo: ${e instanceof Error ? e.message : String(e)}`)
-          } finally {
-            rmSync(tmp, { recursive: true, force: true })
           }
         }
       },
       {
         nombre: 'editar_imagen_con_flow',
         descripcion:
-          'Cambia una imagen de la biblioteca con una orden en palabras. Queda como medio nuevo.',
+          'Cambia una imagen de la biblioteca con una orden en palabras.',
         esquema: {
           type: 'object',
           properties: {
             proyecto: proyectoArg,
-            medio: { type: 'string', description: 'Id de la imagen (ver_proyecto).' },
-            cambio: { type: 'string', description: 'Qué cambiar, con detalle.' },
+            medio: { type: 'string', description: 'Id de la imagen.' },
+            cambio: { type: 'string', description: 'Qué cambiar.' },
             conservar: { type: 'string', description: 'Qué no tocar.' },
-            referencias: { type: 'array', items: { type: 'string' }, description: 'Imágenes guía.' }
+            referencias: { type: 'array', items: { type: 'string' }, description: 'Imágenes guía.' },
+            fondo_transparente: { type: 'boolean' }
           },
           required: ['proyecto', 'medio', 'cambio']
         },
@@ -2019,7 +2020,9 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           if (!cambio) return fallo('Falta «cambio»: qué hay que cambiar en la imagen.')
           if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Recorte, Ajustes → Google Flow.')
           if (!ctx.flow.derechos()) return fallo('Para mandarle una imagen a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
-          const modelo = modeloImagenPrecision()
+          const lista = modelosImagenActuales()
+          const modelo = texto(args.modelo) || modeloImagenPrecision()
+          if (!lista.includes(modelo)) return fallo(`Modelo desconocido. Usa uno de: ${lista.join(', ')}.`)
           const extra = rutasDeReferencias(p, args.referencias)
           if ('error' in extra) return fallo(extra.error)
           if (extra.rutas.length + 1 > MAX_REFERENCIAS_IMAGEN) return fallo(`Flow admite ${MAX_REFERENCIAS_IMAGEN} imágenes en total.`)
@@ -2029,7 +2032,9 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             `Edita la primera imagen: ${cambio}. Conserva todo lo demás igual (composición, encuadre, personas, luz y colores que no se mencionan)` +
             `${conservar ? `, y no toques: ${conservar}` : ''}.${extra.rutas.length ? ' Las demás imágenes son solo de referencia.' : ''}` +
             `${nativa ? PARA_TRANSPARENTE : ''}`
-          const tmp = mkdtempSync(join(tmpdir(), 'recorte-flow-'))
+          // El resultado queda en la carpeta del proyecto: la biblioteca apunta a ese archivo, no a una carpeta temporal.
+          const tmp = join(ctx.proyectos.carpeta(p.id), 'flow')
+          mkdirSync(tmp, { recursive: true })
           try {
             const formato = m.alto && m.ancho ? (m.alto > m.ancho * 1.15 ? '9:16' : m.ancho > m.alto * 1.15 ? '16:9' : '1:1') : '1:1'
             const r = await ctx.flow.generar({ tipo: 'imagen', prompt: pedido, formato, modelo, referencias: [m.ruta, ...extra.rutas] }, tmp)
@@ -2050,8 +2055,6 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             return ok(`Listo: ${nuevo.id} = la imagen editada («${nuevo.nombre}»); la original sigue en ${m.id}.${nota} Úsala con editar_timeline.`)
           } catch (e) {
             return fallo(`Flow no pudo: ${e instanceof Error ? e.message : String(e)}`)
-          } finally {
-            rmSync(tmp, { recursive: true, force: true })
           }
         }
       },
