@@ -92,7 +92,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
                 <div className="ef-movs" style={{ maxHeight: 180, overflowY: 'auto' }}>
                   {otras.map((m) => (
                     <button key={m.id} className={`ef-mov${guias.includes(m.id) ? ' on' : ''}`} onClick={() => alternar(m.id)} disabled={trabajando} title={m.nombre}>
-                      <img src={mediaUrl(proyecto.id, `medio/${m.id}`)} alt={m.nombre} draggable={false} style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 4 }} />
+                      <img src={mediaUrl(proyecto.id, `medio/${m.id}`)} alt={m.nombre} loading="lazy" decoding="async" draggable={false} style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 4 }} />
                     </button>
                   ))}
                 </div>

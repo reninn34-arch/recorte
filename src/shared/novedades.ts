@@ -40,6 +40,28 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.7.6',
+    fecha: '2026-12-09',
+    resumen: 'Nano Banana 3 de Google Flow en Recorte: edita tus imágenes con palabras.',
+    novedades: [
+      {
+        icono: 'image',
+        titulo: 'Editar con IA',
+        texto: 'Clic derecho a una imagen de la biblioteca y «Editar con IA…»: escribes qué cambiar (el color de un vestido, quitar un objeto, el texto de un cartel) y se crea una imagen nueva. La original no se toca. Puedes elegir imágenes de guía y dejarla sin fondo.'
+      },
+      {
+        icono: 'sparkles',
+        titulo: 'Los modelos nuevos de Flow salen solos',
+        texto: 'Recorte lee los modelos de imagen que Flow tiene (como Nano Banana 3) cada vez que generas o lees tus saldos, y los ofrece sin esperar una actualización.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Más control para el agente',
+        texto: 'Un agente conectado por MCP puede crear imágenes con hasta 14 imágenes de referencia para mantener el mismo personaje o producto, y pedir un fondo transparente.'
+      }
+    ]
+  },
+  {
     version: '0.7.5',
     fecha: '2026-12-07',
     resumen: 'El chat ya no pierde tus pedidos ni tu material, y se maneja mejor.',
