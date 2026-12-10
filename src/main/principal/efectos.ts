@@ -126,6 +126,42 @@ export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
       }
     },
   );
+  /** «Quitar fondo» del estudio de imagen: se hace en el equipo. */
+  ipcMain.handle(
+    "efectos:quitar-fondo",
+    async (_e, proyecto: unknown, medio: unknown) => {
+      if (typeof proyecto !== "string" || typeof medio !== "string")
+        throw new Error("Pedido inválido.");
+      try {
+        return await correr("quitar_fondo", { proyecto, medio });
+      } catch (e) {
+        throw new Error(quitarPrefijo(e));
+      }
+    },
+  );
+  /** «Separar en capas» del estudio de imagen. */
+  ipcMain.handle(
+    "efectos:separar-capas",
+    async (_e, proyecto: unknown, medio: unknown, ajustes: unknown) => {
+      const a = (ajustes ?? {}) as Record<string, unknown>;
+      if (typeof proyecto !== "string" || typeof medio !== "string")
+        throw new Error("Pedido inválido.");
+      const elementos = texto(a.elementos)
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean);
+      try {
+        return await correr("separar_en_capas", {
+          proyecto,
+          medio,
+          poner: a.poner === true,
+          ...(elementos.length ? { elementos } : {}),
+        });
+      } catch (e) {
+        throw new Error(quitarPrefijo(e));
+      }
+    },
+  );
   ipcMain.handle(
     "efectos:camara",
     async (_e, proyecto: unknown, medio: unknown, ajustes: unknown) => {

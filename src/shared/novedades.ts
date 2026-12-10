@@ -40,6 +40,28 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.8.0',
+    fecha: '2026-12-10',
+    resumen: 'Un estudio para tus imágenes: edítalas con palabras y sepáralas en capas.',
+    novedades: [
+      {
+        icono: 'image',
+        titulo: 'Separar en capas',
+        texto: 'Una imagen de la biblioteca se separa en capas transparentes (el fondo, las personas, los objetos y los textos), cada una en su sitio, y se apilan en la línea de tiempo para moverlas por separado. Con tu cuenta de Flow, sin gastar créditos. También se lo puedes pedir al agente.'
+      },
+      {
+        icono: 'sparkles',
+        titulo: 'Editar con IA, renovado',
+        texto: 'Imagen grande, herramientas al lado (Editar, Capas, Borrar, Color, Texto, Estilo y Quitar fondo), una barra para escribir lo que quieres y tus versiones para volver atrás.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Las imágenes de Flow vuelven a funcionar',
+        texto: 'Google cambió el selector de proporción de Flow y la generación de imágenes fallaba; ya está arreglado.'
+      }
+    ]
+  },
+  {
     version: '0.7.7',
     fecha: '2026-12-10',
     resumen: 'Exportar es mucho más rápido: la tarjeta gráfica hace todo el video.',

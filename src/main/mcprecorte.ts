@@ -6,6 +6,7 @@ import { basename, extname, join } from 'node:path'
 import { aplicarOperaciones, describirTimelineParaAgente, SECCIONES_TIMELINE, validarOperaciones, type OperacionTL, type SeccionTimeline } from '../shared/chat'
 import { indiceTemas, temaDeOp, textoTema, TEMAS_VALIDOS } from '../shared/manualops'
 import type { EstadoUso, OpcionesExport, RenderResultado, TranscripcionResultado } from '../shared/api'
+import { anchoQueCabe, elementosDe, formatoParecido, pedidoDeElemento, pedidoDeFondo } from '../shared/capasimagen'
 import { COSTO_CLIP, ID_SEGURO, MAX_CLIPS_VEO, textoMuestra, VOCES_GEMINI, type Creacion, type PeticionCreacion } from '../shared/creacion'
 import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, esNanoBanana3, MAX_REFERENCIAS_IMAGEN, MODELO_EDITAR_VIDEO, modeloImagenPrecision, modelosImagenActuales, modelosVideoVigentes, PARA_TRANSPARENTE, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
 import { cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, esIdLetra, LETRAS_LIBRES, movimientoDeTexto, pintaDeTexto, ponerPlantillaTexto, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
@@ -26,6 +27,14 @@ function tienePngAlfa(ruta: string): boolean {
   } catch {
     return false
   }
+}
+
+/** ¿Se ve algo (aunque sea tenue) y hay huecos transparentes en un PNG? Se mira su canal alfa en pequeño. */
+function tieneContenido(ruta: string): boolean {
+  const r = spawnSync(rutaFfmpeg(), ['-v', 'error', '-i', ruta, '-vf', 'alphaextract,scale=96:96', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { windowsHide: true })
+  if (r.status !== 0) return true
+  const alfa = r.stdout as Buffer
+  return alfa.some((a) => a > 8) && alfa.some((a) => a < 250)
 }
 
 /** Las fotos de la biblioteca que se mandan a Flow como referencia: sus rutas, o el motivo por el que no se puede. */
@@ -2057,6 +2066,94 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           } catch (e) {
             return fallo(`Flow no pudo: ${e instanceof Error ? e.message : String(e)}`)
           }
+        }
+      },
+      {
+        nombre: 'separar_en_capas',
+        descripcion:
+          'Separa una imagen en capas PNG transparentes (Nano Banana 3, sin créditos): cada elemento en su sitio y el fondo aparte. ' +
+          '"poner" las apila en Encima de la línea de tiempo. Sin "elementos" separa personas, objetos y textos. Tarda ~1 min.',
+        esquema: {
+          type: 'object',
+          properties: {
+            proyecto: proyectoArg,
+            medio: { type: 'string', description: 'Id de la imagen.' },
+            elementos: { type: 'array', items: { type: 'string' }, description: 'Una capa por elemento.' },
+            poner: { type: 'boolean' },
+            inicio: { type: 'number' },
+            duracion: { type: 'number' }
+          },
+          required: ['proyecto', 'medio']
+        },
+        correr: async (args, sesion) => {
+          const p = buscar(args.proyecto)
+          const m = p.medios?.find((x) => x.id === texto(args.medio))
+          if (!m || m.tipo !== 'imagen') return fallo('Ese medio no es una imagen de la biblioteca (ver_proyecto).')
+          if (!existsSync(m.ruta)) return fallo('No encuentro el archivo de esa imagen.')
+          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Recorte, Ajustes → Google Flow.')
+          if (!ctx.flow.derechos()) return fallo('Para mandarle una imagen a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
+          const modelo = modeloImagenPrecision()
+          if (!esNanoBanana3(modelo)) return fallo('Separar en capas necesita Nano Banana 3: actualiza los saldos en Ajustes → Google Flow.')
+          const elementos = elementosDe(args.elementos)
+          const formato = formatoParecido(m.ancho ?? 0, m.alto ?? 0)
+          const tmp = join(ctx.proyectos.carpeta(p.id), 'flow')
+          mkdirSync(tmp, { recursive: true })
+          const pedidos = [{ nombre: 'fondo', prompt: pedidoDeFondo(elementos) }, ...elementos.map((e) => ({ nombre: e, prompt: pedidoDeElemento(e) }))]
+          const hechas = await Promise.allSettled(
+            // Las imágenes no gastan: si una no sale o no baja, se pide una vez más.
+            pedidos.map(async (q) => {
+              const generar = () => ctx.flow.generar({ tipo: 'imagen', prompt: q.prompt, formato, modelo, referencias: [m.ruta], tope: 0 }, tmp)
+              return { ...q, r: await generar().catch(generar) }
+            })
+          )
+          const rutas: string[] = []
+          const nombres: string[] = []
+          const faltan: string[] = []
+          hechas.forEach((h, i) => {
+            const nombre = pedidos[i].nombre
+            if (h.status === 'rejected') return void faltan.push(`${nombre} (${h.reason instanceof Error ? h.reason.message : String(h.reason)})`)
+            const { r } = h.value
+            if (i > 0 && !tienePngAlfa(r.archivo)) return void faltan.push(`${nombre} (no vino transparente)`)
+            if (i > 0 && !tieneContenido(r.archivo)) return void faltan.push(`${nombre} (no hay en la imagen)`)
+            const limpio = nombre.replace(/\s*\(.*\)/, '').replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 40)
+            const destino = join(tmp, `capa-${limpio}-${randomBytes(3).toString('hex')}${extname(r.archivo)}`)
+            copyFileSync(r.archivo, destino)
+            rutas.push(destino)
+            nombres.push(nombre)
+          })
+          if (!rutas.length) return fallo(`No pude separar nada: ${faltan.join('; ')}.`)
+          const agregado = await ctx.agregarRutas(p.id, rutas)
+          const nuevos = (agregado.project.medios ?? []).filter((x) => agregado.agregados.includes(x.id))
+          if (!nuevos.length) return fallo(`Se separó pero no pude agregar las capas: ${agregado.fallos.join(', ') || 'archivo inválido'}.`)
+          let nota = ''
+          if (args.poner === true) {
+            const actual = ctx.proyectos.get(p.id)!
+            let tl = timelineDe(actual)
+            const total = duracionTimeline(tl)
+            const inicio = typeof args.inicio === 'number' ? Math.max(0, Math.min(args.inicio, Math.max(0, total - 0.2))) : 0
+            const duracion = Math.round(Math.min(typeof args.duracion === 'number' ? Math.max(0.2, args.duracion) : 5, total - inicio) * 1000) / 1000
+            if (duracion < 0.1) {
+              ctx.avisarCambio(agregado.project, sesion.cliente)
+              return ok(`Capas: ${nuevos.map((x) => x.id).join(', ')}.\nSalieron ${nombres.length}: ${nombres.join(', ')}. No las puse en la línea de tiempo porque no hay nada en ella; están en la biblioteca.${faltan.length ? ` Sin capa: ${faltan.join('; ')}.` : ''} La original no se tocó.`)
+            }
+            const cuadro = actual.source.width / actual.source.height
+            const medios = { principal: actual.source.duration, ...duracionesDeMedios(actual.medios) }
+            let pista = 0
+            for (const x of nuevos) {
+              const ancho = anchoQueCabe((x.ancho ?? 0) / (x.alto || 1), cuadro)
+              tl = anadirCapa(tl, { fuente: x.id, inicio, duracion, x: 0.5, y: 0.5, ancho, pista: ++pista }, medios).timeline
+            }
+            actual.timeline = tl
+            delete actual.timelinePendiente
+            actual.updatedAt = Date.now()
+            ctx.proyectos.save(actual)
+            ctx.avisarCambio(actual, sesion.cliente, true)
+            nota = ` Puestas en la línea de tiempo de ${inicio.toFixed(2)} a ${(inicio + duracion).toFixed(2)} s, pistas 1 a ${pista} de Encima.`
+          } else ctx.avisarCambio(agregado.project, sesion.cliente)
+          return ok(
+            `Capas: ${nuevos.map((x) => x.id).join(', ')}.\nSalieron ${nombres.length}: ${nombres.join(', ')}.${nota}` +
+              `${faltan.length ? ` Sin capa: ${faltan.join('; ')}.` : ''} La original no se tocó.`
+          )
         }
       },
       {
