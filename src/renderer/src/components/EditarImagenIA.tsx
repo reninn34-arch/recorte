@@ -212,7 +212,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
   }
   const estiloCaja = (c: Caja) => ({ left: `${c.x * 100}%`, top: `${c.y * 100}%`, width: `${c.w * 100}%`, height: `${c.h * 100}%` })
 
-  const quitarFondo = () => void hacer(() => window.recorte.efectosQuitarFondo(proyecto.id, actual), 'Quitando el fondo… con Nano Banana 3 puede tardar uno o dos minutos; si Flow no puede, se hace en tu equipo')
+  const quitarFondo = () => void hacer(() => window.recorte.efectosQuitarFondo(proyecto.id, actual), 'Quitando el fondo… con tu cuenta de Flow puede tardar uno o dos minutos; si Flow no puede, se hace en tu equipo')
   const alPulsarEnter = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
@@ -272,7 +272,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
               <span>{h.nombre}</span>
             </button>
           ))}
-          <button className="ia-separado" onClick={quitarFondo} disabled={trabajando} title="Deja solo el sujeto, sin fondo, con Nano Banana 3 (tu cuenta de Flow). Si Flow no puede, se hace en tu equipo.">
+          <button className="ia-separado" onClick={quitarFondo} disabled={trabajando} title="Deja solo el sujeto, sin fondo, con el modelo de imagen de tu cuenta de Flow. Si Flow no puede, se hace en tu equipo.">
             <Icon name="scissors" size={18} />
             <span>Quitar fondo</span>
           </button>
