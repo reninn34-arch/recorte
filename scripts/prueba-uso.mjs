@@ -86,6 +86,17 @@ try {
   assert.equal(claudeVigente('antes@ejemplo.com'), true)
   assert.equal(claudeVigente('ahora@ejemplo.com'), false, 'otra cuenta: no vale')
   assert.match(texto, /Voz de Google \[AGOTADO\]/)
+  // Un «sin plan» viejo no gana a una lectura nueva que dice que sí queda (se veía «sin cuota» con 4 % usado).
+  const t0 = 1_800_000_000_000
+  apuntarAgotado('claude', t0 + 3 * 86_400_000, t0)
+  apuntarClaude({ unifiedWindows: { five_hour: { utilization: 0.04, resetsAt: (t0 + 3_600_000) / 1000 } } }, t0 + 60_000)
+  let c = estadoUso({ agentes: ['claude'], voz: false }, t0 + 120_000).servicios.find((x) => x.id === 'claude')
+  assert.equal(c.agotadoHasta, undefined, 'la lectura nueva borra el aviso viejo')
+  assert.notEqual(c.nivel, 'agotado')
+  // Si la lectura nueva sí está llena, sigue sin plan.
+  apuntarClaude({ unifiedWindows: { five_hour: { utilization: 1, resetsAt: (t0 + 3_600_000) / 1000 } } }, t0 + 180_000)
+  c = estadoUso({ agentes: ['claude'], voz: false }, t0 + 200_000).servicios.find((x) => x.id === 'claude')
+  assert.equal(c.nivel, 'agotado')
   console.log('uso de agentes, voz y Flow: se lee, se guarda y avisa antes de hacer ✓')
 } finally {
   rmSync(dir, { recursive: true, force: true })

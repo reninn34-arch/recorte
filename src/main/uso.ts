@@ -231,6 +231,17 @@ export function claudeLeido(): number {
 
 const NIVEL_ALTO = 0.9
 
+/**
+ * «Sin plan hasta tal hora» vale mientras no haya una lectura posterior que diga que sí queda cuota. Si el agente
+ * dice su uso (Claude, Codex) y es más nuevo que el aviso y ninguna ventana vigente está llena, el aviso era viejo.
+ */
+function agotadoVigente(hasta: number | undefined, avisadoEn: number | undefined, ventanas: VentanaUso[], leido: number | undefined, ahora: number): number | undefined {
+  if (!hasta) return undefined
+  const llena = ventanas.some((v) => (!v.renueva || v.renueva > ahora) && v.usado >= 0.999)
+  if (leido && avisadoEn && leido > avisadoEn && ventanas.length && !llena) return undefined
+  return hasta
+}
+
 function nivelDe(ventanas: VentanaUso[], agotadoHasta: number | undefined, ahora: number): ServicioUso['nivel'] {
   if (agotadoHasta && agotadoHasta > ahora) return 'agotado'
   // Una ventana que ya se renovó no cuenta.
@@ -250,13 +261,15 @@ export function estadoUso(op: { agentes: string[]; flow?: { correo: string; cred
   const servicios: ServicioUso[] = []
   for (const id of op.agentes) {
     const agotado = datos.agotados[id]
-    const hasta = agotado?.hasta && agotado.hasta > ahora ? agotado.hasta : undefined
+    const aviso = agotado?.hasta && agotado.hasta > ahora ? agotado.hasta : undefined
+    let hasta = aviso
     if (id === 'claude') {
       // Una lectura de otra cuenta (el usuario cambió de cuenta en Claude Code) no vale: se vuelve a leer.
       const c = claudeVigente() ? datos.claude : undefined
       // Las ventanas que ya se renovaron vuelven a cero.
       const ventanas = (c?.ventanas ?? []).map((v) => (v.renueva && v.renueva <= ahora ? { ...v, usado: 0, renueva: undefined } : v))
       const cuenta = cuentaClaude()
+      hasta = agotadoVigente(aviso, agotado?.leido, ventanas, c?.leido, ahora)
       servicios.push({
         id,
         nombre: NOMBRES[id],
@@ -273,6 +286,7 @@ export function estadoUso(op: { agentes: string[]; flow?: { correo: string; cred
     if (id === 'codex') {
       const c = leerCodex()
       const ventanas = (c?.ventanas ?? []).map((v) => (v.renueva && v.renueva <= ahora ? { ...v, usado: 0, renueva: undefined } : v))
+      hasta = agotadoVigente(aviso, agotado?.leido, ventanas, c?.leido, ahora)
       servicios.push({
         id,
         nombre: NOMBRES[id],
