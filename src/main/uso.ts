@@ -127,7 +127,7 @@ export function leerCodex(carpeta = join(homedir(), '.codex', 'sessions')): { ve
     for (let i = lineas.length - 1; i >= 0; i--) {
       if (!lineas[i].includes('"rate_limits"')) continue
       try {
-        const ev = JSON.parse(lineas[i]) as { payload?: { rate_limits?: Record<string, unknown> } }
+        const ev = JSON.parse(lineas[i]) as { timestamp?: unknown; payload?: { rate_limits?: Record<string, unknown> } }
         const r = ev.payload?.rate_limits
         if (!r) continue
         const ventanas: VentanaUso[] = []
@@ -140,7 +140,9 @@ export function leerCodex(carpeta = join(homedir(), '.codex', 'sessions')): { ve
             ...(typeof v.resets_at === 'number' ? { renueva: v.resets_at * 1000 } : {})
           })
         }
-        if (ventanas.length) return { ventanas, leido: a.t, ...(typeof r.plan_type === 'string' ? { plan: r.plan_type } : {}) }
+        // La hora es la del evento con la cuota, no la del archivo (que cambia con cualquier otra línea que se le añada).
+        const hora = typeof ev.timestamp === 'string' ? Date.parse(ev.timestamp) : NaN
+        if (ventanas.length) return { ventanas, leido: Number.isFinite(hora) ? hora : a.t, ...(typeof r.plan_type === 'string' ? { plan: r.plan_type } : {}) }
       } catch {
         // Línea rota: la anterior.
       }
