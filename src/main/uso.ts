@@ -38,7 +38,12 @@ export function iniciarUso(ruta: string) {
 }
 
 const grabar = () => {
-  if (archivo) guardar(archivo, JSON.stringify(datos, null, 2))
+  // Un fallo al guardar no debe romper lo que lo llamó (un turno del agente ya hecho): el dato sigue en memoria.
+  try {
+    if (archivo) guardar(archivo, JSON.stringify(datos, null, 2))
+  } catch {
+    // Se guarda en la siguiente escritura.
+  }
 }
 
 const NOMBRE_VENTANA: Record<string, string> = { five_hour: '5 horas', seven_day: 'semana', seven_day_opus: 'semana (Opus)', seven_day_sonnet: 'semana (Sonnet)' }
@@ -154,7 +159,11 @@ export function apuntarTurno(agente: string, ahora = Date.now()): void {
 export function actividadDe(agente: string, ahora = Date.now()): { hoy: number; semana: number } {
   const dias = datos.turnos?.[agente] ?? {}
   let semana = 0
-  for (let i = 0; i < 7; i++) semana += dias[diaLocal(ahora - i * 86_400_000)] ?? 0
+  // Días de calendario locales (restar 24 h falla en los cambios de horario).
+  const d = new Date(ahora)
+  for (let i = 0; i < 7; i++) {
+    semana += dias[diaLocal(new Date(d.getFullYear(), d.getMonth(), d.getDate() - i, 12).getTime())] ?? 0
+  }
   return { hoy: dias[diaLocal(ahora)] ?? 0, semana }
 }
 

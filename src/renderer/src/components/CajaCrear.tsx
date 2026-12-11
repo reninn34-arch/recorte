@@ -110,7 +110,7 @@ function Navegador({ filas, vistas }: { filas: FilaOpcion[]; vistas: Record<stri
   if (fila && vistas[fila.id]) {
     return (
       <>
-        <button type="button" className="cc-volver" onClick={() => setAbierta(null)}>
+        <button type="button" className="cc-volver" autoFocus onClick={() => setAbierta(null)}>
           <Icon name="chevron" size={12} /> {fila.titulo}
         </button>
         <div className="cc-vista">{vistas[fila.id]({ volver: () => setAbierta(null) })}</div>
@@ -136,12 +136,14 @@ function Navegador({ filas, vistas }: { filas: FilaOpcion[]; vistas: Record<stri
  * (agentes, voz y Flow). Es el mismo dato de Ajustes → Uso.
  */
 function BotonUso({ agenteId }: { agenteId?: string }) {
-  const { uso, actualizando, actualizar } = useUso(undefined, true)
+  const { uso, haciendo, error, actualizar } = useUso(undefined, true)
   const servicios = uso?.servicios ?? []
   if (!servicios.length) return null
   const agente = servicios.find((s) => s.id === agenteId)
   const apretada = agente ? [...agente.ventanas].sort((x, y) => y.usado - x.usado)[0] : undefined
-  const nivel = agente?.nivel ?? 'sin-datos'
+  // El punto avisa del más apretado de todos los agentes, aunque el elegido vaya bien.
+  const peor = servicios.some((s) => s.nivel === 'agotado') ? 'agotado' : servicios.some((s) => s.nivel === 'alto') ? 'alto' : (agente?.nivel ?? 'sin-datos')
+  const nivel = agente?.nivel === 'agotado' || peor === 'agotado' ? 'agotado' : peor === 'alto' ? 'alto' : (agente?.nivel ?? 'sin-datos')
   const texto = !agente ? 'Uso' : agente.agotadoHasta ? 'Sin plan' : apretada ? `${Math.round(apretada.usado * 100)} %` : agente.actividad?.hoy ? `${agente.actividad.hoy} hoy` : 'Uso'
   return (
     <Menu
@@ -158,8 +160,9 @@ function BotonUso({ agenteId }: { agenteId?: string }) {
         <div className="cc-uso">
           <span className="cc-grupo-nombre">Uso</span>
           {[...servicios].sort((x, y) => Number(y.id === agenteId) - Number(x.id === agenteId)).map((s) => (
-            <Fila key={s.id} s={s} actualizando={actualizando === s.id} onActualizar={() => void actualizar(s.id)} />
+            <Fila key={s.id} s={s} actualizando={haciendo.includes(s.id)} onActualizar={() => void actualizar(s.id)} />
           ))}
+          {error && <p className="cc-nota crear-error" role="status">{error}</p>}
           <p className="cc-nota">Lo que informa cada uno, sin gastar. Los que no lo informan muestran lo que trabajan desde Recorte.</p>
         </div>
       )}
@@ -436,8 +439,9 @@ export function CajaCrear({
   }
 
   // Cuántas opciones se apartan de lo de siempre (imágenes, clips, voz, ir directo): el número de la pastilla «Opciones».
+  const imagenesOk = Boolean(modeloImagen) && (modeloImagen === MODELO_CHATGPT ? conChatGPT : conFlow)
   const opcionesActivas =
-    Number(Boolean(modeloImagen) && (conFlow || conChatGPT)) + Number(conFlow && Boolean(modeloVideo)) + Number(Boolean(voz && vozConectada)) + Number(directo)
+    Number(imagenesOk) + Number(conFlow && Boolean(modeloVideo)) + Number(Boolean(voz && vozConectada)) + Number(directo)
 
   /** Lo corto de una tarea para la pastilla: el modelo, o el agente si no tiene modelo elegido. */
   const corto = (e: EleccionTarea | null): string => {
@@ -558,8 +562,8 @@ export function CajaCrear({
                     id: 'imagenes',
                     icono: 'image' as const,
                     titulo: 'Imágenes',
-                    valor: conFlow || conChatGPT ? (modeloImagen ?? 'Sin imágenes') : 'Sin conectar',
-                    activa: Boolean(modeloImagen) && (conFlow || conChatGPT)
+                    valor: conFlow || conChatGPT ? (modeloImagen ? (imagenesOk ? modeloImagen : `${modeloImagen} (sin conectar)`) : 'Sin imágenes') : 'Sin conectar',
+                    activa: imagenesOk
                   },
                   ...(conFlow
                     ? [

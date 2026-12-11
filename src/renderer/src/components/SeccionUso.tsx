@@ -71,7 +71,8 @@ export function Fila({ s, actualizando, onActualizar }: { s: ServicioUso; actual
 /** El uso de todo, al día: se lee al abrirse y cada 30 s si `cadaTanto`, y `actualizar(id)` lo vuelve a leer en su origen. */
 export function useUso(onAviso?: (texto: string) => void, cadaTanto = false) {
   const [uso, setUso] = useState<EstadoUso | null>(null)
-  const [actualizando, setActualizando] = useState<string | null>(null)
+  const [haciendo, setHaciendo] = useState<string[]>([])
+  const [error, setError] = useState<string | null>(null)
   const leer = () => void window.recorte.usoEstado?.().then(setUso).catch(() => {})
 
   useEffect(() => {
@@ -83,20 +84,22 @@ export function useUso(onAviso?: (texto: string) => void, cadaTanto = false) {
   }, [cadaTanto])
 
   async function actualizar(id: string) {
-    setActualizando(id)
+    setHaciendo((h) => [...h, id])
+    setError(null)
     try {
       setUso(await window.recorte.usoActualizar(id))
     } catch {
+      setError('No pude leer el uso ahora.')
       onAviso?.('No pude leer el uso ahora.')
     } finally {
-      setActualizando(null)
+      setHaciendo((h) => h.filter((x) => x !== id))
     }
   }
-  return { uso, actualizando, actualizar, leer }
+  return { uso, haciendo, error, actualizar, leer }
 }
 
 export function SeccionUso({ onAviso }: { onAviso: (texto: string) => void }) {
-  const { uso, actualizando, actualizar, leer } = useUso(onAviso)
+  const { uso, haciendo, actualizar, leer } = useUso(onAviso)
 
   if (!uso?.servicios.length) return null
   return (
@@ -109,7 +112,7 @@ export function SeccionUso({ onAviso }: { onAviso: (texto: string) => void }) {
       </div>
       <div className="op-tarjeta">
         {uso.servicios.map((s) => (
-          <Fila key={s.id} s={s} actualizando={actualizando === s.id} onActualizar={() => void actualizar(s.id)} />
+          <Fila key={s.id} s={s} actualizando={haciendo.includes(s.id)} onActualizar={() => void actualizar(s.id)} />
         ))}
       </div>
       <p className="op-nota">
