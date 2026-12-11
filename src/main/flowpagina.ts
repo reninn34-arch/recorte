@@ -477,6 +477,35 @@ function conExtension(ruta: string, tipo: PedidoFlow['tipo']): string {
   return final
 }
 
+/**
+ * Abre el menú de la tarjeta (clic derecho) y elige «download». Con varios pedidos a la vez puede haber un menú de Flow
+ * abierto (el de la cuenta, «Se restablece el…») que tapa el clic: antes de cada intento se cierran los paneles y,
+ * si aun así algo tapa la tarjeta, el clic derecho se manda a la tarjeta misma.
+ */
+async function abrirMenuYBajar(page: Page, tarjeta: Locator): Promise<void> {
+  const descargar = () => page.getByRole('menuitem').filter({ has: page.locator('mat-icon:text-is("download")') }).first()
+  let ultimo: unknown = null
+  for (let intento = 0; intento < 4; intento++) {
+    await cerrarPaneles(page).catch(() => {})
+    try {
+      await tarjeta.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {})
+      if (intento < 2) await tarjeta.click({ button: 'right', timeout: 6000 })
+      else {
+        await tarjeta.evaluate((d) => {
+          const r = d.getBoundingClientRect()
+          d.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }))
+        })
+      }
+      await descargar().click({ timeout: 6000 })
+      return
+    } catch (e) {
+      ultimo = e
+      await page.waitForTimeout(600)
+    }
+  }
+  throw new Error(`No pude abrir el menú de descarga de Flow: ${ultimo instanceof Error ? ultimo.message.split('\n')[0] : String(ultimo)}`)
+}
+
 /** Baja lo de la tarjeta con la opción «download» de su menú. */
 async function bajar(page: Page, b: Browser, tarjeta: Locator, carpeta: string, tipo: PedidoFlow['tipo']): Promise<string> {
   mkdirSync(carpeta, { recursive: true })
@@ -493,8 +522,12 @@ async function bajar(page: Page, b: Browser, tarjeta: Locator, carpeta: string, 
       if (e.state === 'canceled') mal(new Error('Edge canceló la descarga.'))
     })
   })
-  await tarjeta.click({ button: 'right', timeout: 15_000 })
-  await page.getByRole('menuitem').filter({ has: page.locator('mat-icon:text-is("download")') }).first().click({ timeout: 10_000 })
+  try {
+    await abrirMenuYBajar(page, tarjeta)
+  } catch (e) {
+    await cdp.detach().catch(() => {})
+    throw e
+  }
   try {
     const ruta = await Promise.race([
       bajado,

@@ -68,6 +68,7 @@ const api: RecorteApi = {
   efectosImagenLocal: (proyecto, medio, accion, caja) => ipcRenderer.invoke('efectos:imagen-local', proyecto, medio, accion, caja),
   efectosQuitarFondo: (proyecto, medio) => ipcRenderer.invoke('efectos:quitar-fondo', proyecto, medio),
   efectosSepararCapas: (proyecto, medio, ajustes) => ipcRenderer.invoke('efectos:separar-capas', proyecto, medio, ajustes),
+  efectosTomas: (proyecto, medio, ajustes) => ipcRenderer.invoke('efectos:tomas', proyecto, medio, ajustes),
   efectosCamara: (proyecto, medio, ajustes) => ipcRenderer.invoke('efectos:camara', proyecto, medio, ajustes),
   efectosGenerarVistas: () => ipcRenderer.invoke('efectos:generar-vistas'),
   flowGenerar: (destino, pedido) => ipcRenderer.invoke('flow:generar', destino, pedido),

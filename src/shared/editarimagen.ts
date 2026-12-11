@@ -3,13 +3,14 @@
  * aquí se arma esa orden y se lee qué imagen salió.
  */
 
-export type HerramientaImagen = 'zonas' | 'recortar' | 'capas' | 'editar' | 'quitar' | 'color' | 'texto' | 'estilo'
+export type HerramientaImagen = 'zonas' | 'recortar' | 'capas' | 'tomas' | 'editar' | 'quitar' | 'color' | 'texto' | 'estilo'
 
 export const HERRAMIENTAS_IMAGEN = [
   { id: 'editar', nombre: 'Editar', icono: 'sparkles', ayuda: 'Describe el cambio: «pon luz cálida de atardecer»' },
   { id: 'zonas', nombre: 'Seleccionar', icono: 'seleccion', ayuda: 'Arrastra sobre la imagen para marcar hasta 5 zonas' },
   { id: 'recortar', nombre: 'Recortar', icono: 'recortar', ayuda: 'Arrastra sobre la imagen o elige una proporción' },
   { id: 'capas', nombre: 'Capas', icono: 'layers', ayuda: 'Todo (personas, objetos, textos) o di cuáles: «la taza, el título»' },
+  { id: 'tomas', nombre: 'Tomas', icono: 'film', ayuda: 'Planos de cámara de la misma escena: déjalo vacío o di cuáles («cenital, primer plano»)' },
   { id: 'quitar', nombre: 'Borrar', icono: 'trash', ayuda: '¿Qué quito? «la silla del fondo»' },
   { id: 'color', nombre: 'Color', icono: 'palette', ayuda: '¿Qué cambia de color? «el vestido»' },
   { id: 'texto', nombre: 'Texto', icono: 'type', ayuda: 'Texto que dice ahora' },

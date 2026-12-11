@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { MAX_REFERENCIAS_IMAGEN, modelosImagenActuales, ponerModelosImagen, modeloImagenPrecision, type EstadoFlow } from '../../../shared/flow'
 import { HERRAMIENTAS_IMAGEN, ESTILOS_IMAGEN, pedidoDeImagen, idEditada, COLORES_ZONA, pedidoDeZonas, pedidoDeExtraer, type HerramientaImagen, type Zona } from '../../../shared/editarimagen'
 import { idsDeCapas } from '../../../shared/capasimagen'
+import { MAX_TOMAS, PLANOS_TOMA, idsDeTomas } from '../../../shared/tomasimagen'
 import type { MedioProyecto, Project } from '../../../shared/types'
 import { Icon } from '../Icons'
 import { mediaUrl } from '../media'
@@ -54,6 +55,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
   const [color, setColor] = useState('#c9f26a')
   const [estilo, setEstilo] = useState('')
   const [elementos, setElementos] = useState('')
+  const [planos, setPlanos] = useState('')
   const [poner, setPoner] = useState(true)
   const [conservar, setConservar] = useState('')
   const [sinFondo, setSinFondo] = useState(false)
@@ -149,13 +151,29 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
       setVersiones((v) => [...v, ...idsDeCapas(r).filter((id) => !v.includes(id))])
       return r
     })
+  const tomas = herramienta === 'tomas'
+  const sacarTomas = () =>
+    void hacer(async () => {
+      const r = await window.recorte.efectosTomas(proyecto.id, actual, { planos })
+      setVersiones((v) => [...v, ...idsDeTomas(r).filter((id) => !v.includes(id))])
+      return r
+    }, 'Sacando las tomas… puede tardar un minuto')
+  // Cada plano elegido se suma o se quita del campo, que además se puede escribir a mano.
+  const alternarPlano = (nombre: string) =>
+    setPlanos((t) => {
+      const lista = t.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean)
+      return (lista.some((x) => x.toLowerCase() === nombre.toLowerCase()) ? lista.filter((x) => x.toLowerCase() !== nombre.toLowerCase()) : [...lista, nombre]).join(', ')
+    })
+  const cuantosPlanos = planos.split(/[,;\n]/).filter((x) => x.trim()).length
+  const planoElegido = (nombre: string) => planos.split(/[,;\n]/).some((x) => x.trim().toLowerCase() === nombre.toLowerCase())
   const enZonas = herramienta === 'zonas'
   const enRecortar = herramienta === 'recortar'
-  const listo = capas || (enZonas ? Boolean(pedidoDeZonas(zonas)) : enRecortar ? Boolean(caja) : Boolean(pedido))
+  const listo = capas || (tomas && cuantosPlanos <= MAX_TOMAS) || (enZonas ? Boolean(pedidoDeZonas(zonas)) : enRecortar ? Boolean(caja) : Boolean(pedido))
   const necesitaFlow = !enRecortar
   const generar = () => {
     if (trabajando || !listo || (necesitaFlow && sinFlow)) return
     if (capas) return separar()
+    if (tomas) return sacarTomas()
     if (enRecortar) return void hacer(() => window.recorte.efectosImagenLocal(proyecto.id, actual, 'recortar', caja!), 'Procesando la imagen…')
     const cambioFinal = enZonas ? pedidoDeZonas(zonas) : pedido
     void hacer(() => window.recorte.efectosEditarImagen(proyecto.id, actual, { cambio: cambioFinal, conservar, sinFondo, guias: guias.filter((g) => g !== actual), modelo, ...(enZonas ? { zonas } : {}) }), notaDeCreacion(modelo))
@@ -397,6 +415,16 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
             </div>
           )}
 
+          {tomas && (
+            <div className="ia-estilos">
+              {PLANOS_TOMA.map((p) => (
+                <button key={p.id} className={planoElegido(p.nombre) ? 'on' : ''} onClick={() => alternarPlano(p.nombre)} disabled={trabajando || (cuantosPlanos >= MAX_TOMAS && !planoElegido(p.nombre))} aria-pressed={planoElegido(p.nombre)}>
+                  {p.nombre}
+                </button>
+              ))}
+            </div>
+          )}
+
           {capas && (
             <label className="ia-poner">
               <input type="checkbox" checked={poner} onChange={(e) => setPoner(e.target.checked)} disabled={trabajando} /> Ponerlas en la línea de tiempo, una pista por capa
@@ -405,6 +433,8 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
 
           <div className="ia-barra" key={herramienta}>
             {capas && campo(elementos, setElementos, info.ayuda, true)}
+            {tomas && campo(planos, setPlanos, info.ayuda, true)}
+            {tomas && cuantosPlanos > MAX_TOMAS && <span className="ia-pista">Máximo {MAX_TOMAS} planos</span>}
             {herramienta === 'editar' && (
               <textarea className="ia-campo" rows={2} maxLength={1500} value={cambio} onChange={(e) => setCambio(e.target.value)} onKeyDown={alPulsarEnter} disabled={trabajando} placeholder={info.ayuda} aria-label={info.ayuda} autoFocus />
             )}
@@ -432,11 +462,11 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
             <button className={`ia-icono${ajustes ? ' on' : ''}`} onClick={() => setAjustes(!ajustes)} aria-label="Más opciones" aria-expanded={ajustes} title="Más opciones">
               <Icon name="sliders" size={16} />
             </button>
-            <button className="ia-enviar" onClick={generar} disabled={trabajando || !listo || (necesitaFlow && sinFlow)} aria-label={capas ? 'Separar en capas' : enRecortar ? 'Recortar' : 'Crear imagen'} title={capas ? 'Separar en capas (Enter)' : enRecortar ? 'Recortar (Enter)' : 'Crear imagen (Enter)'}>
+            <button className="ia-enviar" onClick={generar} disabled={trabajando || !listo || (necesitaFlow && sinFlow)} aria-label={capas ? 'Separar en capas' : tomas ? 'Sacar tomas' : enRecortar ? 'Recortar' : 'Crear imagen'} title={capas ? 'Separar en capas (Enter)' : tomas ? 'Sacar tomas (Enter)' : enRecortar ? 'Recortar (Enter)' : 'Crear imagen (Enter)'}>
               <Icon name="enviar" size={17} />
             </button>
           </div>
-          <p className="ia-nota">{trabajando ? (nota || (capas ? 'Separando las capas… puede tardar un minuto' : 'Procesando la imagen…')) : aviso || 'Cada resultado es una imagen nueva en tu biblioteca y tu historial se guarda: puedes deshacer, rehacer o volver a la original.'}</p>
+          <p className="ia-nota">{trabajando ? (nota || (capas ? 'Separando las capas… puede tardar un minuto' : tomas ? 'Sacando las tomas… puede tardar un minuto' : 'Procesando la imagen…')) : aviso || 'Cada resultado es una imagen nueva en tu biblioteca y tu historial se guarda: puedes deshacer, rehacer o volver a la original.'}</p>
         </footer>
       </div>
     </div>
