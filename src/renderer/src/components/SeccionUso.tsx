@@ -115,6 +115,7 @@ export function SeccionUso({ onAviso }: { onAviso: (texto: string) => void }) {
           <Fila key={s.id} s={s} actualizando={haciendo.includes(s.id)} onActualizar={() => void actualizar(s.id)} />
         ))}
       </div>
+      {uso.aviso && <p className="op-nota uso-agotado">{uso.aviso}</p>}
       <p className="op-nota">
         Lo que informa cada uno, sin gastar: Claude lo cuenta en cada turno y Codex lo guarda en sus sesiones. Los que no informan (Gemini CLI, Kimi, OpenCode, Antigravity) muestran lo que trabajan desde Recorte. Si a un agente
         le queda poco o la voz se acabó por hoy, Recorte te avisa en el plan antes de hacer el video.

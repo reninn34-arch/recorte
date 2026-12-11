@@ -37,12 +37,16 @@ export function iniciarUso(ruta: string) {
   }
 }
 
+/** Si la última escritura de uso.json falló (el dato sigue en memoria y se reintenta en la siguiente). */
+let falloGuardado = false
+
 const grabar = () => {
-  // Un fallo al guardar no debe romper lo que lo llamó (un turno del agente ya hecho): el dato sigue en memoria.
+  // Un fallo al guardar no debe romper lo que lo llamó (un turno del agente ya hecho): se avisa en el panel de uso.
   try {
     if (archivo) guardar(archivo, JSON.stringify(datos, null, 2))
+    falloGuardado = false
   } catch {
-    // Se guarda en la siguiente escritura.
+    falloGuardado = true
   }
 }
 
@@ -318,7 +322,7 @@ export function estadoUso(op: { agentes: string[]; flow?: { correo: string; cred
       actualizable: true
     })
   }
-  return { servicios }
+  return { servicios, ...(falloGuardado ? { aviso: 'No pude guardar el uso en el disco: se ve bien ahora, pero puede perderse si cierras Recorte.' } : {}) }
 }
 
 const fecha = (ms: number) =>

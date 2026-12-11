@@ -30,7 +30,12 @@ const leerClaude = (): Promise<void> => {
 /** Vuelve a leer el uso de uno: Claude con una consulta mínima, Flow sus créditos. */
 const usoActualizar = async (id: string): Promise<EstadoUso> => {
   if (id === 'claude') await leerClaude()
-  else if (id === 'flow') await leerSaldosFlow()
+  else if (id === 'flow') {
+    const antes = Math.max(0, ...estadoFlow().cuentas.map((c) => c.leido ?? 0))
+    const e = await leerSaldosFlow()
+    // Si ninguna cuenta se leyó de nuevo, se avisa en vez de dejar el saldo viejo como si fuera nuevo.
+    if (e.cuentas.length && Math.max(0, ...e.cuentas.map((c) => c.leido ?? 0)) <= antes) throw new Error('No pude leer los créditos de Flow ahora.')
+  }
   return usoAhora()
 }
 // Claude no dice su uso hasta que trabaja: al abrir Recorte (y cada hora, si en ese rato el agente no trabajó, que

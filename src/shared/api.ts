@@ -306,6 +306,8 @@ export interface ServicioUso {
 
 export interface EstadoUso {
   servicios: ServicioUso[]
+  /** Un aviso que no frena nada (p. ej. no se pudo guardar el uso en el disco). */
+  aviso?: string
 }
 
 /** El servidor MCP de Recorte (para que un agente de fuera maneje la app). */
