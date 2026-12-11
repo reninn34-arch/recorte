@@ -116,6 +116,8 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
   const url = (id: string) => mediaUrl(proyecto.id, `medio/${id}`)
   const alternar = (id: string) => setGuias((g) => (g.includes(id) ? g.filter((x) => x !== id) : g.length + 1 < MAX_REFERENCIAS_IMAGEN ? [...g, id] : g))
 
+  const notaDeCreacion = (m: string) => `Creando la imagen… con ${m || 'Nano Banana 3'} puede tardar uno o dos minutos`
+
   async function hacer(accion: () => Promise<string>, textoNota = '') {
     setNota(textoNota)
     setTrabajando(true)
@@ -156,11 +158,11 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
     if (capas) return separar()
     if (enRecortar) return void hacer(() => window.recorte.efectosImagenLocal(proyecto.id, actual, 'recortar', caja!), 'Procesando la imagen…')
     const cambioFinal = enZonas ? pedidoDeZonas(zonas) : pedido
-    void hacer(() => window.recorte.efectosEditarImagen(proyecto.id, actual, { cambio: cambioFinal, conservar, sinFondo, guias: guias.filter((g) => g !== actual), modelo, ...(enZonas ? { zonas } : {}) }))
+    void hacer(() => window.recorte.efectosEditarImagen(proyecto.id, actual, { cambio: cambioFinal, conservar, sinFondo, guias: guias.filter((g) => g !== actual), modelo, ...(enZonas ? { zonas } : {}) }), notaDeCreacion(modelo))
   }
   const extraer = () => {
     if (trabajando || sinFlow || !zonas.length) return
-    void hacer(() => window.recorte.efectosEditarImagen(proyecto.id, actual, { cambio: pedidoDeExtraer(zonas), sinFondo: true, modelo, zonas, extraer: true }))
+    void hacer(() => window.recorte.efectosEditarImagen(proyecto.id, actual, { cambio: pedidoDeExtraer(zonas), sinFondo: true, modelo, zonas, extraer: true }), notaDeCreacion(modelo))
   }
   // Antes de poner la imagen se guarda la línea de tiempo que se ve ahora: el guardado normal espera 700 ms y se perderían los últimos cambios.
   const ponerEnLinea = () =>
@@ -210,7 +212,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
   }
   const estiloCaja = (c: Caja) => ({ left: `${c.x * 100}%`, top: `${c.y * 100}%`, width: `${c.w * 100}%`, height: `${c.h * 100}%` })
 
-  const quitarFondo = () => void hacer(() => window.recorte.efectosQuitarFondo(proyecto.id, actual))
+  const quitarFondo = () => void hacer(() => window.recorte.efectosQuitarFondo(proyecto.id, actual), 'Quitando el fondo… con Nano Banana 3 puede tardar uno o dos minutos; si Flow no puede, se hace en tu equipo')
   const alPulsarEnter = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
@@ -434,7 +436,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
               <Icon name="enviar" size={17} />
             </button>
           </div>
-          <p className="ia-nota">{trabajando ? (nota || (capas ? 'Separando las capas… puede tardar un minuto' : `Creando la imagen… con ${modelo || 'Nano Banana 3'} puede tardar uno o dos minutos`)) : aviso || 'Cada resultado es una imagen nueva en tu biblioteca y tu historial se guarda: puedes deshacer, rehacer o volver a la original.'}</p>
+          <p className="ia-nota">{trabajando ? (nota || (capas ? 'Separando las capas… puede tardar un minuto' : 'Procesando la imagen…')) : aviso || 'Cada resultado es una imagen nueva en tu biblioteca y tu historial se guarda: puedes deshacer, rehacer o volver a la original.'}</p>
         </footer>
       </div>
     </div>
