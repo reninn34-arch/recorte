@@ -341,6 +341,9 @@ function guardarModelos(vistos: string[]): void {
 }
 modelosVistos.alVer = guardarModelos
 
+/** Si ya hay una lectura de saldos en curso (otra llamada la hizo). */
+export const leyendoSaldosFlow = (): boolean => leyendo
+
 /** Lee el saldo de cada cuenta libre (sin generar nada). */
 export async function leerSaldosFlow(): Promise<EstadoFlow> {
   if (leyendo) return estadoFlow()

@@ -162,7 +162,8 @@ function BotonUso({ agenteId }: { agenteId?: string }) {
           {[...servicios].sort((x, y) => Number(y.id === agenteId) - Number(x.id === agenteId)).map((s) => (
             <Fila key={s.id} s={s} actualizando={haciendo.includes(s.id)} onActualizar={() => void actualizar(s.id)} />
           ))}
-          {(error || uso?.aviso) && <p className="cc-nota crear-error" role="status">{error ?? uso?.aviso}</p>}
+          {error && <p className="cc-nota crear-error" role="status">{error}</p>}
+          {uso?.aviso && <p className="cc-nota crear-error" role="status">{uso.aviso}</p>}
           <p className="cc-nota">Lo que informa cada uno, sin gastar. Los que no lo informan muestran lo que trabajan desde Recorte.</p>
         </div>
       )}
