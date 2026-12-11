@@ -76,14 +76,14 @@ export function apuntarClaude(info: unknown, ahora = Date.now(), cuenta: string 
 }
 
 /** Busca el `rate_limit_event` en lo que imprimió Claude Code (stream-json) y lo apunta. */
-export function apuntarClaudeDeSalida(salida: string): boolean {
+export function apuntarClaudeDeSalida(salida: string, ahora = Date.now()): boolean {
   let visto = false
   for (const l of salida.split(/\r?\n/)) {
     if (!l.includes('rate_limit_event')) continue
     try {
       const ev = JSON.parse(l) as { type?: string; rate_limit_info?: unknown }
       if (ev.type === 'rate_limit_event') {
-        apuntarClaude(ev.rate_limit_info)
+        apuntarClaude(ev.rate_limit_info, ahora)
         visto = true
       }
     } catch {

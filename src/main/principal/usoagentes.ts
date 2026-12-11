@@ -23,8 +23,11 @@ export const usoAhora = async (): Promise<EstadoUso> => {
 let leyendoClaude: Promise<void> | null = null
 const leerClaude = (): Promise<void> => {
   if (!leyendoClaude && resolverBinario('claude')) {
+    // La lectura se fecha al lanzar la consulta (no al procesarla): así nunca parece más nueva de lo que es frente a un
+    // «sin plan» anotado mientras tanto.
+    const inicio = Date.now()
     leyendoClaude = correr('claude -p "Responde solo: ok" --model haiku --output-format stream-json --verbose', 90_000, 2_000_000)
-      .then((r) => void apuntarClaudeDeSalida(r.salida))
+      .then((r) => void apuntarClaudeDeSalida(r.salida, inicio))
       .finally(() => (leyendoClaude = null))
   }
   return leyendoClaude ?? Promise.resolve()

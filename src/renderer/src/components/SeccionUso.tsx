@@ -87,6 +87,14 @@ export function useUso(onAviso?: (texto: string) => void, cadaTanto = false) {
     return () => clearInterval(reloj)
   }, [cadaTanto])
 
+  // Mientras el proceso principal lee algo de fondo, se vuelve a mirar hasta que termine (aunque no se mire cada 30 s).
+  const leyendoFondo = Boolean(uso?.leyendo?.length)
+  useEffect(() => {
+    if (!leyendoFondo) return
+    const reloj = setInterval(leer, 3_000)
+    return () => clearInterval(reloj)
+  }, [leyendoFondo])
+
   async function actualizar(id: string) {
     setHaciendo((h) => [...h, id])
     setError(null)
