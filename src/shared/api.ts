@@ -298,12 +298,16 @@ export interface ServicioUso {
   /** Se quedó sin cuota hasta entonces (ms). */
   agotadoHasta?: number
   nivel: 'ok' | 'alto' | 'agotado' | 'sin-datos'
+  /** Cuántos turnos trabajó desde Recorte (hoy y en 7 días): para los que no informan su uso. */
+  actividad?: { hoy: number; semana: number }
   /** Se puede volver a leer con «Actualizar» (Claude: una consulta mínima; Flow: abre sus páginas). */
   actualizable?: boolean
 }
 
 export interface EstadoUso {
   servicios: ServicioUso[]
+  /** Un aviso que no frena nada (p. ej. no se pudo guardar el uso en el disco). */
+  aviso?: string
 }
 
 /** El servidor MCP de Recorte (para que un agente de fuera maneje la app). */

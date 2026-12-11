@@ -2,7 +2,7 @@ import { ipcMain } from 'electron'
 import type { EstadoUso } from '../../shared/api'
 import { correr, estadoAgentes } from '../agentes'
 import { resolverBinario } from '../binarios'
-import { estadoFlow, leerSaldosFlow } from '../flow'
+import { estadoFlow, leerSaldosFlow, ultimaLecturaSinSaldo } from '../flow'
 import { apuntarClaudeDeSalida, claudeLeido, claudeVigente, estadoUso } from '../uso'
 import { estadoVozGoogle } from '../vozgoogle'
 import { ajustes } from './estado'
@@ -30,7 +30,11 @@ const leerClaude = (): Promise<void> => {
 /** Vuelve a leer el uso de uno: Claude con una consulta mínima, Flow sus créditos. */
 const usoActualizar = async (id: string): Promise<EstadoUso> => {
   if (id === 'claude') await leerClaude()
-  else if (id === 'flow') await leerSaldosFlow()
+  else if (id === 'flow') {
+    await leerSaldosFlow()
+    // Si esa lectura (la propia o la que ya estaba en curso) no consiguió ningún saldo, se avisa en vez de dejar el viejo como nuevo.
+    if (ultimaLecturaSinSaldo()) throw new Error('No pude leer los créditos de Flow ahora.')
+  }
   return usoAhora()
 }
 // Claude no dice su uso hasta que trabaja: al abrir Recorte (y cada hora, si en ese rato el agente no trabajó, que

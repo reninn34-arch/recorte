@@ -29,6 +29,7 @@ import { ejecutar } from './crear'
 import { probeVideo } from './ffmpeg'
 import { extraerJson, falloDeAgente, Parado, rechazoPorPolitica } from './ia'
 import { agenteConHerramientas, SesionPerdida, turnoAgente } from './turnoagente'
+import { apuntarTurno } from './uso'
 import { mediosDisponibles } from './mediosagente'
 import { buscarPython, rutaScriptPython, transcribirArchivo } from './transcribir'
 import { marcaArmado, pintarConKit, recetaConTextos, recetaSinTextos } from './armareditor'
@@ -581,6 +582,7 @@ async function turnoConSesion(
       if (e instanceof Parado) throw e
       throw new Error(falloDeAgente(cmd.orden, e instanceof Error ? e.message : String(e)))
     })
+    apuntarTurno('antigravity')
     turno = { respuesta }
   } else {
     const retomar = cmd.conSesion && sesion?.agente === cmd.agente ? sesion.id : undefined

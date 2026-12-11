@@ -12,9 +12,10 @@ import {
 import { avisoRetiro, MODELO_CHATGPT, modeloImagenBase, modelosImagenActuales, modelosVideoVigentes, ponerModelosImagen } from '../../../shared/flow'
 import { favorito } from '../../../shared/gustos'
 import type { Agentes } from '../hooks/agentes'
-import { Icon } from '../Icons'
+import { Icon, type IconName } from '../Icons'
 import { ElegirModelo, nombreModelo } from './ElegirModelo'
 import { LogoAgente, LogoProveedor } from './Logos'
+import { Fila, useUso } from './SeccionUso'
 
 /**
  * La caja de «Crear con IA»: la petición y, en una fila, todo lo que decide el video. Cada
@@ -29,7 +30,8 @@ function Menu({
   children,
   ancho,
   redondo,
-  titulo
+  titulo,
+  alDerecha
 }: {
   etiqueta: React.ReactNode
   activo?: boolean
@@ -38,6 +40,8 @@ function Menu({
   /** Un botón redondo solo con icono (el «+»), sin la flecha de desplegar. */
   redondo?: boolean
   titulo?: string
+  /** El panel se abre hacia la izquierda (para un botón junto al borde derecho). */
+  alDerecha?: boolean
 }) {
   const [abierto, setAbierto] = useState(false)
   const caja = useRef<HTMLDivElement | null>(null)
@@ -66,7 +70,7 @@ function Menu({
         </button>
       )}
       {abierto && (
-        <div className="cc-panel" style={ancho ? { width: ancho } : undefined}>
+        <div className={`cc-panel ${alDerecha ? 'cc-panel-der' : ''}`} style={ancho ? { width: ancho } : undefined}>
           {children(() => setAbierto(false))}
         </div>
       )}
@@ -81,6 +85,89 @@ function Opcion({ elegida, onClick, children, nota }: { elegida: boolean; onClic
       {nota && <span className="cc-opcion-nota">{nota}</span>}
       {elegida && <Icon name="check" size={13} />}
     </button>
+  )
+}
+
+type Ayudas = { volver: () => void }
+interface FilaOpcion {
+  id: string
+  icono: IconName
+  titulo: string
+  valor: string
+  /** Se aparta de lo de siempre (se resalta el valor). */
+  activa?: boolean
+  /** Pide atención (falta confirmar algo). */
+  aviso?: boolean
+}
+
+/**
+ * El menú «Opciones»: una lista corta (cada fila con su valor actual) y, al elegir una, su detalle con una flecha para
+ * volver. Así la caja muestra pocos botones y todo sigue a un clic.
+ */
+function Navegador({ filas, vistas }: { filas: FilaOpcion[]; vistas: Record<string, (a: Ayudas) => React.ReactNode> }) {
+  const [abierta, setAbierta] = useState<string | null>(null)
+  const fila = filas.find((f) => f.id === abierta)
+  if (fila && vistas[fila.id]) {
+    return (
+      <>
+        <button type="button" className="cc-volver" autoFocus onClick={() => setAbierta(null)}>
+          <Icon name="chevron" size={12} /> {fila.titulo}
+        </button>
+        <div className="cc-vista">{vistas[fila.id]({ volver: () => setAbierta(null) })}</div>
+      </>
+    )
+  }
+  return (
+    <>
+      {filas.map((f) => (
+        <button key={f.id} type="button" className="cc-opcion cc-fila-op" onClick={() => setAbierta(f.id)}>
+          <Icon name={f.icono} size={14} />
+          <span className="cc-opcion-texto">{f.titulo}</span>
+          <span className={`cc-opcion-valor ${f.activa ? 'is-on' : ''} ${f.aviso ? 'is-aviso' : ''}`}>{f.valor}</span>
+          <Icon name="chevron" size={12} />
+        </button>
+      ))}
+    </>
+  )
+}
+
+/**
+ * El uso, dentro de la caja: el agente que hará el video con lo más apretado de sus límites, y al abrirlo el de todos
+ * (agentes, voz y Flow). Es el mismo dato de Ajustes → Uso.
+ */
+function BotonUso({ agenteId }: { agenteId?: string }) {
+  const { uso, haciendo, error, actualizar } = useUso(undefined, true)
+  const servicios = uso?.servicios ?? []
+  if (!servicios.length) return null
+  const agente = servicios.find((s) => s.id === agenteId)
+  const apretada = agente ? [...agente.ventanas].sort((x, y) => y.usado - x.usado)[0] : undefined
+  // El punto avisa del más apretado de todos los agentes, aunque el elegido vaya bien.
+  const peor = servicios.some((s) => s.nivel === 'agotado') ? 'agotado' : servicios.some((s) => s.nivel === 'alto') ? 'alto' : (agente?.nivel ?? 'sin-datos')
+  const nivel = agente?.nivel === 'agotado' || peor === 'agotado' ? 'agotado' : peor === 'alto' ? 'alto' : (agente?.nivel ?? 'sin-datos')
+  const texto = !agente ? 'Uso' : agente.agotadoHasta ? 'Sin plan' : apretada ? `${Math.round(apretada.usado * 100)} %` : agente.actividad?.hoy ? `${agente.actividad.hoy} hoy` : 'Uso'
+  return (
+    <Menu
+      alDerecha
+      ancho={380}
+      activo={nivel === 'alto' || nivel === 'agotado'}
+      etiqueta={
+        <>
+          <span className={`cc-uso-punto is-${nivel}`} aria-hidden /> {texto}
+        </>
+      }
+    >
+      {() => (
+        <div className="cc-uso">
+          <span className="cc-grupo-nombre">Uso</span>
+          {[...servicios].sort((x, y) => Number(y.id === agenteId) - Number(x.id === agenteId)).map((s) => (
+            <Fila key={s.id} s={s} actualizando={haciendo.includes(s.id)} onActualizar={() => void actualizar(s.id)} />
+          ))}
+          {error && <p className="cc-nota crear-error" role="status">{error}</p>}
+          {uso?.aviso && <p className="cc-nota crear-error" role="status">{uso.aviso}</p>}
+          <p className="cc-nota">Lo que informa cada uno, sin gastar. Los que no lo informan muestran lo que trabajan desde Recorte.</p>
+        </div>
+      )}
+    </Menu>
   )
 }
 
@@ -352,6 +439,11 @@ export function CajaCrear({
     })
   }
 
+  // Cuántas opciones se apartan de lo de siempre (imágenes, clips, voz, ir directo): el número de la pastilla «Opciones».
+  const imagenesOk = Boolean(modeloImagen) && (modeloImagen === MODELO_CHATGPT ? conChatGPT : conFlow)
+  const opcionesActivas =
+    Number(imagenesOk) + Number(conFlow && Boolean(modeloVideo)) + Number(Boolean(voz && vozConectada)) + Number(directo)
+
   /** Lo corto de una tarea para la pastilla: el modelo, o el agente si no tiene modelo elegido. */
   const corto = (e: EleccionTarea | null): string => {
     if (!e) return (activo?.nombre ?? agentes.apiActivo?.nombre ?? 'tu agente').replace(/ Code| CLI| · Google/g, '')
@@ -454,154 +546,183 @@ export function CajaCrear({
             </Menu>
           )}
 
-          {!chat && (
-          <div className="cc-segmento" role="radiogroup" aria-label="Formato">
-            {(['vertical', 'horizontal'] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                className={formato === f ? 'is-on' : ''}
-                onClick={() => ((tocado.current = true), setFormato(f))}
-                title={f === 'vertical' ? 'Vertical, para TikTok, Reels y Shorts' : 'Horizontal, para YouTube'}
-              >
-                {f === 'vertical' ? '9:16' : '16:9'}
-              </button>
-            ))}
-          </div>
-          )}
-
-
-          {conFlow || conChatGPT ? (
-            <>
-              <Menu activo={Boolean(modeloImagen)} etiqueta={<><Icon name="image" size={13} /> {modeloImagen ?? 'Sin imágenes'}</>} ancho={280}>
-                {(cerrar) => (
-                  <>
-                    <Opcion elegida={!modeloImagen} onClick={() => (setModeloImagen(null), cerrar())} nota="solo texto y formas">
-                      Sin imágenes
-                    </Opcion>
-                    {conFlow && <span className="cc-grupo-nombre">Google Flow</span>}
-                    {conFlow &&
-                      modelosImg.map((m) => (
-                        <Opcion key={m} elegida={modeloImagen === m} onClick={() => (setModeloImagen(m), cerrar())} nota="gratis">
+          <Menu
+            ancho={340}
+            activo={opcionesActivas > 0}
+            etiqueta={
+              <>
+                <Icon name="sliders" size={13} /> Opciones{opcionesActivas > 0 && <b className="cc-cuenta">{opcionesActivas}</b>}
+              </>
+            }
+          >
+            {() => (
+              <Navegador
+                filas={[
+                  ...(!chat ? [{ id: 'formato', icono: 'pantalla' as const, titulo: 'Formato', valor: formato === 'vertical' ? '9:16 vertical' : '16:9 horizontal' }] : []),
+                  {
+                    id: 'imagenes',
+                    icono: 'image' as const,
+                    titulo: 'Imágenes',
+                    valor: conFlow || conChatGPT ? (modeloImagen ? (imagenesOk ? modeloImagen : `${modeloImagen} (sin conectar)`) : 'Sin imágenes') : 'Sin conectar',
+                    activa: imagenesOk
+                  },
+                  ...(conFlow
+                    ? [
+                        {
+                          id: 'clips',
+                          icono: 'film' as const,
+                          titulo: 'Clips de Flow',
+                          valor: modeloVideo ? modeloVideo.replace('Veo 3.1 - ', 'Veo ').replace(' Flash', '') : 'Sin clips',
+                          activa: Boolean(modeloVideo)
+                        }
+                      ]
+                    : []),
+                  ...(conFlow && hayFotos
+                    ? [{ id: 'derechos', icono: 'candado-abierto' as const, titulo: 'Derechos de tus fotos', valor: derechos ? 'Confirmados' : 'Sin confirmar', aviso: !derechos }]
+                    : []),
+                  ...(enAgente
+                    ? [
+                        { id: 'voz', icono: 'music' as const, titulo: 'Voz', valor: voz && vozConectada ? voz : 'Sin voz', activa: Boolean(voz && vozConectada) },
+                        { id: 'modo', icono: directo ? ('play' as const) : ('check' as const), titulo: 'Antes de empezar', valor: directo ? 'Hazlo directo' : 'Pregúntame antes' }
+                      ]
+                    : [])
+                ]}
+                vistas={{
+                  formato: ({ volver }) => (
+                    <>
+                      {(['vertical', 'horizontal'] as const).map((f) => (
+                        <Opcion
+                          key={f}
+                          elegida={formato === f}
+                          onClick={() => ((tocado.current = true), setFormato(f), volver())}
+                          nota={f === 'vertical' ? 'TikTok, Reels y Shorts' : 'YouTube'}
+                        >
+                          {f === 'vertical' ? '9:16 vertical' : '16:9 horizontal'}
+                        </Opcion>
+                      ))}
+                    </>
+                  ),
+                  imagenes: ({ volver }) =>
+                    conFlow || conChatGPT ? (
+                      <>
+                        <Opcion elegida={!modeloImagen} onClick={() => (setModeloImagen(null), volver())} nota="solo texto y formas">
+                          Sin imágenes
+                        </Opcion>
+                        {conFlow && <span className="cc-grupo-nombre">Google Flow</span>}
+                        {conFlow &&
+                          modelosImg.map((m) => (
+                            <Opcion key={m} elegida={modeloImagen === m} onClick={() => (setModeloImagen(m), volver())} nota="gratis">
+                              {m}
+                            </Opcion>
+                          ))}
+                        <span className="cc-grupo-nombre">ChatGPT</span>
+                        {conChatGPT ? (
+                          <Opcion elegida={modeloImagen === MODELO_CHATGPT} onClick={() => (setModeloImagen(MODELO_CHATGPT), volver())} nota="con tu plan de ChatGPT">
+                            {MODELO_CHATGPT}
+                          </Opcion>
+                        ) : (
+                          <p className="cc-nota">Conecta «ChatGPT (Codex)» en Ajustes → Agentes para hacer imágenes con tu cuenta de ChatGPT.</p>
+                        )}
+                        <p className="cc-nota">
+                          {modeloImagen === MODELO_CHATGPT
+                            ? 'ChatGPT hace las imágenes que el agente necesite, una a la vez, con el modelo de imágenes de tu plan.'
+                            : 'El agente pide las imágenes que necesite y Flow las hace con tus cuentas. Puede usar tus fotos de referencia.'}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="cc-nota">Conecta Google Flow en Ajustes para generar imágenes y clips.</p>
+                    ),
+                  clips: ({ volver }) => (
+                    <>
+                      <Opcion elegida={!modeloVideo} onClick={() => (setModeloVideo(null), volver())} nota="no gasta créditos">
+                        Sin clips
+                      </Opcion>
+                      {modelosVideoVigentes().map((m) => (
+                        <Opcion
+                          key={m}
+                          elegida={modeloVideo === m}
+                          onClick={() => (setModeloVideo(m), volver())}
+                          nota={`${COSTO_CLIP[m] ?? '?'} puntos por clip${avisoRetiro(m) ? ` · ${avisoRetiro(m)}` : ''}`}
+                        >
                           {m}
                         </Opcion>
                       ))}
-                    <span className="cc-grupo-nombre">ChatGPT</span>
-                    {conChatGPT ? (
-                      <Opcion elegida={modeloImagen === MODELO_CHATGPT} onClick={() => (setModeloImagen(MODELO_CHATGPT), cerrar())} nota="con tu plan de ChatGPT">
-                        {MODELO_CHATGPT}
-                      </Opcion>
-                    ) : (
-                      <p className="cc-nota">Conecta «ChatGPT (Codex)» en Ajustes → Agentes para hacer imágenes con tu cuenta de ChatGPT.</p>
-                    )}
-                    <p className="cc-nota">
-                      {modeloImagen === MODELO_CHATGPT
-                        ? 'ChatGPT hace las imágenes que el agente necesite, una a la vez, con el modelo de imágenes de tu plan.'
-                        : 'El agente pide las imágenes que necesite y Flow las hace con tus cuentas. Puede usar tus fotos de referencia.'}
-                    </p>
-                  </>
-                )}
-              </Menu>
-              {conFlow && (
-              <Menu activo={Boolean(modeloVideo)} etiqueta={<><Icon name="film" size={13} /> {modeloVideo ? modeloVideo.replace('Veo 3.1 - ', 'Veo ').replace(' Flash', '') : 'Sin clips'}</>} ancho={280}>
-                {(cerrar) => (
-                  <>
-                    <Opcion elegida={!modeloVideo} onClick={() => (setModeloVideo(null), cerrar())} nota="no gasta créditos">
-                      Sin clips
-                    </Opcion>
-                    {modelosVideoVigentes().map((m) => (
-                      <Opcion
-                        key={m}
-                        elegida={modeloVideo === m}
-                        onClick={() => (setModeloVideo(m), cerrar())}
-                        nota={`${COSTO_CLIP[m] ?? '?'} puntos por clip${avisoRetiro(m) ? ` · ${avisoRetiro(m)}` : ''}`}
-                      >
-                        {m}
-                      </Opcion>
-                    ))}
-                    <p className="cc-nota">El agente pide hasta 3 clips para los momentos clave. Gastan puntos de Flow (se lee el costo exacto antes de generar y no pasa del tope).</p>
-                  </>
-                )}
-              </Menu>
-              )}
-              {conFlow && hayFotos && (
-                <button
-                  type="button"
-                  className={`cc-pastilla ${derechos ? 'is-on' : 'is-aviso'}`}
-                  title="Para que Flow use tus fotos como referencia, confirma que tienes sus derechos"
-                  onClick={async () => {
-                    const e = await window.recorte.flowAjustes({ derechos: !derechos })
-                    setDerechos(e.derechos)
-                  }}
-                >
-                  {derechos ? <><Icon name="check" size={12} /> Derechos confirmados</> : 'Confirmar derechos'}
-                </button>
-              )}
-            </>
-          ) : (
-            <span className="cc-pastilla is-apagada" title="Conecta Google Flow en Ajustes para imágenes y clips generados">
-              Imágenes y clips: conecta Google Flow
-            </span>
-          )}
-
-          {enAgente && (
-            <Menu ancho={300} activo={Boolean(voz && vozConectada)} etiqueta={<><Icon name="music" size={13} /> {voz && vozConectada ? `Voz ${voz}` : 'Sin voz'}</>}>
-              {(cerrar) => (
-                <>
-                  <Opcion elegida={!voz || !vozConectada} onClick={() => ((vozTocada.current = true), setVoz(null), cerrar())} nota="solo música e imagen">
-                    Sin voz
-                  </Opcion>
-                  {vozConectada ? (
-                    <>
-                      <span className="cc-grupo-nombre">Voces de Gemini</span>
-                      <div className="cc-voces">
-                        {VOCES_GEMINI.map((v) => (
-                          <div key={v.id} className="cc-voz-fila">
-                            <Opcion elegida={voz === v.id} onClick={() => ((vozTocada.current = true), setVoz(v.id), void window.recorte.vozGuardar({ vozGemini: v.id }), cerrar())} nota={v.descripcion}>
-                              {v.id}
-                            </Opcion>
-                            <button
-                              type="button"
-                              className={`cc-oir ${oyendo === v.id ? 'is-sonando' : ''}`}
-                              onClick={() => void oir(v.id)}
-                              disabled={cargandoMuestra !== null && cargandoMuestra !== v.id}
-                              title={oyendo === v.id ? 'Parar' : `Oír a ${v.id}`}
-                              aria-label={oyendo === v.id ? 'Parar' : `Oír a ${v.id}`}
-                            >
-                              {cargandoMuestra === v.id ? <span className="cc-oir-cargando" /> : <Icon name={oyendo === v.id ? 'pause' : 'play'} size={12} />}
-                            </button>
-                          </div>
-                        ))}
-                        {errorMuestra && <p className="cc-nota crear-error">{errorMuestra}</p>}
-                      </div>
-                      <p className="cc-nota">El agente escribe lo que dice y Recorte lo narra con esta voz, frase por frase.</p>
+                      <p className="cc-nota">El agente pide hasta 3 clips para los momentos clave. Gastan puntos de Flow (se lee el costo exacto antes de generar y no pasa del tope).</p>
                     </>
-                  ) : (
-                    <p className="cc-nota">
-                      Para narrar con voz, conecta tu cuenta de Google o tu clave de AI Studio en Ajustes → Voz. Después eliges aquí la voz.
-                    </p>
-                  )}
-                </>
-              )}
-            </Menu>
-          )}
-          {enAgente && (
-            <Menu ancho={300} etiqueta={<><Icon name={directo ? 'play' : 'check'} size={13} /> {directo ? 'Hazlo directo' : 'Pregúntame antes'}</>}>
-              {(cerrar) => (
-                <>
-                  <Opcion elegida={!directo} onClick={() => (setDirecto(false), void window.recorte.preferenciasGuardar({ crearDirecto: false }), cerrar())} nota="ves el plan y dices «Hazlo»">
-                    Pregúntame antes
-                  </Opcion>
-                  <Opcion elegida={directo} onClick={() => (setDirecto(true), void window.recorte.preferenciasGuardar({ crearDirecto: true }), cerrar())} nota="empieza si no tiene dudas">
-                    Hazlo directo
-                  </Opcion>
-                  <p className="cc-nota">En los dos casos ves sus pasos en el chat y puedes pararlo cuando quieras.</p>
-                </>
-              )}
-            </Menu>
-          )}
+                  ),
+                  derechos: ({ volver }) => (
+                    <>
+                      <Opcion
+                        elegida={derechos}
+                        onClick={async () => {
+                          const e = await window.recorte.flowAjustes({ derechos: !derechos })
+                          setDerechos(e.derechos)
+                          volver()
+                        }}
+                        nota={derechos ? 'toca para quitarlo' : undefined}
+                      >
+                        Tengo los derechos de mis fotos
+                      </Opcion>
+                      <p className="cc-nota">Para que Flow use tus fotos como referencia, confirma que tienes sus derechos.</p>
+                    </>
+                  ),
+                  voz: ({ volver }) => (
+                    <>
+                      <Opcion elegida={!voz || !vozConectada} onClick={() => ((vozTocada.current = true), setVoz(null), volver())} nota="solo música e imagen">
+                        Sin voz
+                      </Opcion>
+                      {vozConectada ? (
+                        <>
+                          <span className="cc-grupo-nombre">Voces de Gemini</span>
+                          <div className="cc-voces">
+                            {VOCES_GEMINI.map((v) => (
+                              <div key={v.id} className="cc-voz-fila">
+                                <Opcion
+                                  elegida={voz === v.id}
+                                  onClick={() => ((vozTocada.current = true), setVoz(v.id), void window.recorte.vozGuardar({ vozGemini: v.id }), volver())}
+                                  nota={v.descripcion}
+                                >
+                                  {v.id}
+                                </Opcion>
+                                <button
+                                  type="button"
+                                  className={`cc-oir ${oyendo === v.id ? 'is-sonando' : ''}`}
+                                  onClick={() => void oir(v.id)}
+                                  disabled={cargandoMuestra !== null && cargandoMuestra !== v.id}
+                                  title={oyendo === v.id ? 'Parar' : `Oír a ${v.id}`}
+                                  aria-label={oyendo === v.id ? 'Parar' : `Oír a ${v.id}`}
+                                >
+                                  {cargandoMuestra === v.id ? <span className="cc-oir-cargando" /> : <Icon name={oyendo === v.id ? 'pause' : 'play'} size={12} />}
+                                </button>
+                              </div>
+                            ))}
+                            {errorMuestra && <p className="cc-nota crear-error">{errorMuestra}</p>}
+                          </div>
+                          <p className="cc-nota">El agente escribe lo que dice y Recorte lo narra con esta voz, frase por frase.</p>
+                        </>
+                      ) : (
+                        <p className="cc-nota">Para narrar con voz, conecta tu cuenta de Google o tu clave de AI Studio en Ajustes → Voz. Después eliges aquí la voz.</p>
+                      )}
+                    </>
+                  ),
+                  modo: ({ volver }) => (
+                    <>
+                      <Opcion elegida={!directo} onClick={() => (setDirecto(false), void window.recorte.preferenciasGuardar({ crearDirecto: false }), volver())} nota="ves el plan y dices «Hazlo»">
+                        Pregúntame antes
+                      </Opcion>
+                      <Opcion elegida={directo} onClick={() => (setDirecto(true), void window.recorte.preferenciasGuardar({ crearDirecto: true }), volver())} nota="empieza si no tiene dudas">
+                        Hazlo directo
+                      </Opcion>
+                      <p className="cc-nota">En los dos casos ves sus pasos en el chat y puedes pararlo cuando quieras.</p>
+                    </>
+                  )
+                }}
+              />
+            )}
+          </Menu>
 
           <span className="tl-flex" />
+          <BotonUso agenteId={tVideo?.agente ?? activo?.id} />
           {chat?.ocupado ? (
             <button type="button" className="cc-enviar is-parar" onClick={chat.onParar} title="Parar al agente: deja de gastar al instante (Esc)" aria-label="Parar">
               <span className="chat-cuadro" />

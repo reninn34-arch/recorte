@@ -10,13 +10,13 @@ import { LogoAgente } from './Logos'
 
 const LOGO: Record<string, string> = { voz: 'gemini', flow: 'gemini' }
 
-function hace(t?: number): string {
+export function hace(t?: number): string {
   if (!t) return ''
   const min = Math.round((Date.now() - t) / 60_000)
   return min < 1 ? 'leído ahora' : min < 60 ? `leído hace ${min} min` : min < 48 * 60 ? `leído hace ${Math.round(min / 60)} h` : `leído hace ${Math.round(min / 1440)} días`
 }
 
-function cuando(ms: number): string {
+export function cuando(ms: number): string {
   const d = new Date(ms)
   const hoy = new Date()
   const hora = d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })
@@ -29,7 +29,7 @@ function cuando(ms: number): string {
 
 const PUNTO: Record<ServicioUso['nivel'], string> = { ok: 'ok', alto: 'aviso', agotado: 'error', 'sin-datos': 'medio' }
 
-function Fila({ s, actualizando, onActualizar }: { s: ServicioUso; actualizando: boolean; onActualizar: () => void }) {
+export function Fila({ s, actualizando, onActualizar }: { s: ServicioUso; actualizando: boolean; onActualizar: () => void }) {
   return (
     <div className="op-fila uso-fila">
       <LogoAgente id={(LOGO[s.id] ?? s.id) as Parameters<typeof LogoAgente>[0]['id']} size={36} />
@@ -49,8 +49,13 @@ function Fila({ s, actualizando, onActualizar }: { s: ServicioUso; actualizando:
           </div>
         ))}
         {s.agotadoHasta && <span className="uso-agotado">Sin cuota hasta {cuando(s.agotadoHasta)}.</span>}
+        {s.actividad && !s.ventanas.length && (
+          <span>
+            Desde Recorte: {s.actividad.hoy} {s.actividad.hoy === 1 ? 'turno' : 'turnos'} hoy · {s.actividad.semana} en 7 días
+          </span>
+        )}
         {(s.nota || s.leido) && <span>{[s.nota, hace(s.leido)].filter(Boolean).join(' · ')}</span>}
-        {!s.ventanas.length && !s.nota && !s.agotadoHasta && <span>Todavía sin datos: se ven al usarlo.</span>}
+        {!s.ventanas.length && !s.nota && !s.agotadoHasta && !s.actividad && <span>Todavía sin datos: se ven al usarlo.</span>}
       </div>
       {s.actualizable && (
         <div className="op-fila-lado">
@@ -63,41 +68,56 @@ function Fila({ s, actualizando, onActualizar }: { s: ServicioUso; actualizando:
   )
 }
 
-export function SeccionUso({ onAviso }: { onAviso: (texto: string) => void }) {
+/** El uso de todo, al día: se lee al abrirse y cada 30 s si `cadaTanto`, y `actualizar(id)` lo vuelve a leer en su origen. */
+export function useUso(onAviso?: (texto: string) => void, cadaTanto = false) {
   const [uso, setUso] = useState<EstadoUso | null>(null)
-  const [actualizando, setActualizando] = useState<string | null>(null)
+  const [haciendo, setHaciendo] = useState<string[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const leer = () => void window.recorte.usoEstado?.().then(setUso).catch(() => {})
 
   useEffect(() => {
-    void window.recorte.usoEstado().then(setUso).catch(() => setUso(null))
-  }, [])
+    leer()
+    if (!cadaTanto) return
+    // Cambia mientras el agente trabaja: se vuelve a mirar cada 30 s.
+    const reloj = setInterval(leer, 30_000)
+    return () => clearInterval(reloj)
+  }, [cadaTanto])
 
   async function actualizar(id: string) {
-    setActualizando(id)
+    setHaciendo((h) => [...h, id])
+    setError(null)
     try {
       setUso(await window.recorte.usoActualizar(id))
     } catch {
-      onAviso('No pude leer el uso ahora.')
+      setError('No pude leer el uso ahora.')
+      onAviso?.('No pude leer el uso ahora.')
     } finally {
-      setActualizando(null)
+      setHaciendo((h) => h.filter((x) => x !== id))
     }
   }
+  return { uso, haciendo, error, actualizar, leer }
+}
+
+export function SeccionUso({ onAviso }: { onAviso: (texto: string) => void }) {
+  const { uso, haciendo, actualizar, leer } = useUso(onAviso)
 
   if (!uso?.servicios.length) return null
   return (
     <section className="op-seccion">
       <div className="op-titulo">
         <h3>Uso</h3>
-        <button className="btn small ghost" onClick={() => void window.recorte.usoEstado().then(setUso)} title="Volver a mirar">
+        <button className="btn small ghost" onClick={leer} title="Volver a mirar">
           <Icon name="repetir" size={14} />
         </button>
       </div>
       <div className="op-tarjeta">
         {uso.servicios.map((s) => (
-          <Fila key={s.id} s={s} actualizando={actualizando === s.id} onActualizar={() => void actualizar(s.id)} />
+          <Fila key={s.id} s={s} actualizando={haciendo.includes(s.id)} onActualizar={() => void actualizar(s.id)} />
         ))}
       </div>
+      {uso.aviso && <p className="op-nota uso-agotado">{uso.aviso}</p>}
       <p className="op-nota">
-        Lo que informa cada uno, sin gastar: Claude lo cuenta en cada turno y Codex lo guarda en sus sesiones. Si a un agente
+        Lo que informa cada uno, sin gastar: Claude lo cuenta en cada turno y Codex lo guarda en sus sesiones. Los que no informan (Gemini CLI, Kimi, OpenCode, Antigravity) muestran lo que trabajan desde Recorte. Si a un agente
         le queda poco o la voz se acabó por hoy, Recorte te avisa en el plan antes de hacer el video.
       </p>
     </section>

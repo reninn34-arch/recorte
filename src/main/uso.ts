@@ -20,6 +20,8 @@ interface Datos {
   /** Hasta cuándo se quedó sin plan cada agente (ms), si lo dijo. */
   agotados: Record<string, { hasta?: number; leido: number }>
   voz?: { dia: string; frases: number; agotadaHasta?: number }
+  /** Cuántas veces trabajó cada agente desde Recorte, por día local (los últimos 14): lo único que se sabe de los que no informan su uso. */
+  turnos?: Record<string, Record<string, number>>
 }
 
 let archivo = ''
@@ -29,14 +31,23 @@ export function iniciarUso(ruta: string) {
   archivo = ruta
   try {
     const leido = JSON.parse(readFileSync(ruta, 'utf8')) as Partial<Datos>
-    datos = { agotados: leido.agotados ?? {}, ...(leido.claude ? { claude: leido.claude } : {}), ...(leido.voz ? { voz: leido.voz } : {}) }
+    datos = { agotados: leido.agotados ?? {}, ...(leido.claude ? { claude: leido.claude } : {}), ...(leido.voz ? { voz: leido.voz } : {}), ...(leido.turnos ? { turnos: leido.turnos } : {}) }
   } catch {
     datos = { agotados: {} }
   }
 }
 
+/** Si la última escritura de uso.json falló (el dato sigue en memoria y se reintenta en la siguiente). */
+let falloGuardado = false
+
 const grabar = () => {
-  if (archivo) guardar(archivo, JSON.stringify(datos, null, 2))
+  // Un fallo al guardar no debe romper lo que lo llamó (un turno del agente ya hecho): se avisa en el panel de uso.
+  try {
+    if (archivo) guardar(archivo, JSON.stringify(datos, null, 2))
+    falloGuardado = false
+  } catch {
+    falloGuardado = true
+  }
 }
 
 const NOMBRE_VENTANA: Record<string, string> = { five_hour: '5 horas', seven_day: 'semana', seven_day_opus: 'semana (Opus)', seven_day_sonnet: 'semana (Sonnet)' }
@@ -136,6 +147,30 @@ export function leerCodex(carpeta = join(homedir(), '.codex', 'sessions')): { ve
   return null
 }
 
+const diaLocal = (t: number) => new Date(t).toLocaleDateString('en-CA')
+
+/** Un agente trabajó un turno desde Recorte (se cuenta, para los que no dicen cuánto llevan). */
+export function apuntarTurno(agente: string, ahora = Date.now()): void {
+  const turnos = (datos.turnos ??= {})
+  const dias = (turnos[agente] ??= {})
+  const hoy = diaLocal(ahora)
+  dias[hoy] = (dias[hoy] ?? 0) + 1
+  for (const d of Object.keys(dias).sort().slice(0, -14)) delete dias[d]
+  grabar()
+}
+
+/** Los turnos de hoy y de los últimos 7 días de un agente. */
+export function actividadDe(agente: string, ahora = Date.now()): { hoy: number; semana: number } {
+  const dias = datos.turnos?.[agente] ?? {}
+  let semana = 0
+  // Días de calendario locales (restar 24 h falla en los cambios de horario).
+  const d = new Date(ahora)
+  for (let i = 0; i < 7; i++) {
+    semana += dias[diaLocal(new Date(d.getFullYear(), d.getMonth(), d.getDate() - i, 12).getTime())] ?? 0
+  }
+  return { hoy: dias[diaLocal(ahora)] ?? 0, semana }
+}
+
 /** Un agente se quedó sin plan (el LimiteUso): hasta cuándo, si lo dijo. */
 export function apuntarAgotado(agente: string, hasta: number | undefined, ahora = Date.now()): void {
   datos.agotados[agente] = { ...(hasta ? { hasta } : {}), leido: ahora }
@@ -230,6 +265,7 @@ export function estadoUso(op: { agentes: string[]; flow?: { correo: string; cred
         ...(c ? { leido: c.leido } : {}),
         ...(hasta ? { agotadoHasta: hasta } : {}),
         nivel: nivelDe(ventanas, hasta, ahora),
+        actividad: actividadDe(id, ahora),
         actualizable: true
       })
       continue
@@ -244,17 +280,19 @@ export function estadoUso(op: { agentes: string[]; flow?: { correo: string; cred
         ...(c ? { leido: c.leido } : {}),
         ...(c?.plan ? { nota: `Plan ${c.plan}` } : {}),
         ...(hasta ? { agotadoHasta: hasta } : {}),
-        nivel: nivelDe(ventanas, hasta, ahora)
+        nivel: nivelDe(ventanas, hasta, ahora),
+        actividad: actividadDe(id, ahora)
       })
       continue
     }
-    // Los demás no dicen cuánto llevan: solo si se quedaron sin plan.
+    // Los demás no dicen cuánto llevan: Recorte cuenta lo que trabajan desde aquí y avisa si se quedan sin plan.
     servicios.push({
       id,
       nombre: NOMBRES[id] ?? id,
       ventanas: [],
       ...(hasta ? { agotadoHasta: hasta } : {}),
-      nota: hasta ? undefined : 'No informa cuánto queda: Recorte avisa si se queda sin plan.',
+      nota: hasta ? undefined : 'Su plan no informa cuánto queda: Recorte cuenta lo que trabaja desde aquí y avisa si se queda sin plan.',
+      actividad: actividadDe(id, ahora),
       nivel: hasta ? 'agotado' : 'sin-datos'
     })
   }
@@ -284,7 +322,7 @@ export function estadoUso(op: { agentes: string[]; flow?: { correo: string; cred
       actualizable: true
     })
   }
-  return { servicios }
+  return { servicios, ...(falloGuardado ? { aviso: 'No pude guardar el uso en el disco: se ve bien ahora, pero puede perderse si cierras Recorte.' } : {}) }
 }
 
 const fecha = (ms: number) =>
