@@ -1805,7 +1805,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           properties: {
             peticion: { type: 'string', description: 'Qué video quiere el usuario, con sus palabras (tema, tono, para quién, dónde se publica).' },
             formato: { type: 'string', enum: ['vertical', 'horizontal'], description: 'vertical 9:16 (TikTok, Reels, Shorts) u horizontal 16:9 (YouTube). Por defecto, vertical.' },
-            duracion: { type: 'number', description: `Segundos que debería durar, si el usuario lo dijo (hasta ${MAX_DURACION_S}). Si no, lo decide el material. Un guion largo (más de 4 min, o de más de 1.000 palabras en «peticion») se hace solo por capítulos de 1,5 min y Recorte los junta en un solo video; pega el guion completo en «peticion».` },
+            duracion: { type: 'number', description: `Segundos (hasta ${MAX_DURACION_S}; más de 240, por capítulos). Si no, el material.` },
             archivos: { type: 'array', items: { type: 'string' }, description: 'Rutas completas de fotos, videos, audios, carpetas o .zip con el material.' },
             voz: { type: 'string', description: 'Id de una voz de Gemini para narrar (ver_voces). Sin esto, va sin narración (o con el audio que traiga el material).' },
             imagenes: { type: 'boolean', description: 'Que el agente pueda generar imágenes con Google Flow (no gastan créditos).' },
