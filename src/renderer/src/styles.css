@@ -3660,12 +3660,11 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 }
 
 /* Cada pantalla entra con un fundido corto. */
-@keyframes vv-entra { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes vv-entra { from { opacity: 0; } to { opacity: 1; } }
 @keyframes vv-pop { from { opacity: 0; transform: scale(.965) translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes vv-fondo { from { opacity: 0; } to { opacity: 1; } }
-.ini-centro, .mv, .te, .workspace, .ini-recientes { animation: vv-entra .32s var(--ease-suave) both; }
-.ini-tarjetas { animation: vv-entra .4s var(--ease-suave) .06s both; }
-.ini-recientes { animation-delay: .12s; }
+/* Cambio de pantalla: un solo fundido corto, sin movimiento ni retrasos entre partes (así no se ve un salto). */
+.escritorio-cuerpo > * { animation: vv-entra .2s ease-out backwards; }
 
 /* Inicio: la caja con profundidad y un borde que se enciende al escribir. */
 .ini-centro h1 { font-weight: 750; letter-spacing: -.03em; }
@@ -3696,9 +3695,6 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .mv-acciones { margin-top: auto; padding-top: 4px; min-height: 36px; align-items: flex-start; }
 .mv-miniatura { box-shadow: var(--sombra-1); transition: transform .3s var(--ease-suave), border-color .2s, box-shadow .3s var(--ease-suave); }
 .mv-miniatura-boton:hover .mv-miniatura { transform: translateY(-3px); box-shadow: var(--sombra-2); }
-.mv-video:nth-child(-n+12) { animation: vv-entra .4s var(--ease-suave) both; }
-.mv-video:nth-child(2) { animation-delay: .03s; } .mv-video:nth-child(3) { animation-delay: .06s; } .mv-video:nth-child(4) { animation-delay: .09s; }
-.mv-video:nth-child(5) { animation-delay: .12s; } .mv-video:nth-child(6) { animation-delay: .15s; } .mv-video:nth-child(7) { animation-delay: .18s; }
 .mv-meta { font-size: 12px; }
 
 /* Estilos: etiquetas legibles y panel de detalle con su elegido marcado. */
