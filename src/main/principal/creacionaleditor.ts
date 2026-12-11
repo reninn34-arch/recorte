@@ -64,7 +64,8 @@ const armarLargo = async (c: Creacion, carpetaProyecto: string, soloClips = fals
       return { id: `m-${randomUUID().slice(0, 8)}`, ruta, nombre, tipo: 'video', duracion: info.duration, ancho: info.width, alto: info.height, conAudio: info.hasAudio }
     }
     const video = await medioDe(cap.archivo, `Capítulo ${cap.n}`)
-    if (!video) continue
+    // Sin el video de un capítulo, la lista queda incompleta: se abre el video entero en vez de un montaje con huecos.
+    if (!video) return null
     let timeline: Timeline | null = null
     if (cap.receta && !soloClips) {
       try {
