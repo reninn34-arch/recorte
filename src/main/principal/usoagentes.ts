@@ -15,7 +15,9 @@ export const usoAhora = async (): Promise<EstadoUso> => {
   // Cambió la cuenta de Claude Code (o nunca se leyó con esta): se lee ya, de fondo; el panel la ve en su siguiente vistazo.
   if (agentes.includes('claude') && !claudeVigente()) leerClaude()
   const voz = Boolean(estadoVozGoogle().correo || (await ajustes.claveVoz()))
-  return estadoUso({ agentes, voz, flow: estadoFlow().cuentas.map((c) => ({ correo: c.correo, creditos: c.creditos, leido: c.leido })) })
+  const estado = estadoUso({ agentes, voz, flow: estadoFlow().cuentas.map((c) => ({ correo: c.correo, creditos: c.creditos, leido: c.leido })) })
+  // Se ve al instante lo último guardado; si Claude se está leyendo de fondo, el panel lo indica.
+  return leyendoClaude ? { ...estado, leyendo: ['claude'] } : estado
 }
 /** Una lectura de Claude a la vez (con la consulta mínima, el modelo más barato). */
 let leyendoClaude: Promise<void> | null = null

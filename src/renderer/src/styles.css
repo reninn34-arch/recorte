@@ -3637,3 +3637,8 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .cc-uso .op-fila-texto span { font-size: 11.5px; }
 .cc-pastilla .cc-uso-punto + * { margin-left: 0; }
 .cc-panel.cc-panel-der { left: auto; right: 0; max-width: calc(100vw - 40px); }
+
+.uso-leyendo {
+  color: var(--text-dim, inherit);
+  font-style: italic;
+}

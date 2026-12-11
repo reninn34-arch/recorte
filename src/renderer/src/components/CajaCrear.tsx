@@ -131,12 +131,18 @@ function Navegador({ filas, vistas }: { filas: FilaOpcion[]; vistas: Record<stri
   )
 }
 
+/** Hace algo una vez cuando el panel (su hijo) aparece. */
+function AlAbrir({ hacer }: { hacer: () => void }) {
+  useEffect(hacer, []) // eslint-disable-line react-hooks/exhaustive-deps
+  return null
+}
+
 /**
  * El uso, dentro de la caja: el agente que hará el video con lo más apretado de sus límites, y al abrirlo el de todos
  * (agentes, voz y Flow). Es el mismo dato de Ajustes → Uso.
  */
 function BotonUso({ agenteId }: { agenteId?: string }) {
-  const { uso, haciendo, error, actualizar } = useUso(undefined, true)
+  const { uso, haciendo, error, actualizar, alAbrir } = useUso(undefined, true)
   const servicios = uso?.servicios ?? []
   if (!servicios.length) return null
   const agente = servicios.find((s) => s.id === agenteId)
@@ -158,6 +164,7 @@ function BotonUso({ agenteId }: { agenteId?: string }) {
     >
       {() => (
         <div className="cc-uso">
+          <AlAbrir hacer={alAbrir} />
           <span className="cc-grupo-nombre">Uso</span>
           {[...servicios].sort((x, y) => Number(y.id === agenteId) - Number(x.id === agenteId)).map((s) => (
             <Fila key={s.id} s={s} actualizando={haciendo.includes(s.id)} onActualizar={() => void actualizar(s.id)} />
