@@ -77,6 +77,7 @@ const api: RecorteApi = {
   preferenciasGuardar: (cambio) => ipcRenderer.invoke('preferencias:guardar', cambio),
   prepararExportacion: (id, timeline, opciones) => ipcRenderer.invoke('proyecto:preparar-exportacion', id, timeline, opciones),
   exportarTimeline: (id, timeline, opciones) => ipcRenderer.invoke('proyecto:exportar-timeline', id, timeline, opciones),
+  exportarElegirCarpeta: (inicial) => ipcRenderer.invoke('proyecto:exportar-elegir-carpeta', inicial),
   abrirExportacion: (id) => ipcRenderer.invoke('proyecto:abrir-exportacion', id),
   vozFrase: (id, pedido) => ipcRenderer.invoke('proyecto:voz-frase', id, pedido),
   vozGrabada: (id, datos, texto) => ipcRenderer.invoke('proyecto:voz-grabada', id, datos, texto),

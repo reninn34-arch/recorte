@@ -1,7 +1,7 @@
 import { dialog, ipcMain, shell } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, extname, join, resolve, sep } from 'node:path'
+import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import type { OpcionesExport, RenderResultado } from '../../shared/api'
 import { duracionesDeMedios, duracionTimeline, FUENTE_PRINCIPAL, normalizarTimeline, timelineActiva, ubicar } from '../../shared/timeline'
 import { resolverBinario } from '../binarios'
@@ -42,6 +42,16 @@ export async function exportarProyecto(id: unknown, timeline: unknown, opciones:
       ...(crudas.rapida === true ? { rapida: true } : {}),
       ...(crudas.soloAudio === 'wav' || crudas.soloAudio === 'mp3' ? { soloAudio: crudas.soloAudio } : {})
     }
+    // La carpeta que eligió el usuario (cualquiera); si no existe, se intenta crear.
+    let destinoElegido: string | undefined
+    if (typeof crudas.carpeta === 'string' && isAbsolute(crudas.carpeta)) {
+      try {
+        mkdirSync(crudas.carpeta, { recursive: true })
+        destinoElegido = crudas.carpeta
+      } catch {
+        return { ok: false, error: 'No pude usar esa carpeta para guardar el video. Elige otra.' }
+      }
+    }
     // Se exporta la timeline que ve el usuario, validada contra el material.
     let valida = normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios))
 
@@ -57,7 +67,7 @@ export async function exportarProyecto(id: unknown, timeline: unknown, opciones:
           proyectos.carpeta(id),
           elegidas,
           (pct, texto) => enviarProgreso({ id, fase: 'exportar', pct, texto }),
-          carpetaDelProyecto(await carpetaVideos(), proyecto.name)
+          destinoElegido ?? carpetaDelProyecto(await carpetaVideos(), proyecto.name)
         )
       } catch (error) {
         resultado = { ok: false, error: `No pude exportar: ${error instanceof Error ? error.message : String(error)}` }
@@ -91,6 +101,14 @@ export function registrarExportacion(): void {
       ...(o.calidad === 'alta' || o.calidad === 'ligera' ? { calidad: o.calidad } : {}),
       ...(o.normalizar === true ? { normalizar: true } : {})
     }).catch(() => {})
+  })
+  ipcMain.handle('proyecto:exportar-elegir-carpeta', async (_evento, inicial: unknown) => {
+    const r = await dialog.showOpenDialog({
+      title: 'Elige dónde guardar el video',
+      defaultPath: typeof inicial === 'string' && inicial && existsSync(inicial) ? inicial : await carpetaVideos(),
+      properties: ['openDirectory', 'createDirectory', 'promptToCreate']
+    })
+    return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
   })
   ipcMain.handle('proyecto:exportar-timeline', (_evento, id: unknown, timeline: unknown, opciones: unknown) => exportarProyecto(id, timeline, opciones))
   // Exportar el cuadro del cabezal como imagen (la cámara de Premiere): con todo lo de encima, a la medida del video.

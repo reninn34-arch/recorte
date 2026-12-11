@@ -3827,3 +3827,11 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .exp-marco.con-cuadro::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, rgba(0, 0, 0, .7)); }
 .exp-marco.con-cuadro b, .exp-marco.con-cuadro span { position: relative; z-index: 1; text-shadow: 0 1px 6px rgba(0, 0, 0, .7); }
 .exp-marco.con-cuadro { justify-content: flex-end; padding-bottom: 12px; color: #fff; }
+.exp-carpeta { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); }
+.exp-carpeta-ruta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--text); }
+.exp-dos > * { min-width: 0; }
+.exp-ventana { overflow-x: hidden; }
+.exp-cuerpo { min-width: 0; }
+.exp-cuerpo .tl-check { min-width: 0; }
+.exp-carpeta { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; width: 100%; box-sizing: border-box; overflow: hidden; contain: inline-size; }
+.exp-carpeta-ruta { display: block; min-width: 0; }

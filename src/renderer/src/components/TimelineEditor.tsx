@@ -598,6 +598,32 @@ export function TimelineEditor({
   const [resolucion, setResolucion] = useState<NonNullable<OpcionesExport['resolucion']>>('original')
   const [calidad, setCalidad] = useState<NonNullable<OpcionesExport['calidad']>>('normal')
   const [fpsSalida, setFpsSalida] = useState<'material' | '24' | '25' | '30' | '50' | '60'>('material')
+  // La carpeta que eligió el usuario para guardar (se recuerda); sin elegir, la de sus videos de siempre.
+  const [carpetaSalida, setCarpetaSalida] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('recorte.exportar.carpeta')
+    } catch {
+      return null
+    }
+  })
+  const elegirCarpetaSalida = async (): Promise<void> => {
+    const ruta = await window.recorte.exportarElegirCarpeta(carpetaSalida ?? undefined)
+    if (!ruta) return
+    setCarpetaSalida(ruta)
+    try {
+      localStorage.setItem('recorte.exportar.carpeta', ruta)
+    } catch {
+      /* sin memoria del navegador: queda para esta vez */
+    }
+  }
+  const quitarCarpetaSalida = (): void => {
+    setCarpetaSalida(null)
+    try {
+      localStorage.removeItem('recorte.exportar.carpeta')
+    } catch {
+      /* nada */
+    }
+  }
   const [codec, setCodec] = useState<NonNullable<OpcionesExport['codec']>>('h264')
   const [soloEntradaSalida, setSoloEntradaSalida] = useState(true)
   const [normalizar, setNormalizar] = useState(true)
@@ -3503,11 +3529,21 @@ export function TimelineEditor({
                     Solo entre la entrada y la salida ({tcCuadros(rango.salida! - rango.entrada!, fps)})
                   </label>
                 )}
-                {exportar.destino && (
-                  <span className="tl-dim tl-destino" title={exportar.destino}>
-                    Se guarda en {exportar.destino}
+                <span className="exp-titulo">Guardar en</span>
+                <div className="exp-carpeta">
+                  <Icon name="folder" size={16} />
+                  <span className="exp-carpeta-ruta" title={carpetaSalida ?? exportar.destino ?? ''}>
+                    {carpetaSalida ?? exportar.destino ?? 'Tu carpeta de videos'}
                   </span>
-                )}
+                  <button className="btn small ghost" onClick={() => void elegirCarpetaSalida()}>
+                    Cambiar…
+                  </button>
+                  {carpetaSalida && (
+                    <button className="btn small ghost" onClick={quitarCarpetaSalida} title="Volver a la carpeta de videos de siempre">
+                      Restablecer
+                    </button>
+                  )}
+                </div>
                 {exportar.activo && (
                   <span className="tl-progreso">
                     <span style={{ width: `${Math.round(exportar.pct * 100)}%` }} />
@@ -3528,6 +3564,7 @@ export function TimelineEditor({
                       resolucion,
                       calidad,
                       codec,
+                      ...(carpetaSalida ? { carpeta: carpetaSalida } : {}),
                       ...(fpsSalida !== 'material' ? { fps: Number(fpsSalida) as OpcionesExport['fps'] } : {}),
                       normalizar,
                       ...(conMotor ? { motor: true } : { rapida: true }),
