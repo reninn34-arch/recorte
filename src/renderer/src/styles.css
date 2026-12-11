@@ -3584,7 +3584,9 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .ia-imagen { position: relative; display: flex; max-width: 100%; height: 100%; align-items: center; justify-content: center; }
 .ia-imagen img { display: block; max-width: 100%; max-height: 100%; min-height: 0; border-radius: 14px; background: repeating-conic-gradient(#1a1d16 0 25%, #12140f 0 50%) 0 0 / 22px 22px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); animation: ia-revela 0.45s cubic-bezier(0.2, 0.9, 0.2, 1); }
 .ia-imagen.creando img { animation: ia-respira 1.8s ease-in-out infinite; }
-.ia-imagen.creando::after { content: ''; position: absolute; inset: 0; border-radius: 14px; background: linear-gradient(105deg, transparent 35%, rgba(201, 242, 106, 0.22) 50%, transparent 65%) 0 0 / 250% 100%; animation: ia-barrido 1.5s linear infinite; pointer-events: none; }
+.ia-marco.creando { overflow: hidden; border-radius: 14px; }
+/* El brillo es una franja que se desliza con transform (lo hace la tarjeta gráfica y no se entrecorta aunque la ventana esté ocupada). */
+.ia-marco.creando::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 45%; background: linear-gradient(105deg, transparent 0%, rgba(201, 242, 106, 0.24) 50%, transparent 100%); animation: ia-barrido 1.8s linear infinite; pointer-events: none; will-change: transform; }
 .ia-comparar { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 7px; padding: 6px 13px; border: 1px solid var(--line-2); border-radius: 99px; background: rgba(11, 12, 10, 0.85); color: var(--muted); font-size: 12px; white-space: nowrap; user-select: none; }
 .ia-versiones { grid-column: 3; grid-row: 2 / 4; align-self: center; justify-self: center; display: flex; flex-direction: column; gap: 8px; max-height: 100%; overflow-y: auto; padding: 4px; }
 .ia-versiones button { flex: none; width: 54px; height: 54px; padding: 0; border: 2px solid transparent; border-radius: 12px; overflow: hidden; background: var(--panel-2); opacity: 0.6; transition: opacity 0.18s, border-color 0.18s; animation: ia-sube 0.3s ease-out; }
@@ -3639,6 +3641,6 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 @keyframes ia-sube { from { opacity: 0; transform: translateY(10px); } }
 @keyframes ia-revela { from { opacity: 0; transform: scale(0.97); filter: blur(8px); } }
 @keyframes ia-respira { 50% { filter: brightness(0.7) saturate(0.7); } }
-@keyframes ia-barrido { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+@keyframes ia-barrido { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
 @media (max-width: 760px) { .ia-fondo { padding: 8px; } .ef-ventana.ia-estudio { grid-template-columns: 70px minmax(0, 1fr) 62px; } }
 @media (prefers-reduced-motion: reduce) { .ia-fondo, .ia-fondo * , .ia-fondo *::after { animation: none !important; transition: none !important; } }

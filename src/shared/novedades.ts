@@ -40,6 +40,18 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.8.3',
+    fecha: '2026-12-11',
+    resumen: 'El brillo de «Editar con IA» ya no se corta mientras trabaja.',
+    novedades: [
+      {
+        icono: 'sparkles',
+        titulo: 'Brillo continuo al crear',
+        texto: 'Mientras Nano Banana trabaja, el brillo sobre la imagen se desliza sin cortes ni reinicios, y la ventana avisa que puede tardar uno o dos minutos.'
+      }
+    ]
+  },
+  {
     version: '0.8.2',
     fecha: '2026-12-10',
     resumen: 'En «Editar con IA»: selecciona zonas, recorta y lleva la imagen a la línea de tiempo.',

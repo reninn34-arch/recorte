@@ -91,6 +91,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
     setCaja(null)
   }, [actual, herramienta])
   const [trabajando, setTrabajando] = useState(false)
+  const [nota, setNota] = useState('')
   const [error, setError] = useState('')
   const [flow, setFlow] = useState<EstadoFlow | null>(null)
 
@@ -115,7 +116,10 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
   const url = (id: string) => mediaUrl(proyecto.id, `medio/${id}`)
   const alternar = (id: string) => setGuias((g) => (g.includes(id) ? g.filter((x) => x !== id) : g.length + 1 < MAX_REFERENCIAS_IMAGEN ? [...g, id] : g))
 
-  async function hacer(accion: () => Promise<string>) {
+  const notaDeCreacion = (m: string) => `Creando la imagen… con ${m || 'Nano Banana 3'} puede tardar uno o dos minutos`
+
+  async function hacer(accion: () => Promise<string>, textoNota = '') {
+    setNota(textoNota)
     setTrabajando(true)
     setError('')
     setAviso('')
@@ -152,20 +156,20 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
   const generar = () => {
     if (trabajando || !listo || (necesitaFlow && sinFlow)) return
     if (capas) return separar()
-    if (enRecortar) return void hacer(() => window.recorte.efectosImagenLocal(proyecto.id, actual, 'recortar', caja!))
+    if (enRecortar) return void hacer(() => window.recorte.efectosImagenLocal(proyecto.id, actual, 'recortar', caja!), 'Procesando la imagen…')
     const cambioFinal = enZonas ? pedidoDeZonas(zonas) : pedido
-    void hacer(() => window.recorte.efectosEditarImagen(proyecto.id, actual, { cambio: cambioFinal, conservar, sinFondo, guias: guias.filter((g) => g !== actual), modelo, ...(enZonas ? { zonas } : {}) }))
+    void hacer(() => window.recorte.efectosEditarImagen(proyecto.id, actual, { cambio: cambioFinal, conservar, sinFondo, guias: guias.filter((g) => g !== actual), modelo, ...(enZonas ? { zonas } : {}) }), notaDeCreacion(modelo))
   }
   const extraer = () => {
     if (trabajando || sinFlow || !zonas.length) return
-    void hacer(() => window.recorte.efectosEditarImagen(proyecto.id, actual, { cambio: pedidoDeExtraer(zonas), sinFondo: true, modelo, zonas, extraer: true }))
+    void hacer(() => window.recorte.efectosEditarImagen(proyecto.id, actual, { cambio: pedidoDeExtraer(zonas), sinFondo: true, modelo, zonas, extraer: true }), notaDeCreacion(modelo))
   }
   // Antes de poner la imagen se guarda la línea de tiempo que se ve ahora: el guardado normal espera 700 ms y se perderían los últimos cambios.
   const ponerEnLinea = () =>
     void hacer(async () => {
       await window.recorte.guardarProyecto(proyecto)
       return window.recorte.efectosImagenLocal(proyecto.id, actual, 'poner')
-    })
+    }, 'Poniendo la imagen en la línea de tiempo…')
 
   // Marcar con el ratón sobre la imagen (las zonas o la parte que se recorta).
   const punto = (e: React.PointerEvent) => {
@@ -208,7 +212,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
   }
   const estiloCaja = (c: Caja) => ({ left: `${c.x * 100}%`, top: `${c.y * 100}%`, width: `${c.w * 100}%`, height: `${c.h * 100}%` })
 
-  const quitarFondo = () => void hacer(() => window.recorte.efectosQuitarFondo(proyecto.id, actual))
+  const quitarFondo = () => void hacer(() => window.recorte.efectosQuitarFondo(proyecto.id, actual), 'Quitando el fondo… con tu cuenta de Flow puede tardar uno o dos minutos; si Flow no puede, se hace en tu equipo')
   const alPulsarEnter = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
@@ -268,7 +272,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
               <span>{h.nombre}</span>
             </button>
           ))}
-          <button className="ia-separado" onClick={quitarFondo} disabled={trabajando} title="Deja solo el sujeto, sin fondo, con Nano Banana 3 (tu cuenta de Flow). Si Flow no puede, se hace en tu equipo.">
+          <button className="ia-separado" onClick={quitarFondo} disabled={trabajando} title="Deja solo el sujeto, sin fondo, con el modelo de imagen de tu cuenta de Flow. Si Flow no puede, se hace en tu equipo.">
             <Icon name="scissors" size={18} />
             <span>Quitar fondo</span>
           </button>
@@ -276,7 +280,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
 
         <main className="ia-lienzo">
           <div className={`ia-imagen${trabajando ? ' creando' : ''}`}>
-            <div className={`ia-marco${marcando ? ' marcando' : ''}`} onPointerDown={empezar} onPointerMove={arrastrar} onPointerUp={soltar}>
+            <div className={`ia-marco${marcando ? ' marcando' : ''}${trabajando ? ' creando' : ''}`} onPointerDown={empezar} onPointerMove={arrastrar} onPointerUp={soltar}>
               <img ref={foto} key={comparando ? medio.id : actual} src={url(comparando ? medio.id : actual)} alt="" draggable={false} />
               {!comparando &&
                 enZonas &&
@@ -432,7 +436,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
               <Icon name="enviar" size={17} />
             </button>
           </div>
-          <p className="ia-nota">{trabajando ? (capas ? 'Separando las capas… puede tardar un minuto' : 'Creando la imagen…') : aviso || 'Cada resultado es una imagen nueva en tu biblioteca y tu historial se guarda: puedes deshacer, rehacer o volver a la original.'}</p>
+          <p className="ia-nota">{trabajando ? (nota || (capas ? 'Separando las capas… puede tardar un minuto' : 'Procesando la imagen…')) : aviso || 'Cada resultado es una imagen nueva en tu biblioteca y tu historial se guarda: puedes deshacer, rehacer o volver a la original.'}</p>
         </footer>
       </div>
     </div>
