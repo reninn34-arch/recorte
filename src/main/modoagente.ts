@@ -1,5 +1,5 @@
 import { datosServidorArmar, datosServidorGraficos } from './servidorgraficos'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { COSTO_CLIP, MAX_CLIPS_VEO, VOCES_GEMINI, type Creacion } from '../shared/creacion'
@@ -12,11 +12,15 @@ import {
   limiteDeUso,
   CONTEXTO_LARGO,
   ultimoPedidoDelUsuario,
-  MAX_CLIPS_GUION,
+  maxClipsDe,
+  capitulosDe,
+  esLargo,
+  tramosDeCapitulos,
   validarCharla,
   validarEntrega,
   type CharlaPlan,
   type EstadoModoAgente,
+  type PlanAgente,
   type ResultadoAgente,
   type SesionAgente
 } from '../shared/modoagente'
@@ -345,7 +349,7 @@ ${(() => {
         ? `- Imágenes con ${m.imagenes}: \`python kit/kit.py imagen "descripción" [--ref entrada/foto.jpg]\`. Úsalas cuando el video necesite algo que no está en sus archivos (una escena, un objeto, un fondo). Con \`--recorte\` sale sin fondo (un PNG para capas que se mueven: personas, objetos, aviones; mira kit/RECETA.md). Un clip con \`--recorte\` y \`--ref\` de esa imagen da el personaje MOVIÉNDOSE sin fondo (gasta créditos).`
         : '- Imágenes generadas: NO (el usuario no las eligió).',
       m.clips
-        ? `- Clips de video con ${m.clips}: \`python kit/kit.py clip "descripción" [--ref …]\`. GASTAN créditos del usuario: solo los de las escenas "clip" del guion gráfico que aprobó (${clipsDelPlan(c.agente?.plan) ? `${clipsDelPlan(c.agente?.plan)} clips` : `${MAX_CLIPS_VEO} como mucho, para los momentos clave`}); en un cambio sobre lo ya hecho, los que el usuario pida en ese cambio (hasta ${MAX_CLIPS_GUION}), y en el resumen di cuántos fueron y cuánto costaron. Haz antes la imagen de cada escena y pásala con --ref al clip para que todo se vea coherente.`
+        ? `- Clips de video con ${m.clips}: \`python kit/kit.py clip "descripción" [--ref …]\`. GASTAN créditos del usuario: solo los de las escenas "clip" del guion gráfico que aprobó (${clipsDelPlan(c.agente?.plan, c.duracion) ? `${clipsDelPlan(c.agente?.plan, c.duracion)} clips` : `${MAX_CLIPS_VEO} como mucho, para los momentos clave`}); en un cambio sobre lo ya hecho, los que el usuario pida en ese cambio (hasta ${maxClipsDe(c.duracion)}), y en el resumen di cuántos fueron y cuánto costaron. Haz antes la imagen de cada escena y pásala con --ref al clip para que todo se vea coherente.`
         : '- Clips generados: NO (el usuario no los eligió).',
       m.imagenes || m.clips
         ? '- Varias a la vez: en cuanto sepas qué escenas hacen falta, pídelas TODAS juntas con `python kit/kit.py medios lista.json --sin-esperar` (una lista JSON: [{"nombre": "escena1", "tipo": "imagen", "prompt": "…", "ref": [], "recorte": false}, …]); Flow las genera en paralelo. Sigue con la voz y la receta mientras tanto y recógelas con la misma orden sin `--sin-esperar`. Pedirlas de una en una esperando cada una hace el video mucho más lento. Las que dependen de otra (un clip con `--ref` de su imagen) van en una segunda tanda.'
@@ -812,7 +816,7 @@ function comoGuionGrafico(c: Creacion): string {
   medio o primer plano) y qué movimiento (un gesto de marioneta o, si camina, corre, salta o se sienta, el muñeco por
   piezas), variando de una escena a otra. Así se compone cada escena (\`kit.py componer\`) con la persona
   animada delante de su escenario en 3D. Un video de solo fotos con zoom se ve barato: eso es lo que hay que evitar.
-${m.clips ? `- En "mensaje" dile cuántos clips son y lo que cuestan (${m.clips}: ${costoClips(c)} por clip), y que solo se generan cuando diga «Hazlo». Como mucho ${MAX_CLIPS_GUION} clips.` : ''}`
+${m.clips ? `- En "mensaje" dile cuántos clips son y lo que cuestan (${m.clips}: ${costoClips(c)} por clip), y que solo se generan cuando diga «Hazlo». Como mucho ${maxClipsDe(c.duracion)} clips.` : ''}`
 }
 
 /** El costo por clip del modelo elegido, en palabras. */
@@ -918,7 +922,7 @@ TODAVÍA NO HAGAS EL VIDEO: no midas el audio a fondo, no hagas pruebas ni rende
 Escribe en notas.md, en pocas líneas, lo que viste (qué es cada archivo y lo importante de cada uno) para usarlo después.
 
 ${comoConversar(c)}
-${comoGuionGrafico(c)}
+${comoGuionGrafico(c)}${avisoLargo(c)}
 
 ${contexto(c)}
 
@@ -1021,6 +1025,10 @@ ${COMO_CAMBIAR}`
       : `El usuario aprobó el plan${pedido ? ` con esto: ${pedido}` : ''}. Ahora hazlo: sigue el método de AGENTS.md del paso 2 al 7 (ya miraste los archivos y apuntaste en notas.md: no lo repitas).${anunciar}
 Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como dice el manual y termina (no dejes servidores ni previsualizaciones abiertas).`
   const entregaLista = () => fecha(resultadoJson) >= desde && archivoEntregado(carpeta, desde) !== null
+  // Un video largo se hace por capítulos y Recorte los junta (también al corregir una entrega o al seguir tras el límite).
+  if (esLargo(c.duracion) && !(hay && pedido)) {
+    return pasoHacerLargo(c, carpeta, cmd, plan, anunciar, onLinea, senal, await imagenesDeEntrada(c, carpeta), esCorreccion ? pedido : undefined)
+  }
   if (seguir) {
     // Se cortó por el límite de uso: ni de cero ni repitiendo lo hecho.
     const pendiente = pedido
@@ -1043,6 +1051,140 @@ ${comoSeguir}`
   // Se olvida ya: si el turno se corta, al seguir no se vuelve a la conversación vieja.
   if (larga) delete c.agente!.sesion
   return trabajarAgente(cmd.orden, trabajo, corto, onLinea, senal, 40 * 60_000, await imagenesDeEntrada(c, carpeta), entregaLista, larga ? undefined : sesion, completo)
+}
+
+// ---------------------------------------------------------------------------
+// Los videos largos (YouTube): por capítulos y Recorte los junta
+// ---------------------------------------------------------------------------
+
+/** Para el plan: un video largo se piensa por capítulos. */
+function avisoLargo(c: Creacion): string {
+  if (!esLargo(c.duracion)) return ''
+  const n = capitulosDe(c.duracion)
+  return `
+
+ES UN VIDEO LARGO (unos ${Math.round(c.duracion / 60)} min). Recorte lo hace solo por ${n} capítulos de unos 90 s, uno tras otro, y los junta en un solo video:
+- En "pasos" pon un paso por capítulo (o por grupo de capítulos), con lo que cuenta cada uno.
+- En "escenas" pon todas las del guion, en orden y con sus segundos; hasta ${maxClipsDe(c.duracion)} clips en total (12 por capítulo).
+- Si hay personajes, defínelos una sola vez (la misma imagen de referencia) para que se vean igual en todos los capítulos.`
+}
+
+/** `capitulos/cap-01.mp4`… dentro de la carpeta de trabajo. */
+const archivoCapitulo = (trabajo: string, n: number): string => join(trabajo, 'capitulos', `cap-${String(n).padStart(2, '0')}.mp4`)
+
+/** Un capítulo ya hecho: el archivo existe y se abre como video (uno cortado a medias no cuenta). */
+async function capituloHecho(ruta: string): Promise<boolean> {
+  if (!esArchivo(ruta) || statSync(ruta).size <= 1024) return false
+  try {
+    const v = await probeVideo(ruta)
+    return v.duration > 0.5 && v.width > 0 && v.height > 0
+  } catch {
+    return false
+  }
+}
+
+/** Junta los capítulos en orden en un solo MP4 (se vuelven a codificar: así se pegan aunque cambien de ajustes). */
+async function juntarCapitulos(trabajo: string, rutas: string[], salida: string, senal?: AbortSignal): Promise<void> {
+  const lista = join(trabajo, 'capitulos', 'lista.txt')
+  writeFileSync(lista, rutas.map((r) => `file '${r.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n'), 'utf8')
+  mkdirSync(dirname(salida), { recursive: true })
+  const ffmpeg = resolverBinario('ffmpeg') ?? 'ffmpeg'
+  const r = await ejecutar(
+    [`"${ffmpeg}"`, '-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', `"${lista}"`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', `"${salida}"`],
+    trabajo,
+    60 * 60_000,
+    senal
+  )
+  if (senal?.aborted) throw new Parado()
+  if (r.codigo !== 0 || !esArchivo(salida)) throw new Error(`No pude juntar los capítulos: ${r.salida.slice(-300)}`)
+}
+
+/**
+ * Hace un video largo: un turno del agente por capítulo (cada uno es un video corto completo, con sus piezas, voz y
+ * clips) y al final Recorte los junta en salida/video-completo.mp4 y escribe resultado.json. Lo ya hecho se conserva:
+ * si se corta por el límite de uso o se para, al seguir salta los capítulos que ya están.
+ */
+async function pasoHacerLargo(
+  c: Creacion,
+  carpeta: string,
+  cmd: NonNullable<ReturnType<typeof comandoAgentico>>,
+  plan: PlanAgente | undefined,
+  anunciar: string,
+  onLinea: (t: string) => void,
+  senal: AbortSignal | undefined,
+  imagenes: string[],
+  /** Lo que encontró la revisión de Recorte en la entrega anterior (si es una corrección). */
+  correccion?: string
+): Promise<TurnoModoAgente> {
+  const trabajo = carpetaTrabajo(carpeta)
+  mkdirSync(join(trabajo, 'capitulos'), { recursive: true })
+  const tramos = tramosDeCapitulos(c.duracion)
+  const total = tramos.length
+  const medidas = c.formato === 'horizontal' ? '1920x1080 (16:9)' : '1080x1920 (9:16)'
+  let sesion = c.agente?.sesion
+  let ultimo: TurnoModoAgente = { respuesta: '' }
+  onLinea(`Video largo: ${total} capítulos de unos 90 s, uno tras otro; al final Recorte los junta`)
+  if (correccion) {
+    // La revisión halló algo en la entrega: el agente lo corrige en los capítulos afectados antes de volver a juntarlos.
+    onLinea('El agente corrige lo que encontró la revisión')
+    const arreglo = `La revisión de Recorte encontró problemas en el video largo ya juntado: ${correccion}
+Corrígelo en los capítulos afectados (capitulos/cap-NN.mp4: rehaz solo esos, conservando el mismo nombre y el mismo formato) y termina. NO escribas resultado.json ni dejes nada en salida/: Recorte vuelve a juntar los capítulos.`
+    const turno = await trabajarAgente(cmd.orden, trabajo, arreglo, onLinea, senal, 40 * 60_000, imagenes, undefined, sesion, `Lee AGENTS.md (tu manual). Esto es un video largo hecho por capítulos en capitulos/ (notas en capitulos/notas-largo.md).\n\n${contexto(c)}\n\n${arreglo}`)
+    if (turno.sesion) {
+      sesion = turno.sesion
+      if (c.agente) c.agente.sesion = turno.sesion
+    }
+    ultimo = turno
+  }
+  for (const t of tramos) {
+    const ruta = archivoCapitulo(trabajo, t.n)
+    if (await capituloHecho(ruta)) {
+      onLinea(`Capítulo ${t.n} de ${total}: ya estaba hecho`)
+      continue
+    }
+    onLinea(`PASO ${Math.min(t.n, plan?.pasos.length || t.n)}: Capítulo ${t.n} de ${total} (del segundo ${t.desde} al ${t.hasta})`)
+    const inicio = Date.now()
+    const cuerpo = `CAPÍTULO ${t.n} DE ${total}: del segundo ${t.desde} al ${t.hasta} del video de ${c.duracion} s.
+Este es un video LARGO: Recorte lo hace por capítulos, uno por turno, y los junta él mismo. Haz SOLO este tramo del guion
+(lo que se dice entre esos segundos; si el guion no trae tiempos, reparte lo que falta en ${total - t.n + 1} partes parejas y haz la primera).
+- Sigue tu método de AGENTS.md para este tramo como si fuera un video completo, con sus piezas, voz, sonidos y clips (solo los de este tramo).
+- Continuidad: ${t.n === 1 ? 'es el primero: abre con el gancho. Crea capitulos/notas-largo.md con el reparto (personajes con su imagen de referencia), la voz, los colores, las letras y el estilo, para que los demás capítulos lo repitan.' : `lee capitulos/notas-largo.md y mira lo que ya hay (imágenes, personajes, voz): reutilízalos y no inventes otros. ${t.n === total ? 'Es el último: ciérralo con el cierre.' : 'No cierres con despedida: la historia sigue en el siguiente capítulo.'}`}
+- La música es UNA para todo el video y suena de corrido: ${t.n === 1 ? 'elige una sola pista, déjala en capitulos/musica.* y úsala' : 'usa la misma pista de capitulos/musica.*'} en la receta (\`musica\`), con «desde» = ${t.desde} (el segundo del video en que empieza este capítulo, para que no se corte ni se repita al pasar de uno a otro).
+- Si armas el capítulo con una receta del kit, guarda una copia en capitulos/receta-${String(t.n).padStart(2, '0')}.json: con ella el editor abre este capítulo con cada foto, rótulo y frase de voz suelta en su pista.
+- Al terminar, anota en capitulos/notas-largo.md qué contó este capítulo y cómo acaba (dos líneas).
+- Formato fijo para que se junten: ${medidas}, 30 fps, audio estéreo AAC con pista de audio siempre (aunque sea sin voz).
+- ENTREGA un solo archivo: capitulos/cap-${String(t.n).padStart(2, '0')}.mp4 (el tramo completo y armado; escríbelo primero con otro nombre, p. ej. cap-${String(t.n).padStart(2, '0')}-parcial.mp4, y al terminar renómbralo: así un corte a medias no deja un capítulo roto). NO escribas resultado.json ni dejes nada en salida/: Recorte junta los capítulos y entrega el video.
+- Cuando el capítulo esté hecho y comprobado mirando fotogramas, termina el turno (no dejes procesos abiertos).`
+    const completo = `Lee AGENTS.md (tu manual) y sigue su método. Esto es un video largo hecho por capítulos.
+
+${contexto(c)}
+${plan ? `\nEL PLAN QUE EL USUARIO APROBÓ:\n${plan.entendi}\n${plan.pasos.map((p, i) => `${i + 1}. ${p}`).join('\n')}\n${anunciar}` : ''}
+${cuerpo}`
+    const listo = (): boolean => esArchivo(ruta) && statSync(ruta).size > 1024 && fecha(ruta) >= inicio - 2000
+    const turno = await trabajarAgente(cmd.orden, trabajo, cuerpo, onLinea, senal, 40 * 60_000, imagenes, listo, sesion, completo)
+    if (turno.sesion) {
+      sesion = turno.sesion
+      if (c.agente) c.agente.sesion = turno.sesion
+    }
+    ultimo = turno
+    if (!(await capituloHecho(ruta))) throw new Error(`El agente no dejó el capítulo ${t.n} (capitulos/cap-${String(t.n).padStart(2, '0')}.mp4). Pulsa «Seguir donde iba» para que lo retome.`)
+  }
+  onLinea('Recorte junta los capítulos en un solo video')
+  const salida = join(trabajo, 'salida', 'video-completo.mp4')
+  // La receta que dejó el último capítulo es de ese tramo: si se quedara, la revisión la tomaría por la del video entero.
+  const recetaSuelta = join(trabajo, 'receta.json')
+  if (esArchivo(recetaSuelta)) renameSync(recetaSuelta, join(trabajo, 'capitulos', 'receta-ultimo-capitulo.json'))
+  await juntarCapitulos(trabajo, tramos.map((t) => archivoCapitulo(trabajo, t.n)), salida, senal)
+  writeFileSync(
+    join(trabajo, 'resultado.json'),
+    JSON.stringify({
+      archivo: 'salida/video-completo.mp4',
+      resumen: `Video de ${total} capítulos (unos ${Math.round(c.duracion / 60)} min), juntos en uno solo. Los capítulos sueltos están en capitulos/ por si quieres rehacer uno.`,
+      comprobaciones: [`${total} capítulos hechos y juntados en orden`]
+    }),
+    'utf8'
+  )
+  return ultimo
 }
 
 // ---------------------------------------------------------------------------
@@ -1232,7 +1374,9 @@ export async function revisarYPublicar(
   // Lo que armó el editor de Recorte trae su marca: con qué receta (la de un video 3D no es receta.json).
   const marca = tipo === 'video' ? marcaArmado(hallado.ruta) : null
   const recetaDeMarca = marca?.receta && dentroDe(carpetaTrabajo(carpeta), marca.receta) && esArchivo(marca.receta) ? marca.receta : null
-  const rutaReceta = tipo === 'video' ? (recetaDeMarca ?? recetaEntregada(carpeta, hallado.entrega.receta)) : null
+  // Un video largo (por capítulos): cada capítulo lleva su receta y su versión sin textos; el editor los abre uno tras otro.
+  const capitulos = tipo === 'video' && basename(hallado.ruta) === 'video-completo.mp4' ? await prepararCapitulos(carpeta, version, onLinea) : []
+  const rutaReceta = tipo === 'video' && !capitulos.length ? (recetaDeMarca ?? recetaEntregada(carpeta, hallado.entrega.receta)) : null
   if (rutaReceta) {
     // Si lleva subtítulos, van en la receta (editables) y de principio a fin de lo que se dice.
     const faltan = subtitulosQueFaltan(rutaReceta, c, info.duracion, audiosSubidos(carpeta))
@@ -1285,6 +1429,7 @@ export async function revisarYPublicar(
       ...(receta ? { receta } : {}),
       ...(limpio ? { limpio } : {}),
       ...(subtitulos ? { subtitulos } : {}),
+      ...(capitulos.length ? { capitulos } : {}),
       archivo: `salidas/${nombre}`,
       tipo,
       resumen: hallado.entrega.resumen || 'Listo.',
@@ -1296,16 +1441,67 @@ export async function revisarYPublicar(
 }
 
 /**
+ * Los capítulos de un video largo para el editor: de cada uno, su video (o el que no trae textos pegados), su receta y lo
+ * que dura, copiados a `salidas/` con la versión. Un capítulo sin receta entra como un solo clip.
+ */
+async function prepararCapitulos(carpeta: string, version: number, onLinea: (t: string) => void): Promise<NonNullable<ResultadoAgente['capitulos']>> {
+  const trabajo = carpetaTrabajo(carpeta)
+  const lista: NonNullable<ResultadoAgente['capitulos']> = []
+  for (let n = 1; ; n++) {
+    const ruta = archivoCapitulo(trabajo, n)
+    if (!esArchivo(ruta)) break
+    const nn = String(n).padStart(2, '0')
+    let capitulo: NonNullable<ResultadoAgente['capitulos']>[number]
+    try {
+      const info = await probeVideo(ruta)
+      const copia = `salidas/agente-v${version}-cap-${nn}.mp4`
+      copyFileSync(ruta, join(carpeta, copia))
+      capitulo = { n, archivo: copia, duracion: Math.round(info.duration * 100) / 100 }
+    } catch (e) {
+      // Sin su video no hay capítulo: se avisa y el video entero se abre como un solo clip.
+      onLinea(`El capítulo ${n} no se pudo copiar para el editor (${e instanceof Error ? e.message.slice(0, 80) : 'error'})`)
+      return []
+    }
+    lista.push(capitulo)
+    try {
+      // La receta de este capítulo: la de su armado en el editor de Recorte (su marca) o la que dejó el agente.
+      const marca = marcaArmado(ruta)
+      const dicha = join(trabajo, 'capitulos', `receta-${nn}.json`)
+      const rutaReceta = marca?.receta && dentroDe(trabajo, marca.receta) && esArchivo(marca.receta) ? marca.receta : esArchivo(dicha) ? dicha : null
+      if (rutaReceta) {
+        const recetaCopia = `salidas/agente-v${version}-cap-${nn}.receta.json`
+        copyFileSync(rutaReceta, join(carpeta, recetaCopia))
+        capitulo.receta = recetaCopia
+        let limpio: string | undefined
+        if (marca?.receta && marca.piezas && existsSync(marca.piezas)) {
+          limpio = `salidas/agente-v${version}-cap-${nn}-limpio.mp4`
+          copyFileSync(marca.piezas, join(carpeta, limpio))
+        } else {
+          limpio = (await renderLimpio(rutaReceta, carpeta, version, `cap-${nn}`)) ?? undefined
+        }
+        if (limpio) capitulo.limpio = limpio
+      }
+    } catch (e) {
+      // El video del capítulo sí se copió: entra como un solo clip, sin su receta.
+      onLinea(`El capítulo ${n} no se pudo preparar con sus piezas sueltas (${e instanceof Error ? e.message.slice(0, 80) : 'error'}): entra como un solo clip`)
+      delete capitulo.receta
+      delete capitulo.limpio
+    }
+  }
+  return lista
+}
+
+/**
  * La receta renderizada por el kit sin subtítulos ni rótulos, para los tramos fijos del editor (los textos van en su
  * pista). Solo hace falta si el video lo pintó el kit; si algo falla, null: el editor usa el video entregado.
  */
-async function renderLimpio(rutaReceta: string, carpeta: string, version: number): Promise<string | null> {
+async function renderLimpio(rutaReceta: string, carpeta: string, version: number, parte = ''): Promise<string | null> {
   try {
     const r = JSON.parse(readFileSync(rutaReceta, 'utf8').replace(/^\uFEFF/, '')) as Record<string, unknown>
     if (!recetaConTextos(r)) return null
-    const hecho = join(dirname(rutaReceta), 'salida', `.limpio-v${version}.mp4`)
+    const hecho = join(dirname(rutaReceta), 'salida', `.limpio-v${version}${parte ? `-${parte}` : ''}.mp4`)
     if (!(await pintarConKit(rutaReceta, carpetaTrabajo(carpeta), recetaSinTextos(r), hecho))) return null
-    const destino = `salidas/agente-v${version}-limpio.mp4`
+    const destino = `salidas/agente-v${version}${parte ? `-${parte}` : ''}-limpio.mp4`
     copyFileSync(hecho, join(carpeta, destino))
     rmSync(hecho, { force: true })
     return destino

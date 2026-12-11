@@ -85,6 +85,7 @@ function TarjetaPlan({
   puedeHacer,
   onHazlo,
   modeloClip,
+  duracion,
   sugerencias
 }: {
   plan: PlanAgente
@@ -92,10 +93,12 @@ function TarjetaPlan({
   onHazlo: () => void
   /** El modelo de clips elegido en la caja: para decir lo que cuestan. */
   modeloClip?: string
+  /** Lo que dura el video: uno largo admite más clips (12 por capítulo). */
+  duracion?: number
   sugerencias?: React.ReactNode
 }) {
   const escenas = plan.escenas ?? []
-  const clips = clipsDelPlan(plan)
+  const clips = clipsDelPlan(plan, duracion)
   const porClip = modeloClip ? COSTO_CLIP[modeloClip] : undefined
   return (
     <div className="cr-plan">
@@ -418,6 +421,7 @@ export function ChatCreacion({
                   puedeHacer={m.id === ultimoConPlan && !hayVideo && !ocupado}
                   onHazlo={onHazlo}
                   modeloClip={c.flow?.videos ? c.flow.modeloVideo : undefined}
+                  duracion={c.duracion}
                   sugerencias={m.id === ultimoConPlan && !hayVideo ? <Sugerencias plan={m.plan} creacion={c} onActivar={(q) => void activar(q)} /> : undefined}
                 />
               )}

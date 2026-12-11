@@ -9,6 +9,7 @@ import type { EstadoUso, OpcionesExport, RenderResultado, TranscripcionResultado
 import { COLORES_ZONA, limpiarZonas, type Zona } from '../shared/editarimagen'
 import { anchoQueCabe, elementosDe, formatoParecido, pedidoDeElemento, pedidoDeFondo } from '../shared/capasimagen'
 import { pedidoDeToma, planosDe } from '../shared/tomasimagen'
+import { MAX_DURACION_S, TOPE_PETICION, capitulosDe, duracionPedida, esLargo, maxClipsDe } from '../shared/modoagente'
 import { COSTO_CLIP, ID_SEGURO, MAX_CLIPS_VEO, textoMuestra, VOCES_GEMINI, type Creacion, type PeticionCreacion } from '../shared/creacion'
 import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, esNanoBanana3, MAX_REFERENCIAS_IMAGEN, MODELO_EDITAR_VIDEO, modeloImagenPrecision, modelosImagenActuales, modelosVideoVigentes, PARA_TRANSPARENTE, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
 import { cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, esIdLetra, LETRAS_LIBRES, movimientoDeTexto, pintaDeTexto, ponerPlantillaTexto, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
@@ -354,13 +355,20 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
   }
   /** Las creaciones cuyo gasto (voz, clips) el usuario ya aceptó mientras la app sigue abierta. */
   const autorizadas = new Set<string>()
-  const gastoDeCreacion = (c: Pick<Creacion, 'vozElegida' | 'flow'>): string => {
+  const gastoDeCreacion = (c: Pick<Creacion, 'vozElegida' | 'flow' | 'duracion'>): string => {
     const partes: string[] = []
     if (c.vozElegida) partes.push(`la narración con la voz ${c.vozElegida} de Gemini (usa la cuota de tu cuenta de voz)`)
     if (c.flow?.videos) {
       const modelo = c.flow.modeloVideo ?? modelosVideoVigentes()[0]
       const costo = COSTO_CLIP[modelo] ?? 20
-      partes.push(`hasta ${MAX_CLIPS_VEO} clips de ${modelo} en Google Flow (${costo} créditos cada uno, hasta ${costo * MAX_CLIPS_VEO}; el plan dirá cuántos)`)
+      // Un video largo se hace por capítulos y cada uno puede pedir sus clips: el tope sube con la duración.
+      const tope = esLargo(c.duracion) ? maxClipsDe(c.duracion) : MAX_CLIPS_VEO
+      partes.push(`hasta ${tope} clips de ${modelo} en Google Flow (${costo} créditos cada uno, hasta ${costo * tope}; el plan dirá cuántos)`)
+    }
+    // Un video largo gasta sobre todo el uso del plan del agente (un turno por capítulo), aunque no use Flow ni voz.
+    if (esLargo(c.duracion)) {
+      const n = capitulosDe(c.duracion)
+      partes.push(`un video largo de ${Math.round(c.duracion / 60)} min: ${n} capítulos, uno tras otro (estimado, sin medir: de 10 a 30 min de trabajo del agente por capítulo, o sea de ${Math.round((n * 10) / 60)} a ${Math.round((n * 30) / 60)} h) con mucho uso del plan de tu agente; se junta solo al final`)
     }
     return partes.join(' y ')
   }
@@ -1797,7 +1805,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           properties: {
             peticion: { type: 'string', description: 'Qué video quiere el usuario, con sus palabras (tema, tono, para quién, dónde se publica).' },
             formato: { type: 'string', enum: ['vertical', 'horizontal'], description: 'vertical 9:16 (TikTok, Reels, Shorts) u horizontal 16:9 (YouTube). Por defecto, vertical.' },
-            duracion: { type: 'number', description: 'Segundos que debería durar, si el usuario lo dijo. Si no, lo decide el material.' },
+            duracion: { type: 'number', description: `Segundos (hasta ${MAX_DURACION_S}; más de 240, por capítulos). Si no, el material.` },
             archivos: { type: 'array', items: { type: 'string' }, description: 'Rutas completas de fotos, videos, audios, carpetas o .zip con el material.' },
             voz: { type: 'string', description: 'Id de una voz de Gemini para narrar (ver_voces). Sin esto, va sin narración (o con el audio que traiga el material).' },
             imagenes: { type: 'boolean', description: 'Que el agente pueda generar imágenes con Google Flow (no gastan créditos).' },
@@ -1813,7 +1821,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           required: ['peticion']
         },
         correr: async (args) => {
-          const peticion = texto(args.peticion)
+          const peticion = texto(args.peticion).slice(0, TOPE_PETICION)
           if (!peticion) return fallo('Falta «peticion»: qué video quiere el usuario.')
           const archivos = (Array.isArray(args.archivos) ? args.archivos : []).filter((r): r is string => typeof r === 'string' && r.trim() !== '').map((r) => r.trim())
           const faltan = archivos.filter((r) => !existsSync(r))
@@ -1829,10 +1837,10 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const modeloVideo = texto(args.modelo_clips)
           if (modeloVideo && !modelosVideoVigentes().includes(modeloVideo)) return fallo(`Modelo de clips desconocido. Usa uno de: ${modelosVideoVigentes().join(', ')}.`)
           const flow = quiereFlow ? { imagenes: args.imagenes === true, videos: args.clips === true, ...(modeloVideo ? { modeloVideo } : {}) } : undefined
-          const gasto = gastoDeCreacion({ vozElegida, flow })
+          const duracion = typeof args.duracion === 'number' && args.duracion > 0 ? Math.min(MAX_DURACION_S, Math.round(args.duracion)) : 0
+          const gasto = gastoDeCreacion({ vozElegida, flow, duracion: duracionPedida({ peticion, duracion }) })
           const clave = `crear:${JSON.stringify({ ...args, confirmacion: undefined })}`
           if (gasto && !confirmado(clave, args)) return pedirPermiso(clave, `${gasto}. Además el agente usa el plan de tu agente (Claude Code, Codex…).`)
-          const duracion = typeof args.duracion === 'number' && args.duracion > 0 ? Math.min(600, Math.round(args.duracion)) : 0
           // Quién lo hace: un agente, su modelo y su esfuerzo (como en «Modelo» de la caja de crear).
           const agentes = ['claude', 'codex', 'gemini', 'kimi', 'opencode', 'antigravity'] as const
           const agente = agentes.find((a) => a === args.agente)
@@ -1845,7 +1853,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const estilo = args.estilo === undefined ? 'libre' : ESTILOS.find((e) => e.id === args.estilo)?.id
           if (!estilo) return fallo(`No conozco la tarjeta «${String(args.estilo)}». Usa una de: ${ESTILOS.map((e) => e.id).join(', ')}.`)
           const c = await ctx.creaciones.nueva({
-            peticion: peticion.slice(0, 4000),
+            peticion,
             estilo,
             formato: args.formato === 'horizontal' ? 'horizontal' : 'vertical',
             duracion,

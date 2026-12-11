@@ -53,7 +53,9 @@ export function atenderMedios(
   generar: Generadores,
   onLinea: (texto: string) => void,
   /** Cuántos clips puede pedir en esta ronda: los del guion gráfico aprobado (o los de siempre). */
-  maxClips = MAX_CLIPS_VEO
+  maxClips = MAX_CLIPS_VEO,
+  /** Cuántas imágenes puede pedir en esta ronda (un video largo trae más: una tanda por capítulo). */
+  maxImagenes = MAX_IMAGENES_RONDA
 ): () => void {
   const dir = join(trabajo, 'medios')
   const atendidos = new Set<string>()
@@ -92,8 +94,8 @@ export function atenderMedios(
     if (tipo === 'clip' && !disponible.clips) {
       return responder(id, { ok: false, tipo, error: 'El usuario no eligió generar clips para este video (gastan créditos). Usa imágenes o sus videos; si hace falta un clip, dilo en el resumen.' })
     }
-    if (tipo === 'imagen' && imagenes >= MAX_IMAGENES_RONDA) {
-      return responder(id, { ok: false, tipo, error: `Ya pediste ${MAX_IMAGENES_RONDA} imágenes en esta ronda: usa las que tienes.` })
+    if (tipo === 'imagen' && imagenes >= maxImagenes) {
+      return responder(id, { ok: false, tipo, error: `Ya pediste ${maxImagenes} imágenes en esta ronda: usa las que tienes.` })
     }
     if (tipo === 'clip' && clips >= maxClips) {
       return responder(id, {

@@ -4,12 +4,12 @@ import { cpSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'n
 import { join } from 'node:path'
 import { type Creacion, MAX_CLIPS_VEO, type MensajeCreacion } from '../../shared/creacion'
 import { estiloPorId } from '../../shared/estilos'
-import { clipsDelPlan, esAprobacion, esPedidoVago, MAX_CLIPS_GUION, OPCIONES_QUE_CAMBIAR, pasoAnunciado, PASOS_CAMBIO, pasosAnunciados, PREGUNTA_QUE_CAMBIAR, ultimoPedidoDelUsuario } from '../../shared/modoagente'
+import { clipsDelPlan, esAprobacion, capitulosDe, esLargo, esPedidoVago, MAX_CLIPS_GUION, maxClipsDe, OPCIONES_QUE_CAMBIAR, pasoAnunciado, PASOS_CAMBIO, pasosAnunciados, PREGUNTA_QUE_CAMBIAR, ultimoPedidoDelUsuario } from '../../shared/modoagente'
 import { bloqueRetoques } from '../../shared/retoques'
 import { estadoFlow, pedirFlow } from '../flow'
 import { empezarTrabajo, esParado, pararTrabajo, terminarTrabajo } from '../ia'
 import { estadoChatGPT, generarImagenChatGPT } from '../imagenchatgpt'
-import { atenderMedios } from '../mediosagente'
+import { atenderMedios, MAX_IMAGENES_RONDA } from '../mediosagente'
 import { guardarModelos } from '../modelos3d'
 import { anotar, archivoEntregado, definirConectadas, LimiteUso, pasoHacer, pasoPlan, portadaClara, revisarYPublicar } from '../modoagente'
 import { apuntarVoz, avisoAntesDeHacer } from '../uso'
@@ -118,6 +118,23 @@ export const generarFraseVoz = async (texto: string, voz: string, salida: string
  * pedidos de voz (con la voz elegida en la caja) y de imágenes y clips (Flow o ChatGPT).
  * Devuelve con qué dejar de atenderlos.
  */
+/**
+ * Los clips de Flow que ya están hechos en esta producción: un video largo se reanuda varias veces (límite de uso,
+ * fallos) y cada vez empieza un contador nuevo; sin esto, cada reanudación volvería a poder pedir todos los clips.
+ * Solo cuenta en un video largo que aún no se entregó (en un cambio, vale lo que pida ese cambio).
+ */
+const clipsYaGenerados = (c: Creacion, trabajo: string): number => {
+  if (!esLargo(c.duracion) || c.agente?.resultado) return 0
+  try {
+    // Solo los de hacer el video: las muestras de la charla del plan no cuentan para el tope del plan aprobado.
+    const desde = c.agente?.videoDesde ?? Infinity
+    const dir = join(trabajo, 'medios')
+    return readdirSync(dir).filter((n) => /^clip-.*\.(mp4|webm|mov)$/i.test(n) && statSync(join(dir, n)).mtimeMs >= desde - 2000).length
+  } catch {
+    return 0
+  }
+}
+
 const atenderPedidos = (c: Creacion, senal: AbortSignal): (() => void) => {
   const trabajo = join(creaciones.carpeta(c.id), 'trabajo')
   const pararVoz = atenderVoz(trabajo, c.vozElegida, generarFraseVoz, (l) => avisarAgente(c, l, 0.5))
@@ -132,7 +149,9 @@ const atenderPedidos = (c: Creacion, senal: AbortSignal): (() => void) => {
     (l) => avisarAgente(c, l, 0.5),
     // Haciendo el video: los clips del guion gráfico aprobado. En la charla, uno o dos de muestra como mucho.
     // En un cambio que el usuario pide sobre lo ya hecho («anima también estas»), lo que pida, hasta el máximo.
-    c.fase === 'video' ? (c.agente?.resultado ? MAX_CLIPS_GUION : clipsDelPlan(c.agente?.plan) || MAX_CLIPS_VEO) : 2
+    c.fase === 'video' ? Math.max(0, (c.agente?.resultado ? MAX_CLIPS_GUION : clipsDelPlan(c.agente?.plan, c.duracion) || (esLargo(c.duracion) ? maxClipsDe(c.duracion) : MAX_CLIPS_VEO)) - clipsYaGenerados(c, trabajo)) : 2,
+    // Un video largo pide sus imágenes por capítulos: la tanda de siempre por cada uno.
+    MAX_IMAGENES_RONDA * capitulosDe(c.duracion)
   )
   let parado = false
   return () => {
@@ -240,6 +259,7 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
     traerPlantilla(c)
     c.fase = 'video'
     if (!c.agente) c.agente = { registro: [], rondas: 0 }
+    c.agente.videoDesde ??= Date.now()
     c.agente.registro = []
     // Al seguir tras una pausa, lo ya marcado se queda (aunque siga otro agente).
     if (!seguir) {
