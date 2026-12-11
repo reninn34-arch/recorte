@@ -3744,31 +3744,6 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
   *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
 }
 
-/* ---- Ajustes → Agentes: el agente en uso arriba y en grande; los demás en tarjetas de dos columnas ---- */
-.op-tarjeta:has(> .ag-lista:not(.is-compacta)) { background: none; border: none; box-shadow: none; overflow: visible; }
-.ag-lista:not(.is-compacta) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.ag-lista:not(.is-compacta) .ag-fila {
-  border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px;
-  background: linear-gradient(180deg, #14170f, #10130d); box-shadow: var(--sombra-1);
-  transition: transform .3s var(--ease-suave), border-color .2s, box-shadow .3s var(--ease-suave);
-}
-.ag-lista:not(.is-compacta) .ag-fila:hover { transform: translateY(-2px); border-color: var(--line-2); }
-.ag-lista:not(.is-compacta) .ag-fila:first-child { border-top: 1px solid var(--line); }
-.ag-lista:not(.is-compacta) .ag-fila.is-activo {
-  grid-column: 1 / -1; order: -1; padding: 18px 20px; border-color: transparent;
-  background:
-    linear-gradient(180deg, #171b11, #10130c) padding-box,
-    linear-gradient(135deg, color-mix(in srgb, var(--accent) 55%, transparent), rgba(255, 255, 255, .06) 45%, color-mix(in srgb, var(--accent-2) 30%, transparent)) border-box;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
-}
-.ag-lista:not(.is-compacta) .ag-fila.is-activo .ag-cabeza strong { font-size: 16px; }
-.ag-lista:not(.is-compacta) .ag-lado { flex-direction: column; align-items: flex-end; gap: 8px; }
-.ag-lista:not(.is-compacta) .ag-fila.is-activo .ag-lado { flex-direction: row; align-items: center; }
-.ag-lista:not(.is-compacta) .ag-separador { grid-column: 1 / -1; border-top: none; padding: 14px 2px 0; font-size: 11.5px; }
-.ag-lista:not(.is-compacta) .ag-enlace { opacity: .75; }
-.ag-lista:not(.is-compacta) .ag-enlace:hover { opacity: 1; }
-@media (max-width: 900px) { .ag-lista:not(.is-compacta) { grid-template-columns: 1fr; } }
-
 /* Textos pequeños algo más grandes (mínimo 12 px) en pastillas y etiquetas. */
 .ag-beta, .ag-uso { font-size: 11px; }
 .op-nota, .ag-ayuda, .mv-meta { font-size: 12px; }
