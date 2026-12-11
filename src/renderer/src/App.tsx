@@ -9,6 +9,7 @@ import { Novedades } from './components/Novedades'
 import { Inicio } from './components/Inicio'
 import { GuiaInicio } from './components/GuiaInicio'
 import { BarraChats, Escritorio } from './components/BarraChats'
+import { VentanaAjustes } from './components/VentanaAjustes'
 import { MisVideos } from './components/MisVideos'
 import { TiendaEstilos } from './components/TiendaEstilos'
 import { EstudioAgente, type ExtrasChat } from './components/EstudioAgente'
@@ -74,7 +75,14 @@ function mensajeDe(error: unknown): string {
 }
 
 export default function App() {
-  const [vista, setVista] = useState('inicio')
+  const [vistaReal, setVista] = useState('inicio')
+  // Ajustes es una ventana flotante: la pantalla de debajo (Inicio, el editor…) queda como estaba.
+  const [vistaPrevia, setVistaPrevia] = useState('inicio')
+  const verAjustes = vistaReal === 'ajustes'
+  const vista = verAjustes ? vistaPrevia : vistaReal
+  useEffect(() => {
+    if (vistaReal !== 'ajustes') setVistaPrevia(vistaReal)
+  }, [vistaReal])
   // El estilo que se eligió con «Probar ya» en la sección «Estilos» (el inicio lo deja marcado).
   const [estiloInicio, setEstiloInicio] = useState<string | null>(null)
   const [proyectos, setProyectos] = useState<Project[]>([])
@@ -308,7 +316,7 @@ export default function App() {
       void window.recorte.creacionesListar().then(setCreaciones).catch(() => {})
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vista])
+  }, [vistaReal])
 
   async function abrirDesdeLista(id: string) {
     if (id === proyecto?.id) {
@@ -725,7 +733,7 @@ export default function App() {
       onAbrirProyecto={abrirDesdeLista}
       onBorrar={borrarDeLista}
       onAjustes={() => setVista('ajustes')}
-      viendoAjustes={vista === 'ajustes'}
+      viendoAjustes={verAjustes}
       nombreProyecto={proyecto?.name}
       viendoEditor={enEditor}
       onEditor={proyecto ? () => setVista('proyectos') : undefined}
@@ -737,6 +745,16 @@ export default function App() {
   )
   const avisos = (
     <>
+      {verAjustes && (
+        <VentanaAjustes onCerrar={() => setVista(vistaPrevia)}>
+          <Opciones
+            agentes={agentes}
+            onAviso={setAviso}
+            onNovedades={() => setVerNovedades(true)}
+            onGuia={() => setVerGuia(true)}
+          />
+        </VentanaAjustes>
+      )}
       {aviso && <Toast text={aviso} />}
       <AvisoActualizacion />
       {/* La guía de primer uso, en cualquier pantalla; las novedades, después de cerrarla (no una encima de otra). */}
@@ -747,24 +765,6 @@ export default function App() {
       )}
     </>
   )
-
-  if (vista === 'ajustes') {
-    return (
-      <>
-        <Escritorio barra={barra}>
-          <Opciones
-            agentes={agentes}
-            onAviso={setAviso}
-            onVolver={() => setVista(proyecto ? 'proyectos' : 'inicio')}
-            textoVolver={proyecto ? 'Editor' : 'Inicio'}
-            onNovedades={() => setVerNovedades(true)}
-            onGuia={() => setVerGuia(true)}
-          />
-        </Escritorio>
-        {avisos}
-      </>
-    )
-  }
 
   if (vista === 'marca' && proyecto) {
     return (
