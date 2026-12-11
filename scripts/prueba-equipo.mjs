@@ -72,12 +72,12 @@ console.log('reparto: director → especialistas → revisor → un solo especia
   const lanz = async (p) => {
     llam.push(p)
     const e = join(trabajo, 'equipo')
-    if (/Eres el ANALISTA/.test(p.prompt)) writeFileSync(join(e, 'referencia.md'), '## Escenas y animación\ntomas de 1,2 s que se acortan\n## Textos y subtítulos\nletra gruesa amarilla con sombra suave\n## Sonido y música\ncorta en el golpe\n')
+    if (/Eres el ANALISTA/.test(p.prompt)) writeFileSync(join(e, 'referencia.md'), 'archivo: entrada/ref.mp4\n## Escenas y animación\ntomas de 1,2 s que se acortan\n## Textos y subtítulos\nletra gruesa amarilla con sombra suave\n## Sonido y música\ncorta en el golpe\n')
     else if (/Eres el DIRECTOR/.test(p.prompt)) writeFileSync(join(e, 'direccion.json'), JSON.stringify({ idea: 'ágil', encargos: { escenas: 'e', textos: 't' } }))
     else if (/Eres el REVISOR/.test(p.prompt)) listo = true
     return { respuesta: 'ok' }
   }
-  await hacerConEquipo({ trabajo, base: 'claude -p', pedido: 'P', modeloFijo: false, referencia: 'ref.mp4', onLinea: () => {}, lanzar: lanz, entregaLista: () => listo })
+  await hacerConEquipo({ trabajo, base: 'claude -p', pedido: 'P', modeloFijo: false, buscarReferencia: true, onLinea: () => {}, lanzar: lanz, entregaLista: () => listo })
   assert.match(llam[0].prompt, /ANALISTA/)
   assert.match(llam[1].prompt, /referencia\.md/)
   const textos = llam.find((l) => /«Textos y subtítulos»/.test(l.prompt))

@@ -66,8 +66,8 @@ export interface ContextoEquipo {
   onLinea: (t: string) => void
   /** Lanza un turno de Claude Code (con el control de parada y de límite de uso de quien llama). */
   lanzar: (p: Pick<PeticionTurno, 'base' | 'prompt' | 'sesion' | 'ordenFinal'>) => Promise<ResultadoTurno>
-  /** Video de referencia cuya edición se copia (su nombre; está en entrada/). Sin él, no hay analista. */
-  referencia?: string
+  /** El pedido habla de copiar la edición de un video y hay videos adjuntos: un analista busca cuál es la referencia. */
+  buscarReferencia?: boolean
   /** Ya hay una entrega válida (resultado.json y un archivo nuevo). */
   entregaLista: () => boolean
 }
@@ -126,13 +126,14 @@ Copia también la idea a \`direccion.md\`. No hagas el video ni lances renders. 
 }
 
 function promptAnalista(ctx: ContextoEquipo): string {
-  return `Eres el ANALISTA DE REFERENCIA de un equipo que hace un video. El usuario trajo un video de referencia («${ctx.referencia}», en entrada/) para copiar la FORMA de su edición, nunca su contenido (sus imágenes, su música, su marca).
+  return `Eres el ANALISTA DE REFERENCIA de un equipo que hace un video. El usuario pide copiar la FORMA de la edición de un video (su ritmo, textos, color, cierre), nunca su contenido (sus imágenes, su música, su marca).
 
 ${ctx.pedido}
 
-1. Lee la habilidad \`habilidades/copiar-un-video/HABILIDAD.md\` si existe, y analiza la referencia: \`python kit/kit.py analizar entrada/${ctx.referencia}\` (local y gratis). MIRA las imágenes que deja en \`analisis/\` (la hoja general, las tiras de las tomas largas, los textos de cerca, el cierre).
+0. Busca cuál de los videos de \`entrada/\` (mira \`vistazo/LEEME.txt\`) es la referencia: el que el usuario señala como ejemplo («como este», «igual que»); el material del usuario no lo es. Si ninguno lo es, escribe \`equipo/referencia.md\` con solo «(sin referencia)» y termina.
+1. Lee la habilidad \`habilidades/copiar-un-video/HABILIDAD.md\` si existe, y analiza la referencia: \`python kit/kit.py analizar entrada/<referencia>\` (local y gratis). MIRA las imágenes que deja en \`analisis/\` (la hoja general, las tiras de las tomas largas, los textos de cerca, el cierre).
 2. Copia solo lo que el usuario pide de ella (si dice «igualito», todo; si dice «el ritmo», eso). Lo que la referencia hace mal no se copia.
-3. Escribe \`equipo/referencia.md\` (UTF-8 sin BOM) con UNA sección por especialista, concreta y con lo medido, sin adornos:
+3. Escribe \`equipo/referencia.md\` (UTF-8 sin BOM). La primera línea es «archivo: entrada/<la referencia>». Luego UNA sección por especialista, concreta y con lo medido, sin adornos:
 ## Guion y voz
 (cómo habla, ritmo de las frases, si abre con pregunta o gancho hablado)
 ## Escenas y animación
@@ -169,7 +170,7 @@ CÓMO TRABAJAS
 ${receta || '(lee kit/RECETA.md)'}`
 }
 
-function promptRevisor(ctx: ContextoEquipo, idea: string, segunda: boolean, hayReferencia: boolean): string {
+function promptRevisor(ctx: ContextoEquipo, idea: string, segunda: boolean, referencia: string | null): string {
   return `Eres el REVISOR de un equipo que hizo este video. Tu parte: armarlo, mirarlo y entregarlo.
 
 LA IDEA DEL DIRECTOR:
@@ -179,7 +180,7 @@ ${ctx.pedido}
 
 1. Arma el video EN PRIMER PLANO y espera a que acabe: \`python kit/kit.py armar receta.json\`.
 2. Míralo en pequeño: \`revision/hoja-final.jpg\` y, si hace falta, unos pocos fotogramas con \`--prueba\`. Comprueba que se vea lo que se pidió, que la voz y las escenas coincidan, que ningún texto se corte y que el audio suene.
-${hayReferencia ? `2b. Compáralo con la referencia: \`python kit/kit.py revisar salida/<tu video> --referencia entrada/${ctx.referencia}\` y abre lo que deja en \`revision/\` (tu video al lado de la referencia, cortes por segundo, tramos vacíos). Mira \`equipo/referencia.md\`: ¿se parece en ritmo, textos, color, transiciones y cierre, con el contenido del usuario? Una diferencia que no pidió el usuario es un fallo.\n` : ''}3. Si algo menor falla (un texto, un tiempo), arréglalo tú en \`receta.json\` y vuelve a armar.
+${referencia ? `2b. Compáralo con la referencia: \`python kit/kit.py revisar salida/<tu video> --referencia ${referencia}\` y abre lo que deja en \`revision/\` (tu video al lado de la referencia, cortes por segundo, tramos vacíos). Mira \`equipo/referencia.md\`: ¿se parece en ritmo, textos, color, transiciones y cierre, con el contenido del usuario? Una diferencia que no pidió el usuario es un fallo.\n` : ''}3. Si algo menor falla (un texto, un tiempo), arréglalo tú en \`receta.json\` y vuelve a armar.
 ${segunda ? '4. Ya hubo una vuelta con el especialista: no devuelvas más; deja la mejor versión.' : '4. Si el problema es de fondo y le toca a UN especialista (guion, escenas, textos o sonido), NO entregues: escribe `equipo/devolucion.json` con {"rol": "escenas", "nota": "qué cambiar, concreto"} y termina.'}
 5. Si está bien, entrega: lee en AGENTS.md los pasos 6 y 7 y escribe \`resultado.json\` como dicen. Termina sin dejar procesos abiertos.`
 }
@@ -195,12 +196,15 @@ export async function hacerConEquipo(ctx: ContextoEquipo): Promise<{ respuesta: 
 
   // Con una referencia para copiar, un analista la estudia una sola vez y su receta se reparte por rol.
   let hayRef = false
-  if (ctx.referencia) {
+  let refArchivo: string | null = null
+  if (ctx.buscarReferencia) {
     rmSync(join(dir, 'referencia.md'), { force: true })
     ctx.onLinea('Equipo (Beta): el analista estudia el video de referencia')
     await turno(ctx, 'analista', NIVEL_DIRECTOR, HERRAMIENTAS_REVISOR, promptAnalista(ctx))
-    hayRef = leer(join(dir, 'referencia.md')).trim().length > 40
-    if (!hayRef) ctx.onLinea('El analista no dejó su receta de la referencia: el equipo sigue sin ella')
+    const ref = leer(join(dir, 'referencia.md'))
+    refArchivo = /^archivo:\s*(entrada\/[^\s"'`]+)/im.exec(ref)?.[1] ?? null
+    hayRef = ref.trim().length > 40 && refArchivo !== null
+    if (!hayRef) ctx.onLinea('El analista no encontró una referencia que copiar: el equipo sigue sin ella')
   }
   ctx.onLinea('Equipo (Beta): el director piensa cómo lo van a hacer')
   await turno(ctx, 'director', NIVEL_DIRECTOR, HERRAMIENTAS_REVISOR, promptDirector(ctx, hayRef), ctx.sesionPlan)
@@ -217,7 +221,7 @@ export async function hacerConEquipo(ctx: ContextoEquipo): Promise<{ respuesta: 
   if (!existsSync(join(ctx.trabajo, 'receta.json'))) throw new Error('El equipo no dejó receta.json.')
 
   ctx.onLinea('Revisor: arma el video y lo mira')
-  let r = await turno(ctx, 'revisor', NIVEL_REVISOR, HERRAMIENTAS_REVISOR, promptRevisor(ctx, direccion.idea, false, hayRef))
+  let r = await turno(ctx, 'revisor', NIVEL_REVISOR, HERRAMIENTAS_REVISOR, promptRevisor(ctx, direccion.idea, false, refArchivo))
   const dev = validarDevolucion(leerJson(join(dir, 'devolucion.json')))
   if (dev) {
     // Una devolución válida manda sobre cualquier entrega ya escrita: esa versión no se acepta.
@@ -228,7 +232,7 @@ export async function hacerConEquipo(ctx: ContextoEquipo): Promise<{ respuesta: 
     ctx.onLinea(`Revisor: le pide un cambio a ${rol.nombre}`)
     await correr(rol, `\nEL REVISOR PIDE (cambia solo esto, no rehagas lo demás): ${dev.nota}\n`)
     ctx.onLinea('Revisor: arma otra vez y entrega')
-    r = await turno(ctx, 'revisor-2', NIVEL_REVISOR, HERRAMIENTAS_REVISOR, promptRevisor(ctx, direccion.idea, true, hayRef))
+    r = await turno(ctx, 'revisor-2', NIVEL_REVISOR, HERRAMIENTAS_REVISOR, promptRevisor(ctx, direccion.idea, true, refArchivo))
   }
   const m = resumirMedicion(leerMedicion(ctx.trabajo))
   if (m.costoUsd > 0) ctx.onLinea(`Equipo (Beta): ${m.turnos} pasos, ${Math.round(m.ms / 60000)} min, ${m.costoUsd.toFixed(2)} USD`)

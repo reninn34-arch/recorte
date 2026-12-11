@@ -542,6 +542,33 @@ ${
  * Lanza al agente en su carpeta (ver `turnoConSesion`). Si se queda sin uso de su plan,
  * lo dice como error o como respuesta corta: en los dos casos sale `LimiteUso`.
  */
+/** ¿Pide copiar la edición de un video y trajo videos? Entonces el analista del equipo busca cuál es la referencia. */
+function pideCopiarEdicion(c: Creacion): boolean {
+  if (!c.adjuntos.some((a) => a.tipo === 'video')) return false
+  const dicho = c.mensajes.filter((m) => m.rol === 'usuario').map((m) => m.texto).join(' ')
+  return /como (este|ese|el de|la de)|igual (que|a|al)|igualito|copia\w*|esta(?:r|s)? (edici|estilo)|estilo (de|del)|referencia|inspir\w+ en/i.test(dicho)
+}
+
+/** Aparta de salida/ lo que el equipo dejó desde `desde`, para que el agente único no lo recupere como entrega. */
+function apartarSalidaDelEquipo(trabajo: string, desde: number): void {
+  const salida = join(trabajo, 'salida')
+  try {
+    const nuevos = readdirSync(salida).filter((n) => {
+      try {
+        return statSync(join(salida, n)).isFile() && statSync(join(salida, n)).mtimeMs >= desde - 2000
+      } catch {
+        return false
+      }
+    })
+    if (!nuevos.length) return
+    const aparte = join(salida, 'descartado-equipo')
+    mkdirSync(aparte, { recursive: true })
+    for (const n of nuevos) renameSync(join(salida, n), join(aparte, n))
+  } catch {
+    // Sin salida/ no hay nada que apartar.
+  }
+}
+
 export async function trabajarAgente(
   ...args: Parameters<typeof turnoConSesion>
 ): Promise<TurnoModoAgente> {
@@ -1050,6 +1077,7 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
   // Modo equipo (Beta): solo un video nuevo con Claude Code; si algo falla, sigue el agente único de siempre.
   // Los estilos con motor propio (Explicativo 3D, Cine 3D, directores del catálogo) no usan receta.json: siguen con el agente único.
   const motorPropio = c.estilo === 'explicativo3d' || c.estilo === 'cine3d' || Boolean(c.estilo?.startsWith(PREFIJO_CATALOGO))
+  const antesDelEquipo = Date.now()
   if (config.equipo && cmd.agente === 'claude' && !motorPropio && !(hay && pedido) && !seguir && !esCorreccion && !esLargo(c.duracion)) {
     try {
       const sesionPlan = c.agente?.sesion?.agente === 'claude' ? c.agente.sesion.id : undefined
@@ -1060,7 +1088,7 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
         ...(plan ? { plan: { entendi: plan.entendi, pasos: plan.pasos } } : {}),
         ...(sesionPlan ? { sesionPlan } : {}),
         modeloFijo: config.equipo.modeloFijo,
-        ...(c.referencia ? { referencia: c.referencia.nombre } : {}),
+        buscarReferencia: pideCopiarEdicion(c),
         onLinea,
         entregaLista,
         lanzar: async (p) => {
@@ -1073,8 +1101,9 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
       return { respuesta: r.respuesta }
     } catch (e) {
       if (e instanceof Parado || e instanceof LimiteUso) throw e
-      // Lo que dejó el equipo a medias no cuenta como entrega del agente único.
+      // Lo que dejó el equipo a medias (resultado.json y los videos que el revisor pudo rechazar) no cuenta como entrega del agente único.
       rmSync(resultadoJson, { force: true })
+      apartarSalidaDelEquipo(trabajo, antesDelEquipo)
       onLinea(`El equipo no pudo terminar (${e instanceof Error ? e.message.slice(0, 120) : 'error'}): sigue el agente de siempre`)
     }
   }
