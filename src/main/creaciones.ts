@@ -6,6 +6,7 @@ import { VOCES_GEMINI, type Creacion, type PeticionCreacion } from '../shared/cr
 import { guardar } from './disco'
 import type { ConfigIA } from './ia'
 import { copiarEntrada } from './modoagente'
+import { duracionPedida, TOPE_PETICION } from '../shared/modoagente'
 import { EXTENSIONES_SUBIBLES, prepararArchivos } from './archivos'
 
 /**
@@ -79,10 +80,10 @@ export class Creaciones {
     return this.guardar({
       id,
       nombre,
-      peticion: p.peticion.trim().slice(0, 4000),
+      peticion: p.peticion.trim().slice(0, TOPE_PETICION),
       estilo: p.estilo,
       formato: p.formato === 'horizontal' ? 'horizontal' : 'vertical',
-      duracion: Math.min(180, Math.max(5, Math.round(p.duracion) || 30)),
+      duracion: duracionPedida(p),
       adjuntos,
       fase: 'plan',
       modo: 'agente',

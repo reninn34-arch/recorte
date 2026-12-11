@@ -57,9 +57,55 @@ export interface EscenaPlan {
 /** Lo más que se generan de clips por video, aunque el guion gráfico pida más. */
 export const MAX_CLIPS_GUION = 12
 
+// Videos largos (YouTube): más de UMBRAL_LARGO_S segundos se hacen por capítulos, uno tras otro, y Recorte los junta.
+/** Desde cuántos segundos un video se hace por capítulos (4 min). */
+export const UMBRAL_LARGO_S = 240
+/** Lo que dura cada capítulo (1,5 min): cada uno es como un video completo, con sus 12 clips como mucho. */
+export const CAPITULO_S = 90
+/** La duración más larga que acepta Recorte (1 hora). */
+export const MAX_DURACION_S = 3600
+/** Palabras por minuto de una narración, para estimar cuánto dura un guion. */
+export const PALABRAS_POR_MINUTO = 150
+/** Un texto de tantas palabras ya es un guion (no una descripción): solo entonces se estima su duración. */
+export const PALABRAS_GUION_LARGO = 1000
+
+/** Lo más largo que puede ser el pedido: un guion de una hora cabe (unas 9.000 palabras). */
+export const TOPE_PETICION = 60_000
+
+export const esLargo = (duracion?: number): boolean => (duracion ?? 0) > UMBRAL_LARGO_S
+
+/** Cuántos capítulos tiene un video de esa duración (1 si no es largo). */
+export const capitulosDe = (duracion?: number): number => (esLargo(duracion) ? Math.ceil(Math.min(duracion!, MAX_DURACION_S) / CAPITULO_S) : 1)
+
+/** Los clips que cabe generar en un video de esa duración: 12 por capítulo. */
+export const maxClipsDe = (duracion?: number): number => MAX_CLIPS_GUION * capitulosDe(duracion)
+
+/** Lo que dura un guion leído en voz alta, en segundos (0 si es corto: una descripción, no un guion). */
+export function duracionDeGuion(texto: string): number {
+  const palabras = texto.split(/\s+/).filter(Boolean).length
+  return palabras >= PALABRAS_GUION_LARGO ? Math.round((palabras / PALABRAS_POR_MINUTO) * 60) : 0
+}
+
+/**
+ * La duración del video. Un guion largo (de más de 1.000 palabras) fija la suya sola, como lo
+ * que dura leído en voz alta, si es mayor que la pedida: así «el guion de 10 minutos» sale de 10.
+ */
+export function duracionPedida(p: { peticion: string; duracion: number }): number {
+  const dada = Math.round(p.duracion) || 30
+  return Math.min(MAX_DURACION_S, Math.max(5, Math.max(dada, duracionDeGuion(p.peticion))))
+}
+
+/** Los capítulos de un video largo, con su tramo en segundos (el último lleva lo que sobre). */
+export function tramosDeCapitulos(duracion: number): { n: number; desde: number; hasta: number }[] {
+  const total = Math.min(Math.max(0, duracion), MAX_DURACION_S)
+  const n = capitulosDe(total)
+  const largo = total / n
+  return Array.from({ length: n }, (_, i) => ({ n: i + 1, desde: Math.round(i * largo), hasta: Math.round((i + 1) * largo) }))
+}
+
 /** Cuántos clips pide el guion gráfico (lo que el usuario aprueba con «Hazlo»). */
-export function clipsDelPlan(plan?: PlanAgente | null): number {
-  return Math.min(MAX_CLIPS_GUION, (plan?.escenas ?? []).filter((e) => e.medio === 'clip').length)
+export function clipsDelPlan(plan?: PlanAgente | null, duracion?: number): number {
+  return Math.min(maxClipsDe(duracion), (plan?.escenas ?? []).filter((e) => e.medio === 'clip').length)
 }
 
 /**
@@ -157,7 +203,7 @@ export function validarPlan(crudo: unknown): PlanAgente | null {
   if (!entendi && !pasos.length && !preguntas.length) return null
   const medios = ['clip', 'imagen', 'material', 'diseno'] as const
   const escenas: EscenaPlan[] = (Array.isArray(p.escenas) ? p.escenas : [])
-    .slice(0, 40)
+    .slice(0, 400)
     .filter((e): e is Record<string, unknown> => Boolean(e) && typeof e === 'object')
     .map((e) => {
       const medio = (medios as readonly string[]).includes(String(e.medio)) ? (String(e.medio) as EscenaPlan['medio']) : 'diseno'
@@ -176,7 +222,7 @@ export function validarPlan(crudo: unknown): PlanAgente | null {
   const sugiere: SugerenciaPlan = {
     ...(texto(s.voz, 30) && /^[A-Z][a-z]+$/.test(texto(s.voz, 30)) ? { voz: texto(s.voz, 30) } : {}),
     ...(s.imagenes === true ? { imagenes: true } : {}),
-    ...(typeof s.clips === 'number' && s.clips >= 1 ? { clips: Math.min(MAX_CLIPS_GUION, Math.round(s.clips)) } : s.clips === true ? { clips: 1 } : {}),
+    ...(typeof s.clips === 'number' && s.clips >= 1 ? { clips: Math.min(MAX_CLIPS_GUION * Math.ceil(MAX_DURACION_S / CAPITULO_S), Math.round(s.clips)) } : s.clips === true ? { clips: 1 } : {}),
     ...(texto(s.porque, 300) ? { porque: texto(s.porque, 300) } : {})
   }
   const hay = sugiere.voz || sugiere.imagenes || sugiere.clips
