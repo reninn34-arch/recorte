@@ -5275,7 +5275,23 @@ export function TimelineEditor({
           </>
         ) : (
           <div className="ed-vacio">
-            <p>Elige un clip, un texto, una capa o un sonido en la línea de tiempo para ajustarlo aquí.</p>
+            <div className="ed-resumen">
+              <div>
+                <b>{tc(total, false)}</b>
+                <span>Duración</span>
+              </div>
+              <div>
+                <b>{lista.length}</b>
+                <span>{lista.length === 1 ? 'Clip' : 'Clips'}</span>
+              </div>
+              <div>
+                <b>{Math.round(fps)}</b>
+                <span>Cuadros/s</span>
+              </div>
+            </div>
+            <p className="ed-pista">Elige un clip, un texto, una capa o un sonido en la línea de tiempo para ajustarlo aquí.</p>
+            <details className="ed-atajos-caja">
+              <summary>Atajos de teclado</summary>
             <dl className="ed-atajos">
               <dt>Espacio</dt>
               <dd>Reproducir o pausar</dd>
@@ -5326,6 +5342,7 @@ export function TimelineEditor({
               <dt>↑ ↓</dt>
               <dd>Ir al corte anterior o al siguiente</dd>
             </dl>
+            </details>
           </div>
         )}
       </div>

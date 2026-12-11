@@ -3784,3 +3784,16 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .exp-cuerpo > .btn.primary { height: 42px; justify-content: center; font-size: 14px; border-radius: 12px; margin-top: 6px; }
 .exp-cuerpo > .btn.ghost { justify-content: center; }
 .content.is-editor { animation: vv-entra .35s ease-out backwards; }
+
+/* Panel «Proyecto» sin elemento elegido: resumen arriba y los atajos plegados. */
+.ed-resumen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ed-resumen > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; border-radius: 12px; border: 1px solid var(--line); background: linear-gradient(180deg, var(--panel-2), var(--panel)); text-align: center; }
+.ed-resumen b { font-size: 16px; font-weight: 650; color: var(--text); font-variant-numeric: tabular-nums; }
+.ed-resumen span { font-size: 12px; color: var(--dim); }
+.ed-pista { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.ed-atajos-caja { border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.ed-atajos-caja > summary { cursor: pointer; padding: 10px 12px; font-size: 12.5px; font-weight: 600; color: var(--text); list-style: none; display: flex; align-items: center; justify-content: space-between; border-radius: 12px; }
+.ed-atajos-caja > summary::-webkit-details-marker { display: none; }
+.ed-atajos-caja > summary::after { content: "+"; color: var(--muted); font-size: 16px; line-height: 1; }
+.ed-atajos-caja[open] > summary::after { content: "−"; }
+.ed-atajos-caja > .ed-atajos { padding: 2px 12px 12px; }
