@@ -276,7 +276,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
 
         <main className="ia-lienzo">
           <div className={`ia-imagen${trabajando ? ' creando' : ''}`}>
-            <div className={`ia-marco${marcando ? ' marcando' : ''}`} onPointerDown={empezar} onPointerMove={arrastrar} onPointerUp={soltar}>
+            <div className={`ia-marco${marcando ? ' marcando' : ''}${trabajando ? ' creando' : ''}`} onPointerDown={empezar} onPointerMove={arrastrar} onPointerUp={soltar}>
               <img ref={foto} key={comparando ? medio.id : actual} src={url(comparando ? medio.id : actual)} alt="" draggable={false} />
               {!comparando &&
                 enZonas &&
@@ -432,7 +432,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
               <Icon name="enviar" size={17} />
             </button>
           </div>
-          <p className="ia-nota">{trabajando ? (capas ? 'Separando las capas… puede tardar un minuto' : 'Creando la imagen…') : aviso || 'Cada resultado es una imagen nueva en tu biblioteca y tu historial se guarda: puedes deshacer, rehacer o volver a la original.'}</p>
+          <p className="ia-nota">{trabajando ? (capas ? 'Separando las capas… puede tardar un minuto' : 'Creando la imagen… con Nano Banana 3 puede tardar uno o dos minutos') : aviso || 'Cada resultado es una imagen nueva en tu biblioteca y tu historial se guarda: puedes deshacer, rehacer o volver a la original.'}</p>
         </footer>
       </div>
     </div>
