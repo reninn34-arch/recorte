@@ -2213,16 +2213,13 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       },
       {
         nombre: 'tomas_cinematograficas',
-        descripcion:
-          'De una imagen saca varios planos de cámara de la misma escena (general, primer plano, contrapicado, cenital, gran angular, detalle…), con las mismas personas y el mismo lugar ' +
-          '(Nano Banana 3, sin créditos). Cada toma es una imagen nueva en la biblioteca. Sin "planos" saca 4. Tarda ~1 min.',
+        descripcion: 'Planos de cámara distintos de una imagen (misma escena, Nano Banana 3), una imagen nueva por plano; si no dices, 4.',
         esquema: {
           type: 'object',
           properties: {
             proyecto: proyectoArg,
-            medio: { type: 'string', description: 'Id de la imagen.' },
-            planos: { type: 'array', items: { type: 'string' }, description: 'Hasta 6: nombres (general, primer plano, detalle, contrapicado, picado, cenital, gran angular, sobre el hombro, perfil) o un encuadre en palabras.' },
-            detalle: { type: 'string', description: 'Algo más que valga para todas las tomas (opcional).' }
+            medio: { type: 'string' },
+            planos: { type: 'array', items: { type: 'string' }, description: 'Hasta 6: «cenital», «primer plano»…' }
           },
           required: ['proyecto', 'medio']
         },
@@ -2236,14 +2233,13 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const modelo = modeloImagenPrecision()
           if (!esNanoBanana3(modelo)) return fallo('Las tomas necesitan Nano Banana 3: actualiza los saldos en Ajustes → Google Flow.')
           const planos = planosDe(args.planos)
-          const extra = texto(args.detalle)
           const formato = formatoParecido(m.ancho ?? 0, m.alto ?? 0)
           const tmp = join(ctx.proyectos.carpeta(p.id), 'flow')
           mkdirSync(tmp, { recursive: true })
           const hechas = await Promise.allSettled(
             // Las imágenes no gastan: si una no sale o no baja, se pide una vez más.
             planos.map((q) => {
-              const generar = () => ctx.flow.generar({ tipo: 'imagen', prompt: pedidoDeToma(q.pedido, extra), formato, modelo, referencias: [m.ruta], tope: 0 }, tmp)
+              const generar = () => ctx.flow.generar({ tipo: 'imagen', prompt: pedidoDeToma(q.pedido), formato, modelo, referencias: [m.ruta], tope: 0 }, tmp)
               return generar().catch(generar)
             })
           )
