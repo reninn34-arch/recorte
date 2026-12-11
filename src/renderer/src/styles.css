@@ -3746,3 +3746,6 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 
 .ini-recientes-cabeza { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 12px; }
 .ini-recientes-cabeza h2 { margin: 0; }
+
+/* El contenido que llega después de cargar (tarjetas de estilos, videos) aparece con fundido, no de golpe. */
+.te-rejilla, .te-detalle, .mv-grid, .ini-tarjetas-rejilla, .ini-recientes-fila { animation: vv-entra .25s ease-out backwards; }
