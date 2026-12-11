@@ -10,6 +10,7 @@ import {
   NIVEL_DIRECTOR,
   NIVEL_REVISOR,
   resumirMedicion,
+  ROLES,
   rolesActivos,
   seccionesDe,
   validarDevolucion,
@@ -95,7 +96,7 @@ async function turno(ctx: ContextoEquipo, paso: string, nivel: NivelEquipo, herr
       base: modelo ? conModelo(ctx.base, modelo) : ctx.base,
       prompt,
       ...(sesion ? { sesion } : {}),
-      ordenFinal: herramientas === 'todas' ? undefined : (c) => conHerramientas(c, herramientas)
+      ordenFinal: (c) => (herramientas === 'todas' ? conHerramientas(c, permitidasClaude(), false) : conHerramientas(c, herramientas))
     })
     registrarTurno(ctx.trabajo, { ts: t0, paso, agente: 'claude', ...(modelo ? { modelo } : {}), ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ok: true })
     return r
@@ -120,7 +121,7 @@ Escribe \`equipo/direccion.json\` (UTF-8 sin BOM) con este formato y nada más:
 ${FORMATO_DIRECCION}
 - «idea»: la dirección creativa, libre. Dónde quieres llevarlo, qué debe sentir quien lo vea, cómo respira. No pongas reglas ni cifras de estilo.
 - Cada encargo: de 2 a 5 líneas, lo que ese especialista decide y entrega, con lo que necesita de los otros (por ejemplo, las escenas se ajustan a la duración de cada frase de la voz).
-- Deja el encargo vacío ("") en el rol que no hace falta: «guion» si el video va sin voz o el usuario trajo su narración; «sonido» si no lleva música ni efectos; «textos» si no lleva rótulos ni subtítulos. «escenas» siempre se llena.
+- Deja el encargo vacío ("") en el rol que no hace falta: «guion» solo si el video va sin voz (si el usuario trajo su narración, «guion» la coloca y la sincroniza, sin generar otra voz); «sonido» si no lleva música ni efectos; «textos» si no lleva rótulos ni subtítulos. «escenas» siempre se llena.
 Copia también la idea a \`direccion.md\`. No hagas el video ni lances renders. Termina diciendo en una línea cómo lo ves.`
 }
 
@@ -210,7 +211,7 @@ export async function hacerConEquipo(ctx: ContextoEquipo): Promise<{ respuesta: 
   ctx.onLinea(`Equipo (Beta): trabajan ${activos.map((r) => r.nombre).join(', ')}`)
   const correr = async (rol: DatosRol, extra = '') => {
     ctx.onLinea(`${rol.nombre}: trabajando`)
-    await turno(ctx, rol.id, rol.nivel, rol.herramientas === 'todas' ? permitidasClaude() : rol.herramientas, promptEspecialista(ctx, rol, direccion.idea, direccion.encargos[rol.id] ?? '', extra, hayRef))
+    await turno(ctx, rol.id, rol.nivel, rol.herramientas, promptEspecialista(ctx, rol, direccion.idea, direccion.encargos[rol.id] ?? '', extra, hayRef))
   }
   for (const rol of activos) await correr(rol)
   if (!existsSync(join(ctx.trabajo, 'receta.json'))) throw new Error('El equipo no dejó receta.json.')
@@ -218,9 +219,12 @@ export async function hacerConEquipo(ctx: ContextoEquipo): Promise<{ respuesta: 
   ctx.onLinea('Revisor: arma el video y lo mira')
   let r = await turno(ctx, 'revisor', NIVEL_REVISOR, HERRAMIENTAS_REVISOR, promptRevisor(ctx, direccion.idea, false, hayRef))
   const dev = validarDevolucion(leerJson(join(dir, 'devolucion.json')))
-  if (dev && !ctx.entregaLista()) {
+  if (dev) {
+    // Una devolución válida manda sobre cualquier entrega ya escrita: esa versión no se acepta.
     rmSync(join(dir, 'devolucion.json'), { force: true })
-    const rol = activos.find((x) => x.id === dev.rol) ?? activos[0]
+    rmSync(join(ctx.trabajo, 'resultado.json'), { force: true })
+    // A quien pide el revisor, aunque el director lo hubiera omitido (solo él puede cambiar sus claves).
+    const rol = ROLES.find((x) => x.id === dev.rol) ?? activos[0]
     ctx.onLinea(`Revisor: le pide un cambio a ${rol.nombre}`)
     await correr(rol, `\nEL REVISOR PIDE (cambia solo esto, no rehagas lo demás): ${dev.nota}\n`)
     ctx.onLinea('Revisor: arma otra vez y entrega')

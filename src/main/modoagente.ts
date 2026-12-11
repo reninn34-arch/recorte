@@ -5,7 +5,7 @@ import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node
 import { COSTO_CLIP, MAX_CLIPS_VEO, VOCES_GEMINI, type Creacion } from '../shared/creacion'
 import { audiosSubidos, clasificarAudio, subtitulosQueFaltan } from './subtitulosreceta'
 import { MODELO_CHATGPT, modelosImagenActuales, modelosVideoVigentes } from '../shared/flow'
-import { estiloPorId } from '../shared/estilos'
+import { estiloPorId, PREFIJO_CATALOGO } from '../shared/estilos'
 import {
   MAX_REGISTRO,
   clipsDelPlan,
@@ -582,17 +582,30 @@ async function turnoConSesion(
   let turno: TurnoModoAgente
   if (cmd.orden.startsWith('antigravity:acp')) {
     const [{ trabajarAntigravity }, { opcionesAntigravity }] = await Promise.all([import('./antigravity'), import('./modelos')])
+    const t0 = Date.now()
+    const medirAntigravity = (ok: boolean) => {
+      if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: 'antigravity', ms: Date.now() - t0, ok })
+    }
     const respuesta = await trabajarAntigravity(promptCompleto, cwd, onLinea, senal, timeoutMs, imagenes, opcionesAntigravity(cmd.orden), entregaLista).catch((e: unknown) => {
+      medirAntigravity(false)
       if (e instanceof Parado) throw e
       throw new Error(falloDeAgente(cmd.orden, e instanceof Error ? e.message : String(e)))
     })
+    medirAntigravity(true)
     apuntarTurno('antigravity')
     turno = { respuesta }
   } else {
     const retomar = cmd.conSesion && sesion?.agente === cmd.agente ? sesion.id : undefined
     const lanzar = async (conSesion?: string) => {
       const t0 = Date.now()
-      const r = await turnoAgente({ base: cmd.orden, cwd, prompt: conSesion ? prompt : promptCompleto, sesion: conSesion, onLinea, senal, timeoutMs, entregaLista, ...(opciones.ordenFinal ? { ordenFinal: opciones.ordenFinal } : {}) })
+      let r
+      try {
+        r = await turnoAgente({ base: cmd.orden, cwd, prompt: conSesion ? prompt : promptCompleto, sesion: conSesion, onLinea, senal, timeoutMs, entregaLista, ...(opciones.ordenFinal ? { ordenFinal: opciones.ordenFinal } : {}) })
+      } catch (e) {
+        // También se apuntan los intentos que fallan o se paran: cuestan tiempo y plan.
+        if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ok: false })
+        throw e
+      }
       // Para comparar el gasto de hoy con el del modo equipo (el equipo apunta los suyos).
       if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ok: true })
       return r
@@ -1035,7 +1048,9 @@ ${COMO_CAMBIAR}`
 Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como dice el manual y termina (no dejes servidores ni previsualizaciones abiertas).`
   const entregaLista = () => fecha(resultadoJson) >= desde && archivoEntregado(carpeta, desde) !== null
   // Modo equipo (Beta): solo un video nuevo con Claude Code; si algo falla, sigue el agente único de siempre.
-  if (config.equipo && cmd.agente === 'claude' && !(hay && pedido) && !seguir && !esCorreccion && !esLargo(c.duracion)) {
+  // Los estilos con motor propio (Explicativo 3D, Cine 3D, directores del catálogo) no usan receta.json: siguen con el agente único.
+  const motorPropio = c.estilo === 'explicativo3d' || c.estilo === 'cine3d' || Boolean(c.estilo?.startsWith(PREFIJO_CATALOGO))
+  if (config.equipo && cmd.agente === 'claude' && !motorPropio && !(hay && pedido) && !seguir && !esCorreccion && !esLargo(c.duracion)) {
     try {
       const sesionPlan = c.agente?.sesion?.agente === 'claude' ? c.agente.sesion.id : undefined
       const r = await hacerConEquipo({
@@ -1058,6 +1073,8 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
       return { respuesta: r.respuesta }
     } catch (e) {
       if (e instanceof Parado || e instanceof LimiteUso) throw e
+      // Lo que dejó el equipo a medias no cuenta como entrega del agente único.
+      rmSync(resultadoJson, { force: true })
       onLinea(`El equipo no pudo terminar (${e instanceof Error ? e.message.slice(0, 120) : 'error'}): sigue el agente de siempre`)
     }
   }

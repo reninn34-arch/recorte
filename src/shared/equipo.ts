@@ -84,8 +84,13 @@ export function conModelo(base: string, modelo: string): string {
 }
 
 /** Cambia la lista de herramientas permitidas en la orden armada por el adaptador de Claude Code. */
-export function conHerramientas(comando: string, permitidas: string[]): string {
-  return comando.replace(/--allowedTools "[^"]*"/, `--allowedTools "${permitidas.join(' ')}"`)
+export function conHerramientas(comando: string, permitidas: string[], restringir = true): string {
+  const con = comando.replace(/--allowedTools "[^"]*"/, `--allowedTools "${permitidas.join(' ')}"`)
+  if (!restringir) return con
+  // `--allowedTools` solo aprueba sin preguntar: no quita las demás. `--tools` deja solo las herramientas propias de la
+  // lista y `--strict-mcp-config` (sin `--mcp-config`) no carga ningún MCP.
+  const propias = permitidas.filter((p) => !p.startsWith('mcp__'))
+  return `${con} --tools "${propias.join(',')}" --strict-mcp-config`
 }
 
 /** De un manual en markdown, solo las secciones («## …») cuyo título empieza por alguno de `titulos`. */

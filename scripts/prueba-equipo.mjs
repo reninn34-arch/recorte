@@ -10,7 +10,8 @@ import { hacerConEquipo, leerMedicion } from '../src/main/equipo.ts'
 // Orden de Claude: modelo y herramientas por rol.
 assert.equal(conModelo('claude -p --model opus', 'haiku'), 'claude -p --model haiku')
 assert.equal(conModelo('claude -p', 'sonnet'), 'claude -p --model sonnet')
-assert.match(conHerramientas('claude -p --allowedTools "A B C" --disallowedTools "x"', ['Bash', 'Read']), /--allowedTools "Bash Read" --disallowedTools/)
+assert.match(conHerramientas('claude -p --allowedTools "A B C" --disallowedTools "x"', ['Bash', 'Read']), /--allowedTools "Bash Read" --disallowedTools "x" --tools "Bash,Read" --strict-mcp-config$/)
+assert.doesNotMatch(conHerramientas('claude --allowedTools "A"', ['Bash', 'mcp__x'], false), /--tools|--strict/)
 console.log('modelo y herramientas por rol ✓')
 
 // Secciones del manual.
@@ -57,6 +58,8 @@ assert.doesNotMatch(llamadas[2].prompt, /\nmus\n/)
 assert.match(llamadas[5].prompt, /el título se corta/)
 assert.match(llamadas[2].ordenFinal('claude --allowedTools "A B" --x'), /--allowedTools "Bash Read Write Edit Glob Grep"/)
 assert.match(llamadas[1].ordenFinal('claude --allowedTools "A"'), /WebSearch/) // escenas: las herramientas completas
+assert.doesNotMatch(llamadas[1].ordenFinal('claude --allowedTools "A"'), /--strict-mcp-config/)
+assert.match(llamadas[2].ordenFinal('claude --allowedTools "A"'), /--strict-mcp-config/) // textos: sin MCP
 const m = resumirMedicion(leerMedicion(trabajo))
 assert.equal(m.turnos, 7)
 assert.equal(m.costoUsd, 3.5)
