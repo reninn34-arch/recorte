@@ -193,6 +193,29 @@ export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
       }
     },
   );
+  /** «Tomas» del estudio de imagen: varios planos de cámara de la misma escena. */
+  ipcMain.handle(
+    "efectos:tomas",
+    async (_e, proyecto: unknown, medio: unknown, ajustes: unknown) => {
+      const a = (ajustes ?? {}) as Record<string, unknown>;
+      if (typeof proyecto !== "string" || typeof medio !== "string")
+        throw new Error("Pedido inválido.");
+      const planos = texto(a.planos)
+        .split(/[,;\n]/)
+        .map((x) => x.trim())
+        .filter(Boolean);
+      try {
+        return await correr("tomas_cinematograficas", {
+          proyecto,
+          medio,
+          ...(planos.length ? { planos } : {}),
+          ...(texto(a.detalle) ? { detalle: texto(a.detalle) } : {}),
+        });
+      } catch (e) {
+        throw new Error(quitarPrefijo(e));
+      }
+    },
+  );
   ipcMain.handle(
     "efectos:camara",
     async (_e, proyecto: unknown, medio: unknown, ajustes: unknown) => {

@@ -412,6 +412,7 @@ export interface RecorteApi {
   efectosQuitarFondo: (proyecto: string, medio: string) => Promise<string>
   /** Separa una imagen en capas transparentes (y su fondo); con `poner`, las apila en la línea de tiempo. */
   efectosSepararCapas: (proyecto: string, medio: string, ajustes: { elementos?: string; poner?: boolean }) => Promise<string>
+  efectosTomas: (proyecto: string, medio: string, ajustes: { planos?: string; detalle?: string }) => Promise<string>
   efectosCamara: (proyecto: string, medio: string, ajustes: { movimiento: string; velocidad: string; escena?: string; modelo?: string }) => Promise<string>
   /** Hace el video de vista previa de los efectos listos que faltan. */
   efectosGenerarVistas: () => Promise<{ listas: number; faltaban: number; error?: string }>

@@ -42,12 +42,17 @@ export const NOVEDADES: VersionNovedades[] = [
   {
     version: '0.8.3',
     fecha: '2026-12-11',
-    resumen: 'El brillo de «Editar con IA» ya no se corta mientras trabaja.',
+    resumen: 'Nuevas «Tomas» en «Editar con IA» y el brillo ya no se corta mientras trabaja.',
     novedades: [
       {
         icono: 'sparkles',
         titulo: 'Brillo continuo al crear',
         texto: 'Mientras Nano Banana trabaja, el brillo sobre la imagen se desliza sin cortes ni reinicios, y la ventana avisa que puede tardar uno o dos minutos.'
+      },
+      {
+        icono: 'film',
+        titulo: 'Tomas cinematográficas',
+        texto: 'De una sola imagen, «Tomas» saca varios planos de cámara de la misma escena (general, primer plano, contrapicado, cenital, gran angular…), con las mismas personas y el mismo lugar. Eliges los planos o escribes el encuadre que quieras. Con tu cuenta de Flow, sin gastar créditos. También se lo puedes pedir al agente.'
       }
     ]
   },

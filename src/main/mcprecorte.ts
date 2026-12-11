@@ -8,6 +8,7 @@ import { indiceTemas, temaDeOp, textoTema, TEMAS_VALIDOS } from '../shared/manua
 import type { EstadoUso, OpcionesExport, RenderResultado, TranscripcionResultado } from '../shared/api'
 import { COLORES_ZONA, limpiarZonas, type Zona } from '../shared/editarimagen'
 import { anchoQueCabe, elementosDe, formatoParecido, pedidoDeElemento, pedidoDeFondo } from '../shared/capasimagen'
+import { pedidoDeToma, planosDe } from '../shared/tomasimagen'
 import { COSTO_CLIP, ID_SEGURO, MAX_CLIPS_VEO, textoMuestra, VOCES_GEMINI, type Creacion, type PeticionCreacion } from '../shared/creacion'
 import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, esNanoBanana3, MAX_REFERENCIAS_IMAGEN, MODELO_EDITAR_VIDEO, modeloImagenPrecision, modelosImagenActuales, modelosVideoVigentes, PARA_TRANSPARENTE, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
 import { cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, esIdLetra, LETRAS_LIBRES, movimientoDeTexto, pintaDeTexto, ponerPlantillaTexto, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
@@ -2208,6 +2209,62 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             `Capas: ${nuevos.map((x) => x.id).join(', ')}.\nSalieron ${nombres.length}: ${nombres.join(', ')}.${nota}` +
               `${faltan.length ? ` Sin capa: ${faltan.join('; ')}.` : ''} La original no se tocó.`
           )
+        }
+      },
+      {
+        nombre: 'tomas_cinematograficas',
+        descripcion:
+          'De una imagen saca varios planos de cámara de la misma escena (general, primer plano, contrapicado, cenital, gran angular, detalle…), con las mismas personas y el mismo lugar ' +
+          '(Nano Banana 3, sin créditos). Cada toma es una imagen nueva en la biblioteca. Sin "planos" saca 4. Tarda ~1 min.',
+        esquema: {
+          type: 'object',
+          properties: {
+            proyecto: proyectoArg,
+            medio: { type: 'string', description: 'Id de la imagen.' },
+            planos: { type: 'array', items: { type: 'string' }, description: 'Hasta 6: nombres (general, primer plano, detalle, contrapicado, picado, cenital, gran angular, sobre el hombro, perfil) o un encuadre en palabras.' },
+            detalle: { type: 'string', description: 'Algo más que valga para todas las tomas (opcional).' }
+          },
+          required: ['proyecto', 'medio']
+        },
+        correr: async (args, sesion) => {
+          const p = buscar(args.proyecto)
+          const m = p.medios?.find((x) => x.id === texto(args.medio))
+          if (!m || m.tipo !== 'imagen') return fallo('Ese medio no es una imagen de la biblioteca (ver_proyecto).')
+          if (!existsSync(m.ruta)) return fallo('No encuentro el archivo de esa imagen.')
+          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Recorte, Ajustes → Google Flow.')
+          if (!ctx.flow.derechos()) return fallo('Para mandarle una imagen a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
+          const modelo = modeloImagenPrecision()
+          if (!esNanoBanana3(modelo)) return fallo('Las tomas necesitan Nano Banana 3: actualiza los saldos en Ajustes → Google Flow.')
+          const planos = planosDe(args.planos)
+          const extra = texto(args.detalle)
+          const formato = formatoParecido(m.ancho ?? 0, m.alto ?? 0)
+          const tmp = join(ctx.proyectos.carpeta(p.id), 'flow')
+          mkdirSync(tmp, { recursive: true })
+          const hechas = await Promise.allSettled(
+            // Las imágenes no gastan: si una no sale o no baja, se pide una vez más.
+            planos.map((q) => {
+              const generar = () => ctx.flow.generar({ tipo: 'imagen', prompt: pedidoDeToma(q.pedido, extra), formato, modelo, referencias: [m.ruta], tope: 0 }, tmp)
+              return generar().catch(generar)
+            })
+          )
+          const rutas: string[] = []
+          const nombres: string[] = []
+          const faltan: string[] = []
+          hechas.forEach((h, i) => {
+            const nombre = planos[i].nombre
+            if (h.status === 'rejected') return void faltan.push(`${nombre} (${h.reason instanceof Error ? h.reason.message : String(h.reason)})`)
+            const limpio = nombre.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 40)
+            const destino = join(tmp, `toma-${limpio}-${randomBytes(3).toString('hex')}${extname(h.value.archivo)}`)
+            copyFileSync(h.value.archivo, destino)
+            rutas.push(destino)
+            nombres.push(nombre)
+          })
+          if (!rutas.length) return fallo(`No pude sacar ninguna toma: ${faltan.join('; ')}.`)
+          const agregado = await ctx.agregarRutas(p.id, rutas)
+          const nuevos = (agregado.project.medios ?? []).filter((x) => agregado.agregados.includes(x.id))
+          if (!nuevos.length) return fallo(`Salieron pero no pude agregarlas: ${agregado.fallos.join(', ') || 'archivo inválido'}.`)
+          ctx.avisarCambio(agregado.project, sesion.cliente)
+          return ok(`Tomas: ${nuevos.map((x) => x.id).join(', ')}.\nSalieron ${nombres.length}: ${nombres.join(', ')}.${faltan.length ? ` Sin toma: ${faltan.join('; ')}.` : ''} La original no se tocó; úsalas con editar_timeline o animar_con_camara.`)
         }
       },
       {
