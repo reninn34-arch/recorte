@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import type { Creacion } from '../../shared/creacion'
 import { describirRetoques } from '../../shared/retoques'
-import { frasesSubtitulos, FUENTE_PRINCIPAL, huellaSubtitulos, insertarClip, subtitulosAlDia, type Timeline, timelineInicial, timelineVacia } from '../../shared/timeline'
+import { frasesSubtitulos, FUENTE_PRINCIPAL, huellaSubtitulos, insertarClip, subtitulosAlDia, type Timeline, timelineInicial, timelineVacia, unirTimelines } from '../../shared/timeline'
 import type { MedioProyecto, Project } from '../../shared/types'
 import { guardar } from '../disco'
 import { probeVideo } from '../ffmpeg'
@@ -42,6 +42,46 @@ const medioLimpio = async (c: Creacion): Promise<MedioProyecto | null> => {
   } catch {
     return null
   }
+}
+/**
+ * Un video largo (por capítulos) como timeline: cada capítulo se abre como cualquier entrega (su receta suelta en pistas, o
+ * su video como un clip) y se juntan uno tras otro, con una sola música de corrido. Null si no hay capítulos.
+ */
+const armarLargo = async (c: Creacion, carpetaProyecto: string): Promise<{ medios: MedioProyecto[]; timeline: Timeline } | null> => {
+  const capitulos = c.agente?.resultado?.capitulos
+  if (!capitulos?.length) return null
+  const carpeta = creaciones.carpeta(c.id)
+  const medios: MedioProyecto[] = []
+  const partes: Timeline[] = []
+  for (const cap of capitulos) {
+    const medioDe = async (rel: string, nombre: string): Promise<MedioProyecto | null> => {
+      const ruta = join(carpeta, rel)
+      if (!existsSync(ruta)) return null
+      const info = await probeVideo(ruta)
+      return { id: `m-${randomUUID().slice(0, 8)}`, ruta, nombre, tipo: 'video', duracion: info.duration, ancho: info.width, alto: info.height, conAudio: info.hasAudio }
+    }
+    const video = await medioDe(cap.archivo, `Capítulo ${cap.n}`)
+    if (!video) continue
+    let timeline: Timeline | null = null
+    if (cap.receta) {
+      try {
+        const armado = await proyectoDesdeReceta(join(carpeta, cap.receta), join(carpeta, 'trabajo'), carpetaProyecto, video.duracion)
+        if (armado) {
+          const limpio = cap.limpio ? await medioDe(cap.limpio, `Capítulo ${cap.n} (sin textos)`) : null
+          medios.push(...armado.medios)
+          if (limpio) medios.push(limpio)
+          timeline = tramosDe(armado.timeline, limpio?.id ?? video.id)
+        }
+      } catch {
+        // Sin receta legible, el capítulo entra como un solo clip.
+      }
+    }
+    if (!timeline) timeline = insertarClip(timelineVacia(), { fuente: video.id, entrada: 0, salida: video.duracion }).timeline
+    medios.push(video)
+    partes.push(timeline)
+  }
+  if (!partes.length) return null
+  return { medios, timeline: unirTimelines(partes) }
 }
 /** Los tramos fijos (los del video entregado) pasan a salir de `fuente`. */
 const tramosDe = (tl: Timeline, fuente: string): Timeline => ({ ...tl, clips: tl.clips.map((x) => (x.fuente === FUENTE_PRINCIPAL ? { ...x, fuente } : x)) })
@@ -149,7 +189,11 @@ async function versionNuevaAlEditor(c: Creacion, previo: Project): Promise<Proje
       const medios = [...(previo.medios ?? []), medio]
       let timeline = insertarClip(timelineVacia(), { fuente: mid, entrada: 0, salida: info.duration }).timeline
       const receta = c.modo === 'agente' ? c.agente?.resultado?.receta : undefined
-      if (receta) {
+      const largo = c.modo === 'agente' ? await armarLargo(c, proyectos.carpeta(previo.id)).catch(() => null) : null
+      if (largo) {
+        medios.push(...largo.medios)
+        timeline = largo.timeline
+      } else if (receta) {
         try {
           const armado = await proyectoDesdeReceta(join(carpeta, receta), join(carpeta, 'trabajo'), proyectos.carpeta(previo.id), info.duration)
           if (armado) {
@@ -194,7 +238,12 @@ async function ingerirCreacion(c: Creacion): Promise<Project> {
   // Si el agente lo hizo con el kit, su receta se abre como timeline: cada foto, rótulo,
   // frase de voz y la música quedan sueltos en su pista. Si no, entra el video entero.
   const receta = c.modo === 'agente' ? c.agente?.resultado?.receta : undefined
-  if (receta) {
+  const largo = c.modo === 'agente' ? await armarLargo(c, proyectos.carpeta(ingesta.project.id)).catch(() => null) : null
+  if (largo) {
+    ingesta.project.medios = largo.medios
+    ingesta.project.timeline = largo.timeline
+    proyectos.save(ingesta.project)
+  } else if (receta) {
     try {
       const carpeta = creaciones.carpeta(id)
       const p = ingesta.project

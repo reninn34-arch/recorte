@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {
   CAPITULO_S, MAX_DURACION_S, UMBRAL_LARGO_S, capitulosDe, clipsDelPlan, duracionDeGuion, duracionPedida, esLargo, maxClipsDe, tramosDeCapitulos
 } from '../src/shared/modoagente.ts'
+import { duracionTimeline, insertarClip, timelineVacia, unirTimelines } from '../src/shared/timeline.ts'
 
 // Corto: nada cambia.
 assert.equal(esLargo(60), false)
@@ -37,4 +38,23 @@ assert.equal(duracionPedida({ peticion: 'un video', duracion: 99999 }), MAX_DURA
 const plan = { entendi: '', pasos: [], escenas: Array.from({ length: 40 }, () => ({ texto: 'x', medio: 'clip', visual: 'y' })) }
 assert.equal(clipsDelPlan(plan), 12)
 assert.equal(clipsDelPlan(plan, 600), 40)
+// Juntar capítulos: clips en orden, lo anclado a un segundo se corre, una sola música y ningún id repetido.
+const capitulo = (largo, conMusica) => {
+  const tl = insertarClip(timelineVacia(), { fuente: 'm-1', entrada: 0, salida: largo }).timeline
+  return {
+    ...tl,
+    textos: [{ id: 'texto-1', inicio: 1, duracion: 2, texto: 'hola' }],
+    voces: [{ id: 'voz-1', inicio: 0.5, duracion: 1, archivo: 'media/v.wav', texto: 'x' }],
+    ...(conMusica ? { musica: { archivo: 'media/musica.m4a', nombre: 'm', volumen: 0.3, ducking: false } } : {})
+  }
+}
+const junto = unirTimelines([capitulo(10, true), capitulo(20, false), capitulo(5, true)])
+assert.equal(junto.clips.length, 3)
+assert.equal(duracionTimeline(junto), 35)
+assert.deepEqual(junto.textos.map((t) => t.inicio), [1, 11, 31])
+assert.deepEqual(junto.voces.map((v) => v.inicio), [0.5, 10.5, 30.5])
+assert.equal(new Set([...junto.clips, ...junto.textos, ...junto.voces].map((x) => x.id)).size, 9)
+assert.equal(junto.musica.archivo, 'media/musica.m4a')
+assert.equal(unirTimelines([capitulo(4, false)]).musica, undefined)
+assert.throws(() => unirTimelines([]))
 console.log('✓ videos largos: capítulos, guion y topes')

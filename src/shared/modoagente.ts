@@ -148,6 +148,11 @@ export interface ResultadoAgente {
    * (`salidas/…-subtitulos.webm`): el editor los pone sin volver a animarlos si sus textos son los mismos (`huella`).
    */
   subtitulos?: { archivo: string; huella: string; inicio: number; duracion: number }
+  /**
+   * Un video largo hecho por capítulos: cada uno con su video (o el limpio, sin textos) y su receta, copiados junto a la
+   * entrega (`salidas/…`). El editor los abre uno tras otro, cada recurso suelto en su pista, con una sola música.
+   */
+  capitulos?: { n: number; archivo: string; duracion: number; receta?: string; limpio?: string }[]
 }
 
 export interface EstadoModoAgente {
