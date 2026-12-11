@@ -4,12 +4,12 @@ import { cpSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'n
 import { join } from 'node:path'
 import { type Creacion, MAX_CLIPS_VEO, type MensajeCreacion } from '../../shared/creacion'
 import { estiloPorId } from '../../shared/estilos'
-import { clipsDelPlan, esAprobacion, esLargo, esPedidoVago, maxClipsDe, OPCIONES_QUE_CAMBIAR, pasoAnunciado, PASOS_CAMBIO, pasosAnunciados, PREGUNTA_QUE_CAMBIAR, ultimoPedidoDelUsuario } from '../../shared/modoagente'
+import { clipsDelPlan, esAprobacion, capitulosDe, esLargo, esPedidoVago, maxClipsDe, OPCIONES_QUE_CAMBIAR, pasoAnunciado, PASOS_CAMBIO, pasosAnunciados, PREGUNTA_QUE_CAMBIAR, ultimoPedidoDelUsuario } from '../../shared/modoagente'
 import { bloqueRetoques } from '../../shared/retoques'
 import { estadoFlow, pedirFlow } from '../flow'
 import { empezarTrabajo, esParado, pararTrabajo, terminarTrabajo } from '../ia'
 import { estadoChatGPT, generarImagenChatGPT } from '../imagenchatgpt'
-import { atenderMedios } from '../mediosagente'
+import { atenderMedios, MAX_IMAGENES_RONDA } from '../mediosagente'
 import { guardarModelos } from '../modelos3d'
 import { anotar, archivoEntregado, definirConectadas, LimiteUso, pasoHacer, pasoPlan, portadaClara, revisarYPublicar } from '../modoagente'
 import { apuntarVoz, avisoAntesDeHacer } from '../uso'
@@ -132,7 +132,9 @@ const atenderPedidos = (c: Creacion, senal: AbortSignal): (() => void) => {
     (l) => avisarAgente(c, l, 0.5),
     // Haciendo el video: los clips del guion gráfico aprobado. En la charla, uno o dos de muestra como mucho.
     // En un cambio que el usuario pide sobre lo ya hecho («anima también estas»), lo que pida, hasta el máximo.
-    c.fase === 'video' ? (c.agente?.resultado ? maxClipsDe(c.duracion) : clipsDelPlan(c.agente?.plan, c.duracion) || (esLargo(c.duracion) ? maxClipsDe(c.duracion) : MAX_CLIPS_VEO)) : 2
+    c.fase === 'video' ? (c.agente?.resultado ? maxClipsDe(c.duracion) : clipsDelPlan(c.agente?.plan, c.duracion) || (esLargo(c.duracion) ? maxClipsDe(c.duracion) : MAX_CLIPS_VEO)) : 2,
+    // Un video largo pide sus imágenes por capítulos: la tanda de siempre por cada uno.
+    MAX_IMAGENES_RONDA * capitulosDe(c.duracion)
   )
   let parado = false
   return () => {

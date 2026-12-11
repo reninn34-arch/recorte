@@ -75,15 +75,17 @@ export class Creaciones {
     const adjuntos = copiarEntrada(listos, carpeta)
     rmSync(preparando, { recursive: true, force: true })
 
+    // Una sola petición (recortada) para todo: su duración se calcula sobre lo que de verdad se guarda.
+    const peticion = p.peticion.trim().slice(0, TOPE_PETICION)
     const nombre = p.peticion.replace(/\s+/g, ' ').trim().slice(0, 60) || 'Video con IA'
     const ahora = Date.now()
     return this.guardar({
       id,
       nombre,
-      peticion: p.peticion.trim().slice(0, TOPE_PETICION),
+      peticion,
       estilo: p.estilo,
       formato: p.formato === 'horizontal' ? 'horizontal' : 'vertical',
-      duracion: duracionPedida(p),
+      duracion: duracionPedida({ peticion, duracion: p.duracion }),
       adjuntos,
       fase: 'plan',
       modo: 'agente',

@@ -1,5 +1,5 @@
 import { datosServidorArmar, datosServidorGraficos } from './servidorgraficos'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { COSTO_CLIP, MAX_CLIPS_VEO, VOCES_GEMINI, type Creacion } from '../shared/creacion'
@@ -1025,7 +1025,7 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
   const entregaLista = () => fecha(resultadoJson) >= desde && archivoEntregado(carpeta, desde) !== null
   // Un video largo se hace por capítulos y Recorte los junta (también al corregir una entrega o al seguir tras el límite).
   if (esLargo(c.duracion) && !(hay && pedido)) {
-    return pasoHacerLargo(c, carpeta, cmd, plan, anunciar, onLinea, senal, await imagenesDeEntrada(c, carpeta))
+    return pasoHacerLargo(c, carpeta, cmd, plan, anunciar, onLinea, senal, await imagenesDeEntrada(c, carpeta), esCorreccion ? pedido : undefined)
   }
   if (seguir) {
     // Se cortó por el límite de uso: ni de cero ni repitiendo lo hecho.
@@ -1070,11 +1070,19 @@ ES UN VIDEO LARGO (unos ${Math.round(c.duracion / 60)} min). Recorte lo hace sol
 /** `capitulos/cap-01.mp4`… dentro de la carpeta de trabajo. */
 const archivoCapitulo = (trabajo: string, n: number): string => join(trabajo, 'capitulos', `cap-${String(n).padStart(2, '0')}.mp4`)
 
-/** Un capítulo ya hecho: el archivo existe y no está vacío. */
-const capituloHecho = (ruta: string): boolean => esArchivo(ruta) && statSync(ruta).size > 1024
+/** Un capítulo ya hecho: el archivo existe y se abre como video (uno cortado a medias no cuenta). */
+async function capituloHecho(ruta: string): Promise<boolean> {
+  if (!esArchivo(ruta) || statSync(ruta).size <= 1024) return false
+  try {
+    const v = await probeVideo(ruta)
+    return v.duration > 0.5 && v.width > 0 && v.height > 0
+  } catch {
+    return false
+  }
+}
 
 /** Junta los capítulos en orden en un solo MP4 (se vuelven a codificar: así se pegan aunque cambien de ajustes). */
-async function juntarCapitulos(trabajo: string, rutas: string[], salida: string): Promise<void> {
+async function juntarCapitulos(trabajo: string, rutas: string[], salida: string, senal?: AbortSignal): Promise<void> {
   const lista = join(trabajo, 'capitulos', 'lista.txt')
   writeFileSync(lista, rutas.map((r) => `file '${r.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n'), 'utf8')
   mkdirSync(dirname(salida), { recursive: true })
@@ -1082,8 +1090,10 @@ async function juntarCapitulos(trabajo: string, rutas: string[], salida: string)
   const r = await ejecutar(
     [`"${ffmpeg}"`, '-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', `"${lista}"`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', `"${salida}"`],
     trabajo,
-    60 * 60_000
+    60 * 60_000,
+    senal
   )
+  if (senal?.aborted) throw new Parado()
   if (r.codigo !== 0 || !esArchivo(salida)) throw new Error(`No pude juntar los capítulos: ${r.salida.slice(-300)}`)
 }
 
@@ -1100,7 +1110,9 @@ async function pasoHacerLargo(
   anunciar: string,
   onLinea: (t: string) => void,
   senal: AbortSignal | undefined,
-  imagenes: string[]
+  imagenes: string[],
+  /** Lo que encontró la revisión de Recorte en la entrega anterior (si es una corrección). */
+  correccion?: string
 ): Promise<TurnoModoAgente> {
   const trabajo = carpetaTrabajo(carpeta)
   mkdirSync(join(trabajo, 'capitulos'), { recursive: true })
@@ -1110,9 +1122,21 @@ async function pasoHacerLargo(
   let sesion = c.agente?.sesion
   let ultimo: TurnoModoAgente = { respuesta: '' }
   onLinea(`Video largo: ${total} capítulos de unos 90 s, uno tras otro; al final Recorte los junta`)
+  if (correccion) {
+    // La revisión halló algo en la entrega: el agente lo corrige en los capítulos afectados antes de volver a juntarlos.
+    onLinea('El agente corrige lo que encontró la revisión')
+    const arreglo = `La revisión de Recorte encontró problemas en el video largo ya juntado: ${correccion}
+Corrígelo en los capítulos afectados (capitulos/cap-NN.mp4: rehaz solo esos, conservando el mismo nombre y el mismo formato) y termina. NO escribas resultado.json ni dejes nada en salida/: Recorte vuelve a juntar los capítulos.`
+    const turno = await trabajarAgente(cmd.orden, trabajo, arreglo, onLinea, senal, 40 * 60_000, imagenes, undefined, sesion, `Lee AGENTS.md (tu manual). Esto es un video largo hecho por capítulos en capitulos/ (notas en capitulos/notas-largo.md).\n\n${contexto(c)}\n\n${arreglo}`)
+    if (turno.sesion) {
+      sesion = turno.sesion
+      if (c.agente) c.agente.sesion = turno.sesion
+    }
+    ultimo = turno
+  }
   for (const t of tramos) {
     const ruta = archivoCapitulo(trabajo, t.n)
-    if (capituloHecho(ruta)) {
+    if (await capituloHecho(ruta)) {
       onLinea(`Capítulo ${t.n} de ${total}: ya estaba hecho`)
       continue
     }
@@ -1125,25 +1149,28 @@ Este es un video LARGO: Recorte lo hace por capítulos, uno por turno, y los jun
 - Continuidad: ${t.n === 1 ? 'es el primero: abre con el gancho. Crea capitulos/notas-largo.md con el reparto (personajes con su imagen de referencia), la voz, los colores, las letras y el estilo, para que los demás capítulos lo repitan.' : `lee capitulos/notas-largo.md y mira lo que ya hay (imágenes, personajes, voz): reutilízalos y no inventes otros. ${t.n === total ? 'Es el último: ciérralo con el cierre.' : 'No cierres con despedida: la historia sigue en el siguiente capítulo.'}`}
 - Al terminar, anota en capitulos/notas-largo.md qué contó este capítulo y cómo acaba (dos líneas).
 - Formato fijo para que se junten: ${medidas}, 30 fps, audio estéreo AAC con pista de audio siempre (aunque sea sin voz).
-- ENTREGA un solo archivo: capitulos/cap-${String(t.n).padStart(2, '0')}.mp4 (el tramo completo y armado). NO escribas resultado.json ni dejes nada en salida/: Recorte junta los capítulos y entrega el video.
+- ENTREGA un solo archivo: capitulos/cap-${String(t.n).padStart(2, '0')}.mp4 (el tramo completo y armado; escríbelo primero con otro nombre, p. ej. cap-${String(t.n).padStart(2, '0')}-parcial.mp4, y al terminar renómbralo: así un corte a medias no deja un capítulo roto). NO escribas resultado.json ni dejes nada en salida/: Recorte junta los capítulos y entrega el video.
 - Cuando el capítulo esté hecho y comprobado mirando fotogramas, termina el turno (no dejes procesos abiertos).`
     const completo = `Lee AGENTS.md (tu manual) y sigue su método. Esto es un video largo hecho por capítulos.
 
 ${contexto(c)}
 ${plan ? `\nEL PLAN QUE EL USUARIO APROBÓ:\n${plan.entendi}\n${plan.pasos.map((p, i) => `${i + 1}. ${p}`).join('\n')}\n${anunciar}` : ''}
 ${cuerpo}`
-    const listo = (): boolean => capituloHecho(ruta) && fecha(ruta) >= inicio - 2000
+    const listo = (): boolean => esArchivo(ruta) && statSync(ruta).size > 1024 && fecha(ruta) >= inicio - 2000
     const turno = await trabajarAgente(cmd.orden, trabajo, cuerpo, onLinea, senal, 40 * 60_000, imagenes, listo, sesion, completo)
     if (turno.sesion) {
       sesion = turno.sesion
       if (c.agente) c.agente.sesion = turno.sesion
     }
     ultimo = turno
-    if (!capituloHecho(ruta)) throw new Error(`El agente no dejó el capítulo ${t.n} (capitulos/cap-${String(t.n).padStart(2, '0')}.mp4). Pulsa «Seguir donde iba» para que lo retome.`)
+    if (!(await capituloHecho(ruta))) throw new Error(`El agente no dejó el capítulo ${t.n} (capitulos/cap-${String(t.n).padStart(2, '0')}.mp4). Pulsa «Seguir donde iba» para que lo retome.`)
   }
   onLinea('Recorte junta los capítulos en un solo video')
   const salida = join(trabajo, 'salida', 'video-completo.mp4')
-  await juntarCapitulos(trabajo, tramos.map((t) => archivoCapitulo(trabajo, t.n)), salida)
+  // La receta que dejó el último capítulo es de ese tramo: si se quedara, la revisión la tomaría por la del video entero.
+  const recetaSuelta = join(trabajo, 'receta.json')
+  if (esArchivo(recetaSuelta)) renameSync(recetaSuelta, join(trabajo, 'capitulos', 'receta-ultimo-capitulo.json'))
+  await juntarCapitulos(trabajo, tramos.map((t) => archivoCapitulo(trabajo, t.n)), salida, senal)
   writeFileSync(
     join(trabajo, 'resultado.json'),
     JSON.stringify({

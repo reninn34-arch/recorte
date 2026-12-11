@@ -1821,7 +1821,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           required: ['peticion']
         },
         correr: async (args) => {
-          const peticion = texto(args.peticion)
+          const peticion = texto(args.peticion).slice(0, TOPE_PETICION)
           if (!peticion) return fallo('Falta «peticion»: qué video quiere el usuario.')
           const archivos = (Array.isArray(args.archivos) ? args.archivos : []).filter((r): r is string => typeof r === 'string' && r.trim() !== '').map((r) => r.trim())
           const faltan = archivos.filter((r) => !existsSync(r))
@@ -1853,7 +1853,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const estilo = args.estilo === undefined ? 'libre' : ESTILOS.find((e) => e.id === args.estilo)?.id
           if (!estilo) return fallo(`No conozco la tarjeta «${String(args.estilo)}». Usa una de: ${ESTILOS.map((e) => e.id).join(', ')}.`)
           const c = await ctx.creaciones.nueva({
-            peticion: peticion.slice(0, TOPE_PETICION),
+            peticion,
             estilo,
             formato: args.formato === 'horizontal' ? 'horizontal' : 'vertical',
             duracion,
