@@ -72,6 +72,8 @@ export function apuntarClaude(info: unknown, ahora = Date.now(), cuenta: string 
   }
   if (!ventanas.length) return
   datos.claude = { ventanas, leido: ahora, ...(cuenta ? { cuenta } : {}) }
+  // Una lectura nueva manda sobre un «sin plan» apuntado antes: si ninguna ventana está llena, ya tiene cuota.
+  if (ventanas.every((v) => v.usado < 0.999)) delete datos.agotados.claude
   grabar()
 }
 
@@ -250,13 +252,15 @@ export function estadoUso(op: { agentes: string[]; flow?: { correo: string; cred
   const servicios: ServicioUso[] = []
   for (const id of op.agentes) {
     const agotado = datos.agotados[id]
-    const hasta = agotado?.hasta && agotado.hasta > ahora ? agotado.hasta : undefined
+    let hasta = agotado?.hasta && agotado.hasta > ahora ? agotado.hasta : undefined
     if (id === 'claude') {
       // Una lectura de otra cuenta (el usuario cambió de cuenta en Claude Code) no vale: se vuelve a leer.
       const c = claudeVigente() ? datos.claude : undefined
       // Las ventanas que ya se renovaron vuelven a cero.
       const ventanas = (c?.ventanas ?? []).map((v) => (v.renueva && v.renueva <= ahora ? { ...v, usado: 0, renueva: undefined } : v))
       const cuenta = cuentaClaude()
+      // Una lectura más nueva que el «sin plan» y con cuota libre lo desmiente (el aviso era viejo o de otra cuenta).
+      if (hasta && c && c.leido > (agotado?.leido ?? 0) && ventanas.every((v) => v.usado < 0.999)) hasta = undefined
       servicios.push({
         id,
         nombre: NOMBRES[id],
@@ -273,6 +277,7 @@ export function estadoUso(op: { agentes: string[]; flow?: { correo: string; cred
     if (id === 'codex') {
       const c = leerCodex()
       const ventanas = (c?.ventanas ?? []).map((v) => (v.renueva && v.renueva <= ahora ? { ...v, usado: 0, renueva: undefined } : v))
+      if (hasta && c && c.leido > (agotado?.leido ?? 0) && ventanas.every((v) => v.usado < 0.999)) hasta = undefined
       servicios.push({
         id,
         nombre: NOMBRES[id],
