@@ -597,6 +597,8 @@ export function TimelineEditor({
   const [subtitulos, setSubtitulos] = useState(false)
   const [resolucion, setResolucion] = useState<NonNullable<OpcionesExport['resolucion']>>('original')
   const [calidad, setCalidad] = useState<NonNullable<OpcionesExport['calidad']>>('normal')
+  const [fpsSalida, setFpsSalida] = useState<'material' | '24' | '25' | '30' | '50' | '60'>('material')
+  const [codec, setCodec] = useState<NonNullable<OpcionesExport['codec']>>('h264')
   const [soloEntradaSalida, setSoloEntradaSalida] = useState(true)
   const [normalizar, setNormalizar] = useState(true)
   const [conMotor, setConMotor] = useState(false)
@@ -3454,8 +3456,29 @@ export function TimelineEditor({
                   Resolución
                   <select value={resolucion} onChange={(e) => setResolucion(e.target.value as typeof resolucion)}>
                     <option value="original">La del material</option>
+                    <option value="2160">4K (2160p)</option>
+                    <option value="1440">2K (1440p)</option>
                     <option value="1080">1080p</option>
                     <option value="720">720p (más liviano)</option>
+                    <option value="480">480p (muy liviano)</option>
+                  </select>
+                </label>
+                <label className="tl-check" title="Cuántos cuadros por segundo tiene el video. Sin cambiar, los del material.">
+                  Cuadros por segundo
+                  <select value={fpsSalida} onChange={(e) => setFpsSalida(e.target.value as typeof fpsSalida)}>
+                    <option value="material">Los del material</option>
+                    <option value="24">24 fps (cine)</option>
+                    <option value="25">25 fps</option>
+                    <option value="30">30 fps</option>
+                    <option value="50">50 fps</option>
+                    <option value="60">60 fps (fluido)</option>
+                  </select>
+                </label>
+                <label className="tl-check" title="H.265 mantiene la misma calidad con un archivo bastante más liviano; algunos programas viejos no lo leen. H.264 lo lee todo.">
+                  Códec
+                  <select value={codec} onChange={(e) => setCodec(e.target.value as typeof codec)}>
+                    <option value="h264">H.264 (lo lee todo)</option>
+                    <option value="h265">H.265 (pesa menos)</option>
                   </select>
                 </label>
                 <label className="tl-check" title="Alta: más nítido y más pesado. Ligera: para mandar rápido por chat.">
@@ -3504,6 +3527,8 @@ export function TimelineEditor({
                       subtitulos: subtitulos && exportar.hayTranscripcion,
                       resolucion,
                       calidad,
+                      codec,
+                      ...(fpsSalida !== 'material' ? { fps: Number(fpsSalida) as OpcionesExport['fps'] } : {}),
                       normalizar,
                       ...(conMotor ? { motor: true } : { rapida: true }),
                       ...(hayRango && soloEntradaSalida ? { desde: rango.entrada, hasta: rango.salida } : {})

@@ -32,7 +32,9 @@ export async function exportarProyecto(id: unknown, timeline: unknown, opciones:
       ...(typeof crudas.desde === 'number' && typeof crudas.hasta === 'number' && Number.isFinite(crudas.desde) && Number.isFinite(crudas.hasta) && crudas.hasta > crudas.desde
         ? { desde: Math.max(0, crudas.desde), hasta: crudas.hasta }
         : {}),
-      ...(crudas.resolucion === '1080' || crudas.resolucion === '720' ? { resolucion: crudas.resolucion } : {}),
+      ...(crudas.resolucion && ['480', '720', '1080', '1440', '2160'].includes(crudas.resolucion) ? { resolucion: crudas.resolucion } : {}),
+      ...(typeof crudas.fps === 'number' && [24, 25, 30, 50, 60].includes(crudas.fps) ? { fps: crudas.fps as OpcionesExport['fps'] } : {}),
+      ...(crudas.codec === 'h265' ? { codec: 'h265' as const } : {}),
       ...(crudas.calidad === 'alta' || crudas.calidad === 'ligera' ? { calidad: crudas.calidad } : {}),
       ...(crudas.normalizar === true ? { normalizar: true } : {}),
       // El motor solo si se pide: hoy exporta más lento que FFmpeg solo (lo mide npm run medir:exportar).

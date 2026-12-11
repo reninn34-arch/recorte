@@ -96,6 +96,37 @@ export function argsH264(nombre: string, crf: number): string[] {
   return ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf)]
 }
 
+/** El codificador H.265 (HEVC): el de la tarjeta gráfica si de verdad codifica, o libx265 (el procesador). */
+let codificador265: Promise<string> | null = null
+export function codificadorH265(): Promise<string> {
+  if (codificador265) return codificador265
+  if ((process.env.RECORTE_CODIFICADOR ?? '').toLowerCase() === 'cpu') return (codificador265 = Promise.resolve('libx265'))
+  codificador265 = (async () => {
+    for (const nombre of ['hevc_nvenc', 'hevc_amf', 'hevc_qsv']) {
+      const ok = await new Promise<boolean>((resolver) => {
+        const p = spawn(rutaFfmpeg(), ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=1080x1920:d=0.3:r=30', '-pix_fmt', 'yuv420p', ...argsH265(nombre, 24), '-f', 'null', '-'], { windowsHide: true })
+        const reloj = setTimeout(() => p.kill(), 30_000)
+        p.on('error', () => resolver(false))
+        p.on('close', (codigo) => {
+          clearTimeout(reloj)
+          resolver(codigo === 0)
+        })
+      })
+      if (ok) return nombre
+    }
+    return 'libx265'
+  })()
+  return codificador265
+}
+
+/** Los argumentos de cada codificador H.265, con una calidad parecida a libx265 con ese `crf`. */
+export function argsH265(nombre: string, crf: number): string[] {
+  if (nombre === 'hevc_nvenc') return ['-c:v', 'hevc_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', String(crf + 2), '-b:v', '0']
+  if (nombre === 'hevc_amf') return ['-c:v', 'hevc_amf', '-quality', 'quality', '-rc', 'cqp', '-qp_i', String(crf), '-qp_p', String(crf + 2)]
+  if (nombre === 'hevc_qsv') return ['-c:v', 'hevc_qsv', '-global_quality', String(crf + 2)]
+  return ['-c:v', 'libx265', '-preset', 'veryfast', '-crf', String(crf + 2), '-x265-params', 'log-level=error']
+}
+
 function fpsDe(cadena?: string): number {
   if (!cadena) return 0
   const [num, den] = cadena.split('/').map(Number)

@@ -39,8 +39,12 @@ export interface OpcionesExport {
   /** Solo un tramo de la timeline (la entrada y la salida del editor), en segundos. */
   desde?: number
   hasta?: number
-  /** El lado corto del video: el del material, 1080 o 720 (solo achica). */
-  resolucion?: 'original' | '1080' | '720'
+  /** El lado corto del video: el del material, 480, 720 o 1080 (solo achican), o 2K (1440) y 4K (2160), que también agrandan. */
+  resolucion?: 'original' | '480' | '720' | '1080' | '1440' | '2160'
+  /** Cuadros por segundo de la salida; sin esto, los del material. */
+  fps?: 24 | 25 | 30 | 50 | 60
+  /** H.264 (el de siempre, lo lee todo) o H.265 (la misma calidad en un archivo bastante más liviano). */
+  codec?: 'h264' | 'h265'
   /** Alta (archivo grande), normal o ligera (para mandar rápido). */
   calidad?: 'alta' | 'normal' | 'ligera'
   /** Deja el volumen a la medida de las redes (−14 LUFS). */

@@ -114,7 +114,7 @@ import type { Project } from '../shared/types'
 
 /** Igual que en el monitor (`DUCKING_FACTOR` de la interfaz): la música baja a un cuarto con voz. */
 const DUCKING_FACTOR = 0.25
-import { A_BT709, argsH264, codificadorH264, ETIQUETAS_BT709, haySetparamsUbicacionColor, hayTransicionXfade, probeVideo, rutaFfmpeg } from './ffmpeg'
+import { A_BT709, argsH264, argsH265, codificadorH264, codificadorH265, ETIQUETAS_BT709, haySetparamsUbicacionColor, hayTransicionXfade, probeVideo, rutaFfmpeg } from './ffmpeg'
 import { borrarTrabajo, hayExportadorRapido, juntar, videoRapido } from './motor/exportadorRapido'
 import { hayPintorMotor, pintarVideoMotor, type FuenteMotor, type PedidoVideoMotor } from './motor/videoMotor'
 import { hayFotografoTextos, pintarTextosMotor } from './motor/textosMotor'
@@ -158,8 +158,9 @@ function par(n: number): number {
 function dimensiones(proyecto: Project, formato: FormatoExport, resolucion: OpcionesExport['resolucion'] = 'original'): { ancho: number; alto: number } {
   const ancho = formato === 'vertical' ? 1080 : proyecto.source.width || 1920
   const alto = formato === 'vertical' ? 1920 : proyecto.source.height || 1080
-  // 1080 o 720: el lado corto a esa medida (nunca se agranda).
-  const k = resolucion === 'original' ? 1 : Math.min(1, Number(resolucion) / Math.min(ancho, alto))
+  // 480, 720 o 1080: el lado corto a esa medida (nunca se agranda). 2K y 4K sí agrandan, como en CapCut.
+  const lado = Number(resolucion)
+  const k = resolucion === 'original' ? 1 : lado >= 1440 ? lado / Math.min(ancho, alto) : Math.min(1, lado / Math.min(ancho, alto))
   return { ancho: par(Math.round(ancho * k)), alto: par(Math.round(alto * k)) }
 }
 
@@ -530,6 +531,8 @@ async function exportarTimelineAhora(
   /** Interno: la segunda vuelta cuando el motor falló a medio pintar (la imagen, por el camino de siempre). */
   sinVideoMotor = false
 ): Promise<ResultadoRender> {
+  // H.265 solo lo codifica el camino de FFmpeg (el de la exportación rápida escribe H.264).
+  if (opciones.codec === 'h265' && opciones.rapida) opciones = { ...opciones, rapida: false }
   let principalConAudio = true
   try {
     principalConAudio = (await probeVideo(proyecto.source.path)).hasAudio
@@ -590,7 +593,7 @@ async function exportarTimelineAhora(
   }
 
   const { ancho, alto } = dimensiones(proyecto, opciones.formato, opciones.resolucion)
-  const fps = proyecto.source.fps > 0 && proyecto.source.fps <= 60 ? Math.round(proyecto.source.fps) : 30
+  const fps = opciones.fps ?? (proyecto.source.fps > 0 && proyecto.source.fps <= 60 ? Math.round(proyecto.source.fps) : 30)
   const salidas = destino ?? join(carpeta, 'salidas')
   mkdirSync(salidas, { recursive: true })
   const base = `timeline-${nombreSeguro(proyecto.name)}-${opciones.formato}${conTramo ? '-tramo' : ''}`
@@ -1471,7 +1474,7 @@ async function exportarTimelineAhora(
     '[vout]',
     ...(salidaAudio ? ['-map', audioFinal, '-c:a', 'aac', '-b:a', '160k'] : ['-an']),
     // Con la tarjeta gráfica si la hay (más rápido y deja el procesador para los filtros).
-    ...argsH264(await codificadorH264(), CRF_CALIDAD[opciones.calidad ?? 'normal']),
+    ...(opciones.codec === 'h265' ? [...argsH265(await codificadorH265(), CRF_CALIDAD[opciones.calidad ?? 'normal'] + 2), '-tag:v', 'hvc1'] : argsH264(await codificadorH264(), CRF_CALIDAD[opciones.calidad ?? 'normal'])),
     ...ETIQUETAS_BT709,
     '-pix_fmt',
     'yuv420p',
