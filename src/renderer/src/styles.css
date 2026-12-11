@@ -3747,3 +3747,6 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 /* Textos pequeños algo más grandes (mínimo 12 px) en pastillas y etiquetas. */
 .ag-beta, .ag-uso { font-size: 11px; }
 .op-nota, .ag-ayuda, .mv-meta { font-size: 12px; }
+
+.ini-recientes-cabeza { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 12px; }
+.ini-recientes-cabeza h2 { margin: 0; }

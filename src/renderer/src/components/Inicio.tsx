@@ -32,6 +32,7 @@ export function Inicio({
   onAbrirCreacion,
   onAjustes,
   onEstilos,
+  onMisVideos,
   estiloInicial,
   onEstiloUsado
 }: {
@@ -45,6 +46,8 @@ export function Inicio({
   onAjustes: () => void
   /** Abre la sección «Estilos». */
   onEstilos: () => void
+  /** Abre «Mis videos» (el enlace «Ver todos» de los últimos videos). */
+  onMisVideos?: () => void
   /** El estilo elegido con «Probar ya» en la sección «Estilos» (cat-<id>). */
   estiloInicial?: string | null
   onEstiloUsado?: () => void
@@ -230,7 +233,14 @@ export function Inicio({
 
       {recientes.length > 0 && (
         <section className="ini-recientes" aria-label="Tus últimos videos">
-          <h2>Tus últimos videos</h2>
+          <div className="ini-recientes-cabeza">
+            <h2>Tus últimos videos</h2>
+            {onMisVideos && (
+              <button className="ini-ver-estilos" onClick={onMisVideos}>
+                Ver todos <Icon name="chevron" size={12} />
+              </button>
+            )}
+          </div>
           <div className="ini-recientes-fila">
             {recientes.map((r) =>
               r.tipo === 'creacion' ? (

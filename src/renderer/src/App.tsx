@@ -855,6 +855,7 @@ export default function App() {
             onAbrirCreacion={(id) => void abrirCreacionIA(id)}
             onAjustes={() => setVista('ajustes')}
             onEstilos={() => setVista('estilos')}
+            onMisVideos={() => setVista('videos')}
             estiloInicial={estiloInicio}
             onEstiloUsado={() => setEstiloInicio(null)}
           />
