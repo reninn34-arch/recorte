@@ -91,6 +91,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
     setCaja(null)
   }, [actual, herramienta])
   const [trabajando, setTrabajando] = useState(false)
+  const [nota, setNota] = useState('')
   const [error, setError] = useState('')
   const [flow, setFlow] = useState<EstadoFlow | null>(null)
 
@@ -115,7 +116,8 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
   const url = (id: string) => mediaUrl(proyecto.id, `medio/${id}`)
   const alternar = (id: string) => setGuias((g) => (g.includes(id) ? g.filter((x) => x !== id) : g.length + 1 < MAX_REFERENCIAS_IMAGEN ? [...g, id] : g))
 
-  async function hacer(accion: () => Promise<string>) {
+  async function hacer(accion: () => Promise<string>, textoNota = '') {
+    setNota(textoNota)
     setTrabajando(true)
     setError('')
     setAviso('')
@@ -152,7 +154,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
   const generar = () => {
     if (trabajando || !listo || (necesitaFlow && sinFlow)) return
     if (capas) return separar()
-    if (enRecortar) return void hacer(() => window.recorte.efectosImagenLocal(proyecto.id, actual, 'recortar', caja!))
+    if (enRecortar) return void hacer(() => window.recorte.efectosImagenLocal(proyecto.id, actual, 'recortar', caja!), 'Procesando la imagen…')
     const cambioFinal = enZonas ? pedidoDeZonas(zonas) : pedido
     void hacer(() => window.recorte.efectosEditarImagen(proyecto.id, actual, { cambio: cambioFinal, conservar, sinFondo, guias: guias.filter((g) => g !== actual), modelo, ...(enZonas ? { zonas } : {}) }))
   }
@@ -165,7 +167,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
     void hacer(async () => {
       await window.recorte.guardarProyecto(proyecto)
       return window.recorte.efectosImagenLocal(proyecto.id, actual, 'poner')
-    })
+    }, 'Poniendo la imagen en la línea de tiempo…')
 
   // Marcar con el ratón sobre la imagen (las zonas o la parte que se recorta).
   const punto = (e: React.PointerEvent) => {
@@ -432,7 +434,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
               <Icon name="enviar" size={17} />
             </button>
           </div>
-          <p className="ia-nota">{trabajando ? (capas ? 'Separando las capas… puede tardar un minuto' : 'Creando la imagen… con Nano Banana 3 puede tardar uno o dos minutos') : aviso || 'Cada resultado es una imagen nueva en tu biblioteca y tu historial se guarda: puedes deshacer, rehacer o volver a la original.'}</p>
+          <p className="ia-nota">{trabajando ? (nota || (capas ? 'Separando las capas… puede tardar un minuto' : `Creando la imagen… con ${modelo || 'Nano Banana 3'} puede tardar uno o dos minutos`)) : aviso || 'Cada resultado es una imagen nueva en tu biblioteca y tu historial se guarda: puedes deshacer, rehacer o volver a la original.'}</p>
         </footer>
       </div>
     </div>
