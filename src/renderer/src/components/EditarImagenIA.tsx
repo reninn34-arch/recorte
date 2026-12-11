@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { MAX_REFERENCIAS_IMAGEN, modelosImagenActuales, ponerModelosImagen, modeloImagenPrecision, type EstadoFlow } from '../../../shared/flow'
 import { HERRAMIENTAS_IMAGEN, ESTILOS_IMAGEN, pedidoDeImagen, idEditada, COLORES_ZONA, pedidoDeZonas, pedidoDeExtraer, type HerramientaImagen, type Zona } from '../../../shared/editarimagen'
 import { idsDeCapas } from '../../../shared/capasimagen'
-import { PLANOS_TOMA, idsDeTomas } from '../../../shared/tomasimagen'
+import { MAX_TOMAS, PLANOS_TOMA, idsDeTomas } from '../../../shared/tomasimagen'
 import type { MedioProyecto, Project } from '../../../shared/types'
 import { Icon } from '../Icons'
 import { mediaUrl } from '../media'
@@ -164,10 +164,11 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
       const lista = t.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean)
       return (lista.some((x) => x.toLowerCase() === nombre.toLowerCase()) ? lista.filter((x) => x.toLowerCase() !== nombre.toLowerCase()) : [...lista, nombre]).join(', ')
     })
+  const cuantosPlanos = planos.split(/[,;\n]/).filter((x) => x.trim()).length
   const planoElegido = (nombre: string) => planos.split(/[,;\n]/).some((x) => x.trim().toLowerCase() === nombre.toLowerCase())
   const enZonas = herramienta === 'zonas'
   const enRecortar = herramienta === 'recortar'
-  const listo = capas || tomas || (enZonas ? Boolean(pedidoDeZonas(zonas)) : enRecortar ? Boolean(caja) : Boolean(pedido))
+  const listo = capas || (tomas && cuantosPlanos <= MAX_TOMAS) || (enZonas ? Boolean(pedidoDeZonas(zonas)) : enRecortar ? Boolean(caja) : Boolean(pedido))
   const necesitaFlow = !enRecortar
   const generar = () => {
     if (trabajando || !listo || (necesitaFlow && sinFlow)) return
@@ -417,7 +418,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
           {tomas && (
             <div className="ia-estilos">
               {PLANOS_TOMA.map((p) => (
-                <button key={p.id} className={planoElegido(p.nombre) ? 'on' : ''} onClick={() => alternarPlano(p.nombre)} disabled={trabajando} aria-pressed={planoElegido(p.nombre)}>
+                <button key={p.id} className={planoElegido(p.nombre) ? 'on' : ''} onClick={() => alternarPlano(p.nombre)} disabled={trabajando || (cuantosPlanos >= MAX_TOMAS && !planoElegido(p.nombre))} aria-pressed={planoElegido(p.nombre)}>
                   {p.nombre}
                 </button>
               ))}
@@ -433,6 +434,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
           <div className="ia-barra" key={herramienta}>
             {capas && campo(elementos, setElementos, info.ayuda, true)}
             {tomas && campo(planos, setPlanos, info.ayuda, true)}
+            {tomas && cuantosPlanos > MAX_TOMAS && <span className="ia-pista">Máximo {MAX_TOMAS} planos</span>}
             {herramienta === 'editar' && (
               <textarea className="ia-campo" rows={2} maxLength={1500} value={cambio} onChange={(e) => setCambio(e.target.value)} onKeyDown={alPulsarEnter} disabled={trabajando} placeholder={info.ayuda} aria-label={info.ayuda} autoFocus />
             )}

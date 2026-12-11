@@ -209,7 +209,6 @@ export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
           proyecto,
           medio,
           ...(planos.length ? { planos } : {}),
-          ...(texto(a.detalle) ? { detalle: texto(a.detalle) } : {}),
         });
       } catch (e) {
         throw new Error(quitarPrefijo(e));

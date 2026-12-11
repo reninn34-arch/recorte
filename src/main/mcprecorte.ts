@@ -2260,7 +2260,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const nuevos = (agregado.project.medios ?? []).filter((x) => agregado.agregados.includes(x.id))
           if (!nuevos.length) return fallo(`Salieron pero no pude agregarlas: ${agregado.fallos.join(', ') || 'archivo inválido'}.`)
           ctx.avisarCambio(agregado.project, sesion.cliente)
-          return ok(`Tomas: ${nuevos.map((x) => x.id).join(', ')}.\nSalieron ${nombres.length}: ${nombres.join(', ')}.${faltan.length ? ` Sin toma: ${faltan.join('; ')}.` : ''} La original no se tocó; úsalas con editar_timeline o animar_con_camara.`)
+          const noEntraron = agregado.fallos.length ? ` No entraron a la biblioteca: ${agregado.fallos.join(', ')}.` : ''
+          return ok(`Tomas: ${nuevos.map((x) => x.id).join(', ')}.\nEntraron ${nuevos.length} de ${nombres.length}.${noEntraron}${faltan.length ? ` Sin toma: ${faltan.join('; ')}.` : ''} La original no se tocó; úsalas con editar_timeline o animar_con_camara.`)
         }
       },
       {
