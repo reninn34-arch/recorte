@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { app } from 'electron'
@@ -27,12 +28,22 @@ const UNA_HORA = 60 * 60_000
 const ruta = () => join(app.getPath('userData'), 'catalogo-modelos.json')
 type Guardado = Partial<Record<AgenteId, { fecha: number; modelos: ModeloAgente[] }>>
 
+// Lo guardado vive en memoria: cada lectura-cambio-escritura es síncrona (no se pierden cambios entre agentes) y el archivo
+// se escribe aparte, en orden, sin congelar la ventana.
+let memoria: Guardado | null = null
 function leer(): Guardado {
+  if (memoria) return memoria
   try {
-    return existsSync(ruta()) ? (JSON.parse(readFileSync(ruta(), 'utf8')) as Guardado) : {}
+    memoria = existsSync(ruta()) ? (JSON.parse(readFileSync(ruta(), 'utf8')) as Guardado) : {}
   } catch {
-    return {}
+    memoria = {}
   }
+  return memoria
+}
+let escribiendo: Promise<void> = Promise.resolve()
+function guardarCache(): void {
+  // Solo es una caché: si no se puede escribir, se vuelve a preguntar.
+  escribiendo = escribiendo.then(() => writeFile(ruta(), JSON.stringify(memoria ?? {}))).catch(() => {})
 }
 
 /** Los conocidos de los agentes que no saben listarlos (los flags de modelos.ts). */
@@ -278,7 +289,16 @@ function raizGemini(): string | null {
  * `LATEST_GEMINI_FLASH_MODEL`, `PREVIEW_GEMINI_MODEL`…), así un Gemini nuevo trae su lista. Si no se encuentran, los
  * conocidos.
  */
-function modelosGemini(): ModeloAgente[] {
+let geminiRecordado: { cuando: number; modelos: ModeloAgente[] } | null = null
+function modelosGemini(forzar = false): ModeloAgente[] {
+  // Leer y analizar todo el paquete de Gemini tarda cientos de milisegundos y congela la app: se hace una vez cada 5 minutos
+  // (o ya, si el usuario pide volver a preguntar).
+  if (!forzar && geminiRecordado && Date.now() - geminiRecordado.cuando < 5 * 60_000) return geminiRecordado.modelos
+  const modelos = leerModelosGemini()
+  geminiRecordado = { cuando: Date.now(), modelos }
+  return modelos
+}
+function leerModelosGemini(): ModeloAgente[] {
   const raiz = raizGemini()
   if (!raiz) return FIJOS.gemini ?? []
   const textos: string[] = []
@@ -338,9 +358,9 @@ function anotar(id: AgenteId, modelos: ModeloAgente[]): ModeloAgente[] {
 }
 
 /** Lo que ya se sabe de un agente, sin preguntarle nada (para revisar una elección al instante). */
-export function catalogoRecordado(id: AgenteId): ModeloAgente[] {
+export function catalogoRecordado(id: AgenteId, forzar = false): ModeloAgente[] {
   if (id === 'kimi') return modelosKimi()
-  if (id === 'gemini') return modelosGemini()
+  if (id === 'gemini') return modelosGemini(forzar)
   if (id === 'codex') return modelosCodex()
   return leer()[id]?.modelos ?? []
 }
@@ -364,7 +384,7 @@ export function eleccionVigente<T extends { agente: AgenteId; modelo?: string; e
 
 export async function catalogoAgente(id: AgenteId, forzar = false): Promise<ModeloAgente[]> {
   // Kimi, Gemini CLI y Codex guardan su lista al día en archivos locales: se leen cada vez.
-  if (id === 'kimi' || id === 'gemini') return anotar(id, catalogoRecordado(id))
+  if (id === 'kimi' || id === 'gemini') return anotar(id, catalogoRecordado(id, forzar))
   if (id === 'codex') {
     // Codex guarda su lista al usarse por primera vez; antes de eso (una instalación nueva) se le pide con
     // `codex debug models`, que la da sin mandar nada al modelo.
@@ -391,11 +411,7 @@ export async function catalogoAgente(id: AgenteId, forzar = false): Promise<Mode
     if (modelos.length) {
       const todo = leer()
       todo[id] = { fecha: Date.now(), modelos }
-      try {
-        writeFileSync(ruta(), JSON.stringify(todo))
-      } catch {
-        // Solo es una caché.
-      }
+      guardarCache()
       if (!avisado.has(id) && guardado?.modelos.length) avisado.set(id, JSON.stringify(guardado.modelos))
       return anotar(id, modelos)
     }

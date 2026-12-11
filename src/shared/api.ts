@@ -39,8 +39,16 @@ export interface OpcionesExport {
   /** Solo un tramo de la timeline (la entrada y la salida del editor), en segundos. */
   desde?: number
   hasta?: number
-  /** El lado corto del video: el del material, 1080 o 720 (solo achica). */
-  resolucion?: 'original' | '1080' | '720'
+  /** El lado corto del video: el del material, 480, 720 o 1080 (solo achican), o 2K (1440) y 4K (2160), que también agrandan. */
+  resolucion?: 'original' | '480' | '720' | '1080' | '1440' | '2160'
+  /** El nombre del archivo (sin la extensión); sin esto, uno armado con el del proyecto. */
+  nombre?: string
+  /** La carpeta donde dejar el archivo (la que elige el usuario); sin esto, la de sus videos. */
+  carpeta?: string
+  /** Cuadros por segundo de la salida; sin esto, los del material. */
+  fps?: 24 | 25 | 30 | 50 | 60
+  /** H.264 (el de siempre, lo lee todo) o H.265 (la misma calidad en un archivo bastante más liviano). */
+  codec?: 'h264' | 'h265'
   /** Alta (archivo grande), normal o ligera (para mandar rápido). */
   calidad?: 'alta' | 'normal' | 'ligera'
   /** Deja el volumen a la medida de las redes (−14 LUFS). */
@@ -432,6 +440,8 @@ export interface RecorteApi {
   /** Deja hecha de fondo la exportación de esta edición (con `opciones` null, para). */
   prepararExportacion: (id: string, timeline: Timeline | null, opciones: OpcionesExport | null) => Promise<void>
   exportarTimeline: (id: string, timeline: Timeline, opciones: OpcionesExport) => Promise<RenderResultado>
+  /** Abre el selector de carpetas para el destino de la exportación (null si se cancela). */
+  exportarElegirCarpeta: (inicial?: string) => Promise<string | null>
   abrirExportacion: (id: string) => Promise<boolean>
   /** Elige un audio, lo copia a `media/` del proyecto y devuelve la pista lista para la timeline. */
   /** Genera una frase de narración con una voz de Gemini y la deja en el proyecto (sin agente). */

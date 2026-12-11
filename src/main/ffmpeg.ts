@@ -96,6 +96,37 @@ export function argsH264(nombre: string, crf: number): string[] {
   return ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf)]
 }
 
+/** El codificador H.265 (HEVC): el de la tarjeta gráfica si de verdad codifica, o libx265 (el procesador). */
+let codificador265: Promise<string> | null = null
+export function codificadorH265(): Promise<string> {
+  if (codificador265) return codificador265
+  if ((process.env.RECORTE_CODIFICADOR ?? '').toLowerCase() === 'cpu') return (codificador265 = Promise.resolve('libx265'))
+  codificador265 = (async () => {
+    for (const nombre of ['hevc_nvenc', 'hevc_amf', 'hevc_qsv']) {
+      const ok = await new Promise<boolean>((resolver) => {
+        const p = spawn(rutaFfmpeg(), ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=1080x1920:d=0.3:r=30', '-pix_fmt', 'yuv420p', ...argsH265(nombre, 24), '-f', 'null', '-'], { windowsHide: true })
+        const reloj = setTimeout(() => p.kill(), 30_000)
+        p.on('error', () => resolver(false))
+        p.on('close', (codigo) => {
+          clearTimeout(reloj)
+          resolver(codigo === 0)
+        })
+      })
+      if (ok) return nombre
+    }
+    return 'libx265'
+  })()
+  return codificador265
+}
+
+/** Los argumentos de cada codificador H.265, con una calidad parecida a libx265 con ese `crf`. */
+export function argsH265(nombre: string, crf: number): string[] {
+  if (nombre === 'hevc_nvenc') return ['-c:v', 'hevc_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', String(crf + 2), '-b:v', '0']
+  if (nombre === 'hevc_amf') return ['-c:v', 'hevc_amf', '-quality', 'quality', '-rc', 'cqp', '-qp_i', String(crf), '-qp_p', String(crf + 2)]
+  if (nombre === 'hevc_qsv') return ['-c:v', 'hevc_qsv', '-global_quality', String(crf + 2)]
+  return ['-c:v', 'libx265', '-preset', 'veryfast', '-crf', String(crf + 2), '-x265-params', 'log-level=error']
+}
+
 function fpsDe(cadena?: string): number {
   if (!cadena) return 0
   const [num, den] = cadena.split('/').map(Number)
@@ -251,6 +282,33 @@ export function crearProxy(
     hijo.on('close', (codigo) => {
       if (codigo === 0) resolve()
       else reject(new Error(error.trim() || `FFmpeg terminó con código ${codigo}.`))
+    })
+  })
+}
+
+
+/**
+ * Ejecuta FFmpeg sin bloquear la app: como spawnSync, pero la ventana sigue respondiendo mientras trabaja.
+ * (spawnSync en el proceso principal congela todas las ventanas hasta que termina.)
+ */
+export function ffmpegAsync(
+  argumentos: string[],
+  opciones: { timeout?: number; cwd?: string; windowsHide?: boolean; encoding?: string } = {}
+): Promise<{ status: number | null; stdout: Buffer; stderr: string }> {
+  return new Promise((resolver) => {
+    const hijo = spawn(rutaFfmpeg(), argumentos, { windowsHide: true, cwd: opciones.cwd })
+    const salida: Buffer[] = []
+    let fallo = ''
+    hijo.stdout.on('data', (b: Buffer) => salida.push(b))
+    hijo.stderr.on('data', (b: Buffer) => (fallo = (fallo + b.toString()).slice(-8000)))
+    const reloj = opciones.timeout ? setTimeout(() => hijo.kill(), opciones.timeout) : null
+    hijo.on('error', (e) => {
+      if (reloj) clearTimeout(reloj)
+      resolver({ status: null, stdout: Buffer.concat(salida), stderr: String(e) })
+    })
+    hijo.on('close', (codigo) => {
+      if (reloj) clearTimeout(reloj)
+      resolver({ status: codigo, stdout: Buffer.concat(salida), stderr: fallo })
     })
   })
 }

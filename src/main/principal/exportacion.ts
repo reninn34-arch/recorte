@@ -1,7 +1,7 @@
 import { dialog, ipcMain, shell } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, extname, join, resolve, sep } from 'node:path'
+import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import type { OpcionesExport, RenderResultado } from '../../shared/api'
 import { duracionesDeMedios, duracionTimeline, FUENTE_PRINCIPAL, normalizarTimeline, timelineActiva, ubicar } from '../../shared/timeline'
 import { resolverBinario } from '../binarios'
@@ -13,6 +13,17 @@ import { enviarProgreso, proyectos } from './estado'
 import { subtitulosListos } from './piezasgraficos'
 
 /** Exportar: el video, un cuadro como imagen y la portada. */
+
+/** El nombre que escribió el usuario, sin lo que Windows no deja en un archivo ni puntos o espacios al final. */
+export function nombreDeArchivo(texto: string): string {
+  return texto
+    // eslint-disable-next-line no-control-regex
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[. ]+$/, '')
+    .slice(0, 120)
+}
 
 /** Los proyectos que están exportando ahora: uno a la vez por proyecto. */
 export const enRender = new Set<string>()
@@ -32,13 +43,26 @@ export async function exportarProyecto(id: unknown, timeline: unknown, opciones:
       ...(typeof crudas.desde === 'number' && typeof crudas.hasta === 'number' && Number.isFinite(crudas.desde) && Number.isFinite(crudas.hasta) && crudas.hasta > crudas.desde
         ? { desde: Math.max(0, crudas.desde), hasta: crudas.hasta }
         : {}),
-      ...(crudas.resolucion === '1080' || crudas.resolucion === '720' ? { resolucion: crudas.resolucion } : {}),
+      ...(crudas.resolucion && ['480', '720', '1080', '1440', '2160'].includes(crudas.resolucion) ? { resolucion: crudas.resolucion } : {}),
+      ...(typeof crudas.fps === 'number' && [24, 25, 30, 50, 60].includes(crudas.fps) ? { fps: crudas.fps as OpcionesExport['fps'] } : {}),
+      ...(typeof crudas.nombre === 'string' && nombreDeArchivo(crudas.nombre) ? { nombre: nombreDeArchivo(crudas.nombre) } : {}),
+      ...(crudas.codec === 'h265' ? { codec: 'h265' as const } : {}),
       ...(crudas.calidad === 'alta' || crudas.calidad === 'ligera' ? { calidad: crudas.calidad } : {}),
       ...(crudas.normalizar === true ? { normalizar: true } : {}),
       // El motor solo si se pide: hoy exporta más lento que FFmpeg solo (lo mide npm run medir:exportar).
       ...(crudas.motor === true ? { motor: true } : {}),
       ...(crudas.rapida === true ? { rapida: true } : {}),
       ...(crudas.soloAudio === 'wav' || crudas.soloAudio === 'mp3' ? { soloAudio: crudas.soloAudio } : {})
+    }
+    // La carpeta que eligió el usuario (cualquiera); si no existe, se intenta crear.
+    let destinoElegido: string | undefined
+    if (typeof crudas.carpeta === 'string' && isAbsolute(crudas.carpeta)) {
+      try {
+        mkdirSync(crudas.carpeta, { recursive: true })
+        destinoElegido = crudas.carpeta
+      } catch {
+        return { ok: false, error: 'No pude usar esa carpeta para guardar el video. Elige otra.' }
+      }
     }
     // Se exporta la timeline que ve el usuario, validada contra el material.
     let valida = normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios))
@@ -55,7 +79,7 @@ export async function exportarProyecto(id: unknown, timeline: unknown, opciones:
           proyectos.carpeta(id),
           elegidas,
           (pct, texto) => enviarProgreso({ id, fase: 'exportar', pct, texto }),
-          carpetaDelProyecto(await carpetaVideos(), proyecto.name)
+          destinoElegido ?? carpetaDelProyecto(await carpetaVideos(), proyecto.name)
         )
       } catch (error) {
         resultado = { ok: false, error: `No pude exportar: ${error instanceof Error ? error.message : String(error)}` }
@@ -89,6 +113,14 @@ export function registrarExportacion(): void {
       ...(o.calidad === 'alta' || o.calidad === 'ligera' ? { calidad: o.calidad } : {}),
       ...(o.normalizar === true ? { normalizar: true } : {})
     }).catch(() => {})
+  })
+  ipcMain.handle('proyecto:exportar-elegir-carpeta', async (_evento, inicial: unknown) => {
+    const r = await dialog.showOpenDialog({
+      title: 'Elige dónde guardar el video',
+      defaultPath: typeof inicial === 'string' && inicial && existsSync(inicial) ? inicial : await carpetaVideos(),
+      properties: ['openDirectory', 'createDirectory', 'promptToCreate']
+    })
+    return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
   })
   ipcMain.handle('proyecto:exportar-timeline', (_evento, id: unknown, timeline: unknown, opciones: unknown) => exportarProyecto(id, timeline, opciones))
   // Exportar el cuadro del cabezal como imagen (la cámara de Premiere): con todo lo de encima, a la medida del video.
@@ -221,7 +253,9 @@ export function registrarExportacion(): void {
     const carpeta = resolve(proyectos.carpeta(id))
     const salida = resolve(proyecto.timelineSalida)
     const deVideos = resolve(await carpetaVideos())
-    if (!salida.startsWith(carpeta + sep) && !salida.startsWith(deVideos + sep)) return false
+    // Una carpeta elegida por el usuario al exportar también vale: solo se muestra el archivo, que debe ser un medio.
+    const esMedio = /\.(mp4|mov|m4a|mp3|wav|aac)$/i.test(salida)
+    if (!salida.startsWith(carpeta + sep) && !salida.startsWith(deVideos + sep) && !esMedio) return false
     shell.showItemInFolder(salida)
     return true
   })

@@ -593,10 +593,52 @@ export function TimelineEditor({
   }, [])
   const [nuevaVoz, setNuevaVoz] = useState(false)
   const [panelExportar, setPanelExportar] = useState(false)
+  const ventanaExportar = useRef<HTMLDivElement>(null)
+  const botonExportar = useRef<HTMLButtonElement>(null)
+  const exportarSeAbrio = useRef(false)
+  // Al abrir la ventana de exportar el foco entra en ella (así Esc la cierra); al cerrarla vuelve al botón.
+  useEffect(() => {
+    if (panelExportar) {
+      exportarSeAbrio.current = true
+      ventanaExportar.current?.focus()
+    } else if (exportarSeAbrio.current) {
+      exportarSeAbrio.current = false
+      botonExportar.current?.focus()
+    }
+  }, [panelExportar])
   const [formato, setFormato] = useState<OpcionesExport['formato']>('original')
   const [subtitulos, setSubtitulos] = useState(false)
   const [resolucion, setResolucion] = useState<NonNullable<OpcionesExport['resolucion']>>('original')
   const [calidad, setCalidad] = useState<NonNullable<OpcionesExport['calidad']>>('normal')
+  const [fpsSalida, setFpsSalida] = useState<'material' | '24' | '25' | '30' | '50' | '60'>('material')
+  // La carpeta que eligió el usuario para guardar (se recuerda); sin elegir, la de sus videos de siempre.
+  const [carpetaSalida, setCarpetaSalida] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('recorte.exportar.carpeta')
+    } catch {
+      return null
+    }
+  })
+  const elegirCarpetaSalida = async (): Promise<void> => {
+    const ruta = await window.recorte.exportarElegirCarpeta(carpetaSalida ?? undefined)
+    if (!ruta) return
+    setCarpetaSalida(ruta)
+    try {
+      localStorage.setItem('recorte.exportar.carpeta', ruta)
+    } catch {
+      /* sin memoria del navegador: queda para esta vez */
+    }
+  }
+  const quitarCarpetaSalida = (): void => {
+    setCarpetaSalida(null)
+    try {
+      localStorage.removeItem('recorte.exportar.carpeta')
+    } catch {
+      /* nada */
+    }
+  }
+  const [nombreSalida, setNombreSalida] = useState('')
+  const [codec, setCodec] = useState<NonNullable<OpcionesExport['codec']>>('h264')
   const [soloEntradaSalida, setSoloEntradaSalida] = useState(true)
   const [normalizar, setNormalizar] = useState(true)
   const [conMotor, setConMotor] = useState(false)
@@ -622,6 +664,22 @@ export function TimelineEditor({
   /** La pestaña del inspector de un clip (como en CapCut): se queda al elegir otro clip. */
   const [pestanaClip, setPestanaClip] = useState<PestanaClip>('basico')
   const [portadaAbierta, setPortadaAbierta] = useState(false)
+  // Un cuadro del video para la vista de la ventana de exportar (el del cabezal).
+  const [cuadroExportar, setCuadroExportar] = useState<string | null>(null)
+  useEffect(() => {
+    if (!panelExportar || !portadaDe || !urlDe) return
+    let vivo = true
+    setCuadroExportar(null)
+    void window.recorte
+      .portadaCuadro(portadaDe.proyectoId, timeline, Math.max(0, Math.min(tiempo, Math.max(0, total - 0.05))))
+      .then((r) => vivo && r.ok && r.archivo && setCuadroExportar(urlDe(r.archivo)))
+      .catch(() => undefined)
+    return () => {
+      vivo = false
+    }
+    // Solo al abrir la ventana: el cuadro es el del cabezal en ese momento.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelExportar])
 
   /** Q y W: borra lo que queda a la izquierda o a la derecha del cabezal en el clip de debajo y cierra el hueco. */
   function accionHastaCabezal(lado: 'izquierda' | 'derecha') {
@@ -3364,6 +3422,7 @@ export function TimelineEditor({
                             : 'Proyecto'}
               </b>
               <button
+                ref={botonExportar}
                 className={`btn small ${panelExportar ? '' : 'primary'}`}
                 onClick={() => setPanelExportar((v) => !v)}
                 disabled={total <= 0 && !exportar.activo}
@@ -3372,8 +3431,57 @@ export function TimelineEditor({
                 {exportar.activo ? `Exportando ${Math.round(exportar.pct * 100)} %` : 'Exportar'}
               </button>
             </div>
-            {panelExportar && (
-              <div className="tl-exportar">
+            {panelExportar &&
+              createPortal(
+                <div className="exp-fondo" onMouseDown={(e) => e.target === e.currentTarget && setPanelExportar(false)}>
+                  <div
+                    className="exp-ventana"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Exportar el video"
+                    tabIndex={-1}
+                    ref={ventanaExportar}
+                    onKeyDown={(e) => e.key === 'Escape' && setPanelExportar(false)}
+                  >
+                    <div className="exp-cabeza">
+                      <h2>Exportar el video</h2>
+                      <button className="exp-cerrar" onClick={() => setPanelExportar(false)} aria-label="Cerrar">
+                        <Icon name="x" size={16} />
+                      </button>
+                    </div>
+              <div className="exp-dos">
+              <div className="exp-previa">
+                <div
+                  className={`exp-marco ${exportar.vertical ? 'es-vertical' : ''} ${cuadroExportar ? 'con-cuadro' : ''}`}
+                  style={cuadroExportar ? { backgroundImage: `url("${cuadroExportar}")` } : undefined}
+                >
+                  {!cuadroExportar && <Icon name="film" size={26} />}
+                </div>
+                <dl className="exp-datos">
+                  <dt>Duración</dt>
+                  <dd>{tc(hayRango && soloEntradaSalida ? rango.salida! - rango.entrada! : total, false)}</dd>
+                  <dt>Proporción</dt>
+                  <dd>{exportar.vertical ? '9:16' : '16:9'}</dd>
+                  <dt>Clips</dt>
+                  <dd>{lista.length}</dd>
+                  <dt>Cuadros/s</dt>
+                  <dd>{Math.round(fps)}</dd>
+                </dl>
+              </div>
+              <div className="tl-exportar exp-cuerpo">
+                <span className="exp-titulo">Nombre</span>
+                <label className="exp-nombre">
+                  <input
+                    type="text"
+                    value={nombreSalida}
+                    maxLength={120}
+                    placeholder="Como quieres que se llame el video"
+                    aria-label="Nombre del archivo"
+                    onChange={(e) => setNombreSalida(e.target.value)}
+                  />
+                  <span>.mp4</span>
+                </label>
+                <span className="exp-titulo">Formato</span>
                 <div className="chips">
                   <button className={`chip ${formato === 'original' || exportar.vertical ? 'is-active' : ''}`} onClick={() => setFormato('original')}>
                     {exportar.vertical ? 'Original (vertical)' : 'Original (horizontal)'}
@@ -3384,6 +3492,7 @@ export function TimelineEditor({
                     </button>
                   )}
                 </div>
+                <span className="exp-titulo">Ajustes</span>
                 <label
                   className={`tl-check ${exportar.hayTranscripcion ? '' : 'is-off'}`}
                   title={exportar.hayTranscripcion ? undefined : 'Transcribe el video para poder quemar los subtítulos'}
@@ -3400,8 +3509,29 @@ export function TimelineEditor({
                   Resolución
                   <select value={resolucion} onChange={(e) => setResolucion(e.target.value as typeof resolucion)}>
                     <option value="original">La del material</option>
+                    <option value="2160">4K (2160p)</option>
+                    <option value="1440">2K (1440p)</option>
                     <option value="1080">1080p</option>
                     <option value="720">720p (más liviano)</option>
+                    <option value="480">480p (muy liviano)</option>
+                  </select>
+                </label>
+                <label className="tl-check" title="Cuántos cuadros por segundo tiene el video. Sin cambiar, los del material.">
+                  Cuadros por segundo
+                  <select value={fpsSalida} onChange={(e) => setFpsSalida(e.target.value as typeof fpsSalida)}>
+                    <option value="material">Los del material</option>
+                    <option value="24">24 fps (cine)</option>
+                    <option value="25">25 fps</option>
+                    <option value="30">30 fps</option>
+                    <option value="50">50 fps</option>
+                    <option value="60">60 fps (fluido)</option>
+                  </select>
+                </label>
+                <label className="tl-check" title="H.265 mantiene la misma calidad con un archivo bastante más liviano; algunos programas viejos no lo leen. H.264 lo lee todo.">
+                  Códec
+                  <select value={codec} onChange={(e) => setCodec(e.target.value as typeof codec)}>
+                    <option value="h264">H.264 (lo lee todo)</option>
+                    <option value="h265">H.265 (pesa menos)</option>
                   </select>
                 </label>
                 <label className="tl-check" title="Alta: más nítido y más pesado. Ligera: para mandar rápido por chat.">
@@ -3426,11 +3556,21 @@ export function TimelineEditor({
                     Solo entre la entrada y la salida ({tcCuadros(rango.salida! - rango.entrada!, fps)})
                   </label>
                 )}
-                {exportar.destino && (
-                  <span className="tl-dim tl-destino" title={exportar.destino}>
-                    Se guarda en {exportar.destino}
+                <span className="exp-titulo">Guardar en</span>
+                <div className="exp-carpeta">
+                  <Icon name="folder" size={16} />
+                  <span className="exp-carpeta-ruta" title={carpetaSalida ?? exportar.destino ?? ''}>
+                    {carpetaSalida ?? exportar.destino ?? 'Tu carpeta de videos'}
                   </span>
-                )}
+                  <button className="btn small ghost" onClick={() => void elegirCarpetaSalida()}>
+                    Cambiar…
+                  </button>
+                  {carpetaSalida && (
+                    <button className="btn small ghost" onClick={quitarCarpetaSalida} title="Volver a la carpeta de videos de siempre">
+                      Restablecer
+                    </button>
+                  )}
+                </div>
                 {exportar.activo && (
                   <span className="tl-progreso">
                     <span style={{ width: `${Math.round(exportar.pct * 100)}%` }} />
@@ -3450,6 +3590,10 @@ export function TimelineEditor({
                       subtitulos: subtitulos && exportar.hayTranscripcion,
                       resolucion,
                       calidad,
+                      codec,
+                      ...(carpetaSalida ? { carpeta: carpetaSalida } : {}),
+                      ...(nombreSalida.trim() ? { nombre: nombreSalida.trim() } : {}),
+                      ...(fpsSalida !== 'material' ? { fps: Number(fpsSalida) as OpcionesExport['fps'] } : {}),
                       normalizar,
                       ...(conMotor ? { motor: true } : { rapida: true }),
                       ...(hayRango && soloEntradaSalida ? { desde: rango.entrada, hasta: rango.salida } : {})
@@ -3482,7 +3626,11 @@ export function TimelineEditor({
                   </select>
                 </label>
               </div>
-            )}
+              </div>
+                  </div>
+                </div>,
+                document.body
+              )}
       <div className="tl-detalle">
         {varios.length > 1 ? (
           <div className="ed-vacio">
@@ -5253,7 +5401,28 @@ export function TimelineEditor({
           </>
         ) : (
           <div className="ed-vacio">
-            <p>Elige un clip, un texto, una capa o un sonido en la línea de tiempo para ajustarlo aquí.</p>
+            <div className="ed-detalles">
+              <h3>Detalles</h3>
+              <dl>
+                <dt>Proporción</dt>
+                <dd>{exportar.vertical ? 'Vertical 9:16' : 'Horizontal 16:9'}</dd>
+                <dt>Duración</dt>
+                <dd>{tc(total, false)}</dd>
+                <dt>Clips</dt>
+                <dd>{lista.length}</dd>
+                <dt>Cuadros por segundo</dt>
+                <dd>{Math.round(fps)}</dd>
+                {exportar.destino && (
+                  <>
+                    <dt>Se guarda en</dt>
+                    <dd title={exportar.destino}>{exportar.destino}</dd>
+                  </>
+                )}
+              </dl>
+            </div>
+            <p className="ed-pista">Elige un clip, un texto, una capa o un sonido en la línea de tiempo para ajustarlo aquí.</p>
+            <details className="ed-atajos-caja">
+              <summary>Atajos de teclado</summary>
             <dl className="ed-atajos">
               <dt>Espacio</dt>
               <dd>Reproducir o pausar</dd>
@@ -5304,6 +5473,7 @@ export function TimelineEditor({
               <dt>↑ ↓</dt>
               <dd>Ir al corte anterior o al siguiente</dd>
             </dl>
+            </details>
           </div>
         )}
       </div>
