@@ -3413,10 +3413,12 @@ export function TimelineEditor({
                   style={cuadroExportar ? { backgroundImage: `url("${cuadroExportar}")` } : undefined}
                 >
                   {!cuadroExportar && <Icon name="film" size={26} />}
-                  <b>{tc(hayRango && soloEntradaSalida ? rango.salida! - rango.entrada! : total, false)}</b>
-                  <span>{exportar.vertical ? '9:16' : '16:9'}</span>
                 </div>
                 <dl className="exp-datos">
+                  <dt>Duración</dt>
+                  <dd>{tc(hayRango && soloEntradaSalida ? rango.salida! - rango.entrada! : total, false)}</dd>
+                  <dt>Proporción</dt>
+                  <dd>{exportar.vertical ? '9:16' : '16:9'}</dd>
                   <dt>Clips</dt>
                   <dd>{lista.length}</dd>
                   <dt>Cuadros/s</dt>
