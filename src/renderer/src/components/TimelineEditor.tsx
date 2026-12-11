@@ -624,6 +624,7 @@ export function TimelineEditor({
       /* nada */
     }
   }
+  const [nombreSalida, setNombreSalida] = useState('')
   const [codec, setCodec] = useState<NonNullable<OpcionesExport['codec']>>('h264')
   const [soloEntradaSalida, setSoloEntradaSalida] = useState(true)
   const [normalizar, setNormalizar] = useState(true)
@@ -3454,6 +3455,18 @@ export function TimelineEditor({
                 </dl>
               </div>
               <div className="tl-exportar exp-cuerpo">
+                <span className="exp-titulo">Nombre</span>
+                <label className="exp-nombre">
+                  <input
+                    type="text"
+                    value={nombreSalida}
+                    maxLength={120}
+                    placeholder="Como quieres que se llame el video"
+                    aria-label="Nombre del archivo"
+                    onChange={(e) => setNombreSalida(e.target.value)}
+                  />
+                  <span>.mp4</span>
+                </label>
                 <span className="exp-titulo">Formato</span>
                 <div className="chips">
                   <button className={`chip ${formato === 'original' || exportar.vertical ? 'is-active' : ''}`} onClick={() => setFormato('original')}>
@@ -3565,6 +3578,7 @@ export function TimelineEditor({
                       calidad,
                       codec,
                       ...(carpetaSalida ? { carpeta: carpetaSalida } : {}),
+                      ...(nombreSalida.trim() ? { nombre: nombreSalida.trim() } : {}),
                       ...(fpsSalida !== 'material' ? { fps: Number(fpsSalida) as OpcionesExport['fps'] } : {}),
                       normalizar,
                       ...(conMotor ? { motor: true } : { rapida: true }),

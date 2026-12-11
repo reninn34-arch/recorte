@@ -14,6 +14,17 @@ import { subtitulosListos } from './piezasgraficos'
 
 /** Exportar: el video, un cuadro como imagen y la portada. */
 
+/** El nombre que escribió el usuario, sin lo que Windows no deja en un archivo ni puntos o espacios al final. */
+export function nombreDeArchivo(texto: string): string {
+  return texto
+    // eslint-disable-next-line no-control-regex
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[. ]+$/, '')
+    .slice(0, 120)
+}
+
 /** Los proyectos que están exportando ahora: uno a la vez por proyecto. */
 export const enRender = new Set<string>()
 export async function exportarProyecto(id: unknown, timeline: unknown, opciones: unknown): Promise<RenderResultado> {
@@ -34,6 +45,7 @@ export async function exportarProyecto(id: unknown, timeline: unknown, opciones:
         : {}),
       ...(crudas.resolucion && ['480', '720', '1080', '1440', '2160'].includes(crudas.resolucion) ? { resolucion: crudas.resolucion } : {}),
       ...(typeof crudas.fps === 'number' && [24, 25, 30, 50, 60].includes(crudas.fps) ? { fps: crudas.fps as OpcionesExport['fps'] } : {}),
+      ...(typeof crudas.nombre === 'string' && nombreDeArchivo(crudas.nombre) ? { nombre: nombreDeArchivo(crudas.nombre) } : {}),
       ...(crudas.codec === 'h265' ? { codec: 'h265' as const } : {}),
       ...(crudas.calidad === 'alta' || crudas.calidad === 'ligera' ? { calidad: crudas.calidad } : {}),
       ...(crudas.normalizar === true ? { normalizar: true } : {}),

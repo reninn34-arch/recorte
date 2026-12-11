@@ -3835,3 +3835,7 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .exp-cuerpo .tl-check { min-width: 0; }
 .exp-carpeta { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; width: 100%; box-sizing: border-box; overflow: hidden; contain: inline-size; }
 .exp-carpeta-ruta { display: block; min-width: 0; }
+.exp-nombre { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 42px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); }
+.exp-nombre:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.exp-nombre input { flex: 1; min-width: 0; height: 100%; border: none; outline: none; background: none; color: var(--text); font-size: 13.5px; }
+.exp-nombre span { color: var(--dim); font-size: 13px; }

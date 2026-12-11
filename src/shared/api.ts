@@ -41,6 +41,8 @@ export interface OpcionesExport {
   hasta?: number
   /** El lado corto del video: el del material, 480, 720 o 1080 (solo achican), o 2K (1440) y 4K (2160), que también agrandan. */
   resolucion?: 'original' | '480' | '720' | '1080' | '1440' | '2160'
+  /** El nombre del archivo (sin la extensión); sin esto, uno armado con el del proyecto. */
+  nombre?: string
   /** La carpeta donde dejar el archivo (la que elige el usuario); sin esto, la de sus videos. */
   carpeta?: string
   /** Cuadros por segundo de la salida; sin esto, los del material. */

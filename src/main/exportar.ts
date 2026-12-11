@@ -596,8 +596,11 @@ async function exportarTimelineAhora(
   const fps = opciones.fps ?? (proyecto.source.fps > 0 && proyecto.source.fps <= 60 ? Math.round(proyecto.source.fps) : 30)
   const salidas = destino ?? join(carpeta, 'salidas')
   mkdirSync(salidas, { recursive: true })
-  const base = `timeline-${nombreSeguro(proyecto.name)}-${opciones.formato}${conTramo ? '-tramo' : ''}`
-  const salida = join(salidas, `${base}.${opciones.soloAudio ?? 'mp4'}`)
+  const base = opciones.nombre || `timeline-${nombreSeguro(proyecto.name)}-${opciones.formato}${conTramo ? '-tramo' : ''}`
+  const extension = opciones.soloAudio ?? 'mp4'
+  let salida = join(salidas, `${base}.${extension}`)
+  // Con un nombre elegido por el usuario no se pisa un archivo que ya está: se agrega (2), (3)…
+  if (opciones.nombre) for (let n = 2; existsSync(salida) && n < 1000; n++) salida = join(salidas, `${base} (${n}).${extension}`)
 
   const voz = opciones.subtitulos ? bloquesDeVoz(proyecto, timeline) : []
   // El motor (fase 2, entrega 3): los rótulos, pintados con el mismo componente que el monitor, en un video con
