@@ -600,7 +600,9 @@ async function exportarTimelineAhora(
   const extension = opciones.soloAudio ?? 'mp4'
   let salida = join(salidas, `${base}.${extension}`)
   // Con un nombre elegido por el usuario no se pisa un archivo que ya está: se agrega (2), (3)…
-  if (opciones.nombre) for (let n = 2; existsSync(salida) && n < 1000; n++) salida = join(salidas, `${base} (${n}).${extension}`)
+  // Tampoco la portada (.jpg) ni los subtítulos (.srt) que van al lado.
+  const conHermanos = (s: string): string[] => [s, s.replace(/\.[^./\\]+$/, '.jpg'), s.replace(/\.[^./\\]+$/, '.srt')]
+  if (opciones.nombre) for (let n = 2; conHermanos(salida).some((r) => existsSync(r)) && n < 1000; n++) salida = join(salidas, `${base} (${n}).${extension}`)
 
   const voz = opciones.subtitulos ? bloquesDeVoz(proyecto, timeline) : []
   // El motor (fase 2, entrega 3): los rótulos, pintados con el mismo componente que el monitor, en un video con
@@ -683,7 +685,7 @@ async function exportarTimelineAhora(
     } else ass = escribirAss(carpeta, proyecto, paraAss, voz, ancho, alto)
     // Los textos «detrás» van por debajo de las capas (de la persona recortada): se pintan antes que ellas.
     assDetras = escribirAss(carpeta, proyecto, paraAss, [], ancho, alto, 'detras')
-    if (voz.length) writeFileSync(join(salidas, `${base}.srt`), construirSrt(voz), 'utf8')
+    if (voz.length) writeFileSync(salida.replace(/\.[^./\\]+$/, '.srt'), construirSrt(voz), 'utf8')
   } catch (error) {
     return { ok: false, error: `No pude preparar los rótulos: ${error instanceof Error ? error.message : String(error)}` }
   }

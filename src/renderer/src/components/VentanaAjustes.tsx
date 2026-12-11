@@ -12,6 +12,27 @@ export function VentanaAjustes({ onCerrar, children }: { onCerrar: () => void; c
     const antes = document.activeElement as HTMLElement | null
     ventana.current?.focus()
     const tecla = (e: KeyboardEvent) => {
+      // El foco no sale de la ventana: Tab y Mayús+Tab dan la vuelta dentro de ella.
+      if (e.key === 'Tab' && ventana.current) {
+        const dentro = [
+          ...ventana.current.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')
+        ].filter((el) => el.offsetParent !== null)
+        const activo = document.activeElement
+        if (!dentro.length) {
+          e.preventDefault()
+          ventana.current.focus()
+        } else if (!ventana.current.contains(activo)) {
+          e.preventDefault()
+          dentro[0].focus()
+        } else if (e.shiftKey && (activo === dentro[0] || activo === ventana.current)) {
+          e.preventDefault()
+          dentro[dentro.length - 1].focus()
+        } else if (!e.shiftKey && activo === dentro[dentro.length - 1]) {
+          e.preventDefault()
+          dentro[0].focus()
+        }
+        return
+      }
       if (e.key === 'Escape') {
         // Si el foco está en un campo de texto, Esc primero lo suelta; el segundo cierra.
         const t = e.target as HTMLElement | null

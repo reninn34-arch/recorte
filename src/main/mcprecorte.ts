@@ -985,7 +985,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         } else copyFileSync(origen, destino)
         const duracion = await duracionMedio(destino)
         if (!(duracion > 0)) return fallo('No pude leer ese audio.')
-        const antes = timelineDe(p)
+        // El proyecto como está ahora: el usuario pudo editarlo mientras se limpiaba el audio.
+        const antes = timelineDe(ctx.proyectos.get(p.id) ?? p)
         let tl: Timeline
         let hecho: string
         if (tipo === 'musica') {

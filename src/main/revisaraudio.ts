@@ -1,4 +1,5 @@
 import { execFile, spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ProblemaAudio } from '../shared/audio'
@@ -304,7 +305,7 @@ export async function arreglarVoz(
 ): Promise<{ archivo: string; duracion: number }> {
   const origen = join(carpeta, archivo)
   const nombre = archivo.replace(/^media\//, '').replace(/\.[^.]+$/, '').replace(/-(r|l)[a-z0-9]{6,}$/, '')
-  const nuevo = `media/${nombre}-${accion === 'respiraciones' ? 'r' : 'l'}${Date.now().toString(36)}.wav`
+  const nuevo = `media/${nombre}-${accion === 'respiraciones' ? 'r' : 'l'}${Date.now().toString(36)}${randomBytes(3).toString('hex')}.wav`
   const filtro =
     accion === 'respiraciones'
       ? (ventanas.length ? ventanas : respiraciones(medir(await decodificar(origen)))).map(([a, b]) => `volume=0.2:enable='between(t,${a.toFixed(3)},${b.toFixed(3)})'`).join(',') || 'anull'

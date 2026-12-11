@@ -142,11 +142,11 @@ export default function App() {
   const [carpetaVideos, setCarpetaVideos] = useState<string | undefined>()
   useEffect(() => {
     void window.recorte.carpetaEstado().then((e) => setCarpetaVideos(e.ruta)).catch(() => {})
-  }, [vista])
+  }, [vistaReal])
   const preferencias = useRef<Preferencias>({ avisoNotificacion: true, avisoSonido: true })
   useEffect(() => {
     void window.recorte.preferenciasCargar().then((p) => (preferencias.current = p)).catch(() => {})
-  }, [vista])
+  }, [vistaReal])
 
   /** Un trabajo largo terminó: si Recorte no está a la vista, avisa (según Ajustes → Avisos). */
   function avisarFin(texto: string) {

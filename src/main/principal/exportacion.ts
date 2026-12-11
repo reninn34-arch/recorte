@@ -253,7 +253,9 @@ export function registrarExportacion(): void {
     const carpeta = resolve(proyectos.carpeta(id))
     const salida = resolve(proyecto.timelineSalida)
     const deVideos = resolve(await carpetaVideos())
-    if (!salida.startsWith(carpeta + sep) && !salida.startsWith(deVideos + sep)) return false
+    // Una carpeta elegida por el usuario al exportar también vale: solo se muestra el archivo, que debe ser un medio.
+    const esMedio = /\.(mp4|mov|m4a|mp3|wav|aac)$/i.test(salida)
+    if (!salida.startsWith(carpeta + sep) && !salida.startsWith(deVideos + sep) && !esMedio) return false
     shell.showItemInFolder(salida)
     return true
   })

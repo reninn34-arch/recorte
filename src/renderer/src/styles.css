@@ -696,6 +696,7 @@ button { cursor: pointer; }
 
 .toast {
   position: fixed;
+  z-index: 200; /* por encima de las ventanas flotantes (Ajustes, Exportar) */
   left: 50%;
   bottom: 24px;
   transform: translateX(-50%);

@@ -593,6 +593,19 @@ export function TimelineEditor({
   }, [])
   const [nuevaVoz, setNuevaVoz] = useState(false)
   const [panelExportar, setPanelExportar] = useState(false)
+  const ventanaExportar = useRef<HTMLDivElement>(null)
+  const botonExportar = useRef<HTMLButtonElement>(null)
+  const exportarSeAbrio = useRef(false)
+  // Al abrir la ventana de exportar el foco entra en ella (así Esc la cierra); al cerrarla vuelve al botón.
+  useEffect(() => {
+    if (panelExportar) {
+      exportarSeAbrio.current = true
+      ventanaExportar.current?.focus()
+    } else if (exportarSeAbrio.current) {
+      exportarSeAbrio.current = false
+      botonExportar.current?.focus()
+    }
+  }, [panelExportar])
   const [formato, setFormato] = useState<OpcionesExport['formato']>('original')
   const [subtitulos, setSubtitulos] = useState(false)
   const [resolucion, setResolucion] = useState<NonNullable<OpcionesExport['resolucion']>>('original')
@@ -3409,6 +3422,7 @@ export function TimelineEditor({
                             : 'Proyecto'}
               </b>
               <button
+                ref={botonExportar}
                 className={`btn small ${panelExportar ? '' : 'primary'}`}
                 onClick={() => setPanelExportar((v) => !v)}
                 disabled={total <= 0 && !exportar.activo}
@@ -3426,7 +3440,7 @@ export function TimelineEditor({
                     aria-modal="true"
                     aria-label="Exportar el video"
                     tabIndex={-1}
-                    autoFocus
+                    ref={ventanaExportar}
                     onKeyDown={(e) => e.key === 'Escape' && setPanelExportar(false)}
                   >
                     <div className="exp-cabeza">
