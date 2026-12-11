@@ -363,10 +363,12 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       const costo = COSTO_CLIP[modelo] ?? 20
       // Un video largo se hace por capítulos y cada uno puede pedir sus clips: el tope sube con la duración.
       const tope = esLargo(c.duracion) ? maxClipsDe(c.duracion) : MAX_CLIPS_VEO
-      partes.push(
-        `hasta ${tope} clips de ${modelo} en Google Flow (${costo} créditos cada uno, hasta ${costo * tope}; el plan dirá cuántos)` +
-          (esLargo(c.duracion) ? `. Es un video largo (${Math.round(c.duracion / 60)} min): se hace en ${capitulosDe(c.duracion)} capítulos y se junta solo` : '')
-      )
+      partes.push(`hasta ${tope} clips de ${modelo} en Google Flow (${costo} créditos cada uno, hasta ${costo * tope}; el plan dirá cuántos)`)
+    }
+    // Un video largo gasta sobre todo el uso del plan del agente (un turno por capítulo), aunque no use Flow ni voz.
+    if (esLargo(c.duracion)) {
+      const n = capitulosDe(c.duracion)
+      partes.push(`un video largo de ${Math.round(c.duracion / 60)} min: ${n} capítulos, uno tras otro (estimado, sin medir: de 10 a 30 min de trabajo del agente por capítulo, o sea de ${Math.round((n * 10) / 60)} a ${Math.round((n * 30) / 60)} h) con mucho uso del plan de tu agente; se junta solo al final`)
     }
     return partes.join(' y ')
   }
