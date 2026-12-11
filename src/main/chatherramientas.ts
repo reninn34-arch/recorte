@@ -1,3 +1,4 @@
+import { apuntarTurno } from './uso'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { MensajeChat } from '../shared/chat'
@@ -160,6 +161,7 @@ export async function turnoChatHerramientas(p: PeticionChatHerramientas & { agen
       const respuesta = await trabajarAntigravity(completo, p.carpeta, (t) => p.onPaso?.(t), p.senal, 30 * 60_000, [], opcionesAntigravity(p.base), undefined, [
         { nombre: 'recorte', url: p.mcp.url, cabeceras: { Authorization: `Bearer ${p.mcp.contrasena}` } }
       ])
+      apuntarTurno('antigravity')
       return { respuesta }
     }
     return turnoAgente({

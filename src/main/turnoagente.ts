@@ -8,7 +8,7 @@ import { apartarConfigDanada } from './configcodex'
 import { pathAmpliado } from './binarios'
 import { trabajoDeFondo } from './procesos'
 import { entornoParaAgente, falloDeAgente, matarArbol, Parado } from './ia'
-import { apuntarClaude } from './uso'
+import { apuntarClaude, apuntarTurno } from './uso'
 
 /**
  * Un turno de un agente que trabaja con herramientas en una carpeta, con los mismos
@@ -172,7 +172,10 @@ export async function turnoAgente(p: PeticionTurno): Promise<ResultadoTurno> {
       p.senal?.removeEventListener('abort', alParar)
       limpiar()
       if (e) rechazar(e)
-      else resolver({ respuesta: (final?.respuesta || respuesta).trim(), ...(idSesion ? { sesion: idSesion } : {}), ...(final?.costoUsd !== undefined ? { costoUsd: final.costoUsd } : {}), ...(final?.contexto ? { contexto: final.contexto } : {}) })
+      else {
+        apuntarTurno(agente)
+        resolver({ respuesta: (final?.respuesta || respuesta).trim(), ...(idSesion ? { sesion: idSesion } : {}), ...(final?.costoUsd !== undefined ? { costoUsd: final.costoUsd } : {}), ...(final?.contexto ? { contexto: final.contexto } : {}) })
+      }
     }
     const terminar = (codigo: number | null) => {
       if (cerrado) return

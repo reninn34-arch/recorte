@@ -2737,16 +2737,6 @@ button { cursor: pointer; }
 .bc-item:hover .bc-item-borrar, .bc-item-borrar:focus-visible { display: grid; }
 .bc-item-borrar:hover { color: var(--danger); background: var(--panel-2); }
 .bc-vacio { margin: 8px 10px; font-size: 12px; color: var(--dim); line-height: 1.5; }
-.bc-uso { display: flex; flex-direction: column; gap: 6px; margin: 8px 2px 4px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); text-align: left; color: var(--text); }
-.bc-uso:hover { border-color: var(--line-2); }
-.bc-uso-fila { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); }
-.bc-uso-fila b { color: var(--text); font-weight: 600; }
-.bc-uso-fila b.is-alto { color: var(--accent-2); }
-.bc-uso-fila b.is-ok { color: #7dd069; }
-.bc-uso-fila b.is-agotado { color: var(--danger); }
-.bc-uso-barra { height: 5px; border-radius: 99px; background: var(--line); overflow: hidden; }
-.bc-uso-barra i { display: block; height: 100%; background: #7dd069; }
-.bc-uso-barra i.is-alto { background: var(--accent-2); }
 
 /* La misma barra, angosta: en el editor, solo los íconos (con su nombre al pasar el mouse). */
 .bc.is-angosta { width: 60px; align-items: center; gap: 6px; padding: 12px 8px; }
@@ -2823,29 +2813,9 @@ button { cursor: pointer; }
 .conv-entrega-botones { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .conv-entrega-nota { margin-top: auto; font-size: 12px !important; color: var(--dim) !important; line-height: 1.5; }
 
-.bc-uso-titulo { display: flex; flex-direction: column; gap: 1px; margin-bottom: 2px; }
-.bc-uso-titulo b { font-size: 12.5px; }
-.bc-uso-titulo span { font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bc-uso-ventana { display: flex; flex-direction: column; gap: 4px; }
 .uso-cuenta { font-size: 11.5px; color: var(--dim); font-weight: 400; }
 
-.bc-uso-voz { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
-.bc-uso-voz b { font-weight: 600; }
-.bc-uso-voz b.is-ok { color: #7dd069; }
-.bc-uso-voz b.is-agotado { color: var(--danger); }
-.bc-uso-reinicio { font-size: 10.5px; color: var(--dim); }
-.bc-uso-fila b { white-space: nowrap; }
-.bc-uso-ventana + .bc-uso-ventana { margin-top: 4px; }
 
-/* El uso, en una sola línea: el agente, sus dos límites en chiquito y la voz como un punto. */
-.bc-uso { flex-direction: row; align-items: center; gap: 8px; padding: 8px 10px; margin: 6px 2px 2px; }
-.bc-uso-nombre { font-size: 12px; font-weight: 600; flex-shrink: 0; }
-.bc-uso-mini { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; font-size: 10.5px; color: var(--dim); }
-.bc-uso-mini .bc-uso-barra { flex: 1; min-width: 14px; height: 4px; }
-.bc-uso-mini b { font-size: 10.5px; font-weight: 600; color: var(--muted); }
-.bc-uso-mini b.is-alto { color: var(--accent-2); }
-.bc-uso-voz-punto { width: 8px; height: 8px; border-radius: 50%; background: #7dd069; flex-shrink: 0; }
-.bc-uso-voz-punto.is-agotada { background: var(--danger); }
 .bc-accion.is-activa { background: var(--panel-3); color: var(--text); }
 
 /* Varios videos en una conversación: cada uno con su separador, lo pedido, lo que dijo el agente y su tarjeta. */
@@ -3644,3 +3614,26 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 @keyframes ia-barrido { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
 @media (max-width: 760px) { .ia-fondo { padding: 8px; } .ef-ventana.ia-estudio { grid-template-columns: 70px minmax(0, 1fr) 62px; } }
 @media (prefers-reduced-motion: reduce) { .ia-fondo, .ia-fondo * , .ia-fondo *::after { animation: none !important; transition: none !important; } }
+/* La caja de peticiones: «Opciones» (lista con su valor), «Uso» y la flecha de volver. */
+.cc-fila-op { gap: 10px; }
+.cc-fila-op > svg:first-child { color: var(--muted); flex: none; }
+.cc-fila-op > svg:last-child { color: var(--dim); flex: none; }
+.cc-opcion-valor { max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--dim); }
+.cc-opcion-valor.is-on { color: var(--accent); }
+.cc-opcion-valor.is-aviso { color: var(--accent-2); }
+.cc-volver { display: flex; align-items: center; gap: 6px; width: 100%; padding: 7px 10px; border: none; border-radius: 9px; background: none; color: var(--muted); font-size: 12px; font-weight: 600; text-align: left; }
+.cc-volver svg { transform: rotate(180deg); }
+.cc-volver:hover { background: var(--panel-3); color: var(--text); }
+.cc-vista { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--line); padding-top: 4px; }
+.cc-cuenta { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px; background: var(--accent); color: var(--ink); font-size: 10.5px; font-weight: 700; }
+.cc-uso-punto { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
+.cc-uso-punto.is-ok { background: #7dd069; }
+.cc-uso-punto.is-alto { background: var(--accent-2); }
+.cc-uso-punto.is-agotado { background: var(--danger); }
+.cc-uso { display: flex; flex-direction: column; }
+.cc-uso .op-fila { padding: 10px 8px; gap: 10px; }
+.cc-uso .op-fila .logo-agente, .cc-uso .op-fila svg:first-child { flex: none; }
+.cc-uso .op-fila-texto strong { font-size: 13px; }
+.cc-uso .op-fila-texto span { font-size: 11.5px; }
+.cc-pastilla .cc-uso-punto + * { margin-left: 0; }
+.cc-panel.cc-panel-der { left: auto; right: 0; max-width: calc(100vw - 40px); }

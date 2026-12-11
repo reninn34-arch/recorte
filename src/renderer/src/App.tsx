@@ -726,7 +726,6 @@ export default function App() {
       onBorrar={borrarDeLista}
       onAjustes={() => setVista('ajustes')}
       viendoAjustes={vista === 'ajustes'}
-      agenteActivo={agentes.activo?.id}
       nombreProyecto={proyecto?.name}
       viendoEditor={enEditor}
       onEditor={proyecto ? () => setVista('proyectos') : undefined}

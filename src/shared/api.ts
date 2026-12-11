@@ -298,6 +298,8 @@ export interface ServicioUso {
   /** Se quedó sin cuota hasta entonces (ms). */
   agotadoHasta?: number
   nivel: 'ok' | 'alto' | 'agotado' | 'sin-datos'
+  /** Cuántos turnos trabajó desde Recorte (hoy y en 7 días): para los que no informan su uso. */
+  actividad?: { hoy: number; semana: number }
   /** Se puede volver a leer con «Actualizar» (Claude: una consulta mínima; Flow: abre sus páginas). */
   actualizable?: boolean
 }

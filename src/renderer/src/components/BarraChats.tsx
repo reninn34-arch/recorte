@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react'
-import type { EstadoUso } from '../../../shared/api'
+import { useState } from 'react'
 import type { Creacion } from '../../../shared/creacion'
 import type { Project } from '../../../shared/types'
 import { Icon, type IconName } from '../Icons'
@@ -21,18 +20,6 @@ function grupoDe(fecha: number, ahora = Date.now()): string {
   if (fecha >= t - 6 * DIA) return 'Esta semana'
   if (fecha >= t - 29 * DIA) return 'Este mes'
   return 'Antes'
-}
-
-/** Cuándo se restablece, como lo dice la app de Claude: «3:20 p. m.» hoy, «mañana 10:00», «vie 1:00». */
-function reinicio(ms: number): string {
-  const d = new Date(ms)
-  const hoy = new Date()
-  const hora = d.toLocaleTimeString('es', { hour: 'numeric', minute: '2-digit' })
-  if (d.toDateString() === hoy.toDateString()) return `se restablece a las ${hora}`
-  const manana = new Date(hoy)
-  manana.setDate(hoy.getDate() + 1)
-  if (d.toDateString() === manana.toDateString()) return `se restablece mañana ${hora}`
-  return `se restablece el ${d.toLocaleDateString('es', { weekday: 'short' })} ${hora}`
 }
 
 /** Cómo va una conversación, en pocas palabras. */
@@ -58,7 +45,6 @@ export function BarraChats({
   onAbrirProyecto,
   onBorrar,
   onAjustes,
-  agenteActivo,
   viendoVideos,
   onMisVideos,
   viendoEstilos,
@@ -85,8 +71,6 @@ export function BarraChats({
   onAbrirProyecto: (id: string) => void
   onBorrar: (tipo: 'proyecto' | 'creacion', id: string) => Promise<void>
   onAjustes: () => void
-  /** El agente con el que trabajas: su uso es el que se ve abajo. */
-  agenteActivo?: string
   /** Si se está viendo «Mis videos». */
   viendoVideos?: boolean
   onMisVideos: () => void
@@ -107,19 +91,6 @@ export function BarraChats({
 }) {
   const [borrando, setBorrando] = useState<{ tipo: 'proyecto' | 'creacion'; id: string; nombre: string; ids?: string[] } | null>(null)
   const [enCursoBorrar, setEnCursoBorrar] = useState(false)
-  const [uso, setUso] = useState<EstadoUso | null>(null)
-
-  useEffect(() => {
-    let vivo = true
-    const leer = () => void window.recorte.usoEstado?.().then((u) => vivo && setUso(u)).catch(() => {})
-    leer()
-    // Cambia mientras el agente trabaja (y Recorte lee Claude al abrirse): se vuelve a mirar cada 30 s.
-    const reloj = setInterval(leer, 30_000)
-    return () => {
-      vivo = false
-      clearInterval(reloj)
-    }
-  }, [])
 
   // Las conversaciones, de la más reciente a la más vieja, en grupos por fecha.
   // Cada conversación, una vez: la creación con la que empezó y las de «Otro video así» (del primer video al último).
@@ -145,10 +116,6 @@ export function BarraChats({
   // Los proyectos que salieron de una conversación ya están en ella: aquí, solo los que editas a mano.
   const deChats = new Set(creaciones.map((c) => c.proyectoEditor).filter(Boolean))
   const aMano = [...proyectos].filter((p) => !deChats.has(p.id)).sort((a, b) => b.updatedAt - a.updatedAt)
-
-  // Lo que más importa del uso: el agente con el que trabajas (sus ventanas, como en su app) y la voz.
-  const agente = uso?.servicios.find((s) => s.id === agenteActivo) ?? uso?.servicios.find((s) => s.ventanas.length && s.id !== 'voz' && s.id !== 'flow')
-  const voz = uso?.servicios.find((s) => s.id === 'voz')
 
   // Lo que se ve siempre, ancha o angosta: el mismo orden y los mismos íconos.
   const acciones: { id: string; nombre: string; titulo?: string; icono: IconName; activa?: boolean; desactivada?: boolean; accion: () => void }[] = [
@@ -319,45 +286,6 @@ export function BarraChats({
 
         {!creaciones.length && !aMano.length && <p className="bc-vacio">Tus conversaciones aparecen aquí.</p>}
       </div>
-
-      {(agente || voz) && (
-        // Una sola línea: el agente con sus dos límites en chiquito y la voz como un punto. El detalle (la cuenta, cuándo
-        // se restablece cada uno) al pasar el ratón, y todo en Ajustes al tocarlo.
-        <button
-          className="bc-uso"
-          onClick={onAjustes}
-          title={[
-            agente &&
-              `${agente.nombre}${agente.cuenta ? ` (${agente.cuenta})` : ''}: ${
-                agente.ventanas.length
-                  ? agente.ventanas.map((v) => `${v.nombre} ${Math.round(v.usado * 100)} %${v.renueva ? `, ${reinicio(v.renueva)}` : ''}`).join(' · ')
-                  : agente.agotadoHasta
-                    ? `sin plan, ${reinicio(agente.agotadoHasta)}`
-                    : (agente.nota ?? 'leyendo su uso')
-              }`,
-            voz && `Voz de Google hoy: ${voz.agotadoHasta ? `agotada, ${reinicio(voz.agotadoHasta)}` : 'disponible'}`,
-            'Toca para ver todo en Ajustes'
-          ]
-            .filter(Boolean)
-            .join('\n')}
-        >
-          {agente && <b className="bc-uso-nombre">{agente.nombre.replace(/ Code$/, '').replace(/^ChatGPT · /, '')}</b>}
-          {agente?.ventanas.length ? (
-            agente.ventanas.slice(0, 2).map((v) => (
-              <span key={v.nombre} className="bc-uso-mini">
-                <span>{v.nombre === '5 horas' ? '5 h' : v.nombre === 'semana' ? 'Sem' : v.nombre}</span>
-                <span className="bc-uso-barra">
-                  <i className={v.usado >= 0.9 ? 'is-alto' : ''} style={{ width: `${Math.round(v.usado * 100)}%` }} />
-                </span>
-                <b className={v.usado >= 0.9 ? 'is-alto' : ''}>{Math.round(v.usado * 100)}%</b>
-              </span>
-            ))
-          ) : agente ? (
-            <span className="bc-uso-mini">{agente.agotadoHasta ? 'sin plan' : '…'}</span>
-          ) : null}
-          {voz && <span className={`bc-uso-voz-punto ${voz.agotadoHasta ? 'is-agotada' : ''}`} aria-label={voz.agotadoHasta ? 'Voz agotada hoy' : 'Voz disponible'} />}
-        </button>
-      )}
 
       <button className={`bc-accion ${viendoAjustes ? 'is-activa' : ''}`} onClick={onAjustes}>
         <Icon name="settings" size={16} /> Ajustes
