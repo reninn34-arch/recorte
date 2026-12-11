@@ -3,7 +3,7 @@ import type { EstadoUso } from '../../shared/api'
 import { correr, estadoAgentes } from '../agentes'
 import { resolverBinario } from '../binarios'
 import { estadoFlow, leerSaldosFlow, ultimaLecturaSinSaldo } from '../flow'
-import { apuntarClaudeDeSalida, claudeLeido, claudeVigente, estadoUso } from '../uso'
+import { apuntarClaudeDeSalida, claudeLeido, claudeVigente, cuentaClaude, estadoUso } from '../uso'
 import { estadoVozGoogle } from '../vozgoogle'
 import { ajustes } from './estado'
 
@@ -29,8 +29,12 @@ const leerClaude = (): Promise<void> => {
     // «sin plan» anotado mientras tanto.
     const inicio = Date.now()
     ultimoIntentoClaude = inicio
+    const cuenta = cuentaClaude()
     leyendoClaude = correr('claude -p "Responde solo: ok" --model haiku --output-format stream-json --verbose', 90_000, 2_000_000)
-      .then((r) => void apuntarClaudeDeSalida(r.salida, inicio))
+      .then((r) => {
+        // Si cambió la cuenta de Claude Code mientras leía, esas ventanas son de la otra: se descartan.
+        if (cuentaClaude() === cuenta) apuntarClaudeDeSalida(r.salida, inicio, cuenta)
+      })
       .finally(() => (leyendoClaude = null))
   }
   return leyendoClaude ?? Promise.resolve()

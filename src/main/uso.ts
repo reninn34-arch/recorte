@@ -78,14 +78,14 @@ export function apuntarClaude(info: unknown, ahora = Date.now(), cuenta: string 
 }
 
 /** Busca el `rate_limit_event` en lo que imprimió Claude Code (stream-json) y lo apunta. */
-export function apuntarClaudeDeSalida(salida: string, ahora = Date.now()): boolean {
+export function apuntarClaudeDeSalida(salida: string, ahora = Date.now(), cuenta: string | undefined = cuentaClaude()): boolean {
   let visto = false
   for (const l of salida.split(/\r?\n/)) {
     if (!l.includes('rate_limit_event')) continue
     try {
       const ev = JSON.parse(l) as { type?: string; rate_limit_info?: unknown }
       if (ev.type === 'rate_limit_event') {
-        apuntarClaude(ev.rate_limit_info, ahora)
+        apuntarClaude(ev.rate_limit_info, ahora, cuenta)
         visto = true
       }
     } catch {
@@ -116,6 +116,8 @@ export function leerCodex(carpeta = join(homedir(), '.codex', 'sessions')): { ve
     }
   }
   recorrer(carpeta, 0)
+  // De cada sesión sale su último evento con cuota; vale el más reciente por la hora del evento, no por la del archivo.
+  let mejor: { ventanas: VentanaUso[]; leido: number; plan?: string; orden: number } | null = null
   for (const a of archivos.sort((x, y) => y.t - x.t).slice(0, 8)) {
     let texto = ''
     try {
@@ -140,15 +142,22 @@ export function leerCodex(carpeta = join(homedir(), '.codex', 'sessions')): { ve
             ...(typeof v.resets_at === 'number' ? { renueva: v.resets_at * 1000 } : {})
           })
         }
-        // La hora es la del evento con la cuota, no la del archivo (que cambia con cualquier otra línea que se le añada).
+        // La hora es la del evento con la cuota, no la del archivo (que cambia con cualquier otra línea que se le añada);
+        // sin hora válida queda desconocida (0): no sirve para decir que una lectura es posterior a un aviso.
         const hora = typeof ev.timestamp === 'string' ? Date.parse(ev.timestamp) : NaN
-        if (ventanas.length) return { ventanas, leido: Number.isFinite(hora) ? hora : a.t, ...(typeof r.plan_type === 'string' ? { plan: r.plan_type } : {}) }
+        if (ventanas.length) {
+          const orden = Number.isFinite(hora) ? hora : a.t
+          if (!mejor || orden > mejor.orden) mejor = { ventanas, leido: Number.isFinite(hora) ? hora : 0, orden, ...(typeof r.plan_type === 'string' ? { plan: r.plan_type } : {}) }
+          break
+        }
       } catch {
         // Línea rota: la anterior.
       }
     }
   }
-  return null
+  if (!mejor) return null
+  const { orden: _orden, ...lectura } = mejor
+  return lectura
 }
 
 const diaLocal = (t: number) => new Date(t).toLocaleDateString('en-CA')
