@@ -71,6 +71,8 @@ export function apuntarClaude(info: unknown, ahora = Date.now(), cuenta: string 
     })
   }
   if (!ventanas.length) return
+  // Una lectura más vieja que la guardada de la misma cuenta (una consulta lenta que acaba tarde) no la reemplaza.
+  if (datos.claude && datos.claude.cuenta === cuenta && datos.claude.leido > ahora) return
   datos.claude = { ventanas, leido: ahora, ...(cuenta ? { cuenta } : {}) }
   grabar()
 }

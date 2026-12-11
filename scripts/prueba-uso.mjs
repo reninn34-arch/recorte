@@ -97,6 +97,11 @@ try {
   apuntarClaude({ unifiedWindows: { five_hour: { utilization: 1, resetsAt: (t0 + 3_600_000) / 1000 } } }, t0 + 180_000)
   c = estadoUso({ agentes: ['claude'], voz: false }, t0 + 200_000).servicios.find((x) => x.id === 'claude')
   assert.equal(c.nivel, 'agotado')
+  // Una consulta lenta que acaba tarde no reemplaza una lectura más nueva.
+  apuntarClaude({ unifiedWindows: { five_hour: { utilization: 0.2, resetsAt: (t0 + 3_600_000) / 1000 } } }, t0 + 400_000)
+  apuntarClaude({ unifiedWindows: { five_hour: { utilization: 0.9, resetsAt: (t0 + 3_600_000) / 1000 } } }, t0 + 300_000)
+  c = estadoUso({ agentes: ['claude'], voz: false }, t0 + 500_000).servicios.find((x) => x.id === 'claude')
+  assert.equal(Math.round(c.ventanas[0].usado * 100), 20, 'la lectura vieja no pisa la nueva')
   console.log('uso de agentes, voz y Flow: se lee, se guarda y avisa antes de hacer ✓')
 } finally {
   rmSync(dir, { recursive: true, force: true })

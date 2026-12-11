@@ -13,7 +13,7 @@ import { ajustes } from './estado'
 export const usoAhora = async (): Promise<EstadoUso> => {
   const agentes = (await estadoAgentes()).filter((a) => a.instalado && a.conectado).map((a) => a.id)
   // Cambió la cuenta de Claude Code (o nunca se leyó con esta): se lee ya, de fondo; el panel la ve en su siguiente vistazo.
-  if (agentes.includes('claude') && !claudeVigente()) leerClaude()
+  if (agentes.includes('claude') && !claudeVigente() && Date.now() - ultimoIntentoClaude > 5 * 60_000) leerClaude()
   const voz = Boolean(estadoVozGoogle().correo || (await ajustes.claveVoz()))
   const estado = estadoUso({ agentes, voz, flow: estadoFlow().cuentas.map((c) => ({ correo: c.correo, creditos: c.creditos, leido: c.leido })) })
   // Se ve al instante lo último guardado; si Claude se está leyendo de fondo, el panel lo indica.
@@ -21,11 +21,14 @@ export const usoAhora = async (): Promise<EstadoUso> => {
 }
 /** Una lectura de Claude a la vez (con la consulta mínima, el modelo más barato). */
 let leyendoClaude: Promise<void> | null = null
+/** Cuándo se lanzó la última consulta (el arranque automático espera 5 min entre intentos, aunque una acabe sin dato). */
+let ultimoIntentoClaude = 0
 const leerClaude = (): Promise<void> => {
   if (!leyendoClaude && resolverBinario('claude')) {
     // La lectura se fecha al lanzar la consulta (no al procesarla): así nunca parece más nueva de lo que es frente a un
     // «sin plan» anotado mientras tanto.
     const inicio = Date.now()
+    ultimoIntentoClaude = inicio
     leyendoClaude = correr('claude -p "Responde solo: ok" --model haiku --output-format stream-json --verbose', 90_000, 2_000_000)
       .then((r) => void apuntarClaudeDeSalida(r.salida, inicio))
       .finally(() => (leyendoClaude = null))
