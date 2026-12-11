@@ -1,0 +1,140 @@
+/**
+ * Modo equipo (Beta): un director reparte el trabajo entre especialistas y un revisor cierra.
+ * Todo lo del modo equipo vive en este archivo, en `main/equipo.ts` y en un interruptor de Opciones:
+ * quitarlos deja Recorte como antes (ver el gancho de una línea en `pasoHacer`).
+ */
+
+export type RolEquipo = 'guion' | 'escenas' | 'textos' | 'sonido'
+export type NivelEquipo = 'rapido' | 'equilibrado' | 'maximo'
+
+export interface DatosRol {
+  id: RolEquipo
+  nombre: string
+  /** El modelo que le toca (Claude Code: haiku, sonnet u opus). El creativo y el director llevan el potente. */
+  nivel: NivelEquipo
+  /** Las claves de `receta.json` que este especialista puede cambiar. */
+  claves: string[]
+  /** Las secciones de `kit/RECETA.md` que le sirven (el resto no lo lee). */
+  secciones: string[]
+  /** Herramientas de Claude Code. `todas`: también los MCP que el usuario tiene conectados (Blender…). */
+  herramientas: string[] | 'todas'
+}
+
+const BASE = ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep']
+
+export const ROLES: DatosRol[] = [
+  { id: 'guion', nombre: 'Guion y voz', nivel: 'equilibrado', claves: ['voz'], secciones: ['La voz (narración)', 'Reglas'], herramientas: [...BASE, 'WebSearch', 'WebFetch'] },
+  {
+    id: 'escenas',
+    nombre: 'Escenas y animación',
+    nivel: 'maximo',
+    claves: ['momentos (las piezas, sus tiempos y su imagen)', 'transicion', 'fundido_final', 'filtros'],
+    secciones: ['Las piezas (`tipo`)', 'Por piezas', 'Escenas vivas', 'Escena 2.5D', 'Cámara 3D', 'Transiciones con movimiento', 'Imágenes y clips generados', 'Filtros de todo el video', 'Reglas'],
+    herramientas: 'todas'
+  },
+  { id: 'textos', nombre: 'Textos y subtítulos', nivel: 'equilibrado', claves: ['subtitulos', 'capas', 'fuente', 'color_texto', 'color_acento', 'los textos dentro de momentos (rotulo, rotulos, lineas)'], secciones: ['Subtítulos (una pista editable)', 'Capas encima', 'Reglas'], herramientas: [...BASE] },
+  { id: 'sonido', nombre: 'Sonido y música', nivel: 'rapido', claves: ['musica', 'sonidos'], secciones: ['La música', 'Capas encima y efectos de sonido', 'Reglas'], herramientas: [...BASE] }
+]
+
+/** El director y el revisor llevan el modelo potente. */
+export const NIVEL_DIRECTOR: NivelEquipo = 'maximo'
+export const NIVEL_REVISOR: NivelEquipo = 'maximo'
+export const HERRAMIENTAS_REVISOR = [...BASE]
+
+/** Los alias de modelo de Claude Code por nivel. */
+export const MODELO_CLAUDE: Record<NivelEquipo, string> = { rapido: 'haiku', equilibrado: 'sonnet', maximo: 'opus' }
+
+export type Encargos = Partial<Record<RolEquipo, string>>
+
+/** La respuesta del director: la idea general y un encargo corto por especialista (vacío = ese rol no hace falta). */
+export interface Direccion {
+  idea: string
+  encargos: Encargos
+}
+
+const LARGO_IDEA = 1500
+const LARGO_ENCARGO = 700
+
+/** Valida lo que escribió el director (`equipo/direccion.json`). Devuelve null si no sirve. */
+export function validarDireccion(datos: unknown): Direccion | null {
+  if (!datos || typeof datos !== 'object') return null
+  const d = datos as { idea?: unknown; encargos?: unknown }
+  const idea = typeof d.idea === 'string' ? d.idea.trim().slice(0, LARGO_IDEA) : ''
+  if (!idea || !d.encargos || typeof d.encargos !== 'object') return null
+  const e = d.encargos as Record<string, unknown>
+  const encargos: Encargos = {}
+  for (const r of ROLES) {
+    const t = typeof e[r.id] === 'string' ? (e[r.id] as string).trim().slice(0, LARGO_ENCARGO) : ''
+    if (t) encargos[r.id] = t
+  }
+  // Sin escenas no hay video: el director siempre las encarga.
+  if (!encargos.escenas) return null
+  return { idea, encargos }
+}
+
+/** Los roles que trabajan, en el orden de siempre (la voz manda sobre las escenas; el sonido va al final). */
+export function rolesActivos(d: Direccion): DatosRol[] {
+  return ROLES.filter((r) => d.encargos[r.id])
+}
+
+/** Cambia (o pone) el modelo en la orden base de Claude Code. */
+export function conModelo(base: string, modelo: string): string {
+  const sin = base.replace(/\s--model(?:\s+|=)\S+/g, '')
+  return `${sin.trim()} --model ${modelo}`
+}
+
+/** Cambia la lista de herramientas permitidas en la orden armada por el adaptador de Claude Code. */
+export function conHerramientas(comando: string, permitidas: string[]): string {
+  return comando.replace(/--allowedTools "[^"]*"/, `--allowedTools "${permitidas.join(' ')}"`)
+}
+
+/** De un manual en markdown, solo las secciones («## …») cuyo título empieza por alguno de `titulos`. */
+export function seccionesDe(markdown: string, titulos: string[]): string {
+  const partes = markdown.split(/^(?=#{2,3} )/m)
+  const quiero = (p: string) => {
+    const t = p.split('\n', 1)[0].replace(/^#+\s*/, '').trim()
+    return titulos.some((x) => t.startsWith(x))
+  }
+  return partes.filter(quiero).join('\n').trim()
+}
+
+/** Lo que el revisor deja si algo está mal: a quién se devuelve y qué decirle. */
+export interface Devolucion {
+  rol: RolEquipo
+  nota: string
+}
+
+export function validarDevolucion(datos: unknown): Devolucion | null {
+  if (!datos || typeof datos !== 'object') return null
+  const d = datos as { rol?: unknown; nota?: unknown }
+  const rol = ROLES.find((r) => r.id === d.rol)
+  const nota = typeof d.nota === 'string' ? d.nota.trim().slice(0, 800) : ''
+  return rol && nota ? { rol: rol.id, nota } : null
+}
+
+/** Una línea del registro de medición (`trabajo/equipo/medicion.jsonl`). */
+export interface RegistroTurno {
+  ts: number
+  paso: string
+  agente: string
+  modelo?: string
+  ms: number
+  costoUsd?: number
+  contexto?: number
+  ok: boolean
+}
+
+/** Suma de un registro: lo que costó y tardó el video entero. */
+export function resumirMedicion(regs: RegistroTurno[]): { turnos: number; ms: number; costoUsd: number; porPaso: Record<string, { ms: number; costoUsd: number }> } {
+  const porPaso: Record<string, { ms: number; costoUsd: number }> = {}
+  let ms = 0
+  let costoUsd = 0
+  for (const r of regs) {
+    ms += r.ms
+    costoUsd += r.costoUsd ?? 0
+    const p = (porPaso[r.paso] ??= { ms: 0, costoUsd: 0 })
+    p.ms += r.ms
+    p.costoUsd += r.costoUsd ?? 0
+  }
+  return { turnos: regs.length, ms, costoUsd: Math.round(costoUsd * 10000) / 10000, porPaso }
+}

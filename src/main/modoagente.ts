@@ -37,6 +37,7 @@ import { traerModelos } from './modelos3d'
 import { seccionDirector } from './directorestilo'
 import { seccionExplicativo } from './explicativo'
 import { seccionCine } from './cine'
+import { hacerConEquipo, registrarTurno } from './equipo'
 import { guardarHabilidadNueva, guardarLecciones, prepararHabilidades } from './habilidades'
 
 /**
@@ -51,6 +52,8 @@ export interface ConfigModoAgente {
   activa: boolean
   proveedor: 'api' | 'cli'
   comandoCli: string
+  /** Modo equipo (Beta): director + especialistas + revisor (ver main/equipo.ts). */
+  equipo?: { modeloFijo: boolean }
 }
 
 export const carpetaTrabajo = (carpeta: string): string => join(carpeta, 'trabajo')
@@ -571,7 +574,8 @@ async function turnoConSesion(
   imagenes: string[] = [],
   entregaLista?: () => boolean,
   sesion?: SesionAgente,
-  promptCompleto = prompt
+  promptCompleto = prompt,
+  opciones: { ordenFinal?: (comando: string) => string; sinMedir?: boolean } = {}
 ): Promise<TurnoModoAgente> {
   const cmd = comandoAgentico(orden)
   if (!cmd) throw new Error('Este agente no sabe trabajar con herramientas en una carpeta.')
@@ -586,8 +590,13 @@ async function turnoConSesion(
     turno = { respuesta }
   } else {
     const retomar = cmd.conSesion && sesion?.agente === cmd.agente ? sesion.id : undefined
-    const lanzar = (conSesion?: string) =>
-      turnoAgente({ base: cmd.orden, cwd, prompt: conSesion ? prompt : promptCompleto, sesion: conSesion, onLinea, senal, timeoutMs, entregaLista })
+    const lanzar = async (conSesion?: string) => {
+      const t0 = Date.now()
+      const r = await turnoAgente({ base: cmd.orden, cwd, prompt: conSesion ? prompt : promptCompleto, sesion: conSesion, onLinea, senal, timeoutMs, entregaLista, ...(opciones.ordenFinal ? { ordenFinal: opciones.ordenFinal } : {}) })
+      // Para comparar el gasto de hoy con el del modo equipo (el equipo apunta los suyos).
+      if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ok: true })
+      return r
+    }
     let r
     try {
       r = await lanzar(retomar)
@@ -1025,6 +1034,32 @@ ${COMO_CAMBIAR}`
       : `El usuario aprobó el plan${pedido ? ` con esto: ${pedido}` : ''}. Ahora hazlo: sigue el método de AGENTS.md del paso 2 al 7 (ya miraste los archivos y apuntaste en notas.md: no lo repitas).${anunciar}
 Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como dice el manual y termina (no dejes servidores ni previsualizaciones abiertas).`
   const entregaLista = () => fecha(resultadoJson) >= desde && archivoEntregado(carpeta, desde) !== null
+  // Modo equipo (Beta): solo un video nuevo con Claude Code; si algo falla, sigue el agente único de siempre.
+  if (config.equipo && cmd.agente === 'claude' && !(hay && pedido) && !seguir && !esCorreccion && !esLargo(c.duracion)) {
+    try {
+      const sesionPlan = c.agente?.sesion?.agente === 'claude' ? c.agente.sesion.id : undefined
+      const r = await hacerConEquipo({
+        trabajo,
+        base: cmd.orden,
+        pedido: contexto(c),
+        ...(plan ? { plan: { entendi: plan.entendi, pasos: plan.pasos } } : {}),
+        ...(sesionPlan ? { sesionPlan } : {}),
+        modeloFijo: config.equipo.modeloFijo,
+        onLinea,
+        entregaLista,
+        lanzar: async (p) => {
+          const t = await trabajarAgente(p.base, trabajo, p.prompt, onLinea, senal, 40 * 60_000, [], entregaLista, p.sesion ? { agente: 'claude', id: p.sesion } : undefined, p.prompt, { ...(p.ordenFinal ? { ordenFinal: p.ordenFinal } : {}), sinMedir: true })
+          return { respuesta: t.respuesta, ...(t.sesion?.costoUsd !== undefined ? { costoUsd: t.sesion.costoUsd } : {}), ...(t.sesion?.contexto ? { contexto: t.sesion.contexto } : {}) }
+        }
+      })
+      // La conversación del plan no sabe lo que hizo el equipo: el próximo cambio empieza otra con sus archivos.
+      if (c.agente) delete c.agente.sesion
+      return { respuesta: r.respuesta }
+    } catch (e) {
+      if (e instanceof Parado || e instanceof LimiteUso) throw e
+      onLinea(`El equipo no pudo terminar (${e instanceof Error ? e.message.slice(0, 120) : 'error'}): sigue el agente de siempre`)
+    }
+  }
   // Un video largo se hace por capítulos y Recorte los junta (también al corregir una entrega o al seguir tras el límite).
   if (esLargo(c.duracion) && !(hay && pedido)) {
     return pasoHacerLargo(c, carpeta, cmd, plan, anunciar, onLinea, senal, await imagenesDeEntrada(c, carpeta), esCorreccion ? pedido : undefined)

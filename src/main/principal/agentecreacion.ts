@@ -271,10 +271,12 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
     const base = await configParaTarea(c.tareas?.video)
     // Hacer el video (planificar escenas por piezas, revisar con criterio) rinde mucho más con el modelo más capaz: con
     // Claude Code y sin una elección del usuario para esta tarea, va con Opus (la charla del plan sigue con el de siempre).
-    const config =
+    const config0 =
       !c.tareas?.video && base.proveedor === 'cli' && /^\s*claude/.test(base.comandoCli ?? '') && !/--model/.test(base.comandoCli ?? '')
         ? { ...base, comandoCli: `${(base.comandoCli ?? '').trim()} --model opus` }
         : base
+    // Modo equipo (Beta): solo si el usuario lo encendió en Opciones.
+    const config = (await ajustes.preferencias()).modoEquipo ? { ...config0, equipo: { modeloFijo: Boolean(c.tareas?.video) } } : config0
     // Mientras trabaja, Recorte atiende sus pedidos de voz, imágenes y clips.
     const dejarDeAtender = atenderPedidos(c, senal)
     let desdeHacer = Date.now()

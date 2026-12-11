@@ -1,0 +1,69 @@
+// Prueba el modo equipo (Beta) sin agentes ni créditos: las piezas puras y el reparto con un agente de mentira.
+// npm run prueba:equipo
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { conHerramientas, conModelo, resumirMedicion, rolesActivos, seccionesDe, validarDevolucion, validarDireccion } from '../src/shared/equipo.ts'
+import { hacerConEquipo, leerMedicion } from '../src/main/equipo.ts'
+
+// Orden de Claude: modelo y herramientas por rol.
+assert.equal(conModelo('claude -p --model opus', 'haiku'), 'claude -p --model haiku')
+assert.equal(conModelo('claude -p', 'sonnet'), 'claude -p --model sonnet')
+assert.match(conHerramientas('claude -p --allowedTools "A B C" --disallowedTools "x"', ['Bash', 'Read']), /--allowedTools "Bash Read" --disallowedTools/)
+console.log('modelo y herramientas por rol ✓')
+
+// Secciones del manual.
+const md = '# T\nintro\n## La voz (narración)\nvoz\n## La música (solo si)\nmusica\n### Cámara 3D (tomas)\ncam\n## Otra\nno'
+assert.equal(seccionesDe(md, ['La voz', 'Cámara 3D']), '## La voz (narración)\nvoz\n\n### Cámara 3D (tomas)\ncam')
+console.log('secciones del manual ✓')
+
+// La dirección: sin escenas o sin idea no sirve; los roles vacíos no trabajan.
+assert.equal(validarDireccion({ idea: 'x', encargos: { guion: 'a' } }), null)
+assert.equal(validarDireccion({ idea: '', encargos: { escenas: 'a' } }), null)
+const dir = validarDireccion({ idea: 'cálido', encargos: { guion: '', escenas: 'e', textos: 't', sonido: '' } })
+assert.deepEqual(rolesActivos(dir).map((r) => r.id), ['escenas', 'textos'])
+assert.deepEqual(validarDevolucion({ rol: 'textos', nota: 'se corta' }), { rol: 'textos', nota: 'se corta' })
+assert.equal(validarDevolucion({ rol: 'nadie', nota: 'x' }), null)
+console.log('dirección y devolución ✓')
+
+// Reparto completo con un agente de mentira.
+const trabajo = mkdtempSync(join(tmpdir(), 'equipo-'))
+mkdirSync(join(trabajo, 'kit'), { recursive: true })
+writeFileSync(join(trabajo, 'kit', 'RECETA.md'), '## Subtítulos (una pista editable)\nsubs\n## La música (solo)\nmus\n')
+let entregado = false
+const llamadas = []
+const lanzar = async (p) => {
+  llamadas.push(p)
+  const e = join(trabajo, 'equipo')
+  if (/Eres el DIRECTOR/.test(p.prompt)) writeFileSync(join(e, 'direccion.json'), JSON.stringify({ idea: 'cálido y pausado', encargos: { escenas: 'las escenas', textos: 'los textos', sonido: 'la música' } }))
+  else if (/«Escenas y animación»/.test(p.prompt)) writeFileSync(join(trabajo, 'receta.json'), '{}')
+  else if (/Eres el REVISOR/.test(p.prompt)) {
+    if (llamadas.filter((x) => /Eres el REVISOR/.test(x.prompt)).length === 1) writeFileSync(join(e, 'devolucion.json'), JSON.stringify({ rol: 'textos', nota: 'el título se corta' }))
+    else entregado = true
+  }
+  return { respuesta: 'ok', costoUsd: 0.5 }
+}
+const lineas = []
+const r = await hacerConEquipo({ trabajo, base: 'claude -p --model opus', pedido: 'PEDIDO', modeloFijo: false, onLinea: (t) => lineas.push(t), lanzar, entregaLista: () => entregado })
+assert.equal(r.respuesta, 'ok')
+const roles = llamadas.map((l) => (/Eres el DIRECTOR/.test(l.prompt) ? 'director' : /Eres el REVISOR/.test(l.prompt) ? 'revisor' : /«(.+?)»/.exec(l.prompt)[1]))
+assert.deepEqual(roles, ['director', 'Escenas y animación', 'Textos y subtítulos', 'Sonido y música', 'revisor', 'Textos y subtítulos', 'revisor'])
+assert.match(llamadas[1].base, /--model opus/)
+assert.match(llamadas[2].base, /--model sonnet/)
+assert.match(llamadas[3].base, /--model haiku/)
+assert.match(llamadas[2].prompt, /subs/) // solo sus secciones del kit
+assert.doesNotMatch(llamadas[2].prompt, /\nmus\n/)
+assert.match(llamadas[5].prompt, /el título se corta/)
+assert.match(llamadas[2].ordenFinal('claude --allowedTools "A B" --x'), /--allowedTools "Bash Read Write Edit Glob Grep"/)
+assert.match(llamadas[1].ordenFinal('claude --allowedTools "A"'), /WebSearch/) // escenas: las herramientas completas
+const m = resumirMedicion(leerMedicion(trabajo))
+assert.equal(m.turnos, 7)
+assert.equal(m.costoUsd, 3.5)
+console.log('reparto: director → especialistas → revisor → un solo especialista corrige → entrega ✓')
+
+// Sin entrega, falla (quien llama sigue con el agente único).
+entregado = false
+await assert.rejects(hacerConEquipo({ trabajo, base: 'claude -p', pedido: 'P', modeloFijo: true, onLinea: () => {}, lanzar: async (p) => { if (/Eres el DIRECTOR/.test(p.prompt)) writeFileSync(join(trabajo, 'equipo', 'direccion.json'), JSON.stringify({ idea: 'x', encargos: { escenas: 'e' } })); return { respuesta: '' } }, entregaLista: () => false }), /entrega/)
+rmSync(trabajo, { recursive: true, force: true })
+console.log('sin entrega: falla para volver al agente único ✓')

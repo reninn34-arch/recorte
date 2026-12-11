@@ -455,6 +455,21 @@ export function Opciones({
           </>
         )}
 
+        {ver('agentes', 'modo equipo director especialistas revisor beta') && (
+          <Seccion titulo="Modo equipo" nota="Un director reparte el trabajo entre especialistas (guion y voz, escenas, textos, sonido) y un revisor cierra. Solo con Claude Code y videos nuevos; un cambio o un video largo lo hace el agente de siempre. Si falla, sigue el agente de siempre.">
+            <div className="op-fila">
+              <span className="op-icono"><Icon name="sparkles" size={16} /></span>
+              <div className="op-fila-texto">
+                <strong>Modo equipo <span className="ag-beta">Beta</span></strong>
+                <span>Apagado, Recorte trabaja como siempre. Cada paso queda apuntado (tiempo y costo) en la carpeta del video, para comparar.</span>
+              </div>
+              <div className="op-fila-lado">
+                {prefs && <Interruptor etiqueta="Activado" activo={Boolean(prefs.modoEquipo)} onCambiar={(v) => void prefsCambio({ modoEquipo: v })} />}
+              </div>
+            </div>
+          </Seccion>
+        )}
+
         {ver('agentes', 'uso cuota plan limite queda') && (
           <>
         <SeccionUso onAviso={onAviso} />
