@@ -71,7 +71,7 @@ import { analisisGuardado, analizarVideo, type VideoAnalizado } from './analizar
 import { exportarTimeline } from './exportar'
 import { agregarABiblioteca, buscarGoogle, letraDeBibliotecaParaProyecto, listarBiblioteca, traerGoogle } from './bibliotecaletras'
 import { borrarEstiloTexto, buscarEstiloTexto, guardarEstiloTexto, leerEstilosTexto } from './estilostexto'
-import { duracionMedio, rutaFfmpeg } from './ffmpeg'
+import { duracionMedio, ffmpegAsync, rutaFfmpeg } from './ffmpeg'
 import { rutaScriptPython } from './transcribir'
 import { arreglarVoz, revisarAudio } from './revisaraudio'
 import { NOMBRE_PROBLEMA } from '../shared/audio'
@@ -523,7 +523,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const r = await exportarTimeline(p, ventana, ctx.proyectos.carpeta(p.id), { formato: 'original', subtitulos: false }, () => {}, tmp)
           if (!r.ok || !r.output) return fallo(r.error ?? 'No pude sacar el cuadro.')
           const jpg = join(tmp, 'cuadro.jpg')
-          spawnSync(rutaFfmpeg(), ['-v', 'error', '-y', '-i', r.output, '-frames:v', '1', '-vf', "scale='min(960,iw)':-2", '-q:v', '4', jpg])
+          await ffmpegAsync(['-v', 'error', '-y', '-i', r.output, '-frames:v', '1', '-vf', "scale='min(960,iw)':-2", '-q:v', '4', jpg])
           if (!existsSync(jpg)) return fallo('No pude sacar el cuadro.')
           return { texto: `Cuadro del segundo ${t.toFixed(2)} de ${total.toFixed(1)}.`, imagen: { datos: readFileSync(jpg).toString('base64'), tipo: 'image/jpeg' } }
         } finally {
@@ -648,7 +648,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const jpg = join(a.carpeta, 'hoja-tomas.jpg')
           if (n && !existsSync(jpg)) {
             const columnas = Math.min(6, n)
-            spawnSync(rutaFfmpeg(), ['-v', 'error', '-y', '-start_number', '1', '-i', join(a.carpeta, 'tomas', 'toma-%02d.jpg'), '-frames:v', '1',
+            await ffmpegAsync(['-v', 'error', '-y', '-start_number', '1', '-i', join(a.carpeta, 'tomas', 'toma-%02d.jpg'), '-frames:v', '1',
               '-vf', `scale=180:-2,pad=iw+4:ih+4:2:2:white,tile=${columnas}x${Math.ceil(n / columnas)}`, '-q:v', '5', jpg])
           }
           if (existsSync(jpg)) vistas.push({ que: 'un fotograma por toma', ruta: jpg })
@@ -980,7 +980,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             'acompressor=threshold=-20dB:ratio=2:attack=15:release=200:makeup=1',
             'loudnorm=I=-16:TP=-1.5:LRA=9:linear=true'
           ].join(',')
-          const r = spawnSync(rutaFfmpeg(), ['-v', 'error', '-y', '-i', origen, '-af', filtro, '-ar', '48000', destino], { timeout: 120_000 })
+          const r = await ffmpegAsync(['-v', 'error', '-y', '-i', origen, '-af', filtro, '-ar', '48000', destino], { timeout: 120_000 })
           if (r.status !== 0 || !existsSync(destino)) return fallo(`No pude limpiar la voz: ${String(r.stderr ?? '').slice(0, 300)}`)
         } else copyFileSync(origen, destino)
         const duracion = await duracionMedio(destino)
@@ -2077,7 +2077,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             if (!caja) return fallo('Marca en la imagen qué parte quieres conservar.')
             const destino = join(ctx.proyectos.carpeta(p.id), 'flow', `recorte-${randomBytes(4).toString('hex')}.png`)
             mkdirSync(join(ctx.proyectos.carpeta(p.id), 'flow'), { recursive: true })
-            const r = spawnSync(rutaFfmpeg(), ['-v', 'error', '-i', m.ruta, '-vf', `format=rgba,crop=max(2\\,iw*${caja.w}):max(2\\,ih*${caja.h}):iw*${caja.x}:ih*${caja.y}`, '-frames:v', '1', destino], { windowsHide: true })
+            const r = await ffmpegAsync(['-v', 'error', '-i', m.ruta, '-vf', `format=rgba,crop=max(2\\,iw*${caja.w}):max(2\\,ih*${caja.h}):iw*${caja.x}:ih*${caja.y}`, '-frames:v', '1', destino], { windowsHide: true })
             if (r.status !== 0 || !existsSync(destino)) return fallo('No pude recortar esa imagen.')
             const agregado = await ctx.agregarRutas(p.id, [destino])
             ctx.avisarCambio(agregado.project, sesion.cliente)
@@ -2394,9 +2394,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           try {
             // El trozo, sin sonido y a 1280 px como mucho (lo que Flow edita a 720p), en H.264.
             const tramoArchivo = join(tmp, 'tramo.mp4')
-            const r0 = spawnSync(
-              rutaFfmpeg(),
-              ['-v', 'error', '-y', '-ss', tFuente.toFixed(3), '-i', ruta, '-t', dura.toFixed(3), '-an', '-vf', "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))'", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', tramoArchivo],
+            const r0 = await ffmpegAsync(['-v', 'error', '-y', '-ss', tFuente.toFixed(3), '-i', ruta, '-t', dura.toFixed(3), '-an', '-vf', "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))'", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', tramoArchivo],
               { encoding: 'utf8', windowsHide: true, timeout: 180_000 }
             )
             if (r0.status !== 0 || !existsSync(tramoArchivo)) return fallo(`No pude cortar el trozo: ${(r0.stderr || '').slice(0, 300)}`)

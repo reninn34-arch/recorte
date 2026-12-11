@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { textoFijoVisible, validarVariables, valoresConMarca } from '../../shared/piezas'
-import { rutaFfmpeg } from '../ffmpeg'
+import { ffmpegAsync, rutaFfmpeg } from '../ffmpeg'
 import { carpetaDePieza, carpetaPropias, listarPiezas, renderizarPieza } from '../piezas'
 import { GUIA } from '../tallerpiezas'
 import { proyectos } from './estado'
@@ -144,7 +144,7 @@ async function crearAnimacionLibreSola(proyectoId: string, entrada: { id?: strin
     const fondo = `color=c=0x5a6170:s=${ancho}x${alto}:d=${r.duracion}`
     const anchoCuadro = ancho > alto ? 480 : 270
     const hoja = join(trabajo, 'hoja.jpg')
-    spawnSync(rutaFfmpeg(), [
+    await ffmpegAsync([
       '-v', 'error', '-y', '-f', 'lavfi', '-i', fondo, '-c:v', 'libvpx-vp9', '-i', webm,
       '-filter_complex', `[0][1]overlay=shortest=1,fps=${(8 / r.duracion).toFixed(4)},scale=${anchoCuadro}:-2,tile=4x2:padding=6:color=white`,
       '-frames:v', '1', '-q:v', '4', hoja

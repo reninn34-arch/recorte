@@ -5,7 +5,7 @@ import type { ProblemaAudio } from '../shared/audio'
 import type { OperacionTL } from '../shared/chat'
 import { FUENTE_PRINCIPAL, largoClip, type ClipTL, type Timeline } from '../shared/timeline'
 import type { Project } from '../shared/types'
-import { duracionMedio, rutaFfmpeg } from './ffmpeg'
+import { duracionMedio, ffmpegAsync, rutaFfmpeg } from './ffmpeg'
 
 /**
  * Revisa el audio de una edición midiendo el sonido (10 ms a la vez), no solo la transcripción:
@@ -309,7 +309,7 @@ export async function arreglarVoz(
     accion === 'respiraciones'
       ? (ventanas.length ? ventanas : respiraciones(medir(await decodificar(origen)))).map(([a, b]) => `volume=0.2:enable='between(t,${a.toFixed(3)},${b.toFixed(3)})'`).join(',') || 'anull'
       : 'highpass=f=85,afftdn=nr=20:nf=-45:tn=1,equalizer=f=220:t=q:w=1.2:g=-2,equalizer=f=3000:t=q:w=1:g=2,deesser=i=0.25,acompressor=threshold=-20dB:ratio=2:attack=15:release=200:makeup=1,loudnorm=I=-16:TP=-1.5:LRA=9:linear=true'
-  const r = spawnSync(rutaFfmpeg(), ['-v', 'error', '-y', '-i', origen, '-af', filtro, '-ar', '48000', join(carpeta, nuevo)], { timeout: 120_000, windowsHide: true })
+  const r = await ffmpegAsync(['-v', 'error', '-y', '-i', origen, '-af', filtro, '-ar', '48000', join(carpeta, nuevo)], { timeout: 120_000, windowsHide: true })
   if (r.status !== 0) throw new Error(`No pude procesar la voz: ${String(r.stderr ?? '').slice(0, 300)}`)
   return { archivo: nuevo, duracion: Math.round((await duracionMedio(join(carpeta, nuevo))) * 1000) / 1000 }
 }

@@ -285,3 +285,30 @@ export function crearProxy(
     })
   })
 }
+
+
+/**
+ * Ejecuta FFmpeg sin bloquear la app: como spawnSync, pero la ventana sigue respondiendo mientras trabaja.
+ * (spawnSync en el proceso principal congela todas las ventanas hasta que termina.)
+ */
+export function ffmpegAsync(
+  argumentos: string[],
+  opciones: { timeout?: number; cwd?: string; windowsHide?: boolean; encoding?: string } = {}
+): Promise<{ status: number | null; stdout: Buffer; stderr: string }> {
+  return new Promise((resolver) => {
+    const hijo = spawn(rutaFfmpeg(), argumentos, { windowsHide: true, cwd: opciones.cwd })
+    const salida: Buffer[] = []
+    let fallo = ''
+    hijo.stdout.on('data', (b: Buffer) => salida.push(b))
+    hijo.stderr.on('data', (b: Buffer) => (fallo = (fallo + b.toString()).slice(-8000)))
+    const reloj = opciones.timeout ? setTimeout(() => hijo.kill(), opciones.timeout) : null
+    hijo.on('error', (e) => {
+      if (reloj) clearTimeout(reloj)
+      resolver({ status: null, stdout: Buffer.concat(salida), stderr: String(e) })
+    })
+    hijo.on('close', (codigo) => {
+      if (reloj) clearTimeout(reloj)
+      resolver({ status: codigo, stdout: Buffer.concat(salida), stderr: fallo })
+    })
+  })
+}

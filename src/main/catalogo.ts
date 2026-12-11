@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { app } from 'electron'
@@ -278,7 +279,15 @@ function raizGemini(): string | null {
  * `LATEST_GEMINI_FLASH_MODEL`, `PREVIEW_GEMINI_MODEL`…), así un Gemini nuevo trae su lista. Si no se encuentran, los
  * conocidos.
  */
+let geminiRecordado: { cuando: number; modelos: ModeloAgente[] } | null = null
 function modelosGemini(): ModeloAgente[] {
+  // Leer y analizar todo el paquete de Gemini tarda cientos de milisegundos y congela la app: se hace una vez cada 5 minutos.
+  if (geminiRecordado && Date.now() - geminiRecordado.cuando < 5 * 60_000) return geminiRecordado.modelos
+  const modelos = leerModelosGemini()
+  geminiRecordado = { cuando: Date.now(), modelos }
+  return modelos
+}
+function leerModelosGemini(): ModeloAgente[] {
   const raiz = raizGemini()
   if (!raiz) return FIJOS.gemini ?? []
   const textos: string[] = []
@@ -391,11 +400,8 @@ export async function catalogoAgente(id: AgenteId, forzar = false): Promise<Mode
     if (modelos.length) {
       const todo = leer()
       todo[id] = { fecha: Date.now(), modelos }
-      try {
-        writeFileSync(ruta(), JSON.stringify(todo))
-      } catch {
-        // Solo es una caché.
-      }
+      // Solo es una caché: se escribe sin esperar (escribir en el hilo principal congelaba la ventana).
+      void writeFile(ruta(), JSON.stringify(todo)).catch(() => {})
       if (!avisado.has(id) && guardado?.modelos.length) avisado.set(id, JSON.stringify(guardado.modelos))
       return anotar(id, modelos)
     }
