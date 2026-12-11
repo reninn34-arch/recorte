@@ -3372,8 +3372,26 @@ export function TimelineEditor({
                 {exportar.activo ? `Exportando ${Math.round(exportar.pct * 100)} %` : 'Exportar'}
               </button>
             </div>
-            {panelExportar && (
-              <div className="tl-exportar">
+            {panelExportar &&
+              createPortal(
+                <div className="exp-fondo" onMouseDown={(e) => e.target === e.currentTarget && setPanelExportar(false)}>
+                  <div
+                    className="exp-ventana"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Exportar el video"
+                    tabIndex={-1}
+                    autoFocus
+                    onKeyDown={(e) => e.key === 'Escape' && setPanelExportar(false)}
+                  >
+                    <div className="exp-cabeza">
+                      <h2>Exportar el video</h2>
+                      <button className="exp-cerrar" onClick={() => setPanelExportar(false)} aria-label="Cerrar">
+                        <Icon name="x" size={16} />
+                      </button>
+                    </div>
+              <div className="tl-exportar exp-cuerpo">
+                <span className="exp-titulo">Formato</span>
                 <div className="chips">
                   <button className={`chip ${formato === 'original' || exportar.vertical ? 'is-active' : ''}`} onClick={() => setFormato('original')}>
                     {exportar.vertical ? 'Original (vertical)' : 'Original (horizontal)'}
@@ -3384,6 +3402,7 @@ export function TimelineEditor({
                     </button>
                   )}
                 </div>
+                <span className="exp-titulo">Ajustes</span>
                 <label
                   className={`tl-check ${exportar.hayTranscripcion ? '' : 'is-off'}`}
                   title={exportar.hayTranscripcion ? undefined : 'Transcribe el video para poder quemar los subtítulos'}
@@ -3482,7 +3501,10 @@ export function TimelineEditor({
                   </select>
                 </label>
               </div>
-            )}
+                  </div>
+                </div>,
+                document.body
+              )}
       <div className="tl-detalle">
         {varios.length > 1 ? (
           <div className="ed-vacio">
