@@ -341,12 +341,16 @@ function guardarModelos(vistos: string[]): void {
 }
 modelosVistos.alVer = guardarModelos
 
-/** Si ya hay una lectura de saldos en curso (otra llamada la hizo). */
-export const leyendoSaldosFlow = (): boolean => leyendo
+/** La lectura de saldos en curso: quien llega mientras tanto espera esa misma, no empieza otra. */
+let lecturaEnCurso: Promise<EstadoFlow> | null = null
 
 /** Lee el saldo de cada cuenta libre (sin generar nada). */
-export async function leerSaldosFlow(): Promise<EstadoFlow> {
-  if (leyendo) return estadoFlow()
+export function leerSaldosFlow(): Promise<EstadoFlow> {
+  lecturaEnCurso ??= leerSaldos().finally(() => (lecturaEnCurso = null))
+  return lecturaEnCurso
+}
+
+async function leerSaldos(): Promise<EstadoFlow> {
   leyendo = true
   try {
     await Promise.all(
