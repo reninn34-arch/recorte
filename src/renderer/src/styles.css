@@ -3823,3 +3823,7 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .exp-datos dt { color: var(--dim); }
 .exp-datos dd { margin: 0; color: var(--text); text-align: right; }
 @media (max-width: 720px) { .exp-dos { grid-template-columns: 1fr; } .exp-previa { padding: 12px 22px 0; } }
+.exp-marco.con-cuadro { background-size: cover; background-position: center; position: relative; overflow: hidden; }
+.exp-marco.con-cuadro::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, rgba(0, 0, 0, .7)); }
+.exp-marco.con-cuadro b, .exp-marco.con-cuadro span { position: relative; z-index: 1; text-shadow: 0 1px 6px rgba(0, 0, 0, .7); }
+.exp-marco.con-cuadro { justify-content: flex-end; padding-bottom: 12px; color: #fff; }

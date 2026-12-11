@@ -622,6 +622,22 @@ export function TimelineEditor({
   /** La pestaña del inspector de un clip (como en CapCut): se queda al elegir otro clip. */
   const [pestanaClip, setPestanaClip] = useState<PestanaClip>('basico')
   const [portadaAbierta, setPortadaAbierta] = useState(false)
+  // Un cuadro del video para la vista de la ventana de exportar (el del cabezal).
+  const [cuadroExportar, setCuadroExportar] = useState<string | null>(null)
+  useEffect(() => {
+    if (!panelExportar || !portadaDe || !urlDe) return
+    let vivo = true
+    setCuadroExportar(null)
+    void window.recorte
+      .portadaCuadro(portadaDe.proyectoId, timeline, Math.max(0, Math.min(tiempo, Math.max(0, total - 0.05))))
+      .then((r) => vivo && r.ok && r.archivo && setCuadroExportar(urlDe(r.archivo)))
+      .catch(() => undefined)
+    return () => {
+      vivo = false
+    }
+    // Solo al abrir la ventana: el cuadro es el del cabezal en ese momento.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelExportar])
 
   /** Q y W: borra lo que queda a la izquierda o a la derecha del cabezal en el clip de debajo y cierra el hueco. */
   function accionHastaCabezal(lado: 'izquierda' | 'derecha') {
@@ -3392,8 +3408,11 @@ export function TimelineEditor({
                     </div>
               <div className="exp-dos">
               <div className="exp-previa">
-                <div className={`exp-marco ${exportar.vertical ? 'es-vertical' : ''}`}>
-                  <Icon name="film" size={26} />
+                <div
+                  className={`exp-marco ${exportar.vertical ? 'es-vertical' : ''} ${cuadroExportar ? 'con-cuadro' : ''}`}
+                  style={cuadroExportar ? { backgroundImage: `url("${cuadroExportar}")` } : undefined}
+                >
+                  {!cuadroExportar && <Icon name="film" size={26} />}
                   <b>{tc(hayRango && soloEntradaSalida ? rango.salida! - rango.entrada! : total, false)}</b>
                   <span>{exportar.vertical ? '9:16' : '16:9'}</span>
                 </div>
