@@ -343,6 +343,9 @@ modelosVistos.alVer = guardarModelos
 
 /** La lectura de saldos en curso: quien llega mientras tanto espera esa misma, no empieza otra. */
 let lecturaEnCurso: Promise<EstadoFlow> | null = null
+let ultimaSinSaldo = false
+/** Si la última lectura de saldos intentó cuentas y no consiguió leer ninguna (es de esa operación, no de una marca suelta). */
+export const ultimaLecturaSinSaldo = (): boolean => ultimaSinSaldo
 
 /** Lee el saldo de cada cuenta libre (sin generar nada). */
 export function leerSaldosFlow(): Promise<EstadoFlow> {
@@ -352,10 +355,12 @@ export function leerSaldosFlow(): Promise<EstadoFlow> {
 
 async function leerSaldos(): Promise<EstadoFlow> {
   leyendo = true
+  let leidas = 0
+  const libres = cuentas().filter((c) => !generando.has(c.correo))
+  const intentadas = libres.length
   try {
     await Promise.all(
-      cuentas()
-        .filter((c) => !generando.has(c.correo))
+      libres
         .map((c) =>
           c.edge
             .enEdge(async (b) => {
@@ -369,7 +374,10 @@ async function leerSaldos(): Promise<EstadoFlow> {
               }
             })
             .then((n) => {
-              if (n !== null) datos.saldos[c.correo] = { creditos: n, leido: Date.now() }
+              if (n !== null) {
+                datos.saldos[c.correo] = { creditos: n, leido: Date.now() }
+                leidas++
+              }
             })
             .catch((e) => {
               if (e instanceof NoEmpezo && e.sinSesion) descansos.set(c.correo, { hasta: Date.now() + DESCANSO_MS.sesion, motivo: 'sesion' })
@@ -377,6 +385,7 @@ async function leerSaldos(): Promise<EstadoFlow> {
         )
     )
     guardarDatos()
+    ultimaSinSaldo = intentadas > 0 && leidas === 0
   } finally {
     leyendo = false
   }

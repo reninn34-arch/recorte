@@ -2,7 +2,7 @@ import { ipcMain } from 'electron'
 import type { EstadoUso } from '../../shared/api'
 import { correr, estadoAgentes } from '../agentes'
 import { resolverBinario } from '../binarios'
-import { estadoFlow, leerSaldosFlow } from '../flow'
+import { estadoFlow, leerSaldosFlow, ultimaLecturaSinSaldo } from '../flow'
 import { apuntarClaudeDeSalida, claudeLeido, claudeVigente, estadoUso } from '../uso'
 import { estadoVozGoogle } from '../vozgoogle'
 import { ajustes } from './estado'
@@ -31,10 +31,9 @@ const leerClaude = (): Promise<void> => {
 const usoActualizar = async (id: string): Promise<EstadoUso> => {
   if (id === 'claude') await leerClaude()
   else if (id === 'flow') {
-    const antes = Math.max(0, ...estadoFlow().cuentas.map((c) => c.leido ?? 0))
-    const e = await leerSaldosFlow()
-    // Si ninguna cuenta se leyó de nuevo, se avisa en vez de dejar el saldo viejo como si fuera nuevo.
-    if (e.cuentas.length && Math.max(0, ...e.cuentas.map((c) => c.leido ?? 0)) <= antes) throw new Error('No pude leer los créditos de Flow ahora.')
+    await leerSaldosFlow()
+    // Si esa lectura (la propia o la que ya estaba en curso) no consiguió ningún saldo, se avisa en vez de dejar el viejo como nuevo.
+    if (ultimaLecturaSinSaldo()) throw new Error('No pude leer los créditos de Flow ahora.')
   }
   return usoAhora()
 }
