@@ -3797,3 +3797,29 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .ed-atajos-caja > summary::after { content: "+"; color: var(--muted); font-size: 16px; line-height: 1; }
 .ed-atajos-caja[open] > summary::after { content: "−"; }
 .ed-atajos-caja > .ed-atajos { padding: 2px 12px 12px; }
+
+/* Detalles del proyecto (panel de la derecha sin nada elegido), como en CapCut. */
+.ed-detalles h3 { margin: 0 0 8px; font-size: 13px; font-weight: 650; color: var(--text); }
+.ed-detalles dl { display: grid; grid-template-columns: auto 1fr; gap: 0; margin: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); overflow: hidden; }
+.ed-detalles dt, .ed-detalles dd { margin: 0; padding: 9px 12px; font-size: 12.5px; border-top: 1px solid var(--line); }
+.ed-detalles dt:first-of-type, .ed-detalles dt:first-of-type + dd { border-top: none; }
+.ed-detalles dt { color: var(--dim); white-space: nowrap; }
+.ed-detalles dd { color: var(--text); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ed-resumen { display: none; }
+
+/* Exportar en dos columnas: a la izquierda cómo saldrá, a la derecha los ajustes. */
+.exp-ventana { width: min(760px, 100%); }
+.exp-dos { display: grid; grid-template-columns: 230px minmax(0, 1fr); }
+.exp-previa { display: flex; flex-direction: column; gap: 14px; padding: 12px 0 22px 22px; }
+.exp-marco {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; aspect-ratio: 16 / 9; width: 100%;
+  border-radius: 14px; border: 1px solid var(--line-2); color: var(--muted);
+  background: radial-gradient(120% 90% at 30% 20%, color-mix(in srgb, var(--accent) 14%, #14170f), #0a0c07);
+}
+.exp-marco.es-vertical { aspect-ratio: 9 / 16; width: 62%; align-self: center; max-height: 280px; }
+.exp-marco b { font-size: 20px; color: var(--text); font-variant-numeric: tabular-nums; }
+.exp-marco span { font-size: 12px; }
+.exp-datos { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; margin: 0; font-size: 12.5px; }
+.exp-datos dt { color: var(--dim); }
+.exp-datos dd { margin: 0; color: var(--text); text-align: right; }
+@media (max-width: 720px) { .exp-dos { grid-template-columns: 1fr; } .exp-previa { padding: 12px 22px 0; } }

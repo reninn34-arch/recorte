@@ -3390,6 +3390,20 @@ export function TimelineEditor({
                         <Icon name="x" size={16} />
                       </button>
                     </div>
+              <div className="exp-dos">
+              <div className="exp-previa">
+                <div className={`exp-marco ${exportar.vertical ? 'es-vertical' : ''}`}>
+                  <Icon name="film" size={26} />
+                  <b>{tc(hayRango && soloEntradaSalida ? rango.salida! - rango.entrada! : total, false)}</b>
+                  <span>{exportar.vertical ? '9:16' : '16:9'}</span>
+                </div>
+                <dl className="exp-datos">
+                  <dt>Clips</dt>
+                  <dd>{lista.length}</dd>
+                  <dt>Cuadros/s</dt>
+                  <dd>{Math.round(fps)}</dd>
+                </dl>
+              </div>
               <div className="tl-exportar exp-cuerpo">
                 <span className="exp-titulo">Formato</span>
                 <div className="chips">
@@ -3500,6 +3514,7 @@ export function TimelineEditor({
                     <option value="mp3">MP3 (liviano)</option>
                   </select>
                 </label>
+              </div>
               </div>
                   </div>
                 </div>,
@@ -5275,19 +5290,24 @@ export function TimelineEditor({
           </>
         ) : (
           <div className="ed-vacio">
-            <div className="ed-resumen">
-              <div>
-                <b>{tc(total, false)}</b>
-                <span>Duración</span>
-              </div>
-              <div>
-                <b>{lista.length}</b>
-                <span>{lista.length === 1 ? 'Clip' : 'Clips'}</span>
-              </div>
-              <div>
-                <b>{Math.round(fps)}</b>
-                <span>Cuadros/s</span>
-              </div>
+            <div className="ed-detalles">
+              <h3>Detalles</h3>
+              <dl>
+                <dt>Proporción</dt>
+                <dd>{exportar.vertical ? 'Vertical 9:16' : 'Horizontal 16:9'}</dd>
+                <dt>Duración</dt>
+                <dd>{tc(total, false)}</dd>
+                <dt>Clips</dt>
+                <dd>{lista.length}</dd>
+                <dt>Cuadros por segundo</dt>
+                <dd>{Math.round(fps)}</dd>
+                {exportar.destino && (
+                  <>
+                    <dt>Se guarda en</dt>
+                    <dd title={exportar.destino}>{exportar.destino}</dd>
+                  </>
+                )}
+              </dl>
             </div>
             <p className="ed-pista">Elige un clip, un texto, una capa o un sonido en la línea de tiempo para ajustarlo aquí.</p>
             <details className="ed-atajos-caja">
