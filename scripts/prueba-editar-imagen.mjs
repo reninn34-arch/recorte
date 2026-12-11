@@ -121,6 +121,43 @@ ponerModelosImagen(['Nano Banana 3', 'Nano Banana Pro'])
   ok('Tomas: si Flow falla se reintenta una vez y se avisa sin dejar nada a medias')
 }
 
+{
+  // Un plano que Flow no logra bajar (con un error larguísimo y con códigos de color): el resto entra y el mensaje es honesto.
+  const antes = nuevosMedios()
+  const generarAntes = flow.generar
+  const archivos = []
+  flow.generar = async (pedido, carpeta) => {
+    if (/contrapicado/.test(pedido.prompt)) throw new Error('\u001b[31mLocator.click: Timeout 15000ms exceeded.\u001b[39m\n' + 'registro técnico '.repeat(500))
+    const r = await generarAntes(pedido, carpeta)
+    archivos.push(r.archivo)
+    return r
+  }
+  const r = await usar('tomas_cinematograficas', { medio: 'm-foto', planos: ['general', 'contrapicado', 'cenital', 'detalle'] })
+  flow.generar = generarAntes
+  assert.ok(!r.error, r.texto)
+  assert.equal(nuevosMedios(), antes + 3)
+  assert.match(r.texto, /Entraron 3 de 4 planos pedidos/)
+  assert.match(r.texto, /Sin toma: Contrapicado \(/)
+  assert.ok(r.texto.length < 700, 'el mensaje no pega el registro técnico')
+  assert.ok(!/\u001b/.test(r.texto), 'sin códigos de color')
+  assert.ok(archivos.every((a) => !existsSync(a)), 'cada imagen queda una sola vez en la carpeta del proyecto')
+  ok('Tomas: si un plano no baja se dice «Entraron 3 de 4», con el motivo corto y sin duplicar archivos')
+}
+{
+  pedidos.length = 0
+  await usar('tomas_cinematograficas', { medio: 'm-foto', planos: ['contrapicado', 'cenital'] })
+  assert.match(pedidos[0].prompt, /pegada al suelo/)
+  assert.match(pedidos[1].prompt, /90 grados/)
+  ok('Tomas: contrapicado y cenital piden un ángulo marcado')
+}
+{
+  pedidos.length = 0
+  const largo = 'desde el techo mirando hacia el centro de la cancha con la gente pequeña, ' + 'x'.repeat(200) + ' FIN'
+  await usar('tomas_cinematograficas', { medio: 'm-foto', planos: [largo] })
+  assert.match(pedidos[0].prompt, /FIN/, 'un encuadre largo llega entero a Flow')
+  ok('Tomas: un encuadre largo no se recorta')
+}
+
 // --- Capas
 {
   pedidos.length = 0

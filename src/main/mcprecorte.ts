@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, extname, join } from 'node:path'
 import { aplicarOperaciones, describirTimelineParaAgente, SECCIONES_TIMELINE, validarOperaciones, type OperacionTL, type SeccionTimeline } from '../shared/chat'
@@ -261,6 +261,25 @@ export function textoUso(e: EstadoUso): string {
     .join('\n')
 }
 const texto = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
+
+/** El motivo de un fallo en una línea: sin códigos de color ni el registro técnico de la herramienta que falló. */
+const motivoCorto = (e: unknown): string =>
+  String(e instanceof Error ? e.message : e)
+    // eslint-disable-next-line no-control-regex
+    .replace(/\u001b\[[0-9;]*m/g, '')
+    .split('\n')[0]
+    .trim()
+    .slice(0, 160)
+
+/** Deja el archivo que bajó Flow con el nombre de la capa o la toma (se mueve, no se copia: cada imagen queda una vez). */
+const ponerNombre = (origen: string, destino: string): void => {
+  try {
+    renameSync(origen, destino)
+  } catch {
+    copyFileSync(origen, destino)
+    rmSync(origen, { force: true })
+  }
+}
 
 /**
  * `interna`: las pide la propia ventana de Recorte (el usuario ya vio el costo y apretó el botón), no un agente de fuera:
@@ -2166,13 +2185,17 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const faltan: string[] = []
           hechas.forEach((h, i) => {
             const nombre = pedidos[i].nombre
-            if (h.status === 'rejected') return void faltan.push(`${nombre} (${h.reason instanceof Error ? h.reason.message : String(h.reason)})`)
+            if (h.status === 'rejected') return void faltan.push(`${nombre} (${motivoCorto(h.reason)})`)
             const { r } = h.value
             if (i > 0 && !tienePngAlfa(r.archivo)) return void faltan.push(`${nombre} (no vino transparente)`)
             if (i > 0 && !tieneContenido(r.archivo)) return void faltan.push(`${nombre} (no hay en la imagen)`)
             const limpio = nombre.replace(/\s*\(.*\)/, '').replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 40)
             const destino = join(tmp, `capa-${limpio}-${randomBytes(3).toString('hex')}${extname(r.archivo)}`)
-            copyFileSync(r.archivo, destino)
+            try {
+              ponerNombre(r.archivo, destino)
+            } catch (e) {
+              return void faltan.push(`${nombre} (${motivoCorto(e)})`)
+            }
             rutas.push(destino)
             nombres.push(nombre)
           })
@@ -2248,10 +2271,14 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const faltan: string[] = []
           hechas.forEach((h, i) => {
             const nombre = planos[i].nombre
-            if (h.status === 'rejected') return void faltan.push(`${nombre} (${h.reason instanceof Error ? h.reason.message : String(h.reason)})`)
+            if (h.status === 'rejected') return void faltan.push(`${nombre} (${motivoCorto(h.reason)})`)
             const limpio = nombre.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 40)
             const destino = join(tmp, `toma-${limpio}-${randomBytes(3).toString('hex')}${extname(h.value.archivo)}`)
-            copyFileSync(h.value.archivo, destino)
+            try {
+              ponerNombre(h.value.archivo, destino)
+            } catch (e) {
+              return void faltan.push(`${nombre} (${motivoCorto(e)})`)
+            }
             rutas.push(destino)
             nombres.push(nombre)
           })
@@ -2261,7 +2288,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           if (!nuevos.length) return fallo(`Salieron pero no pude agregarlas: ${agregado.fallos.join(', ') || 'archivo inválido'}.`)
           ctx.avisarCambio(agregado.project, sesion.cliente)
           const noEntraron = agregado.fallos.length ? ` No entraron a la biblioteca: ${agregado.fallos.join(', ')}.` : ''
-          return ok(`Tomas: ${nuevos.map((x) => x.id).join(', ')}.\nEntraron ${nuevos.length} de ${nombres.length}.${noEntraron}${faltan.length ? ` Sin toma: ${faltan.join('; ')}.` : ''} La original no se tocó; úsalas con editar_timeline o animar_con_camara.`)
+          return ok(`Tomas: ${nuevos.map((x) => x.id).join(', ')}.\nEntraron ${nuevos.length} de ${planos.length} planos pedidos.${noEntraron}${faltan.length ? ` Sin toma: ${faltan.join('; ')}.` : ''} La original no se tocó; úsalas con editar_timeline o animar_con_camara.`)
         }
       },
       {

@@ -14,9 +14,9 @@ export const PLANOS_TOMA: PlanoToma[] = [
   { id: 'general', nombre: 'Plano general', pedido: 'un plano general abierto, que muestre todo el lugar y a los sujetos pequeños dentro de él' },
   { id: 'primer', nombre: 'Primer plano', pedido: 'un primer plano del rostro o del sujeto principal, con fondo desenfocado' },
   { id: 'detalle', nombre: 'Plano detalle', pedido: 'un plano detalle muy cerrado de un objeto o una parte importante de la escena' },
-  { id: 'contrapicado', nombre: 'Contrapicado', pedido: 'un contrapicado: cámara baja mirando hacia arriba, que da fuerza al sujeto' },
+  { id: 'contrapicado', nombre: 'Contrapicado', pedido: 'un contrapicado marcado: la cámara pegada al suelo, muy por debajo de los sujetos, mirando hacia arriba en un ángulo pronunciado, de modo que se ve el cielo o el techo detrás y los sujetos se ven altos y de abajo hacia arriba' },
   { id: 'picado', nombre: 'Picado', pedido: 'un picado: cámara alta mirando hacia abajo' },
-  { id: 'cenital', nombre: 'Cenital', pedido: 'una toma cenital, con la cámara justo encima mirando recto hacia abajo' },
+  { id: 'cenital', nombre: 'Cenital', pedido: 'una toma cenital verdadera: la cámara en lo alto, exactamente encima de la escena y mirando recto hacia abajo a 90 grados, como un dron; los sujetos se ven desde arriba de sus cabezas y hombros, con el suelo ocupando todo el fondo' },
   { id: 'gran-angular', nombre: 'Gran angular', pedido: 'una toma con lente gran angular muy cerca del sujeto, con perspectiva exagerada' },
   { id: 'sobre-hombro', nombre: 'Sobre el hombro', pedido: 'una toma por encima del hombro de uno de los sujetos, mirando lo que él mira' },
   { id: 'lateral', nombre: 'Perfil', pedido: 'una toma de perfil, con la cámara al costado del sujeto' }
@@ -31,7 +31,7 @@ export const MAX_TOMAS = 6
  * y también descripciones libres («desde la canasta mirando hacia abajo»).
  */
 export function planosDe(v: unknown): { nombre: string; pedido: string }[] {
-  const lista = (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,;\n]/) : []).map((x) => String(x).trim().slice(0, 160)).filter(Boolean)
+  const lista = (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,;\n]/) : []).map((x) => String(x).trim().slice(0, 400)).filter(Boolean)
   const clave = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
   const hechos = lista.slice(0, MAX_TOMAS).map((t) => {
     const conocido = PLANOS_TOMA.find((p) => clave(p.id) === clave(t) || clave(p.nombre) === clave(t))

@@ -200,7 +200,7 @@ export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
       const a = (ajustes ?? {}) as Record<string, unknown>;
       if (typeof proyecto !== "string" || typeof medio !== "string")
         throw new Error("Pedido inválido.");
-      const planos = texto(a.planos)
+      const planos = texto(a.planos, 2500)
         .split(/[,;\n]/)
         .map((x) => x.trim())
         .filter(Boolean);
