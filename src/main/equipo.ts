@@ -65,6 +65,8 @@ export interface ContextoEquipo {
   onLinea: (t: string) => void
   /** Lanza un turno de Claude Code (con el control de parada y de límite de uso de quien llama). */
   lanzar: (p: Pick<PeticionTurno, 'base' | 'prompt' | 'sesion' | 'ordenFinal'>) => Promise<ResultadoTurno>
+  /** Video de referencia cuya edición se copia (su nombre; está en entrada/). Sin él, no hay analista. */
+  referencia?: string
   /** Ya hay una entrega válida (resultado.json y un archivo nuevo). */
   entregaLista: () => boolean
 }
@@ -106,13 +108,14 @@ async function turno(ctx: ContextoEquipo, paso: string, nivel: NivelEquipo, herr
 const FORMATO_DIRECCION = `{"idea": "tono, ritmo y sensación del video en 4 a 8 líneas, con tus palabras",
  "encargos": {"guion": "…", "escenas": "…", "textos": "…", "sonido": "…"}}`
 
-function promptDirector(ctx: ContextoEquipo): string {
+function promptDirector(ctx: ContextoEquipo, hayRef: boolean): string {
   const plan = ctx.plan ? `\nEL PLAN QUE EL USUARIO APROBÓ:\n${ctx.plan.entendi}\n${ctx.plan.pasos.map((p, i) => `${i + 1}. ${p}`).join('\n')}\n` : ''
   return `Eres el DIRECTOR de un equipo que hace este video: un especialista de guion y voz, uno de escenas y animación, uno de textos y uno de sonido. Tú no haces el video: lo dejas claro para que cada uno haga su parte y todo se sienta de una sola mano.
 ${ctx.sesionPlan ? 'Ya miraste los archivos y apuntaste en notas.md: no lo repitas.' : 'Mira vistazo/LEEME.txt y notas.md si existen; no abras los originales pesados.'}
 
 ${ctx.pedido}
 ${plan}
+${hayRef ? `El analista dejó la receta de la referencia en \`equipo/referencia.md\`: léela y reparte cada parte en el encargo de quien le toca (los especialistas leerán su sección).\n` : ''}
 Escribe \`equipo/direccion.json\` (UTF-8 sin BOM) con este formato y nada más:
 ${FORMATO_DIRECCION}
 - «idea»: la dirección creativa, libre. Dónde quieres llevarlo, qué debe sentir quien lo vea, cómo respira. No pongas reglas ni cifras de estilo.
@@ -121,7 +124,27 @@ ${FORMATO_DIRECCION}
 Copia también la idea a \`direccion.md\`. No hagas el video ni lances renders. Termina diciendo en una línea cómo lo ves.`
 }
 
-function promptEspecialista(ctx: ContextoEquipo, rol: DatosRol, idea: string, encargo: string, extra = ''): string {
+function promptAnalista(ctx: ContextoEquipo): string {
+  return `Eres el ANALISTA DE REFERENCIA de un equipo que hace un video. El usuario trajo un video de referencia («${ctx.referencia}», en entrada/) para copiar la FORMA de su edición, nunca su contenido (sus imágenes, su música, su marca).
+
+${ctx.pedido}
+
+1. Lee la habilidad \`habilidades/copiar-un-video/HABILIDAD.md\` si existe, y analiza la referencia: \`python kit/kit.py analizar entrada/${ctx.referencia}\` (local y gratis). MIRA las imágenes que deja en \`analisis/\` (la hoja general, las tiras de las tomas largas, los textos de cerca, el cierre).
+2. Copia solo lo que el usuario pide de ella (si dice «igualito», todo; si dice «el ritmo», eso). Lo que la referencia hace mal no se copia.
+3. Escribe \`equipo/referencia.md\` (UTF-8 sin BOM) con UNA sección por especialista, concreta y con lo medido, sin adornos:
+## Guion y voz
+(cómo habla, ritmo de las frases, si abre con pregunta o gancho hablado)
+## Escenas y animación
+(duración de las tomas y cómo cambia, gancho de los primeros segundos, cámara por toma, qué entra y cómo, transiciones, color y luz)
+## Textos y subtítulos
+(dónde van, letra y su parecido en Google Fonts, colores, sombra o caja, animación; cierre con su texto)
+## Sonido y música
+(tempo, si corta en el golpe, efectos en los cortes)
+No hagas el video. Termina en una línea.`
+}
+
+function promptEspecialista(ctx: ContextoEquipo, rol: DatosRol, idea: string, encargo: string, extra = '', hayRef = false): string {
+  const deRef = hayRef ? seccionesDe(leer(join(ctx.trabajo, 'equipo', 'referencia.md')), [rol.nombre]) : ''
   const receta = seccionesDe(leer(join(ctx.trabajo, 'kit', 'RECETA.md')), rol.secciones)
   const hechas = ['guion', 'escenas', 'textos', 'sonido'].filter((x) => existsSync(join(dirEquipo(ctx.trabajo), `${x}.md`)))
   return `Eres el especialista de «${rol.nombre}» en un equipo que hace un video. Hablas en español y trabajas en esta carpeta.
@@ -131,7 +154,7 @@ ${idea}
 
 TU ENCARGO:
 ${encargo}
-${extra}
+${extra}${deRef ? `\nLA REFERENCIA QUE SE COPIA (solo tu parte; copia la forma, nunca su contenido):\n${deRef}\n` : ''}
 ${ctx.pedido}
 
 CÓMO TRABAJAS
@@ -145,7 +168,7 @@ CÓMO TRABAJAS
 ${receta || '(lee kit/RECETA.md)'}`
 }
 
-function promptRevisor(ctx: ContextoEquipo, idea: string, segunda: boolean): string {
+function promptRevisor(ctx: ContextoEquipo, idea: string, segunda: boolean, hayReferencia: boolean): string {
   return `Eres el REVISOR de un equipo que hizo este video. Tu parte: armarlo, mirarlo y entregarlo.
 
 LA IDEA DEL DIRECTOR:
@@ -155,7 +178,7 @@ ${ctx.pedido}
 
 1. Arma el video EN PRIMER PLANO y espera a que acabe: \`python kit/kit.py armar receta.json\`.
 2. Míralo en pequeño: \`revision/hoja-final.jpg\` y, si hace falta, unos pocos fotogramas con \`--prueba\`. Comprueba que se vea lo que se pidió, que la voz y las escenas coincidan, que ningún texto se corte y que el audio suene.
-3. Si algo menor falla (un texto, un tiempo), arréglalo tú en \`receta.json\` y vuelve a armar.
+${hayReferencia ? `2b. Compáralo con la referencia: \`python kit/kit.py revisar salida/<tu video> --referencia entrada/${ctx.referencia}\` y abre lo que deja en \`revision/\` (tu video al lado de la referencia, cortes por segundo, tramos vacíos). Mira \`equipo/referencia.md\`: ¿se parece en ritmo, textos, color, transiciones y cierre, con el contenido del usuario? Una diferencia que no pidió el usuario es un fallo.\n` : ''}3. Si algo menor falla (un texto, un tiempo), arréglalo tú en \`receta.json\` y vuelve a armar.
 ${segunda ? '4. Ya hubo una vuelta con el especialista: no devuelvas más; deja la mejor versión.' : '4. Si el problema es de fondo y le toca a UN especialista (guion, escenas, textos o sonido), NO entregues: escribe `equipo/devolucion.json` con {"rol": "escenas", "nota": "qué cambiar, concreto"} y termina.'}
 5. Si está bien, entrega: lee en AGENTS.md los pasos 6 y 7 y escribe \`resultado.json\` como dicen. Termina sin dejar procesos abiertos.`
 }
@@ -169,8 +192,17 @@ export async function hacerConEquipo(ctx: ContextoEquipo): Promise<{ respuesta: 
   mkdirSync(dir, { recursive: true })
   for (const f of ['direccion.json', 'devolucion.json']) rmSync(join(dir, f), { force: true })
 
+  // Con una referencia para copiar, un analista la estudia una sola vez y su receta se reparte por rol.
+  let hayRef = false
+  if (ctx.referencia) {
+    rmSync(join(dir, 'referencia.md'), { force: true })
+    ctx.onLinea('Equipo (Beta): el analista estudia el video de referencia')
+    await turno(ctx, 'analista', NIVEL_DIRECTOR, HERRAMIENTAS_REVISOR, promptAnalista(ctx))
+    hayRef = leer(join(dir, 'referencia.md')).trim().length > 40
+    if (!hayRef) ctx.onLinea('El analista no dejó su receta de la referencia: el equipo sigue sin ella')
+  }
   ctx.onLinea('Equipo (Beta): el director piensa cómo lo van a hacer')
-  await turno(ctx, 'director', NIVEL_DIRECTOR, HERRAMIENTAS_REVISOR, promptDirector(ctx), ctx.sesionPlan)
+  await turno(ctx, 'director', NIVEL_DIRECTOR, HERRAMIENTAS_REVISOR, promptDirector(ctx, hayRef), ctx.sesionPlan)
   const direccion: Direccion | null = validarDireccion(leerJson(join(dir, 'direccion.json')))
   if (!direccion) throw new Error('El director no dejó su dirección (equipo/direccion.json).')
 
@@ -178,13 +210,13 @@ export async function hacerConEquipo(ctx: ContextoEquipo): Promise<{ respuesta: 
   ctx.onLinea(`Equipo (Beta): trabajan ${activos.map((r) => r.nombre).join(', ')}`)
   const correr = async (rol: DatosRol, extra = '') => {
     ctx.onLinea(`${rol.nombre}: trabajando`)
-    await turno(ctx, rol.id, rol.nivel, rol.herramientas === 'todas' ? permitidasClaude() : rol.herramientas, promptEspecialista(ctx, rol, direccion.idea, direccion.encargos[rol.id] ?? '', extra))
+    await turno(ctx, rol.id, rol.nivel, rol.herramientas === 'todas' ? permitidasClaude() : rol.herramientas, promptEspecialista(ctx, rol, direccion.idea, direccion.encargos[rol.id] ?? '', extra, hayRef))
   }
   for (const rol of activos) await correr(rol)
   if (!existsSync(join(ctx.trabajo, 'receta.json'))) throw new Error('El equipo no dejó receta.json.')
 
   ctx.onLinea('Revisor: arma el video y lo mira')
-  let r = await turno(ctx, 'revisor', NIVEL_REVISOR, HERRAMIENTAS_REVISOR, promptRevisor(ctx, direccion.idea, false))
+  let r = await turno(ctx, 'revisor', NIVEL_REVISOR, HERRAMIENTAS_REVISOR, promptRevisor(ctx, direccion.idea, false, hayRef))
   const dev = validarDevolucion(leerJson(join(dir, 'devolucion.json')))
   if (dev && !ctx.entregaLista()) {
     rmSync(join(dir, 'devolucion.json'), { force: true })
@@ -192,7 +224,7 @@ export async function hacerConEquipo(ctx: ContextoEquipo): Promise<{ respuesta: 
     ctx.onLinea(`Revisor: le pide un cambio a ${rol.nombre}`)
     await correr(rol, `\nEL REVISOR PIDE (cambia solo esto, no rehagas lo demás): ${dev.nota}\n`)
     ctx.onLinea('Revisor: arma otra vez y entrega')
-    r = await turno(ctx, 'revisor-2', NIVEL_REVISOR, HERRAMIENTAS_REVISOR, promptRevisor(ctx, direccion.idea, true))
+    r = await turno(ctx, 'revisor-2', NIVEL_REVISOR, HERRAMIENTAS_REVISOR, promptRevisor(ctx, direccion.idea, true, hayRef))
   }
   const m = resumirMedicion(leerMedicion(ctx.trabajo))
   if (m.costoUsd > 0) ctx.onLinea(`Equipo (Beta): ${m.turnos} pasos, ${Math.round(m.ms / 60000)} min, ${m.costoUsd.toFixed(2)} USD`)

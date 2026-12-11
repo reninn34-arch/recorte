@@ -1045,6 +1045,7 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
         ...(plan ? { plan: { entendi: plan.entendi, pasos: plan.pasos } } : {}),
         ...(sesionPlan ? { sesionPlan } : {}),
         modeloFijo: config.equipo.modeloFijo,
+        ...(c.referencia ? { referencia: c.referencia.nombre } : {}),
         onLinea,
         entregaLista,
         lanzar: async (p) => {
