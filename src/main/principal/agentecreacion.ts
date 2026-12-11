@@ -118,6 +118,20 @@ export const generarFraseVoz = async (texto: string, voz: string, salida: string
  * pedidos de voz (con la voz elegida en la caja) y de imágenes y clips (Flow o ChatGPT).
  * Devuelve con qué dejar de atenderlos.
  */
+/**
+ * Los clips de Flow que ya están hechos en esta producción: un video largo se reanuda varias veces (límite de uso,
+ * fallos) y cada vez empieza un contador nuevo; sin esto, cada reanudación volvería a poder pedir todos los clips.
+ * Solo cuenta en un video largo que aún no se entregó (en un cambio, vale lo que pida ese cambio).
+ */
+const clipsYaGenerados = (c: Creacion, trabajo: string): number => {
+  if (!esLargo(c.duracion) || c.agente?.resultado) return 0
+  try {
+    return readdirSync(join(trabajo, 'medios')).filter((n) => /^clip-.*\.(mp4|webm|mov)$/i.test(n)).length
+  } catch {
+    return 0
+  }
+}
+
 const atenderPedidos = (c: Creacion, senal: AbortSignal): (() => void) => {
   const trabajo = join(creaciones.carpeta(c.id), 'trabajo')
   const pararVoz = atenderVoz(trabajo, c.vozElegida, generarFraseVoz, (l) => avisarAgente(c, l, 0.5))
@@ -132,7 +146,7 @@ const atenderPedidos = (c: Creacion, senal: AbortSignal): (() => void) => {
     (l) => avisarAgente(c, l, 0.5),
     // Haciendo el video: los clips del guion gráfico aprobado. En la charla, uno o dos de muestra como mucho.
     // En un cambio que el usuario pide sobre lo ya hecho («anima también estas»), lo que pida, hasta el máximo.
-    c.fase === 'video' ? (c.agente?.resultado ? maxClipsDe(c.duracion) : clipsDelPlan(c.agente?.plan, c.duracion) || (esLargo(c.duracion) ? maxClipsDe(c.duracion) : MAX_CLIPS_VEO)) : 2,
+    c.fase === 'video' ? Math.max(0, (c.agente?.resultado ? maxClipsDe(c.duracion) : clipsDelPlan(c.agente?.plan, c.duracion) || (esLargo(c.duracion) ? maxClipsDe(c.duracion) : MAX_CLIPS_VEO)) - clipsYaGenerados(c, trabajo)) : 2,
     // Un video largo pide sus imágenes por capítulos: la tanda de siempre por cada uno.
     MAX_IMAGENES_RONDA * capitulosDe(c.duracion)
   )
