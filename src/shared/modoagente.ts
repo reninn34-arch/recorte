@@ -162,6 +162,8 @@ export interface EstadoModoAgente {
   /** Un aviso para el próximo turno del agente (p. ej. que el usuario volvió a una versión anterior). */
   nota?: string
   resultado?: ResultadoAgente
+  /** Cuándo empezó a hacer el video por primera vez (los clips de Flow hechos desde entonces cuentan para su tope). */
+  videoDesde?: number
   /** Cuántas veces trabajó (cada cambio es una ronda). */
   rondas: number
   /** En qué paso del plan va (1 = el primero), según lo que el agente va diciendo. */

@@ -126,7 +126,10 @@ export const generarFraseVoz = async (texto: string, voz: string, salida: string
 const clipsYaGenerados = (c: Creacion, trabajo: string): number => {
   if (!esLargo(c.duracion) || c.agente?.resultado) return 0
   try {
-    return readdirSync(join(trabajo, 'medios')).filter((n) => /^clip-.*\.(mp4|webm|mov)$/i.test(n)).length
+    // Solo los de hacer el video: las muestras de la charla del plan no cuentan para el tope del plan aprobado.
+    const desde = c.agente?.videoDesde ?? Infinity
+    const dir = join(trabajo, 'medios')
+    return readdirSync(dir).filter((n) => /^clip-.*\.(mp4|webm|mov)$/i.test(n) && statSync(join(dir, n)).mtimeMs >= desde - 2000).length
   } catch {
     return 0
   }
@@ -256,6 +259,7 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
     traerPlantilla(c)
     c.fase = 'video'
     if (!c.agente) c.agente = { registro: [], rondas: 0 }
+    c.agente.videoDesde ??= Date.now()
     c.agente.registro = []
     // Al seguir tras una pausa, lo ya marcado se queda (aunque siga otro agente).
     if (!seguir) {

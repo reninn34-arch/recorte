@@ -56,5 +56,7 @@ assert.deepEqual(junto.voces.map((v) => v.inicio), [0.5, 10.5, 30.5])
 assert.equal(new Set([...junto.clips, ...junto.textos, ...junto.voces].map((x) => x.id)).size, 9)
 assert.equal(junto.musica.archivo, 'media/musica.m4a')
 assert.equal(unirTimelines([capitulo(4, false)]).musica, undefined)
+// La música de un capítulo que no es el primero no sirve de corrido desde el segundo 0: sin música en el primero, no hay.
+assert.equal(unirTimelines([capitulo(4, false), capitulo(4, true)]).musica, undefined)
 assert.throws(() => unirTimelines([]))
 console.log('✓ videos largos: capítulos, guion y topes')

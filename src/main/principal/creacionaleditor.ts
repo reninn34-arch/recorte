@@ -47,9 +47,12 @@ const medioLimpio = async (c: Creacion): Promise<MedioProyecto | null> => {
  * Un video largo (por capítulos) como timeline: cada capítulo se abre como cualquier entrega (su receta suelta en pistas, o
  * su video como un clip) y se juntan uno tras otro, con una sola música de corrido. Null si no hay capítulos.
  */
-const armarLargo = async (c: Creacion, carpetaProyecto: string): Promise<{ medios: MedioProyecto[]; timeline: Timeline } | null> => {
+const armarLargo = async (c: Creacion, carpetaProyecto: string, soloClips = false): Promise<{ medios: MedioProyecto[]; timeline: Timeline } | null> => {
   const capitulos = c.agente?.resultado?.capitulos
   if (!capitulos?.length) return null
+  // La música del video es una sola, de corrido: si algún capítulo no se puede abrir con sus piezas (y quedaría con su
+  // música dentro del clip), todos entran como un clip por capítulo, para que no suene dos veces.
+  soloClips = soloClips || capitulos.some((cap) => !cap.receta)
   const carpeta = creaciones.carpeta(c.id)
   const medios: MedioProyecto[] = []
   const partes: Timeline[] = []
@@ -63,7 +66,7 @@ const armarLargo = async (c: Creacion, carpetaProyecto: string): Promise<{ medio
     const video = await medioDe(cap.archivo, `Capítulo ${cap.n}`)
     if (!video) continue
     let timeline: Timeline | null = null
-    if (cap.receta) {
+    if (cap.receta && !soloClips) {
       try {
         const armado = await proyectoDesdeReceta(join(carpeta, cap.receta), join(carpeta, 'trabajo'), carpetaProyecto, video.duracion)
         if (armado) {
@@ -71,9 +74,12 @@ const armarLargo = async (c: Creacion, carpetaProyecto: string): Promise<{ medio
           medios.push(...armado.medios)
           if (limpio) medios.push(limpio)
           timeline = tramosDe(armado.timeline, limpio?.id ?? video.id)
+        } else {
+          return armarLargo(c, carpetaProyecto, true)
         }
       } catch {
-        // Sin receta legible, el capítulo entra como un solo clip.
+        // Sin receta legible, todos entran como un clip por capítulo (una sola música).
+        return armarLargo(c, carpetaProyecto, true)
       }
     }
     if (!timeline) timeline = insertarClip(timelineVacia(), { fuente: video.id, entrada: 0, salida: video.duracion }).timeline

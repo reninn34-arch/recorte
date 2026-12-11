@@ -1449,11 +1449,19 @@ async function prepararCapitulos(carpeta: string, version: number, onLinea: (t: 
     const ruta = archivoCapitulo(trabajo, n)
     if (!esArchivo(ruta)) break
     const nn = String(n).padStart(2, '0')
+    let capitulo: NonNullable<ResultadoAgente['capitulos']>[number]
     try {
       const info = await probeVideo(ruta)
       const copia = `salidas/agente-v${version}-cap-${nn}.mp4`
       copyFileSync(ruta, join(carpeta, copia))
-      const capitulo: NonNullable<ResultadoAgente['capitulos']>[number] = { n, archivo: copia, duracion: Math.round(info.duration * 100) / 100 }
+      capitulo = { n, archivo: copia, duracion: Math.round(info.duration * 100) / 100 }
+    } catch (e) {
+      // Sin su video no hay capítulo: se avisa y el video entero se abre como un solo clip.
+      onLinea(`El capítulo ${n} no se pudo copiar para el editor (${e instanceof Error ? e.message.slice(0, 80) : 'error'})`)
+      return []
+    }
+    lista.push(capitulo)
+    try {
       // La receta de este capítulo: la de su armado en el editor de Recorte (su marca) o la que dejó el agente.
       const marca = marcaArmado(ruta)
       const dicha = join(trabajo, 'capitulos', `receta-${nn}.json`)
@@ -1471,13 +1479,14 @@ async function prepararCapitulos(carpeta: string, version: number, onLinea: (t: 
         }
         if (limpio) capitulo.limpio = limpio
       }
-      lista.push(capitulo)
     } catch (e) {
-      onLinea(`El capítulo ${n} no se pudo preparar para el editor (${e instanceof Error ? e.message.slice(0, 80) : 'error'}): entra como un solo clip`)
-      lista.push({ n, archivo: `salidas/agente-v${version}-cap-${nn}.mp4`, duracion: 0 })
+      // El video del capítulo sí se copió: entra como un solo clip, sin su receta.
+      onLinea(`El capítulo ${n} no se pudo preparar con sus piezas sueltas (${e instanceof Error ? e.message.slice(0, 80) : 'error'}): entra como un solo clip`)
+      delete capitulo.receta
+      delete capitulo.limpio
     }
   }
-  return lista.filter((c) => c.duracion > 0)
+  return lista
 }
 
 /**

@@ -6,7 +6,8 @@ import { duracionTimeline } from './leer'
  * Junta las timelines de varios tramos (los capítulos de un video largo) en una sola, una tras otra:
  * los clips siguen en orden en la pista principal y lo que va en un segundo fijo (textos, voz, capas, sonidos, capas de
  * ajuste y marcadores) se corre lo que dura lo anterior. La música es una sola, de corrido bajo todo el video: la del
- * primer tramo que traiga (se repite si es corta). Los filtros, las pistas y las letras salen del primero que los tenga.
+ * primer tramo (la que empieza en el segundo 0; se repite si es corta). Si el primero no trae, no hay música (la de los
+ * demás empieza en su propio segundo y no sirve desde el principio). Los filtros, las pistas y las letras salen del primero que los tenga.
  */
 export function unirTimelines(partes: Timeline[]): Timeline {
   if (!partes.length) throw new Error('No hay nada que juntar.')
@@ -39,8 +40,8 @@ export function unirTimelines(partes: Timeline[]): Timeline {
     desfase += duracionTimeline(tl)
   }
   const primero = <K extends keyof Timeline>(k: K): Timeline[K] | undefined => partes.find((p) => p[k] !== undefined)?.[k]
-  const { tramos: _tramos, ...musica } = primero('musica') ?? ({} as NonNullable<Timeline['musica']>)
-  const hayMusica = Boolean(primero('musica'))
+  const { tramos: _tramos, ...musica } = partes[0].musica ?? ({} as NonNullable<Timeline['musica']>)
+  const hayMusica = Boolean(partes[0].musica)
   const pistas = primero('pistas')
   const filtros = primero('filtros')
   const portada = primero('portada')
