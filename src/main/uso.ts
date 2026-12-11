@@ -71,19 +71,21 @@ export function apuntarClaude(info: unknown, ahora = Date.now(), cuenta: string 
     })
   }
   if (!ventanas.length) return
+  // Una lectura más vieja que la guardada de la misma cuenta (una consulta lenta que acaba tarde) no la reemplaza.
+  if (datos.claude && datos.claude.cuenta === cuenta && datos.claude.leido > ahora) return
   datos.claude = { ventanas, leido: ahora, ...(cuenta ? { cuenta } : {}) }
   grabar()
 }
 
 /** Busca el `rate_limit_event` en lo que imprimió Claude Code (stream-json) y lo apunta. */
-export function apuntarClaudeDeSalida(salida: string): boolean {
+export function apuntarClaudeDeSalida(salida: string, ahora = Date.now(), cuenta: string | undefined = cuentaClaude()): boolean {
   let visto = false
   for (const l of salida.split(/\r?\n/)) {
     if (!l.includes('rate_limit_event')) continue
     try {
       const ev = JSON.parse(l) as { type?: string; rate_limit_info?: unknown }
       if (ev.type === 'rate_limit_event') {
-        apuntarClaude(ev.rate_limit_info)
+        apuntarClaude(ev.rate_limit_info, ahora, cuenta)
         visto = true
       }
     } catch {
@@ -114,6 +116,8 @@ export function leerCodex(carpeta = join(homedir(), '.codex', 'sessions')): { ve
     }
   }
   recorrer(carpeta, 0)
+  // De cada sesión sale su último evento con cuota; vale el más reciente por la hora del evento, no por la del archivo.
+  let mejor: { ventanas: VentanaUso[]; leido: number; plan?: string; orden: number } | null = null
   for (const a of archivos.sort((x, y) => y.t - x.t).slice(0, 8)) {
     let texto = ''
     try {
@@ -125,7 +129,7 @@ export function leerCodex(carpeta = join(homedir(), '.codex', 'sessions')): { ve
     for (let i = lineas.length - 1; i >= 0; i--) {
       if (!lineas[i].includes('"rate_limits"')) continue
       try {
-        const ev = JSON.parse(lineas[i]) as { payload?: { rate_limits?: Record<string, unknown> } }
+        const ev = JSON.parse(lineas[i]) as { timestamp?: unknown; payload?: { rate_limits?: Record<string, unknown> } }
         const r = ev.payload?.rate_limits
         if (!r) continue
         const ventanas: VentanaUso[] = []
@@ -138,13 +142,22 @@ export function leerCodex(carpeta = join(homedir(), '.codex', 'sessions')): { ve
             ...(typeof v.resets_at === 'number' ? { renueva: v.resets_at * 1000 } : {})
           })
         }
-        if (ventanas.length) return { ventanas, leido: a.t, ...(typeof r.plan_type === 'string' ? { plan: r.plan_type } : {}) }
+        // La hora es la del evento con la cuota, no la del archivo (que cambia con cualquier otra línea que se le añada);
+        // sin hora válida queda desconocida (0): no sirve para decir que una lectura es posterior a un aviso.
+        const hora = typeof ev.timestamp === 'string' ? Date.parse(ev.timestamp) : NaN
+        if (ventanas.length) {
+          const orden = Number.isFinite(hora) ? hora : a.t
+          if (!mejor || orden > mejor.orden) mejor = { ventanas, leido: Number.isFinite(hora) ? hora : 0, orden, ...(typeof r.plan_type === 'string' ? { plan: r.plan_type } : {}) }
+          break
+        }
       } catch {
         // Línea rota: la anterior.
       }
     }
   }
-  return null
+  if (!mejor) return null
+  const { orden: _orden, ...lectura } = mejor
+  return lectura
 }
 
 const diaLocal = (t: number) => new Date(t).toLocaleDateString('en-CA')
@@ -231,6 +244,17 @@ export function claudeLeido(): number {
 
 const NIVEL_ALTO = 0.9
 
+/**
+ * «Sin plan hasta tal hora» vale mientras no haya una lectura posterior que diga que sí queda cuota. Si el agente
+ * dice su uso (Claude, Codex) y es más nuevo que el aviso y ninguna ventana vigente está llena, el aviso era viejo.
+ */
+function agotadoVigente(hasta: number | undefined, avisadoEn: number | undefined, ventanas: VentanaUso[], leido: number | undefined, ahora: number): number | undefined {
+  if (!hasta) return undefined
+  const llena = ventanas.some((v) => (!v.renueva || v.renueva > ahora) && v.usado >= 0.999)
+  if (leido && avisadoEn && leido > avisadoEn && ventanas.length && !llena) return undefined
+  return hasta
+}
+
 function nivelDe(ventanas: VentanaUso[], agotadoHasta: number | undefined, ahora: number): ServicioUso['nivel'] {
   if (agotadoHasta && agotadoHasta > ahora) return 'agotado'
   // Una ventana que ya se renovó no cuenta.
@@ -250,13 +274,15 @@ export function estadoUso(op: { agentes: string[]; flow?: { correo: string; cred
   const servicios: ServicioUso[] = []
   for (const id of op.agentes) {
     const agotado = datos.agotados[id]
-    const hasta = agotado?.hasta && agotado.hasta > ahora ? agotado.hasta : undefined
+    const aviso = agotado?.hasta && agotado.hasta > ahora ? agotado.hasta : undefined
+    let hasta = aviso
     if (id === 'claude') {
       // Una lectura de otra cuenta (el usuario cambió de cuenta en Claude Code) no vale: se vuelve a leer.
       const c = claudeVigente() ? datos.claude : undefined
       // Las ventanas que ya se renovaron vuelven a cero.
       const ventanas = (c?.ventanas ?? []).map((v) => (v.renueva && v.renueva <= ahora ? { ...v, usado: 0, renueva: undefined } : v))
       const cuenta = cuentaClaude()
+      hasta = agotadoVigente(aviso, agotado?.leido, ventanas, c?.leido, ahora)
       servicios.push({
         id,
         nombre: NOMBRES[id],
@@ -273,6 +299,7 @@ export function estadoUso(op: { agentes: string[]; flow?: { correo: string; cred
     if (id === 'codex') {
       const c = leerCodex()
       const ventanas = (c?.ventanas ?? []).map((v) => (v.renueva && v.renueva <= ahora ? { ...v, usado: 0, renueva: undefined } : v))
+      hasta = agotadoVigente(aviso, agotado?.leido, ventanas, c?.leido, ahora)
       servicios.push({
         id,
         nombre: NOMBRES[id],

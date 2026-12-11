@@ -306,6 +306,8 @@ export interface ServicioUso {
 
 export interface EstadoUso {
   servicios: ServicioUso[]
+  /** Los que se están leyendo ahora de fondo (Claude: su consulta puede tardar hasta 90 s); mientras, se ve el último dato. */
+  leyendo?: string[]
   /** Un aviso que no frena nada (p. ej. no se pudo guardar el uso en el disco). */
   aviso?: string
 }

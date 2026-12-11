@@ -55,6 +55,7 @@ export function Fila({ s, actualizando, onActualizar }: { s: ServicioUso; actual
           </span>
         )}
         {(s.nota || s.leido) && <span>{[s.nota, hace(s.leido)].filter(Boolean).join(' · ')}</span>}
+        {actualizando && <span className="uso-leyendo" role="status">Actualizando: puede tardar hasta un minuto. Mientras, ves lo último que se guardó.</span>}
         {!s.ventanas.length && !s.nota && !s.agotadoHasta && !s.actividad && <span>Todavía sin datos: se ven al usarlo.</span>}
       </div>
       {s.actualizable && (
@@ -67,6 +68,11 @@ export function Fila({ s, actualizando, onActualizar }: { s: ServicioUso; actual
     </div>
   )
 }
+
+/** Cuántos minutos puede tener lo guardado de Claude antes de que al abrir el panel se vuelva a leer de fondo. */
+const FRESCO_MIN = 5
+/** Cuándo se pidió por última vez la lectura automática al abrir (cerrar y abrir el panel no la repite antes de FRESCO_MIN). */
+let ultimaAutomatica = 0
 
 /** El uso de todo, al día: se lee al abrirse y cada 30 s si `cadaTanto`, y `actualizar(id)` lo vuelve a leer en su origen. */
 export function useUso(onAviso?: (texto: string) => void, cadaTanto = false) {
@@ -83,6 +89,14 @@ export function useUso(onAviso?: (texto: string) => void, cadaTanto = false) {
     return () => clearInterval(reloj)
   }, [cadaTanto])
 
+  // Mientras el proceso principal lee algo de fondo, se vuelve a mirar hasta que termine (aunque no se mire cada 30 s).
+  const leyendoFondo = Boolean(uso?.leyendo?.length)
+  useEffect(() => {
+    if (!leyendoFondo) return
+    const reloj = setInterval(leer, 3_000)
+    return () => clearInterval(reloj)
+  }, [leyendoFondo])
+
   async function actualizar(id: string) {
     setHaciendo((h) => [...h, id])
     setError(null)
@@ -95,7 +109,17 @@ export function useUso(onAviso?: (texto: string) => void, cadaTanto = false) {
       setHaciendo((h) => h.filter((x) => x !== id))
     }
   }
-  return { uso, haciendo, error, actualizar, leer }
+  // Lo que lee el proceso principal de fondo (la consulta de Claude) también cuenta como «actualizando».
+  const leyendo = [...new Set([...haciendo, ...(uso?.leyendo ?? [])])]
+  /** Al abrir el panel: se ve ya lo guardado y, si ya es viejo, se refresca de fondo (sin esperar ni tapar nada). */
+  const alAbrir = () => {
+    const c = uso?.servicios.find((s) => s.id === 'claude')
+    if (c?.actualizable && !leyendo.includes('claude') && Date.now() - (c.leido ?? 0) > FRESCO_MIN * 60_000 && Date.now() - ultimaAutomatica > FRESCO_MIN * 60_000) {
+      ultimaAutomatica = Date.now()
+      void actualizar('claude')
+    }
+  }
+  return { uso, haciendo: leyendo, error, actualizar, leer, alAbrir }
 }
 
 export function SeccionUso({ onAviso }: { onAviso: (texto: string) => void }) {
