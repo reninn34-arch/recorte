@@ -132,6 +132,14 @@ try {
   assert.equal(Math.round(vAgy[1].usado * 100), 20)
   assert.equal(vAgy[2].nombre, 'Claude y GPT · semana')
   assert.equal(vAgy[2].renueva, undefined)
+  // El texto real que da el servidor (familia en su línea, plazos en líneas hijas, con negritas).
+  const textoReal = '### Session Usage\n- **Session total:** data not available yet\n\n### Quota Limits\n- **Gemini Models**\n  *(Models within this group: Gemini 4 Neon, Gemini 4 Carbon, Gemini 4 Hydrogen)*\n  - **Weekly Limit Remaining:** 100% remaining (resets Dec 19, 2026, 20:14 UTC)\n  - **Five Hour Limit Remaining:** 100% remaining (resets Dec 13, 2026, 01:14 UTC)\n- **Claude and GPT models**\n  *(Models within this group: Claude Opus 5.5, Claude Sonnet 5.5)*\n  - **Weekly Limit Remaining:** 100% remaining\n  - **Five Hour Limit Remaining:** 60% remaining\n'
+  const vReal = deUsoAntigravity(textoReal)
+  assert.deepEqual(vReal.map((v) => v.nombre), ['Gemini · semana', 'Gemini · 5 horas', 'Claude y GPT · semana', 'Claude y GPT · 5 horas'])
+  assert.equal(vReal[0].renueva, Date.UTC(2026, 11, 19, 20, 14))
+  assert.equal(Math.round(vReal[3].usado * 100), 40)
+  // El formato anterior con viñetas «*» también se entiende.
+  assert.equal(deUsoAntigravity('### Quota Limits\n* Gemini Models: Weekly 20% remaining\n')[0].usado, 0.8)
   assert.equal(apuntarAntigravity('no es el formato', t0), false)
   assert.equal(apuntarAntigravity(textoAgy, t0 + 10, 'f1'), true)
   const sAgy = estadoUso({ agentes: ['antigravity'], firmaAntigravity: 'f1', voz: false }, t0 + 20).servicios[0]

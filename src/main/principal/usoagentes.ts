@@ -3,7 +3,8 @@ import type { EstadoUso } from '../../shared/api'
 import { correr, estadoAgentes } from '../agentes'
 import { resolverBinario } from '../binarios'
 import { estadoFlow, leerSaldosFlow, ultimaLecturaSinSaldo } from '../flow'
-import { statSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { preguntarAntigravity, rutaTokenAntigravity } from '../antigravity'
 import { antigravityLeido, apuntarAntigravity, apuntarClaudeDeSalida, claudeLeido, claudeVigente, cuentaClaude, estadoUso } from '../uso'
 import { estadoVozGoogle } from '../vozgoogle'
@@ -51,10 +52,10 @@ const leerClaude = (): Promise<void> => {
  */
 let leyendoAgy: Promise<boolean> | null = null
 let ultimoIntentoAgy = 0
-/** Con qué autorización se leyó: si el usuario autoriza otra cuenta de Google, cambia el archivo del token y la lectura vieja no vale. */
+/** Con qué autorización se leyó (huella del contenido del token: el servidor lo reescribe en cada arranque aunque sea el mismo): si el usuario autoriza otra cuenta de Google, cambia el archivo del token y la lectura vieja no vale. */
 const firmaAgy = (): string | undefined => {
   try {
-    return String(statSync(rutaTokenAntigravity()).mtimeMs)
+    return createHash('sha256').update(readFileSync(rutaTokenAntigravity())).digest('hex').slice(0, 16)
   } catch {
     return undefined
   }
