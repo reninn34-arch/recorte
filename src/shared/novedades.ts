@@ -76,6 +76,16 @@ export const NOVEDADES: VersionNovedades[] = [
         icono: 'image',
         titulo: 'Más herramientas para las escenas',
         texto: 'Otros planos de una misma imagen, cambiar solo una parte de una imagen, animarla con movimiento de cámara y aplicar un efecto a un video que ya existe.'
+      },
+      {
+        icono: 'sparkles',
+        titulo: 'Nano Banana 3 en todo el estudio',
+        texto: 'Editar con IA, Quitar fondo, Tomas cinematográficas y Capas usan Nano Banana 3, con hasta 14 referencias y PNG con fondo transparente.'
+      },
+      {
+        icono: 'film',
+        titulo: 'Videos más fiables',
+        texto: 'La duración de tu plan aprobado manda sobre un texto largo, un capítulo que no queda se retoma solo, y al retomar un video los clips ya generados se reutilizan sin cobrarse otra vez.'
       }
     ]
   },
@@ -3202,7 +3212,7 @@ export function notasMarkdown(version: string): string {
   // La app instalada muestra la primera frase de estas notas en el aviso de versión nueva. Si una de las últimas
   // versiones trajo algo grande (con portada), esa frase va primero: quien viene de antes se entera aunque esta
   // versión traiga un cambio chico.
-  const i = NOVEDADES.indexOf(v), grande = NOVEDADES.slice(i + 1, i + 6).find((x) => x.portada)
+  const i = NOVEDADES.indexOf(v), grande = v.portada ? undefined : NOVEDADES.slice(i + 1, i + 6).find((x) => x.portada)
   return [
     ...(grande ? [`${grande.resumen.replace(/\.$/, '')} (desde la ${grande.version}).`, ''] : []),
     v.resumen,
