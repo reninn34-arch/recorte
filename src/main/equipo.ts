@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { permitidasClaude } from './adaptadoresagente'
+import { PLANOS_TOMA, pedidoDeToma } from '../shared/tomasimagen'
 import type { PeticionTurno, ResultadoTurno } from './turnoagente'
 import {
   conHerramientas,
@@ -214,7 +215,7 @@ CÓMO TRABAJAS
 - Tu parte vive en \`receta.json\`. Cambia SOLO estas claves: ${rol.claves.join(', ')}. Lo de los demás se queda tal cual (los otros especialistas lo completan; si ya hay algo suyo, léelo y ajústate).
 - Si \`receta.json\` no existe, créala con lo mínimo (ancho, alto, fps, duracion, salida «salida/final.mp4») y tus claves.
 - NO armes el video final ni lances renders: lo arma el revisor. Para comprobar tu parte puedes sacar fotogramas con \`python kit/kit.py armar receta.json --prueba 1,3,5\`.
-- Ya hay trabajo de: ${hechas.length ? hechas.join(', ') : 'nadie todavía'} (mira \`equipo/*.md\` si te sirve).
+${rol.id === 'escenas' ? `- OTRO PLANO DE CÁMARA DE UNA IMAGEN (si el usuario permitió generar imágenes): \`python kit/kit.py imagen "<texto>" --ref <la imagen>\` con un texto como este, cambiando solo el plano. Planos que ya conoce Recorte: ${PLANOS_TOMA.map((x) => x.nombre).join(', ')}. Texto de ejemplo: «${pedidoDeToma('un plano cenital', '')}»\n` : ''}- Ya hay trabajo de: ${hechas.length ? hechas.join(', ') : 'nadie todavía'} (mira \`equipo/*.md\` si te sirve).
 - Al terminar escribe \`equipo/${rol.id}.md\` con 2 o 3 líneas: qué dejaste y qué necesita saber el siguiente. Archivos de texto en UTF-8 SIN BOM.
 - \`AGENTS.md\` es el manual completo; léelo solo si te falta algo. Lo tuyo del kit, aquí:
 
