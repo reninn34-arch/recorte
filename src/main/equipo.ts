@@ -226,6 +226,19 @@ ${segunda ? '4. Ya hubo una vuelta con el especialista: no devuelvas más; deja 
  * Hace el video con el equipo. Devuelve la respuesta del revisor (su resumen) y la conversación del director.
  * Lanza un error si el equipo no llegó a una entrega: quien llama sigue con el agente único.
  */
+/** El chat marca los pasos del plan con líneas «PASO n: …»: el equipo las anuncia él, repartidas entre sus fases. */
+function anunciadorDePasos(ctx: ContextoEquipo): (fase: number, fases: number) => void {
+  const pasos = ctx.plan?.pasos ?? []
+  let ultimo = 0
+  return (fase, fases) => {
+    if (!pasos.length) return
+    const n = Math.min(pasos.length, Math.max(1, fases <= 1 ? pasos.length : Math.round(1 + ((fase - 1) / (fases - 1)) * (pasos.length - 1))))
+    if (n <= ultimo) return
+    ultimo = n
+    ctx.onLinea(`PASO ${n}: ${pasos[n - 1]}`)
+  }
+}
+
 export async function hacerConEquipo(ctx: ContextoEquipo): Promise<{ respuesta: string }> {
   const inicio = Date.now()
   const dir = dirEquipo(ctx.trabajo)
@@ -246,6 +259,8 @@ export async function hacerConEquipo(ctx: ContextoEquipo): Promise<{ respuesta: 
     hayRef = ref.trim().length > 40 && refArchivo !== null
     if (!hayRef) ctx.onLinea('El analista no encontró una referencia que copiar: el equipo sigue sin ella')
   }
+  const anunciar = anunciadorDePasos(ctx)
+  anunciar(1, 3)
   ctx.onLinea('Equipo (Beta): el director piensa cómo lo van a hacer')
   await turno(ctx, 'director', NIVEL_DIRECTOR, HERRAMIENTAS_REVISOR, promptDirector(ctx, hayRef), ctx.sesionPlan)
   const direccion: Direccion | null = validarDireccion(leerJson(join(dir, 'direccion.json')))
@@ -253,13 +268,18 @@ export async function hacerConEquipo(ctx: ContextoEquipo): Promise<{ respuesta: 
 
   const activos = rolesActivos(direccion)
   ctx.onLinea(`Equipo (Beta): trabajan ${activos.map((r) => r.nombre).join(', ')}`)
+  const fases = activos.length + 2
   const correr = async (rol: DatosRol, extra = '') => {
     ctx.onLinea(`${rol.nombre}: trabajando`)
     await turno(ctx, rol.id, rol.nivel, rol.herramientas, promptEspecialista(ctx, rol, direccion.idea, direccion.encargos[rol.id] ?? '', extra, hayRef))
   }
-  for (const rol of activos) await correr(rol)
+  for (const [i, rol] of activos.entries()) {
+    anunciar(i + 2, fases)
+    await correr(rol)
+  }
   if (!existsSync(join(ctx.trabajo, 'receta.json'))) throw new Error('El equipo no dejó receta.json.')
 
+  anunciar(fases, fases)
   ctx.onLinea('Revisor: arma el video y lo mira')
   let r = await turno(ctx, 'revisor', NIVEL_REVISOR, HERRAMIENTAS_REVISOR, promptRevisor(ctx, direccion.idea, false, refArchivo))
   const dev = validarDevolucion(leerJson(join(dir, 'devolucion.json')))

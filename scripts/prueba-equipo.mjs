@@ -47,7 +47,11 @@ const lanzar = async (p) => {
   return { respuesta: 'ok', costoUsd: 0.5 }
 }
 const lineas = []
-const r = await hacerConEquipo({ trabajo, base: 'claude -p --model opus', pedido: 'PEDIDO', modeloFijo: false, reglas: { escenas: 'MAX 3 CLIPS', guion: 'VOZ ELEGIDA ANA' }, onLinea: (t) => lineas.push(t), lanzar, entregaLista: () => entregado })
+const r = await hacerConEquipo({ trabajo, base: 'claude -p --model opus', pedido: 'PEDIDO', plan: { entendi: 'x', pasos: ['uno', 'dos', 'tres', 'cuatro'] }, modeloFijo: false, reglas: { escenas: 'MAX 3 CLIPS', guion: 'VOZ ELEGIDA ANA' }, onLinea: (t) => lineas.push(t), lanzar, entregaLista: () => entregado })
+const pasosAnunciados = lineas.filter((l) => /^PASO \d+:/.test(l)).map((l) => Number(/^PASO (\d+)/.exec(l)[1]))
+assert.equal(pasosAnunciados[0], 1)
+assert.equal(pasosAnunciados.at(-1), 4)
+assert.deepEqual(pasosAnunciados, [...pasosAnunciados].sort((a, b) => a - b))
 assert.equal(r.respuesta, 'ok')
 assert.ok(!existsSync(join(trabajo, 'salida', 'malo.mp4')) && existsSync(join(trabajo, 'salida', 'descartado-equipo', 'malo.mp4'))) // el video rechazado se aparta
 assert.ok(existsSync(join(trabajo, 'salida', 'fondo.png'))) // y los recursos de la receta se quedan
