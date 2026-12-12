@@ -93,7 +93,7 @@ export function Novedades({ forzar, onCerrar, onEstilos, onAgentes }: { forzar?:
               </div>
             ) : null}
             <span className="nov-etiqueta">
-              <Icon name="sparkles" size={12} /> {portada.etiqueta} · {conPortada.version}
+              {portada.etiqueta} · {conPortada.version}
             </span>
             <button className="nov-cerrar" aria-label="Cerrar" onClick={cerrar}>
               <Icon name="x" size={14} />
