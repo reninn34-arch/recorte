@@ -245,6 +245,8 @@ export function claudeLeido(): number {
 }
 
 const NIVEL_ALTO = 0.9
+/** Cuánto vale un «sin plan» de un agente que no informa su uso (ms). */
+const AVISO_SIN_DATOS_MS = 6 * 3600_000
 
 /**
  * «Sin plan hasta tal hora» vale mientras no haya una lectura posterior que diga que sí queda cuota. Si el agente
@@ -277,7 +279,10 @@ export function estadoUso(op: { agentes: string[]; flow?: { correo: string; cred
   for (const id of op.agentes) {
     const agotado = datos.agotados[id]
     const aviso = agotado?.hasta && agotado.hasta > ahora ? agotado.hasta : undefined
-    let hasta = aviso
+    // Los que no dicen su uso (Gemini, Kimi, OpenCode, Antigravity) no pueden desmentir el aviso: dura a lo más unas
+    // horas, para que subir de plan (o que se renueve antes de lo dicho) no lo deje pegado días.
+    const vigenteSinDatos = id === 'claude' || id === 'codex' || !agotado?.leido || ahora - agotado.leido < AVISO_SIN_DATOS_MS
+    let hasta = vigenteSinDatos ? aviso : undefined
     if (id === 'claude') {
       // Una lectura de otra cuenta (el usuario cambió de cuenta en Claude Code) no vale: se vuelve a leer.
       const c = claudeVigente() ? datos.claude : undefined

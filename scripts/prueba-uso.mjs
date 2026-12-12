@@ -109,6 +109,10 @@ try {
   const ag = estadoUso({ agentes: ['antigravity'], voz: false }, t0 + 6000).servicios[0]
   assert.equal(ag.agotadoHasta, undefined)
   assert.notEqual(ag.nivel, 'agotado')
+  // Y el aviso de uno que no informa su uso no dura días: pasadas unas horas ya no cuenta.
+  apuntarAgotado('kimi', t0 + 5 * 86_400_000, t0)
+  assert.equal(estadoUso({ agentes: ['kimi'], voz: false }, t0 + 3600_000).servicios[0].nivel, 'agotado')
+  assert.equal(estadoUso({ agentes: ['kimi'], voz: false }, t0 + 7 * 3600_000).servicios[0].agotadoHasta, undefined)
   console.log('uso de agentes, voz y Flow: se lee, se guarda y avisa antes de hacer ✓')
 } finally {
   rmSync(dir, { recursive: true, force: true })
