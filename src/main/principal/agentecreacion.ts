@@ -124,7 +124,7 @@ export const generarFraseVoz = async (texto: string, voz: string, salida: string
  * Solo cuenta en un video largo que aún no se entregó (en un cambio, vale lo que pida ese cambio).
  */
 const clipsYaGenerados = (c: Creacion, trabajo: string): number => {
-  if (!esLargo(c.duracion) || c.agente?.resultado) return 0
+  if (c.agente?.resultado) return 0
   try {
     // Solo los de hacer el video: las muestras de la charla del plan no cuentan para el tope del plan aprobado.
     const desde = c.agente?.videoDesde ?? Infinity

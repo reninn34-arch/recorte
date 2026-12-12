@@ -781,6 +781,20 @@ async function imagenesDeEntrada(c: Creacion, carpeta: string): Promise<string[]
   return prepararVistazo(c, carpeta)
 }
 
+/** Los clips que ya generó el agente en esta ronda (medios/clip-*): al retomar, se reutilizan y no se vuelven a cobrar. */
+function clipsPrevios(trabajo: string, desde?: number): string {
+  if (!desde) return ''
+  try {
+    const dir = join(trabajo, 'medios')
+    const hechos = readdirSync(dir).filter((n) => /^clip-.*\.(mp4|webm|mov)$/i.test(n) && statSync(join(dir, n)).mtimeMs >= desde - 2000)
+    return hechos.length
+      ? `\nYA HAY ${hechos.length} CLIPS GENERADOS en medios/ (${hechos.join(', ')}): úsalos en la receta tal cual. No los vuelvas a generar: cada clip nuevo cuesta créditos de Flow.\n`
+      : ''
+  } catch {
+    return ''
+  }
+}
+
 function contexto(c: Creacion): string {
   const archivos = c.adjuntos.length
     ? c.adjuntos
@@ -1009,6 +1023,7 @@ export async function pasoHacer(
   const hay = c.agente?.resultado
   // Al seguir tras el límite, lo que dejó desde que empezó la ronda cortada también cuenta.
   const desde = seguir ? (c.agente?.pausa?.desde ?? Date.now()) : Date.now()
+  const previos = clipsPrevios(trabajo, c.agente?.videoDesde)
   const versionAnterior = hay ? hay.archivo.replace(/^salidas\//, '') : ''
   // El chat marca los pasos del plan según estas líneas (`pasoAnunciado`).
   const anunciar = plan?.pasos.length
@@ -1049,7 +1064,7 @@ Al terminar escribe resultado.json como dice el manual y termina (no dejes servi
       : `Lee AGENTS.md (tu manual) y sigue el método completo, del paso 1 al 7. Empieza por notas.md y vistazo/: no repitas lo que ya viste.
 
 ${contexto(c)}
-${plan ? `\nEL PLAN QUE EL USUARIO APROBÓ:\n${plan.entendi}\n${plan.pasos.map((p, i) => `${i + 1}. ${p}`).join('\n')}\n${anunciar}` : ''}${hay ? `\nYA HICISTE UNA VERSIÓN: ${versionAnterior} (lo que dijiste: ${hay.resumen}). Tus archivos de trabajo siguen en esta carpeta: parte de ellos y cambia solo lo que se pide, conservando lo que al usuario le gustó.\n` : ''}${pedido ? `\nLO QUE PIDE AHORA EL USUARIO: ${pedido}\n` : ''}
+${previos}${plan ? `\nEL PLAN QUE EL USUARIO APROBÓ:\n${plan.entendi}\n${plan.pasos.map((p, i) => `${i + 1}. ${p}`).join('\n')}\n${anunciar}` : ''}${hay ? `\nYA HICISTE UNA VERSIÓN: ${versionAnterior} (lo que dijiste: ${hay.resumen}). Tus archivos de trabajo siguen en esta carpeta: parte de ellos y cambia solo lo que se pide, conservando lo que al usuario le gustó.\n` : ''}${pedido ? `\nLO QUE PIDE AHORA EL USUARIO: ${pedido}\n` : ''}
 Cuando termines y lo hayas comprobado mirando los fotogramas, escribe resultado.json como dice el manual y termina (no dejes servidores ni previsualizaciones abiertas).`
   // Retomando la conversación, el agente ya sabe qué vio, qué planeó y qué hizo: solo lo nuevo.
   const corto = esCorreccion && pedido
@@ -1072,7 +1087,7 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
       const r = await hacerConEquipo({
         trabajo,
         base: cmd.orden,
-        pedido: contexto(c),
+        pedido: `${contexto(c)}${previos}`,
         ...(plan ? { plan: { entendi: plan.entendi, pasos: plan.pasos } } : {}),
         ...(sesionPlan ? { sesionPlan } : {}),
         modeloFijo: config.equipo.modeloFijo,
