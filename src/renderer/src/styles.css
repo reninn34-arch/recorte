@@ -1796,6 +1796,7 @@ button { cursor: pointer; }
 .op-volver { align-self: flex-start; }
 .op-encabezado { margin: 0; font-size: 24px; letter-spacing: -.02em; }
 .op-seccion { display: flex; flex-direction: column; gap: 8px; }
+.op-seccion.op-resalta .op-tarjeta { outline: 2px solid var(--accent); outline-offset: 3px; box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent); transition: outline-color 0.3s, box-shadow 0.3s; }
 .op-titulo { display: flex; align-items: center; justify-content: space-between; }
 .op-titulo h3, .op-desplegar h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .9px; color: var(--muted); font-weight: 700; }
 .op-desplegar { display: flex; align-items: center; justify-content: space-between; background: none; border: none; padding: 0; color: var(--muted); }
