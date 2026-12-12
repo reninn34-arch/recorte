@@ -95,6 +95,17 @@ export function duracionPedida(p: { peticion: string; duracion: number }): numbe
   return Math.min(MAX_DURACION_S, Math.max(5, Math.max(dada, duracionDeGuion(p.peticion))))
 }
 
+/**
+ * La duración que manda cuando el usuario aprueba el plan: si el texto largo del pedido se tomó por un
+ * guion de varios minutos pero el guion gráfico aprobado es de un video corto, vale el del plan.
+ * Un guion largo de verdad lleva un plan que también pasa del umbral, y ese no se toca.
+ */
+export function duracionConPlan(duracion: number, plan?: PlanAgente | null): number {
+  if (!esLargo(duracion)) return duracion
+  const fin = Math.max(0, ...(plan?.escenas ?? []).map((e) => e.hasta ?? 0))
+  return fin >= 5 && fin <= UMBRAL_LARGO_S ? Math.ceil(fin) : duracion
+}
+
 /** Los capítulos de un video largo, con su tramo en segundos (el último lleva lo que sobre). */
 export function tramosDeCapitulos(duracion: number): { n: number; desde: number; hasta: number }[] {
   const total = Math.min(Math.max(0, duracion), MAX_DURACION_S)

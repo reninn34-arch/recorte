@@ -4,7 +4,7 @@ import { cpSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'n
 import { join } from 'node:path'
 import { type Creacion, MAX_CLIPS_VEO, type MensajeCreacion } from '../../shared/creacion'
 import { estiloPorId } from '../../shared/estilos'
-import { clipsDelPlan, esAprobacion, capitulosDe, esLargo, esPedidoVago, MAX_CLIPS_GUION, maxClipsDe, OPCIONES_QUE_CAMBIAR, pasoAnunciado, PASOS_CAMBIO, pasosAnunciados, PREGUNTA_QUE_CAMBIAR, ultimoPedidoDelUsuario } from '../../shared/modoagente'
+import { clipsDelPlan, duracionConPlan, esAprobacion, capitulosDe, esLargo, esPedidoVago, MAX_CLIPS_GUION, maxClipsDe, OPCIONES_QUE_CAMBIAR, pasoAnunciado, PASOS_CAMBIO, pasosAnunciados, PREGUNTA_QUE_CAMBIAR, ultimoPedidoDelUsuario } from '../../shared/modoagente'
 import { bloqueRetoques } from '../../shared/retoques'
 import { estadoFlow, pedirFlow } from '../flow'
 import { empezarTrabajo, esParado, pararTrabajo, terminarTrabajo } from '../ia'
@@ -260,6 +260,8 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
     c.fase = 'video'
     if (!c.agente) c.agente = { registro: [], rondas: 0 }
     c.agente.videoDesde ??= Date.now()
+    // El plan aprobado manda: un pedido largo de descripción no es un guion de varios minutos.
+    if (!c.agente.resultado) c.duracion = duracionConPlan(c.duracion, c.agente.plan)
     c.agente.registro = []
     // Al seguir tras una pausa, lo ya marcado se queda (aunque siga otro agente).
     if (!seguir) {

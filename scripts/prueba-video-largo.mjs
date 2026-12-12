@@ -2,7 +2,7 @@
 // node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs scripts/prueba-video-largo.mjs
 import assert from 'node:assert/strict'
 import {
-  CAPITULO_S, MAX_DURACION_S, UMBRAL_LARGO_S, capitulosDe, clipsDelPlan, duracionDeGuion, duracionPedida, esLargo, maxClipsDe, tramosDeCapitulos
+  CAPITULO_S, MAX_DURACION_S, UMBRAL_LARGO_S, capitulosDe, clipsDelPlan, duracionConPlan, duracionDeGuion, duracionPedida, esLargo, maxClipsDe, tramosDeCapitulos
 } from '../src/shared/modoagente.ts'
 import { duracionTimeline, insertarClip, timelineVacia, unirTimelines } from '../src/shared/timeline.ts'
 
@@ -59,4 +59,11 @@ assert.equal(unirTimelines([capitulo(4, false)]).musica, undefined)
 // La música de un capítulo que no es el primero no sirve de corrido desde el segundo 0: sin música en el primero, no hay.
 assert.equal(unirTimelines([capitulo(4, false), capitulo(4, true)]).musica, undefined)
 assert.throws(() => unirTimelines([]))
+// El plan aprobado manda: un pedido largo tomado por guion, con plan de 48 s, es un video corto.
+const escena = (desde, hasta) => ({ texto: '', desde, hasta, medio: 'clip', visual: '' })
+const plan48 = { entendi: '', pasos: [], preguntas: [], escenas: [escena(0, 8), escena(41, 48)] }
+assert.equal(duracionConPlan(535, plan48), 48)
+assert.equal(duracionConPlan(60, plan48), 60)
+assert.equal(duracionConPlan(535, { ...plan48, escenas: [escena(0, 500)] }), 535)
+assert.equal(duracionConPlan(535, undefined), 535)
 console.log('✓ videos largos: capítulos, guion y topes')
