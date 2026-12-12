@@ -57,7 +57,8 @@ export function apartarSalidaDelEquipo(trabajo: string, desde: number): void {
   try {
     const nuevos = readdirSync(salida).filter((n) => {
       try {
-        return statSync(join(salida, n)).isFile() && statSync(join(salida, n)).mtimeMs >= desde - 2000
+        // Solo los videos: las imágenes y demás recursos de salida/ los sigue usando la receta.
+        return /\.(mp4|mov|webm|mkv|m4v)$/i.test(n) && statSync(join(salida, n)).isFile() && statSync(join(salida, n)).mtimeMs >= desde - 2000
       } catch {
         return false
       }

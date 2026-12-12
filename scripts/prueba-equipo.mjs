@@ -40,7 +40,7 @@ const lanzar = async (p) => {
   if (/Eres el DIRECTOR/.test(p.prompt)) writeFileSync(join(e, 'direccion.json'), JSON.stringify({ idea: 'cálido y pausado', encargos: { escenas: 'las escenas', textos: 'los textos', sonido: 'la música' } }))
   else if (/«Escenas y animación»/.test(p.prompt)) writeFileSync(join(trabajo, 'receta.json'), '{}')
   else if (/Eres el REVISOR/.test(p.prompt)) {
-    if (llamadas.filter((x) => /Eres el REVISOR/.test(x.prompt)).length === 1) { mkdirSync(join(trabajo, 'salida'), { recursive: true }); writeFileSync(join(trabajo, 'salida', 'malo.mp4'), 'x') }
+    if (llamadas.filter((x) => /Eres el REVISOR/.test(x.prompt)).length === 1) { mkdirSync(join(trabajo, 'salida'), { recursive: true }); writeFileSync(join(trabajo, 'salida', 'malo.mp4'), 'x'); writeFileSync(join(trabajo, 'salida', 'fondo.png'), 'x') }
     if (llamadas.filter((x) => /Eres el REVISOR/.test(x.prompt)).length === 1) writeFileSync(join(e, 'devolucion.json'), JSON.stringify({ rol: 'textos', nota: 'el título se corta' }))
     else entregado = true
   }
@@ -50,6 +50,7 @@ const lineas = []
 const r = await hacerConEquipo({ trabajo, base: 'claude -p --model opus', pedido: 'PEDIDO', modeloFijo: false, onLinea: (t) => lineas.push(t), lanzar, entregaLista: () => entregado })
 assert.equal(r.respuesta, 'ok')
 assert.ok(!existsSync(join(trabajo, 'salida', 'malo.mp4')) && existsSync(join(trabajo, 'salida', 'descartado-equipo', 'malo.mp4'))) // el video rechazado se aparta
+assert.ok(existsSync(join(trabajo, 'salida', 'fondo.png'))) // y los recursos de la receta se quedan
 const roles = llamadas.map((l) => (/Eres el DIRECTOR/.test(l.prompt) ? 'director' : /Eres el REVISOR/.test(l.prompt) ? 'revisor' : /«(.+?)»/.exec(l.prompt)[1]))
 assert.deepEqual(roles, ['director', 'Escenas y animación', 'Textos y subtítulos', 'Sonido y música', 'revisor', 'Textos y subtítulos', 'revisor'])
 assert.match(llamadas[1].base, /--model opus/)
