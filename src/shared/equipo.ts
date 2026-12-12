@@ -28,12 +28,12 @@ export const ROLES: DatosRol[] = [
     id: 'escenas',
     nombre: 'Escenas y animación',
     nivel: 'maximo',
-    claves: ['momentos (las piezas, sus tiempos y su imagen)', 'transicion', 'fundido_final', 'filtros'],
-    secciones: ['Las piezas (`tipo`)', 'Por piezas', 'Escenas vivas', 'Escena 2.5D', 'Cámara 3D', 'Transiciones con movimiento', 'Imágenes y clips generados', 'Filtros de todo el video', 'Reglas'],
+    claves: ['momentos (las piezas, sus tiempos y su imagen)', 'transicion', 'fundido_final', 'filtros', 'editor (las operaciones del editor sobre clips, cámara, zoom, capas y transiciones)'],
+    secciones: ['Las piezas (`tipo`)', 'Por piezas', 'Escenas vivas', 'Escena 2.5D', 'Cámara 3D', 'Transiciones con movimiento', 'Imágenes y clips generados', 'Filtros de todo el video', 'Todo el editor', 'Revisar, ubicar', 'Reglas'],
     herramientas: 'todas'
   },
-  { id: 'textos', nombre: 'Textos y subtítulos', nivel: 'equilibrado', claves: ['subtitulos', 'capas', 'fuente', 'color_texto', 'color_acento', 'los textos dentro de momentos (rotulo, rotulos, lineas)'], secciones: ['Subtítulos (una pista editable)', 'Capas encima', 'Reglas'], herramientas: [...BASE] },
-  { id: 'sonido', nombre: 'Sonido y música', nivel: 'rapido', claves: ['musica', 'sonidos'], secciones: ['La música', 'Capas encima y efectos de sonido', 'Reglas'], herramientas: [...BASE] }
+  { id: 'textos', nombre: 'Textos y subtítulos', nivel: 'maximo', claves: ['subtitulos', 'capas', 'fuente', 'color_texto', 'color_acento', 'los textos dentro de momentos (rotulo, rotulos, lineas)', 'editor (las operaciones del editor sobre textos: animaciones de entrada y salida, claves de posición, tamaño y opacidad con curva)'], secciones: ['Subtítulos (una pista editable)', 'Capas encima', 'Todo el editor', 'Reglas'], herramientas: [...BASE] },
+  { id: 'sonido', nombre: 'Sonido y música', nivel: 'rapido', claves: ['musica', 'sonidos', 'editor (solo las operaciones de audio: volumen, claves de volumen, música, ducking)'], secciones: ['La música', 'Capas encima y efectos de sonido', 'Todo el editor', 'Reglas'], herramientas: [...BASE] }
 ]
 
 /** El director y el revisor llevan el modelo potente. */

@@ -438,7 +438,36 @@ def camara(movs, duracion):
     tipo = partes[0] if partes else 'fija'
     return {'tipo': tipo, 'detalle': ', '.join(partes) if partes else 'fija', 'zoom': round(zoom, 3),
             'paneo': [round(total_x, 3), round(total_y, 3)], 'temblor': round(tiembla, 4),
-            'sigue_plano': round(float(np.mean([m[3] for m in validos])), 2)}
+            'sigue_plano': round(float(np.mean([m[3] for m in validos])), 2),
+            **curva_camara(movs, duracion)}
+
+
+def curva_camara(movs, duracion):
+    """La curva del movimiento de cámara de una toma, no solo el total: a cada décima de la toma, cuánto zoom y cuánto
+    paneo llevaba (acumulado, 1.0 = el encuadre del primer cuadro; el paneo en anchos de cuadro), y en qué momento fue
+    más rápido (un «golpe» de zoom al principio, un acercamiento lento y parejo, uno que se frena al final)."""
+    n = len(movs)
+    if n < 4 or duracion <= 0:
+        return {}
+    esc = np.array([m[2] if m is not None else 1.0 for m in movs])
+    dx = np.array([m[0] if m is not None else 0.0 for m in movs])
+    dy = np.array([m[1] if m is not None else 0.0 for m in movs])
+    z = np.exp(np.cumsum(np.log(np.clip(esc, 1e-3, None))))
+    px, py = np.cumsum(dx), np.cumsum(dy)
+    muestras = []
+    for k in range(0, 11):
+        i = min(n - 1, int(round(k / 10 * (n - 1))))
+        muestras.append({'t': round(duracion * k / 10, 2), 'zoom': round(float(z[i]), 3),
+                         'paneo': [round(float(px[i]), 3), round(float(py[i]), 3)]})
+    ritmo = np.abs(np.log(np.clip(esc, 1e-3, None)))
+    ventana = max(1, n // 5)
+    suave = np.convolve(ritmo, np.ones(ventana) / ventana, mode='same')
+    pico = float(np.argmax(suave)) / max(n - 1, 1)
+    cuando = 'al principio' if pico < 0.25 else 'al final' if pico > 0.75 else 'a mitad'
+    total = abs(math.log(max(float(z[-1]), 1e-3)))
+    parejo = bool(total > 0.02 and float(suave.max()) < 2.2 * float(suave.mean() + 1e-9))
+    forma = 'parejo (lineal)' if parejo else f'golpe {cuando} y se frena'
+    return {'curva_zoom': muestras, 'forma_zoom': forma if total > 0.02 else 'sin zoom'}
 
 
 def encuadre(lista):
@@ -792,12 +821,24 @@ def escribir_md(salida, datos):
         if t.get('volumen') is not None:
             son.append(f"{t['volumen']} dB")
         filas.append(' | '.join([
-            str(t['n']), f"{t['inicio']:.2f}–{t['fin']:.2f} ({t['duracion']:.1f} s)", t['camara']['detalle'],
+            str(t['n']), f"{t['inicio']:.2f}–{t['fin']:.2f} ({t['duracion']:.1f} s)", _camara_txt(t['camara']),
             t['encuadre']['tipo'] + (f" ({t['encuadre']['posicion']})" if t['encuadre'].get('posicion') else ''),
             t['origen']['tipo'], f"luz {t['luz']} · {col.get('temperatura', '?')} {col.get('hex', '')}",
             ', '.join(t['texto']) or '—', ', '.join(son) or '—', ', '.join(t['fallos']) or '—', t['foto'] or '—']))
     with open(os.path.join(salida, 'tomas.md'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(filas) + '\n')
+
+
+def _camara_txt(cam):
+    """La cámara de una toma con sus números: el zoom total, el paneo y la forma (golpe o parejo); la curva entera está en analisis.json."""
+    txt = cam['detalle']
+    if cam.get('zoom') is not None and abs(cam['zoom'] - 1) > 0.02:
+        txt += f" · zoom x{cam['zoom']}"
+        if cam.get('forma_zoom'):
+            txt += f" ({cam['forma_zoom']})"
+    if cam.get('paneo') and max(abs(cam['paneo'][0]), abs(cam['paneo'][1])) > 0.03:
+        txt += f" · paneo {cam['paneo'][0]:+.2f},{cam['paneo'][1]:+.2f} anchos"
+    return txt
 
 
 def breve(datos):

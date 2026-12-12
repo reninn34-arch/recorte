@@ -104,7 +104,7 @@ export function copiarEntrada(
 // ---------------------------------------------------------------------------
 
 /**
- * Copia el kit (python/kit: kit.py y RECETA.md) a la carpeta de trabajo, con las rutas de FFmpeg
+ * Copia el kit (python/kit: kit.py, RECETA.md y EDITOR.md) a la carpeta de trabajo, con las rutas de FFmpeg
  * que debe usar. Devuelve si quedó (sin Python no sirve y no se ofrece).
  */
 function copiarKit(trabajo: string): boolean {
@@ -112,7 +112,7 @@ function copiarKit(trabajo: string): boolean {
   if (!existsSync(join(origen, 'kit.py'))) return false
   const destino = join(trabajo, 'kit')
   mkdirSync(destino, { recursive: true })
-  for (const n of ['kit.py', 'RECETA.md', 'analizar.py']) if (existsSync(join(origen, n))) copyFileSync(join(origen, n), join(destino, n))
+  for (const n of ['kit.py', 'RECETA.md', 'EDITOR.md', 'analizar.py']) if (existsSync(join(origen, n))) copyFileSync(join(origen, n), join(destino, n))
   // Las letras de documental (Playfair Display, Anton), para `"fuente": "cursiva" | "serif" | "titular"`.
   const letras = rutaScriptPython('fuentes')
   if (existsSync(letras)) {
@@ -234,7 +234,7 @@ Eres el editor de video de Recorte. Trabajas en ESTA carpeta y en ninguna otra. 
 - \`revision/\`: donde sacas fotogramas de tu resultado para comprobarlo.
 - \`vistazo/\`: lo que preparó Recorte para mirar rápido (miniaturas, fotogramas, audio y LEEME.txt).
 - \`notas.md\`: tus apuntes del plan (lo que ya viste y mediste).
-${conKit ? '- `kit/`: piezas probadas de Recorte para hacer el video sin programarlo (lee `kit/RECETA.md`).\n' : ''}- Cualquier otro archivo de trabajo (scripts, composiciones, temporales) va aquí mismo, en esta carpeta.
+${conKit ? '- `kit/`: piezas probadas de Recorte para hacer el video sin programarlo (lee `kit/RECETA.md`; todo lo que sabe el editor —claves con curva, animaciones de texto, cámara— está en `kit/EDITOR.md`, desde la clave `editor` de la receta).\n' : ''}- Cualquier otro archivo de trabajo (scripts, composiciones, temporales) va aquí mismo, en esta carpeta.
 
 Herramientas:
 ${(await herramientasDisponibles()).join('\n')}

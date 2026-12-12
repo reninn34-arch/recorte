@@ -31,7 +31,7 @@ console.log('dirección y devolución ✓')
 // Reparto completo con un agente de mentira.
 const trabajo = mkdtempSync(join(tmpdir(), 'equipo-'))
 mkdirSync(join(trabajo, 'kit'), { recursive: true })
-writeFileSync(join(trabajo, 'kit', 'RECETA.md'), '## Subtítulos (una pista editable)\nsubs\n## La música (solo)\nmus\n')
+writeFileSync(join(trabajo, 'kit', 'RECETA.md'), '## Subtítulos (una pista editable)\nsubs\n## La música (solo)\nmus\n## Todo el editor: la clave `editor`\ntodo-el-editor\n')
 let entregado = false
 const llamadas = []
 const lanzar = async (p) => {
@@ -58,12 +58,16 @@ assert.ok(existsSync(join(trabajo, 'salida', 'fondo.png'))) // y los recursos de
 const roles = llamadas.map((l) => (/Eres el DIRECTOR/.test(l.prompt) ? 'director' : /Eres el REVISOR/.test(l.prompt) ? 'revisor' : /«(.+?)»/.exec(l.prompt)[1]))
 assert.deepEqual(roles, ['director', 'Escenas y animación', 'Textos y subtítulos', 'Sonido y música', 'revisor', 'Textos y subtítulos', 'revisor'])
 assert.match(llamadas[1].base, /--model opus/)
-assert.match(llamadas[2].base, /--model sonnet/)
+assert.match(llamadas[2].base, /--model opus/) // textos: copiar animaciones con precisión lleva el potente
 assert.match(llamadas[3].base, /--model haiku/)
 assert.match(llamadas[1].prompt, /MAX 3 CLIPS/) // escenas: el gasto aprobado
 assert.doesNotMatch(llamadas[1].prompt, /VOZ ELEGIDA ANA/)
 assert.doesNotMatch(llamadas[2].prompt, /MAX 3 CLIPS/)
 assert.match(llamadas[2].prompt, /subs/) // solo sus secciones del kit
+assert.match(llamadas[1].prompt, /kit\/EDITOR\.md/) // todo el editor: la clave «editor» y su manual
+assert.match(llamadas[2].prompt, /editor \(las operaciones del editor sobre textos/)
+assert.match(llamadas[2].prompt, /todo-el-editor/) // la sección «Todo el editor» de RECETA.md llega a quien escribe «editor»
+assert.match(llamadas[0].prompt, /EL EDITOR LO SABE TODO/) // el director conoce todo lo que se puede pedir
 assert.doesNotMatch(llamadas[2].prompt, /\nmus\n/)
 assert.match(llamadas[5].prompt, /el título se corta/)
 assert.match(llamadas[2].ordenFinal('claude --allowedTools "A B" --x'), /--allowedTools "Bash Read Write Edit Glob Grep"/)
@@ -96,6 +100,10 @@ console.log('reparto: director → especialistas → revisor → un solo especia
   assert.match(textos.prompt, /letra gruesa amarilla/)
   assert.doesNotMatch(textos.prompt, /corta en el golpe/)
   assert.match(llam.at(-1).prompt, /--referencia entrada\/ref\.mp4/)
+  // El revisor compara toma por toma con números y el analista traduce a operaciones del editor.
+  assert.match(llam.at(-1).prompt, /kit\.py comparar salida\/<tu video> entrada\/ref\.mp4/)
+  assert.match(llam[0].prompt, /EDITOR\.md/)
+  assert.match(llam[0].prompt, /curva_zoom/)
   console.log('referencia: analista → director → cada uno su parte → el revisor compara ✓')
 }
 
@@ -104,3 +112,13 @@ entregado = false
 await assert.rejects(hacerConEquipo({ trabajo, base: 'claude -p', pedido: 'P', modeloFijo: true, onLinea: () => {}, lanzar: async (p) => { if (/Eres el DIRECTOR/.test(p.prompt)) writeFileSync(join(trabajo, 'equipo', 'direccion.json'), JSON.stringify({ idea: 'x', encargos: { escenas: 'e' } })); return { respuesta: '' } }, entregaLista: () => false }), /entrega/)
 rmSync(trabajo, { recursive: true, force: true })
 console.log('sin entrega: falla para volver al agente único ✓')
+
+// El manual del editor del kit (kit/EDITOR.md) sale del manual de operaciones: si cambia, hay que volver a generarlo.
+{
+  const { manualEditor } = await import('./generar-manual-editor.mjs')
+  const actual = readFileSync(new URL('../python/kit/EDITOR.md', import.meta.url), 'utf8')
+  assert.equal(actual, manualEditor(), 'python/kit/EDITOR.md está viejo: node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs scripts/generar-manual-editor.mjs')
+  assert.match(actual, /clave_texto/)
+  assert.match(actual, /"desenfoque"/)
+  console.log('manual del editor (EDITOR.md) al día ✓')
+}

@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../shared/chat'
 import { duracionTimeline, frasesSubtitulos, type Timeline } from '../shared/timeline'
 import type { MedioProyecto, Project } from '../shared/types'
 import { ejecutar } from './crear'
@@ -37,6 +38,10 @@ export type ResultadoArmar =
       fijos: number
       /** Lo que salió distinto de lo pedido (los subtítulos que no se pudieron animar). */
       avisos?: string[]
+      /** Las operaciones de `editor` de la receta: cuántas se aplicaron y las que el editor no pudo. */
+      editor?: { aplicadas: number; fallos: string[] }
+      /** La timeline armada, en la numeración que usan las operaciones de `editor` (clips, textos, capas, sonidos). */
+      inventario?: string
     }
   | { ok: false; error: string }
 
@@ -180,6 +185,23 @@ export async function armarConEditor(
   }
   let timeline: Timeline = armado.timeline
   const avisos: string[] = []
+  // Todo lo que sabe el editor: la receta puede traer `editor`, una lista de operaciones del editor (las mismas del chat y del
+  // MCP: claves de posición y tamaño con curva, animaciones de texto, zoom, color, rampas, transiciones…) que se aplican
+  // sobre lo armado antes de exportar. El inventario dice la numeración (clip 3, texto 2, capa 5) para escribirlas.
+  let editor: { aplicadas: number; fallos: string[] } | undefined
+  if (Array.isArray(receta.editor) && receta.editor.length) {
+    const ops = validarOperaciones(receta.editor)
+    const descartadas = receta.editor.length - ops.length
+    const mediosDur: Record<string, number> = Object.fromEntries((armado.medios ?? []).map((m) => [m.id, m.duracion]))
+    const r = aplicarOperaciones(timeline, ops, { duracionFuente: duracion, medios: mediosDur })
+    timeline = r.timeline
+    editor = {
+      aplicadas: r.cambios.length,
+      fallos: [...(descartadas > 0 ? [`${descartadas} operación${descartadas === 1 ? '' : 'es'} de «editor» no tienen una forma válida (op o campos que no existen): revisa EDITOR.md.`] : []), ...r.fallos]
+    }
+  }
+  const nombresMedios: Record<string, string> = Object.fromEntries((armado.medios ?? []).map((m) => [m.id, m.nombre]))
+  const inventario = describirTimelineParaAgente(timeline, undefined, duracion, 12_000, nombresMedios, { compacto: true, secciones: ['clips', 'textos', 'capas', 'sonido'] })
   let subtitulos: { ruta: string; huella: string; inicio: number; duracion: number } | null = null
   // Los subtítulos con su pieza de estilo (los del Explicativo de un video 3D) se animan antes, como al exportar.
   if (timeline.subtitulosHF && frasesSubtitulos(timeline).frases.length) {
@@ -212,7 +234,7 @@ export async function armarConEditor(
       if (ff.codigo !== 0 || !existsSync(destino)) return { ok: false, error: `No pude guardar el fotograma del segundo ${t0}.` }
       pruebas.push(destino)
     }
-    return { ok: true, pruebas, editables: armado.editables, fijos: armado.fijos, ...(avisos.length ? { avisos } : {}) }
+    return { ok: true, pruebas, editables: armado.editables, fijos: armado.fijos, ...(avisos.length ? { avisos } : {}), ...(editor ? { editor } : {}), inventario }
   }
   const r = await exportarTimeline(proyecto, timeline, carpeta, { formato: 'original', subtitulos: false, calidad: 'alta' }, (pct, texto) => onProgreso(0.05 + pct * 0.95, texto), temporal)
   if (!r.ok || !r.output) return { ok: false, error: r.error ?? 'El editor no pudo exportar el video.' }
@@ -250,7 +272,7 @@ export async function armarConEditor(
     ...(subtitulosJunto ? { subtitulos: subtitulosJunto } : {})
   }
   writeFileSync(rutaMarcaArmado(salida), JSON.stringify(marca), 'utf8')
-  return { ok: true, salida, editables: armado.editables, fijos: armado.fijos, ...(avisos.length ? { avisos } : {}) }
+  return { ok: true, salida, editables: armado.editables, fijos: armado.fijos, ...(avisos.length ? { avisos } : {}), ...(editor ? { editor } : {}), inventario }
 }
 
 /** Si `ruta` queda dentro de `carpeta` (o es ella). */

@@ -5,7 +5,9 @@ Uso (desde la carpeta de trabajo):
   python kit/kit.py hoja <video> [--n 12] [--salida ruta]     una hoja de fotogramas para revisar
   python kit/kit.py encuadre <foto> [--zoom 1.3 --cx .5 --cy .5] [--ancho 1080 --alto 1920]
                                                               cómo queda una foto a pantalla completa
-  python kit/kit.py armar <receta.json> [--prueba 0.5,3,8]    hace el video (o solo esos fotogramas)
+  python kit/kit.py armar <receta.json> [--prueba 0.5,3,8]    hace el video (o solo esos fotogramas); deja revision/inventario.txt
+                                                             (la numeración de lo armado, para la clave «editor»: ver kit/EDITOR.md)
+  python kit/kit.py comparar <tu-video> <referencia>         tu video contra el original toma por toma, con números
   python kit/kit.py recortar <imagen> [--salida x.png]       quita un fondo liso: un PNG con transparencia para una capa
   python kit/kit.py recortar-persona <video> [--desde s --hasta s] [--salida x.webm]   separa a la persona del fondo de un
                                                              video: un WebM con transparencia para ponerlo encima
@@ -2944,12 +2946,24 @@ def armar(ruta, prueba=None, todo=False, pintar=False, tramos=None):
     os.makedirs(revision, exist_ok=True)
     # Dentro de Recorte, el video lo dibuja su editor: lo que ve el agente es lo que el usuario abre y exporta.
     hecho = None if pintar else _armar_en_recorte(ruta, prueba)
+    if hecho is None and r.get('editor'):
+        print('Aviso: la receta trae «editor», pero esas operaciones solo las aplica el editor de Recorte; el kit las ignora.', file=sys.stderr, flush=True)
     if hecho is not None:
         for m in momentos:
             if isinstance(m, Video):
                 m.cerrar()
         extra = {**({'avisos': avisos} if avisos else {}), 'motor': 'editor de Recorte',
                  **({'tramos_del_kit': hecho['fijos']} if hecho.get('fijos') else {})}
+        # Las operaciones de «editor» de la receta (kit/EDITOR.md) y la numeración de lo armado, para escribirlas.
+        if hecho.get('editor'):
+            extra['editor'] = hecho['editor']
+        if hecho.get('inventario'):
+            try:
+                with open(os.path.join(revision, 'inventario.txt'), 'w', encoding='utf-8', newline='\n') as f:
+                    f.write(hecho['inventario'] + '\n')
+                extra['inventario'] = 'revision/inventario.txt'
+            except OSError:
+                pass
         if prueba:
             print(json.dumps({'pruebas': [os.path.relpath(p, L.base) for p in hecho.get('pruebas') or []], **extra}, ensure_ascii=False))
             return
@@ -3170,6 +3184,71 @@ def analizar_video(video, salida=None):
     r['siguiente'] = (f"Lee {r['carpeta']}/ANALISIS.md y {r['carpeta']}/tomas.md; abre el fotograma de cada toma "
                       '(tomas/toma-NN.jpg) antes de decidir algo de ella: lo que dice «míralo» o «pista» hay que confirmarlo.')
     return r
+
+
+def comparar_tomas(video, referencia, salida=None):
+    """Compara TU video con el original toma por toma, con números (no a ojo): duración, cámara (el zoom total y su forma:
+    golpe o parejo; el paneo), encuadre y texto en cada toma. Corre `analizar` en los dos (el de la referencia se reutiliza
+    si ya se hizo) y deja `revision/comparar-tomas.md` con la tabla y la lista de diferencias. No decide por ti qué importa:
+    dice dónde NO se parecen."""
+    def datos_de(ruta):
+        nombre = re.sub(r'[^\w.-]+', '-', os.path.splitext(os.path.basename(ruta))[0]).strip('-') or 'video'
+        carpeta = os.path.join(_trabajo(), 'analisis', nombre)
+        j = os.path.join(carpeta, 'analisis.json')
+        if not (os.path.isfile(j) and os.path.getmtime(j) >= os.path.getmtime(ruta)):
+            analizar_video(ruta, carpeta)
+        with open(j, encoding='utf-8') as f:
+            return json.load(f)
+    a, b = datos_de(referencia), datos_de(video)
+    ta, tb = a['tomas'], b['tomas']
+    dur_a = ta[-1]['fin'] if ta else 0
+    dur_b = tb[-1]['fin'] if tb else 0
+    esc = dur_b / dur_a if dur_a and dur_b else 1.0
+    filas, difs = [], []
+    for t in tb:
+        mid = (t['inicio'] + t['fin']) / 2
+        r = min(ta, key=lambda x: abs((x['inicio'] + x['fin']) / 2 * esc - mid), default=None)
+        if r is None:
+            continue
+        cr, cv = r['camara'], t['camara']
+        zr, zv = cr.get('zoom') or 1.0, cv.get('zoom') or 1.0
+        fr, fv = cr.get('forma_zoom') or '—', cv.get('forma_zoom') or '—'
+        txr, txv = r.get('texto') or [], t.get('texto') or []
+        n = t['n']
+        fila_dif = []
+        if abs(math.log(max(zv, 1e-3)) - math.log(max(zr, 1e-3))) > 0.05:
+            fila_dif.append(f'zoom x{zv} (original x{zr})')
+        if fr != fv and fr != 'sin zoom' and fv != 'sin zoom':
+            fila_dif.append(f'forma del zoom «{fv}» (original «{fr}»)')
+        elif (fr == 'sin zoom') != (fv == 'sin zoom'):
+            fila_dif.append(f'zoom: «{fv}» (original «{fr}»)')
+        pr, pv = cr.get('paneo') or [0, 0], cv.get('paneo') or [0, 0]
+        if max(abs(pr[0] - pv[0]), abs(pr[1] - pv[1])) > 0.1:
+            fila_dif.append(f'paneo {pv[0]:+.2f},{pv[1]:+.2f} (original {pr[0]:+.2f},{pr[1]:+.2f})')
+        if bool(txr) != bool(txv):
+            fila_dif.append('texto: ' + ('falta' if txr else 'sobra') + ' en esta toma')
+        if abs(r['duracion'] * esc - t['duracion']) > 0.35:
+            fila_dif.append(f"dura {t['duracion']:.1f} s (original {r['duracion'] * esc:.1f} s)")
+        if r['encuadre']['tipo'] != t['encuadre']['tipo']:
+            fila_dif.append(f"encuadre «{t['encuadre']['tipo']}» (original «{r['encuadre']['tipo']}»)")
+        filas.append(f"{n} | {t['inicio']:.2f}–{t['fin']:.2f} ↔ {r['inicio'] * esc:.2f}–{r['fin'] * esc:.2f} | "
+                     f"x{zv} {fv} | x{zr} {fr} | {', '.join(txv) or '—'} | {', '.join(txr) or '—'} | {'; '.join(fila_dif) or 'igual'}")
+        if fila_dif:
+            difs.append({'toma': n, 'diferencias': fila_dif})
+    cab = ['# Tu video contra la referencia, toma por toma', '',
+           f"Tomas: tu video {len(tb)}, referencia {len(ta)}. Cortes por minuto: {b['resumen'].get('cortes_por_minuto')} contra {a['resumen'].get('cortes_por_minuto')}.", '',
+           'toma | tiempo (tuyo ↔ original) | tu cámara | cámara original | tu texto | texto original | diferencias',
+           '---|---|---|---|---|---|---']
+    cola = ['', f'Tomas con diferencias: {len(difs)} de {len(tb)}.', '',
+            'Las diferencias son AVISOS medidos, no órdenes: si el usuario pidió copiar la edición, una diferencia en lo que pidió copiar '
+            'es un fallo a corregir; lo que no pidió copiar no cuenta.']
+    carpeta = salida or os.path.join(_trabajo(), 'revision')
+    os.makedirs(carpeta, exist_ok=True)
+    md = os.path.join(carpeta, 'comparar-tomas.md')
+    with open(md, 'w', encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(cab + filas + cola) + '\n')
+    return {'informe': os.path.relpath(md, _trabajo()).replace(os.sep, '/'), 'tomas': len(tb), 'tomas_referencia': len(ta),
+            'tomas_con_diferencias': len(difs), 'diferencias': difs[:20]}
 
 
 def golpes(ruta, n=16):
@@ -5595,6 +5674,10 @@ def main():
     anz = sub.add_parser('analizar', help='un video toma por toma: cortes, cámara, encuadre, origen, color, texto y ritmo')
     anz.add_argument('video')
     anz.add_argument('--salida', help='por defecto analisis/<nombre del video>/')
+    cmp_ = sub.add_parser('comparar', help='tu video contra la referencia, toma por toma y con números (zoom, cámara, texto, duración)')
+    cmp_.add_argument('video')
+    cmp_.add_argument('referencia')
+    cmp_.add_argument('--salida')
     rv2 = sub.add_parser('revisar')
     rv2.add_argument('video')
     rv2.add_argument('--referencia', help='el video de referencia, para comparar ritmo y estilo')
@@ -5719,6 +5802,8 @@ def main():
         print(json.dumps(rotoscopia(x.video, x.caja, x.salida, x.desde, x.hasta, x.tolerante, x.caja_archivo), ensure_ascii=False))
     elif x.orden == 'analizar':
         print(json.dumps(analizar_video(x.video, x.salida), ensure_ascii=False, default=float))
+    elif x.orden == 'comparar':
+        print(json.dumps(comparar_tomas(x.video, x.referencia, x.salida), ensure_ascii=False, default=float))
     elif x.orden == 'golpes':
         golpes(x.archivo, x.n)
     elif x.orden == 'hoja':

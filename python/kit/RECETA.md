@@ -34,6 +34,22 @@ y lo cuenta en `tramos_del_kit`. Si Recorte no responde, el kit pinta el video e
 }
 ```
 
+## Todo el editor: la clave `editor` (léela: es lo que más cambia lo que puedes hacer)
+Esta receta tiene las piezas más comunes, pero el editor de Recorte sabe mucho más: claves de posición, tamaño, giro y
+opacidad con curva, animaciones de entrada y salida de los textos (de borroso a nítido, palabra a palabra…), zoom y cámara
+por clip, rampas, color, transiciones, filtros, capas de ajuste… TODO eso lo puedes pedir desde aquí con `"editor": [ … ]`,
+una lista de operaciones del editor que `armar` aplica sobre lo armado. El manual completo con cada operación y sus campos
+está en `kit/EDITOR.md`; la numeración de lo armado (clip 3, texto 2, capa 5), en `revision/inventario.txt` después de
+cada `armar`. Si lo que necesitas no está ni en la receta ni en el editor, créalo (código, FFmpeg) como pieza propia que el
+usuario pueda editar, y dilo en tu nota; no lo cambies por algo más simple.
+```json
+"editor": [
+  {"op": "clave_texto", "texto_n": 2, "parametro": "tamano", "en": 0, "valor": 1.0},
+  {"op": "clave_texto", "texto_n": 2, "parametro": "tamano", "en": 1.2, "valor": 1.5, "curva": "frena"},
+  {"op": "cambiar_texto", "texto_n": 1, "animacion": "desenfoque"}
+]
+```
+
 ## Las piezas (`tipo`)
 - **foto**: a pantalla completa, con acercamiento lento (`"acercar": false` lo quita). `encuadre`: `zoom` (1 = cubre
   justo; 1.3 = más cerca), `cx`/`cy` (0–1, el punto de la foto que queda al centro). `rotulo` arriba (o
@@ -270,6 +286,9 @@ que cada toma se ve en 3D. Elige la toma por lo que cuenta la frase:
   `revisar-referencia.jpg` (tu video a la izquierda y la referencia a la derecha, en las mismas posiciones) y
   `revisar.md` (cortes por segundo frente a la referencia, plano más largo, tramos casi vacíos, destellos y la lista de
   lo que hay que mirar). Úsalo antes de entregar.
+- `python kit/kit.py comparar salida/x.mp4 entrada/ref.mp4` → tu video contra el original TOMA POR TOMA, con números: cómo
+  se mueve la cámara en cada una (cuánto zoom y si es un golpe o parejo), el paneo, el texto, el encuadre y la duración, y
+  la lista de dónde NO se parecen (`revision/comparar-tomas.md`). Úsalo siempre que la tarea sea copiar o rehacer un video.
 - `python kit/kit.py donde "la bandera"` → las piezas de la receta que nombra el usuario, con sus segundos y su cuadro
   del último render en `revision/donde-N.jpg`. Úsalo en cada cambio para ubicar de qué habla.
 - Lo que sigue (render en paralelo y quirúrgico) vale cuando el kit pinta el video él mismo (Recorte no responde).
