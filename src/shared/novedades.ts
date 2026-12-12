@@ -42,6 +42,44 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.8.9',
+    fecha: '2026-12-12',
+    resumen: 'El Modo equipo domina toda la edición, y Nano Banana 3 llega a todo el estudio de imagen.',
+    portada: {
+      etiqueta: 'Nuevo en Recorte',
+      titulo: 'Un equipo que sabe de edición, e imágenes con Nano Banana 3',
+      texto: 'El Modo equipo, en Beta, ahora conoce todo el editor: un director reparte el video entre guion y voz, escenas, textos y sonido, y un revisor lo compara toma por toma con números antes de entregártelo. Y con Nano Banana 3 editas, recortas, separas en capas y sacas planos de cámara de tus imágenes.',
+      estilos: [],
+      piezas: [
+        { icono: 'users', texto: 'Director' },
+        { icono: 'film', texto: 'Escenas' },
+        { icono: 'type', texto: 'Textos' },
+        { icono: 'music', texto: 'Sonido' },
+        { icono: 'sparkles', texto: 'Nano Banana 3' },
+        { icono: 'check', texto: 'Revisor' }
+      ],
+      boton: 'Ir a Ajustes y activarlo',
+      destino: 'agentes'
+    },
+    novedades: [
+      {
+        icono: 'users',
+        titulo: 'Un equipo que domina toda la edición',
+        texto: 'El director y los especialistas conocen todo el editor (textos y sus animaciones, zoom con curvas, color, capas, sonido, rampas) y lo que sale queda editable en el editor, igual que el video entregado.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Un revisor que mide',
+        texto: 'Si copias un video, el revisor compara toma por toma con números (zoom, paneo, textos, duración) y devuelve lo que no coincide.'
+      },
+      {
+        icono: 'image',
+        titulo: 'Más herramientas para las escenas',
+        texto: 'Otros planos de una misma imagen, cambiar solo una parte de una imagen, animarla con movimiento de cámara y aplicar un efecto a un video que ya existe.'
+      }
+    ]
+  },
+  {
     version: '0.8.8',
     fecha: '2026-12-12',
     resumen: 'El Modo equipo sabe más de edición y trae más herramientas.',
