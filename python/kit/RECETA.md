@@ -34,6 +34,22 @@ y lo cuenta en `tramos_del_kit`. Si Recorte no responde, el kit pinta el video e
 }
 ```
 
+## Todo el editor: la clave `editor` (léela: es lo que más cambia lo que puedes hacer)
+Esta receta tiene las piezas más comunes, pero el editor de Recorte sabe mucho más: claves de posición, tamaño, giro y
+opacidad con curva, animaciones de entrada y salida de los textos (de borroso a nítido, palabra a palabra…), zoom y cámara
+por clip, rampas, color, transiciones, filtros, capas de ajuste… TODO eso lo puedes pedir desde aquí con `"editor": [ … ]`,
+una lista de operaciones del editor que `armar` aplica sobre lo armado. El manual completo con cada operación y sus campos
+está en `kit/EDITOR.md`; la numeración de lo armado (clip 3, texto 2, capa 5), en `revision/inventario.txt` después de
+cada `armar`. Si lo que necesitas no está ni en la receta ni en el editor, créalo (código, FFmpeg) como pieza propia que el
+usuario pueda editar, y dilo en tu nota; no lo cambies por algo más simple.
+```json
+"editor": [
+  {"op": "clave_texto", "texto_n": 2, "parametro": "tamano", "en": 0, "valor": 1.0},
+  {"op": "clave_texto", "texto_n": 2, "parametro": "tamano", "en": 1.2, "valor": 1.5, "curva": "frena"},
+  {"op": "cambiar_texto", "texto_n": 1, "animacion": "desenfoque"}
+]
+```
+
 ## Las piezas (`tipo`)
 - **foto**: a pantalla completa, con acercamiento lento (`"acercar": false` lo quita). `encuadre`: `zoom` (1 = cubre
   justo; 1.3 = más cerca), `cx`/`cy` (0–1, el punto de la foto que queda al centro). `rotulo` arriba (o
@@ -270,6 +286,9 @@ que cada toma se ve en 3D. Elige la toma por lo que cuenta la frase:
   `revisar-referencia.jpg` (tu video a la izquierda y la referencia a la derecha, en las mismas posiciones) y
   `revisar.md` (cortes por segundo frente a la referencia, plano más largo, tramos casi vacíos, destellos y la lista de
   lo que hay que mirar). Úsalo antes de entregar.
+- `python kit/kit.py comparar salida/x.mp4 entrada/ref.mp4` → tu video contra el original TOMA POR TOMA, con números: cómo
+  se mueve la cámara en cada una (cuánto zoom y si es un golpe o parejo), el paneo, el texto, el encuadre y la duración, y
+  la lista de dónde NO se parecen (`revision/comparar-tomas.md`). Úsalo siempre que la tarea sea copiar o rehacer un video.
 - `python kit/kit.py donde "la bandera"` → las piezas de la receta que nombra el usuario, con sus segundos y su cuadro
   del último render en `revision/donde-N.jpg`. Úsalo en cada cambio para ubicar de qué habla.
 - Lo que sigue (render en paralelo y quirúrgico) vale cuando el kit pinta el video él mismo (Recorte no responde).
@@ -312,6 +331,19 @@ Recorte genera la narración con la voz que eligió el usuario; tú solo escribe
 ## Imágenes y clips generados
 Si el usuario eligió generar imágenes o clips (lo dice AGENTS.md), Recorte los hace con SUS cuentas (Google Flow o ChatGPT):
 - `python kit/kit.py imagen "descripción" [--ref entrada/01-foto.jpg]` → `{"archivo": "medios/img-….png"}` (unos segundos o un minuto).
+- **Tomas** (otros planos de UNA imagen, la misma escena, Nano Banana 3, gratis): `python kit/kit.py tomas medios/img-….png
+  [--planos "cenital, primer, contrapicado"]` → una imagen nueva por plano en `medios/` (sin `--planos`, 4: general, primer
+  plano, contrapicado y detalle; hay también picado, gran-angular, sobre-hombro y lateral, o una descripción libre: «desde la
+  canasta mirando hacia abajo»; hasta 6). Mismas personas, ropa, lugar y luz: solo cambia la cámara. Úsalas para variar el
+  encuadre entre momentos sin cambiar de escena, o como primer cuadro de un clip.
+- **Editar una imagen** (cambiar SOLO lo que pides, Nano Banana 3, gratis): `python kit/kit.py editar-imagen medios/img-….png
+  "ponle un saco azul" [--conservar "el fondo y la pose"]` → una imagen nueva; la original no se toca. Para un cambio puntual
+  (ropa, un objeto, un color), en vez de generar todo otra vez y que cambie la cara.
+- **Cámara y efectos en clips**: `python kit/kit.py clip "ella camina hacia la puerta" --ref medios/img-….png --camara orbita
+  [--velocidad lenta|normal|rapida]` anima ESA imagen con un movimiento de cámara (acercar, alejar, paneo-izquierda,
+  paneo-derecha, subir, bajar, orbita, dron, fija); el prompt dice qué pasa en la escena. `python kit/kit.py clip "cielo de
+  tormenta" --efecto --video medios/clip-….mp4 [--conservar "la cámara y la gente"]` EDITA un video que ya existe con Omni (hasta
+  10 s; gasta créditos por segundo y cuenta como un clip de los que aprobó el usuario).
 - `python kit/kit.py imagen "descripción" --recorte` → la pide sola sobre verde croma y le quita el fondo: además de `archivo`
   devuelve `recorte`, un PNG con transparencia para usarlo como capa (una persona, un avión, una bandera, un cohete). Así se
   arman las escenas por capas con paralaje: fondo como foto y cada pieza recortada encima, entrando y moviéndose.

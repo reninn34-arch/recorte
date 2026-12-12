@@ -5,7 +5,9 @@ Uso (desde la carpeta de trabajo):
   python kit/kit.py hoja <video> [--n 12] [--salida ruta]     una hoja de fotogramas para revisar
   python kit/kit.py encuadre <foto> [--zoom 1.3 --cx .5 --cy .5] [--ancho 1080 --alto 1920]
                                                               cómo queda una foto a pantalla completa
-  python kit/kit.py armar <receta.json> [--prueba 0.5,3,8]    hace el video (o solo esos fotogramas)
+  python kit/kit.py armar <receta.json> [--prueba 0.5,3,8]    hace el video (o solo esos fotogramas); deja revision/inventario.txt
+                                                             (la numeración de lo armado, para la clave «editor»: ver kit/EDITOR.md)
+  python kit/kit.py comparar <tu-video> <referencia>         tu video contra el original toma por toma, con números
   python kit/kit.py recortar <imagen> [--salida x.png]       quita un fondo liso: un PNG con transparencia para una capa
   python kit/kit.py recortar-persona <video> [--desde s --hasta s] [--salida x.webm]   separa a la persona del fondo de un
                                                              video: un WebM con transparencia para ponerlo encima
@@ -14,6 +16,7 @@ La receta está explicada en kit/RECETA.md. Todo sale en una sola pasada: los fo
 NumPy y Pillow y van por tubería a FFmpeg, con la música recortada y su fundido.
 """
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -2944,12 +2947,24 @@ def armar(ruta, prueba=None, todo=False, pintar=False, tramos=None):
     os.makedirs(revision, exist_ok=True)
     # Dentro de Recorte, el video lo dibuja su editor: lo que ve el agente es lo que el usuario abre y exporta.
     hecho = None if pintar else _armar_en_recorte(ruta, prueba)
+    if hecho is None and r.get('editor'):
+        print('Aviso: la receta trae «editor», pero esas operaciones solo las aplica el editor de Recorte; el kit las ignora.', file=sys.stderr, flush=True)
     if hecho is not None:
         for m in momentos:
             if isinstance(m, Video):
                 m.cerrar()
         extra = {**({'avisos': avisos} if avisos else {}), 'motor': 'editor de Recorte',
                  **({'tramos_del_kit': hecho['fijos']} if hecho.get('fijos') else {})}
+        # Las operaciones de «editor» de la receta (kit/EDITOR.md) y la numeración de lo armado, para escribirlas.
+        if hecho.get('editor'):
+            extra['editor'] = hecho['editor']
+        if hecho.get('inventario'):
+            try:
+                with open(os.path.join(revision, 'inventario.txt'), 'w', encoding='utf-8', newline='\n') as f:
+                    f.write(hecho['inventario'] + '\n')
+                extra['inventario'] = 'revision/inventario.txt'
+            except OSError:
+                pass
         if prueba:
             print(json.dumps({'pruebas': [os.path.relpath(p, L.base) for p in hecho.get('pruebas') or []], **extra}, ensure_ascii=False))
             return
@@ -3170,6 +3185,73 @@ def analizar_video(video, salida=None):
     r['siguiente'] = (f"Lee {r['carpeta']}/ANALISIS.md y {r['carpeta']}/tomas.md; abre el fotograma de cada toma "
                       '(tomas/toma-NN.jpg) antes de decidir algo de ella: lo que dice «míralo» o «pista» hay que confirmarlo.')
     return r
+
+
+def comparar_tomas(video, referencia, salida=None):
+    """Compara TU video con el original toma por toma, con números (no a ojo): duración, cámara (el zoom total y su forma:
+    golpe o parejo; el paneo), encuadre y texto en cada toma. Corre `analizar` en los dos (el de la referencia se reutiliza
+    si ya se hizo) y deja `revision/comparar-tomas.md` con la tabla y la lista de diferencias. No decide por ti qué importa:
+    dice dónde NO se parecen."""
+    def datos_de(ruta):
+        nombre = re.sub(r'[^\w.-]+', '-', os.path.splitext(os.path.basename(ruta))[0]).strip('-') or 'video'
+        # La ruta completa va en el nombre: entrada/final.mp4 y salida/final.mp4 no comparten análisis.
+        nombre += '-' + hashlib.sha1(os.path.abspath(ruta).encode('utf-8')).hexdigest()[:6]
+        carpeta = os.path.join(_trabajo(), 'analisis', nombre)
+        j = os.path.join(carpeta, 'analisis.json')
+        if not (os.path.isfile(j) and os.path.getmtime(j) >= os.path.getmtime(ruta)):
+            analizar_video(ruta, carpeta)
+        with open(j, encoding='utf-8') as f:
+            return json.load(f)
+    a, b = datos_de(referencia), datos_de(video)
+    ta, tb = a['tomas'], b['tomas']
+    dur_a = ta[-1]['fin'] if ta else 0
+    dur_b = tb[-1]['fin'] if tb else 0
+    esc = dur_b / dur_a if dur_a and dur_b else 1.0
+    filas, difs = [], []
+    for t in tb:
+        mid = (t['inicio'] + t['fin']) / 2
+        r = min(ta, key=lambda x: abs((x['inicio'] + x['fin']) / 2 * esc - mid), default=None)
+        if r is None:
+            continue
+        cr, cv = r['camara'], t['camara']
+        zr, zv = cr.get('zoom') or 1.0, cv.get('zoom') or 1.0
+        fr, fv = cr.get('forma_zoom') or '—', cv.get('forma_zoom') or '—'
+        txr, txv = r.get('texto') or [], t.get('texto') or []
+        n = t['n']
+        fila_dif = []
+        if abs(math.log(max(zv, 1e-3)) - math.log(max(zr, 1e-3))) > 0.05:
+            fila_dif.append(f'zoom x{zv} (original x{zr})')
+        if fr != fv and fr != 'sin zoom' and fv != 'sin zoom':
+            fila_dif.append(f'forma del zoom «{fv}» (original «{fr}»)')
+        elif (fr == 'sin zoom') != (fv == 'sin zoom'):
+            fila_dif.append(f'zoom: «{fv}» (original «{fr}»)')
+        pr, pv = cr.get('paneo') or [0, 0], cv.get('paneo') or [0, 0]
+        if max(abs(pr[0] - pv[0]), abs(pr[1] - pv[1])) > 0.1:
+            fila_dif.append(f'paneo {pv[0]:+.2f},{pv[1]:+.2f} (original {pr[0]:+.2f},{pr[1]:+.2f})')
+        if bool(txr) != bool(txv):
+            fila_dif.append('texto: ' + ('falta' if txr else 'sobra') + ' en esta toma')
+        if abs(r['duracion'] - t['duracion']) > 0.35:
+            fila_dif.append(f"dura {t['duracion']:.1f} s (original {r['duracion']:.1f} s)")
+        if r['encuadre']['tipo'] != t['encuadre']['tipo']:
+            fila_dif.append(f"encuadre «{t['encuadre']['tipo']}» (original «{r['encuadre']['tipo']}»)")
+        filas.append(f"{n} | {t['inicio']:.2f}–{t['fin']:.2f} ↔ {r['inicio'] * esc:.2f}–{r['fin'] * esc:.2f} | "
+                     f"x{zv} {fv} | x{zr} {fr} | {', '.join(txv) or '—'} | {', '.join(txr) or '—'} | {'; '.join(fila_dif) or 'igual'}")
+        if fila_dif:
+            difs.append({'toma': n, 'diferencias': fila_dif})
+    cab = ['# Tu video contra la referencia, toma por toma', '',
+           f"Tomas: tu video {len(tb)}, referencia {len(ta)}. Cortes por minuto: {b['resumen'].get('cortes_por_minuto')} contra {a['resumen'].get('cortes_por_minuto')}.", '',
+           'toma | tiempo (tuyo ↔ original) | tu cámara | cámara original | tu texto | texto original | diferencias',
+           '---|---|---|---|---|---|---']
+    cola = ['', f'Tomas con diferencias: {len(difs)} de {len(tb)}.', '',
+            'Las diferencias son AVISOS medidos, no órdenes: si el usuario pidió copiar la edición, una diferencia en lo que pidió copiar '
+            'es un fallo a corregir; lo que no pidió copiar no cuenta.']
+    carpeta = salida or os.path.join(_trabajo(), 'revision')
+    os.makedirs(carpeta, exist_ok=True)
+    md = os.path.join(carpeta, 'comparar-tomas.md')
+    with open(md, 'w', encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(cab + filas + cola) + '\n')
+    return {'informe': os.path.relpath(md, _trabajo()).replace(os.sep, '/'), 'tomas': len(tb), 'tomas_referencia': len(ta),
+            'tomas_con_diferencias': len(difs), 'diferencias': difs[:20]}
 
 
 def golpes(ruta, n=16):
@@ -4380,17 +4462,19 @@ def voz(archivo, espera=900, nueva=False):
                       'nuevas': len(faltan), 'reutilizadas': len(frases) - len(faltan)}, ensure_ascii=False))
 
 
-def _clave_medio(tipo, prompt, referencias, para_recortar):
+def _clave_medio(tipo, prompt, referencias, para_recortar, video=None, exige_ref=False):
     """Lo que identifica un pedido de imagen o clip: mismo texto y mismas referencias = lo mismo (no se genera dos veces)."""
     import hashlib
     firma_refs = []
-    for ref in referencias or []:
+    for ref in list(referencias or []) + ([video] if video else []):
         try:
             st = os.stat(ref)
             firma_refs.append([ref, st.st_size, int(st.st_mtime)])
         except OSError:
             firma_refs.append([ref])
-    return hashlib.sha1(json.dumps([tipo, prompt.strip(), bool(para_recortar), firma_refs], ensure_ascii=False).encode()).hexdigest()[:16]
+    # `exige_ref` solo entra en la clave cuando está activo: un pedido que parte de una imagen no reutiliza uno que no la tuvo.
+    partes = [tipo, prompt.strip(), bool(para_recortar), firma_refs] + ([True] if exige_ref else [])
+    return hashlib.sha1(json.dumps(partes, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
 def _ya_generado(previo, para_recortar):
@@ -4442,7 +4526,7 @@ def medios(archivo, espera=1800, sin_esperar=False):
         if not prompt:
             item['error'] = 'Sin prompt: describe qué generar.'
             continue
-        clave = _clave_medio(tipo, prompt, refs, para_recortar)
+        clave = _clave_medio(tipo, prompt, refs, para_recortar, exige_ref=bool(it.get('exige_ref')))
         item.update(clave=clave, recortar=para_recortar)
         previo = memoria.get(clave)
         if previo and not it.get('nuevo') and _ya_generado(previo, para_recortar):
@@ -4455,7 +4539,8 @@ def medios(archivo, espera=1800, sin_esperar=False):
             if previa is not None and (not previa.get('ok') or it.get('nuevo')):
                 ident = None
         if not ident:
-            ident = _dejar_pedido('medios', {'tipo': tipo, 'prompt': prompt + (PARA_RECORTAR if para_recortar else ''), 'referencias': refs})
+            ident = _dejar_pedido('medios', {'tipo': tipo, 'prompt': prompt + (PARA_RECORTAR if para_recortar else ''), 'referencias': refs,
+                                             **({'exigeReferencia': True} if it.get('exige_ref') else {})})
             pendientes[clave] = ident
         item['ident'] = ident
     _guardar_memoria(ruta_pend, pendientes)
@@ -4492,7 +4577,92 @@ def medios(archivo, espera=1800, sin_esperar=False):
                       'creditos': sum(it.get('creditos') or 0 for it in salida)}, ensure_ascii=False))
 
 
-def medio(tipo, prompt, referencias, espera, para_recortar=False, nuevo=False):
+# Los planos de «tomas», los movimientos de cámara y el pedido de efecto: los mismos de la app (src/shared/tomasimagen.ts y
+# efectos.ts; scripts/prueba-equipo.mjs comprueba que no se separen).
+PLANOS_TOMA = {
+    'general': ('Plano general', 'un plano general abierto, que muestre todo el lugar y a los sujetos pequeños dentro de él'),
+    'primer': ('Primer plano', 'un primer plano del rostro o del sujeto principal, con fondo desenfocado'),
+    'detalle': ('Plano detalle', 'un plano detalle muy cerrado de un objeto o una parte importante de la escena'),
+    'contrapicado': ('Contrapicado', 'un contrapicado marcado: la cámara pegada al suelo, muy por debajo de los sujetos, mirando hacia arriba en un ángulo pronunciado, de modo que se ve el cielo o el techo detrás y los sujetos se ven altos y de abajo hacia arriba'),
+    'picado': ('Picado', 'un picado: cámara alta mirando hacia abajo'),
+    'cenital': ('Cenital', 'una toma cenital verdadera: la cámara en lo alto, exactamente encima de la escena y mirando recto hacia abajo a 90 grados, como un dron; los sujetos se ven desde arriba de sus cabezas y hombros, con el suelo ocupando todo el fondo'),
+    'gran-angular': ('Gran angular', 'una toma con lente gran angular muy cerca del sujeto, con perspectiva exagerada'),
+    'sobre-hombro': ('Sobre el hombro', 'una toma por encima del hombro de uno de los sujetos, mirando lo que él mira'),
+    'lateral': ('Perfil', 'una toma de perfil, con la cámara al costado del sujeto'),
+}
+PLANOS_PREDETERMINADOS = ['general', 'primer', 'contrapicado', 'detalle']
+MOVIMIENTOS_CAMARA = {
+    'acercar': 'The camera slowly pushes in toward the subject',
+    'alejar': 'The camera slowly pulls back to reveal the surroundings',
+    'paneo-izquierda': 'The camera pans smoothly to the left',
+    'paneo-derecha': 'The camera pans smoothly to the right',
+    'subir': 'The camera tilts and rises upward',
+    'bajar': 'The camera tilts and moves downward',
+    'orbita': 'The camera orbits around the subject in a smooth arc',
+    'dron': 'An aerial drone shot: the camera rises and flies forward over the scene',
+    'fija': 'The camera stays completely still on a tripod',
+}
+VELOCIDADES_CAMARA = {'lenta': 'very slow and gentle', 'normal': 'at a natural, steady pace', 'rapida': 'fast and dynamic'}
+
+
+def prompt_camara(movimiento, velocidad='normal', escena=''):
+    """El pedido para animar una imagen con un movimiento de cámara (la imagen va con --ref)."""
+    if movimiento not in MOVIMIENTOS_CAMARA:
+        raise SystemExit(f"Movimiento de cámara desconocido «{movimiento}». Los hay: {', '.join(MOVIMIENTOS_CAMARA)}.")
+    if velocidad not in VELOCIDADES_CAMARA:
+        raise SystemExit(f"Velocidad desconocida «{velocidad}». Las hay: {', '.join(VELOCIDADES_CAMARA)}.")
+    vel = '' if movimiento == 'fija' else f', {VELOCIDADES_CAMARA[velocidad]}'
+    accion = (escena or '').strip()[:600]
+    return ('Animate the reference image into a realistic video, keeping the same subject, composition, colors and lighting. '
+            f'{MOVIMIENTOS_CAMARA[movimiento]}{vel}.' + (f' In the scene: {accion}.' if accion else ' The scene comes alive with subtle natural motion.')
+            + ' No text, no watermarks, no cuts.')
+
+
+def prompt_efecto(cambio, conservar=''):
+    """El pedido para que Omni edite un video que ya existe: qué cambiar, qué conservar y que no toque lo demás."""
+    return (f'Edit this video. Change: {cambio}. Keep: ' +
+            (conservar.strip() or 'everything else exactly as it is: the camera movement, the framing, the timing and the motion of the people')
+            + '. Do not change anything that was not asked for.')
+
+
+def tomas(foto, planos=None, extra='', espera=1800):
+    """«Tomas»: de UNA imagen, Nano Banana 3 saca otros planos de cámara de la MISMA escena (mismas personas, ropa, luz y lugar).
+
+    `planos`: nombres separados por coma (general, primer, detalle, contrapicado, picado, cenital, gran-angular, sobre-hombro,
+    lateral) o una descripción libre («desde la canasta mirando hacia abajo»); sin ellos salen 4. Hasta 6. Cada plano es una
+    imagen nueva en medios/ (gratis, pero tarda): úsalas como primer cuadro de clips, o para variar los encuadres sin cambiar de escena.
+    """
+    clave = lambda t: re.sub(r'\s+', ' ', t.lower().translate(str.maketrans('áéíóúü', 'aeiouu'))).strip()
+    pedidos = []
+    for t in [x.strip()[:400] for x in re.split(r'[,;\n]', planos or '') if x.strip()][:6]:
+        ok = next(((n, d) for i, (n, d) in PLANOS_TOMA.items() if clave(t) in (clave(i), clave(n))), None)
+        pedidos.append(ok or (t, f'una toma con este encuadre: {t}'))
+    if not pedidos:
+        pedidos = [PLANOS_TOMA[i] for i in PLANOS_PREDETERMINADOS]
+    lista = []
+    for nombre, pedido in pedidos:
+        texto = (f'A partir de la primera imagen, haz {pedido}. Es exactamente la misma escena y el mismo momento: las mismas personas con '
+                 'el mismo rostro, la misma ropa, los mismos objetos, el mismo lugar, la misma hora del día y la misma luz y color. Solo cambia '
+                 'la posición y la lente de la cámara, como en una toma real de cine, con calidad fotográfica y sin texto ni marcas.'
+                 + (f' {extra.strip()[:300]}' if extra.strip() else ''))
+        lista.append({'nombre': nombre, 'tipo': 'imagen', 'prompt': texto, 'ref': [foto], 'exige_ref': True})
+    ruta = os.path.join(_trabajo(), 'medios', '.tomas-pedido.json')
+    _guardar_memoria(ruta, lista)
+    medios(ruta, espera=espera)
+
+
+def editar_imagen(foto, cambio, conservar='', espera=900, nuevo=False):
+    """«Editar con IA»: cambia SOLO lo que pides de una imagen (Nano Banana 3) y deja todo lo demás igual: misma gente, mismo
+    encuadre, misma luz. Sale una imagen nueva en medios/; la original no se toca."""
+    if not cambio.strip():
+        raise SystemExit('Di qué cambiar de la imagen.')
+    prompt = (f'Edita la primera imagen: {cambio.strip()}. Conserva ' + (conservar.strip() or 'todo lo demás exactamente igual')
+              + ', con el mismo encuadre, las mismas personas con el mismo rostro, la misma ropa, la misma luz y el mismo lienzo. '
+              'No cambies nada que no se haya pedido; sin texto ni marcas de agua.')
+    medio('imagen', prompt, [foto], espera, nuevo=nuevo, exige_ref=True)
+
+
+def medio(tipo, prompt, referencias, espera, para_recortar=False, nuevo=False, video=None, exige_ref=False):
     """Pide a Recorte una imagen o un clip generado (Google Flow o ChatGPT, con las cuentas del usuario).
 
     Las referencias (fotos de entrada/ o de medios/) hacen que lo generado se parezca a ellas. Devuelve el archivo en medios/.
@@ -4502,7 +4672,7 @@ def medio(tipo, prompt, referencias, espera, para_recortar=False, nuevo=False):
     if not prompt.strip():
         raise SystemExit('Describe qué generar.')
     # Lo mismo pedido otra vez (mismo texto, mismas referencias): se reutiliza lo que ya se generó, sin gastar.
-    clave = _clave_medio(tipo, prompt, referencias, para_recortar)
+    clave = _clave_medio(tipo, prompt, referencias, para_recortar, video, exige_ref)
     ruta_mem, memoria = _memoria(os.path.join('medios', '.generados.json'))
     previo = memoria.get(clave)
     if previo and not nuevo:
@@ -4511,7 +4681,12 @@ def medio(tipo, prompt, referencias, espera, para_recortar=False, nuevo=False):
                               'nota': 'Ya lo habías generado con este mismo pedido: no se volvió a generar ni gastó. Usa --nuevo para otra versión.'},
                              ensure_ascii=False))
             return
-    r = pedir_a_recorte('medios', {'tipo': tipo, 'prompt': prompt + (PARA_RECORTAR if para_recortar else ''), 'referencias': referencias or []},
+    pedido = {'tipo': tipo, 'prompt': prompt + (PARA_RECORTAR if para_recortar else ''), 'referencias': referencias or []}
+    if video:
+        pedido['video'] = video
+    if exige_ref:
+        pedido['exigeReferencia'] = True
+    r = pedir_a_recorte('medios', pedido,
                         espera, 'la imagen' if tipo == 'imagen' else 'el clip', imprimir=not para_recortar)
     if not para_recortar:
         memoria[clave] = {k: v for k, v in r.items() if k not in ('creditos',)}
@@ -5537,6 +5712,23 @@ def main():
         m.add_argument('--recorte', action='store_true',
                        help='sobre verde croma y sin fondo: un PNG (imagen) o un WebM con transparencia (clip) para usar como capa')
         m.add_argument('--nuevo', action='store_true', help='generar otra versión aunque ya exista una con el mismo pedido')
+        if nombre == 'clip':
+            m.add_argument('--camara', choices=list(MOVIMIENTOS_CAMARA),
+                           help='anima la imagen de --ref con este movimiento de cámara (el prompt dice qué pasa en la escena)')
+            m.add_argument('--velocidad', choices=list(VELOCIDADES_CAMARA), default='normal', help='con --camara: lenta, normal o rapida')
+            m.add_argument('--efecto', action='store_true',
+                           help='EDITA un video que ya existe (--video) con Omni: el prompt es lo que hay que cambiar (hasta 10 s; cobra por segundo)')
+            m.add_argument('--video', help='con --efecto: el video a editar (dentro de la carpeta de trabajo)')
+            m.add_argument('--conservar', help='con --efecto: lo que no debe cambiar (por defecto, todo lo demás)')
+    tm = sub.add_parser('tomas', help='otros planos de cámara de UNA imagen, la misma escena (Nano Banana 3, gratis)')
+    tm.add_argument('foto', help='la imagen (entrada/… o medios/…)')
+    tm.add_argument('--planos', help='general, primer, detalle, contrapicado, picado, cenital, gran-angular, sobre-hombro, lateral; o una descripción libre; separados por coma (hasta 6; sin esto, 4)')
+    tm.add_argument('--extra', default='', help='algo más que pedirles a todas')
+    ei = sub.add_parser('editar-imagen', help='cambia solo lo que pides de una imagen y deja todo lo demás igual (Nano Banana 3, gratis)')
+    ei.add_argument('foto', help='la imagen a editar (entrada/… o medios/…)')
+    ei.add_argument('cambio', help='qué cambiar, concreto («ponle un saco azul», «quita el letrero de atrás»)')
+    ei.add_argument('--conservar', default='', help='lo que no debe cambiar (por defecto, todo lo demás)')
+    ei.add_argument('--nuevo', action='store_true', help='otra versión aunque ya exista una con el mismo pedido')
     md = sub.add_parser('medios', help='varias imágenes y clips a la vez (Flow los genera en paralelo)')
     md.add_argument('archivo', help='JSON con la lista: [{"nombre": "escena1", "tipo": "imagen", "prompt": "…", "ref": […], "recorte": false}]')
     md.add_argument('--sin-esperar', action='store_true', help='dejarlos pedidos y seguir; la misma orden sin esto los recoge')
@@ -5595,6 +5787,10 @@ def main():
     anz = sub.add_parser('analizar', help='un video toma por toma: cortes, cámara, encuadre, origen, color, texto y ritmo')
     anz.add_argument('video')
     anz.add_argument('--salida', help='por defecto analisis/<nombre del video>/')
+    cmp_ = sub.add_parser('comparar', help='tu video contra la referencia, toma por toma y con números (zoom, cámara, texto, duración)')
+    cmp_.add_argument('video')
+    cmp_.add_argument('referencia')
+    cmp_.add_argument('--salida')
     rv2 = sub.add_parser('revisar')
     rv2.add_argument('video')
     rv2.add_argument('--referencia', help='el video de referencia, para comparar ritmo y estilo')
@@ -5674,10 +5870,23 @@ def main():
         voz(x.archivo, nueva=x.nueva)
     elif x.orden == 'medios':
         medios(x.archivo, sin_esperar=x.sin_esperar)
+    elif x.orden == 'tomas':
+        tomas(x.foto, x.planos, x.extra)
+    elif x.orden == 'editar-imagen':
+        editar_imagen(x.foto, x.cambio, x.conservar, nuevo=x.nuevo)
     elif x.orden in ('imagen', 'clip'):
+        prompt, refs, video = x.prompt, x.ref, None
+        if x.orden == 'clip' and getattr(x, 'camara', None):
+            if not refs:
+                raise SystemExit('--camara anima una imagen: pásala con --ref (y en el prompt, qué pasa en la escena).')
+            prompt = prompt_camara(x.camara, x.velocidad, x.prompt)
+        elif x.orden == 'clip' and getattr(x, 'efecto', False):
+            if not x.video:
+                raise SystemExit('--efecto edita un video que ya existe: pásalo con --video.')
+            prompt, video = prompt_efecto(x.prompt, x.conservar or ''), x.video
         # Un clip puede tardar varios minutos en Flow.
-        medio(x.orden, x.prompt, x.ref, 900 if x.orden == 'imagen' else 1500, para_recortar=getattr(x, 'recorte', False),
-              nuevo=getattr(x, 'nuevo', False))
+        medio(x.orden, prompt, refs, 900 if x.orden == 'imagen' else 1500, para_recortar=getattr(x, 'recorte', False),
+              nuevo=getattr(x, 'nuevo', False), video=video)
     elif x.orden == 'animar':
         puntos = json.loads(open(x.puntos, encoding='utf-8').read() if os.path.isfile(x.puntos) else x.puntos) if x.puntos else None
         secuencia = json.loads(open(x.secuencia, encoding='utf-8').read() if os.path.isfile(x.secuencia) else x.secuencia) if x.secuencia else None
@@ -5719,6 +5928,8 @@ def main():
         print(json.dumps(rotoscopia(x.video, x.caja, x.salida, x.desde, x.hasta, x.tolerante, x.caja_archivo), ensure_ascii=False))
     elif x.orden == 'analizar':
         print(json.dumps(analizar_video(x.video, x.salida), ensure_ascii=False, default=float))
+    elif x.orden == 'comparar':
+        print(json.dumps(comparar_tomas(x.video, x.referencia, x.salida), ensure_ascii=False, default=float))
     elif x.orden == 'golpes':
         golpes(x.archivo, x.n)
     elif x.orden == 'hoja':

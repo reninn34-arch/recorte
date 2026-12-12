@@ -161,19 +161,23 @@ ${FORMATO_DIRECCION}
 - Cada encargo: de 2 a 5 líneas, lo que ese especialista decide y entrega, con lo que necesita de los otros (por ejemplo, las escenas se ajustan a la duración de cada frase de la voz).
 - Deja el encargo vacío ("") en el rol que no hace falta: «guion» solo si el video va sin voz (si el usuario trajo su narración, «guion» la coloca y la sincroniza, sin generar otra voz); «sonido» si no lleva música ni efectos; «textos» si no lleva rótulos ni subtítulos. «escenas» siempre se llena.
 ${HERRAMIENTAS_DEL_EQUIPO}
+${EL_EDITOR_ENTERO}
 Copia también la idea a \`direccion.md\`. No hagas el video ni lances renders. Termina diciendo en una línea cómo lo ves.`
 }
 
+const EL_EDITOR_ENTERO = `EL EDITOR LO SABE TODO, Y EL EQUIPO TAMBIÉN: sois un equipo de edición y animación profesional, no un montador de fotos con zoom. Los especialistas tienen toda la edición del editor de Recorte (\`kit/EDITOR.md\`, desde la clave \`editor\` de la receta): fotogramas clave de posición, tamaño, giro y opacidad con curva en clips, textos y capas; animaciones de entrada y de salida de los textos (de borroso a nítido, palabra a palabra, letras que se juntan, golpe…); zoom y cámara con la curva que haga falta (un golpe que frena, uno parejo, un paneo); rampas de velocidad; transiciones; color y looks; capas de ajuste; filtros; chroma; sonido fino. Piensa en TODOS los conceptos de edición y animación que el video pide y encárgalos con precisión: qué hace la cámara en cada escena y con qué curva, cómo entra y sale cada texto y si crece con la cámara, qué respira, qué se acelera. Si algo que el video necesita no existe en el kit ni en el editor, el especialista lo CREA (código propio, editable por el usuario); nunca se cambia por algo más simple. Con una referencia que copiar, copiar es ser fiel: cada toma, cada zoom y cada animación de texto con sus números (están en \`equipo/referencia.md\`).
+`
+
 /**
  * Lo que de verdad pueden hacer los especialistas, para que el director pida lo que existe y diga por qué camino.
- * Los especialistas trabajan con el kit de la carpeta; las herramientas de Recorte por MCP (tomas_cinematograficas,
- * animar_con_camara…) no les llegan: lo equivalente es lo de «escenas».
+ * Los especialistas trabajan con el kit de la carpeta; las herramientas de Recorte por MCP no les llegan: lo equivalente
+ * (tomas, editar imagen, cámara, efecto) es de «escenas», con los comandos del kit.
  */
 const HERRAMIENTAS_DEL_EQUIPO = `LO QUE PUEDE HACER CADA ESPECIALISTA (pide solo esto; tú no lo ejecutas, lo encargas con el camino concreto):
 - Escenas y animación: reutilizar lo ya generado en \`medios/\` (clips e imágenes) y montarlo en otro orden o con otros tiempos; pedir una IMAGEN nueva (\`kit.py imagen\`, con \`--ref\` de las fotos del usuario) para otra posición, ángulo o plano de lo mismo; pedir CLIPS a Flow (\`kit.py medios\`: cuestan créditos); dar movimiento de cámara a una foto (zoom, desplazamiento, temblor), capas con profundidad y animar piezas recortadas sin créditos.
 - Textos: rótulos, subtítulos, gráficos editables (\`kit.py grafico\`) y letras.
 - Guion y voz; sonido y música.
-- Las herramientas de Recorte por MCP (por ejemplo «tomas cinematográficas» o «animar con cámara») NO están en el equipo: para otro ángulo o plano pide una imagen nueva con referencia y, si hace falta movimiento, un clip o un movimiento de cámara sobre esa imagen.
+- Lo generativo de Recorte lo tiene el especialista de escenas por el kit (el MCP de Recorte no llega al equipo, pero esto es lo mismo): TOMAS (\`kit.py tomas <imagen> --planos …\`: otros planos de la misma escena con Nano Banana 3), EDITAR UNA IMAGEN (\`kit.py editar-imagen <imagen> "<cambio>"\`: solo lo pedido, lo demás igual), CÁMARA sobre una imagen (\`kit.py clip "<escena>" --ref <imagen> --camara orbita|acercar|alejar|paneo-izquierda|paneo-derecha|subir|bajar|dron|fija\`), EFECTO sobre un video que ya existe (\`kit.py clip "<cambio>" --efecto --video <clip>\`: Omni, cuesta créditos), PIEZAS SIN FONDO (\`--recorte\`) y capas (\`kit.py separar\`).
 - En el encargo de «escenas», di para cada escena por qué camino va: reutilizar, mover la cámara, imagen nueva o clip nuevo. Si un cambio exige un clip nuevo, dilo, y nunca pidas más clips ni gastes más de lo que el usuario aprobó (lo que aprobó manda).
 `
 
@@ -189,12 +193,12 @@ ${ctx.pedido}
 ## Guion y voz
 (cómo habla, ritmo de las frases, si abre con pregunta o gancho hablado)
 ## Escenas y animación
-(duración de las tomas y cómo cambia, gancho de los primeros segundos, cámara por toma, qué entra y cómo, transiciones, color y luz)
+(duración de las tomas y cómo cambia, gancho de los primeros segundos, qué entra y cómo, transiciones, color y luz. LA CÁMARA POR TOMA, CON NÚMEROS: copia de \`analisis/<nombre>/tomas.md\` y de \`analisis.json\` el zoom total de cada toma, su forma (golpe al principio y se frena, o parejo) con la curva \`curva_zoom\`, y el paneo. Mira las tiras y escribe también lo que los números no dicen: qué queda en cuadro al inicio y al final de cada toma, si el movimiento acompaña a un objeto, si los textos crecen o se mueven con la cámara)
 ## Textos y subtítulos
-(dónde van, letra y su parecido en Google Fonts, colores, sombra o caja, animación; cierre con su texto)
+(dónde van, tamaño respecto al cuadro, letra y su parecido en Google Fonts, colores, sombra o caja; LA ANIMACIÓN DE CADA TEXTO TAL COMO LA VES en las tiras de \`tomas/toma-NN-texto-tira.jpg\`: si entra de borroso a nítido, palabra a palabra, subiendo, de golpe…, cuánto dura y si crece, se mueve o se desvanece; cierre con su texto)
 ## Sonido y música
 (tempo, si corta en el golpe, efectos en los cortes)
-No hagas el video. Termina en una línea.`
+Después de cada parte, traduce lo que viste a operaciones del editor cuando existan (lee \`kit/EDITOR.md\`: por ejemplo «texto de borroso a nítido» es la animación «desenfoque», y un zoom con golpe son claves con la curva «frena»), para que el especialista las escriba tal cual. Si algo de la referencia no lo hace ni el kit ni el editor, anótalo como «hay que crearlo». No hagas el video. Termina en una línea.`
 }
 
 function promptEspecialista(ctx: ContextoEquipo, rol: DatosRol, idea: string, encargo: string, extra = '', hayRef = false): string {
@@ -216,7 +220,8 @@ CÓMO TRABAJAS
 - Si \`receta.json\` no existe, créala con lo mínimo (ancho, alto, fps, duracion, salida «salida/final.mp4») y tus claves.
 - NO armes el video final ni lances renders: lo arma el revisor. Para comprobar tu parte puedes sacar fotogramas con \`python kit/kit.py armar receta.json --prueba 1,3,5\`.
 ${rol.id === 'escenas' ? `- OTRO PLANO DE CÁMARA DE UNA IMAGEN (si el usuario permitió generar imágenes): \`python kit/kit.py imagen "<texto>" --ref <la imagen>\` con un texto como este, cambiando solo el plano. Planos que ya conoce Recorte: ${PLANOS_TOMA.map((x) => x.nombre).join(', ')}. Texto de ejemplo: «${pedidoDeToma('un plano cenital', '')}»\n` : ''}- Ya hay trabajo de: ${hechas.length ? hechas.join(', ') : 'nadie todavía'} (mira \`equipo/*.md\` si te sirve).
-- Al terminar escribe \`equipo/${rol.id}.md\` con 2 o 3 líneas: qué dejaste y qué necesita saber el siguiente. Archivos de texto en UTF-8 SIN BOM.
+- TODO EL EDITOR ES TUYO: además de las piezas de la receta puedes usar la clave \`editor\` (operaciones del editor: claves con curva, animaciones de texto, cámara y zoom, rampas…). Mira \`kit/EDITOR.md\` y lee solo los temas que uses; \`revision/inventario.txt\` (lo deja \`armar --prueba\`) te dice la numeración de clips, textos y capas: léela DESPUÉS de tu último cambio a la receta y vuelve a leerla si algo cambió. Si falta algo que el video necesita, créalo (código propio, editable) en vez de cambiarlo por algo más simple, y dilo en tu nota.
+${rol.id === 'escenas' || rol.id === 'textos' ? '- Con una referencia, copiar es ser fiel: usa los números de la referencia (zoom, forma del movimiento, tiempos, tamaño y animación de cada texto) y comprueba con \`python kit/kit.py armar receta.json --prueba …\` que tu parte se ve como ella.\n' : ''}- Al terminar escribe \`equipo/${rol.id}.md\` con 2 o 3 líneas: qué dejaste y qué necesita saber el siguiente. Archivos de texto en UTF-8 SIN BOM.
 - \`AGENTS.md\` es el manual completo; léelo solo si te falta algo. Lo tuyo del kit, aquí:
 
 ${receta || '(lee kit/RECETA.md)'}`
@@ -232,7 +237,8 @@ ${ctx.pedido}
 
 1. Arma el video EN PRIMER PLANO y espera a que acabe: \`python kit/kit.py armar receta.json\`.
 2. Míralo en pequeño: \`revision/hoja-final.jpg\` y, si hace falta, unos pocos fotogramas con \`--prueba\`. Comprueba que se vea lo que se pidió, que la voz y las escenas coincidan, que ningún texto se corte y que el audio suene.
-${referencia ? `2b. Compáralo con la referencia: \`python kit/kit.py revisar salida/<tu video> --referencia ${referencia}\` y abre lo que deja en \`revision/\` (tu video al lado de la referencia, cortes por segundo, tramos vacíos). Mira \`equipo/referencia.md\`: ¿se parece en ritmo, textos, color, transiciones y cierre, con el contenido del usuario? Una diferencia que no pidió el usuario es un fallo.\n` : ''}3. Si algo menor falla (un texto, un tiempo), arréglalo tú en \`receta.json\` y vuelve a armar.
+${referencia ? `2b. Compáralo con la referencia: \`python kit/kit.py revisar salida/<tu video> --referencia ${referencia}\` y abre lo que deja en \`revision/\` (tu video al lado de la referencia, cortes por segundo, tramos vacíos). Mira \`equipo/referencia.md\`: ¿se parece en ritmo, textos, color, transiciones y cierre, con el contenido del usuario? Una diferencia que no pidió el usuario es un fallo.
+2c. COMPÁRALO TOMA POR TOMA, CON NÚMEROS (no a ojo): \`python kit/kit.py comparar salida/<tu video> ${referencia}\` y lee \`revision/comparar-tomas.md\`: la cámara de cada toma (zoom total y su forma: golpe o parejo), el paneo, el texto, el encuadre y la duración, contra los del original. Cada diferencia en lo que el usuario pidió copiar es un fallo: no entregues una copia «parecida». Mira también las tiras de cortes de \`revision/\` para ver las animaciones de los textos y el movimiento. Antes de entregar, di en tu resumen qué tomas siguen distintas y por qué.\n` : ''}3. Si algo falla y es un ajuste (un texto, un tiempo, un zoom, la entrada de un texto), arréglalo tú en \`receta.json\`, con la clave \`editor\` si hace falta (\`kit/EDITOR.md\`; la numeración, en \`revision/inventario.txt\`), y vuelve a armar y a comparar.
 ${segunda ? '4. Ya hubo una vuelta con el especialista: no devuelvas más; deja la mejor versión.' : '4. Si el problema es de fondo y le toca a UN especialista (guion, escenas, textos o sonido), NO entregues: escribe `equipo/devolucion.json` con {"rol": "escenas", "nota": "qué cambiar, concreto"} y termina.'}
 5. Si está bien, entrega: lee en AGENTS.md los pasos 6 y 7 y escribe \`resultado.json\` como dicen. Termina sin dejar procesos abiertos.`
 }

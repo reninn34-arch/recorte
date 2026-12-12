@@ -42,6 +42,28 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.8.8',
+    fecha: '2026-12-12',
+    resumen: 'El Modo equipo sabe más de edición y trae más herramientas.',
+    novedades: [
+      {
+        icono: 'users',
+        titulo: 'Un equipo que domina toda la edición',
+        texto: 'El director y los especialistas conocen todo el editor (textos y sus animaciones, zoom con curvas, color, capas, sonido, rampas) y pueden pedirlo en la receta del video. Lo que sale queda editable en el editor, igual que el video entregado.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Un revisor que mide',
+        texto: 'Si copias un video, el revisor compara toma por toma con números (zoom, paneo, textos, duración) y devuelve lo que no coincide, en vez de dar por bueno algo «parecido».'
+      },
+      {
+        icono: 'image',
+        titulo: 'Más herramientas para las escenas',
+        texto: 'El equipo ahora puede sacar otros planos de una misma imagen (Tomas), cambiar solo una parte de una imagen, animar una imagen con movimiento de cámara y aplicar un efecto a un video que ya existe.'
+      }
+    ]
+  },
+  {
     version: '0.8.7',
     fecha: '2026-12-12',
     resumen: 'Modo equipo (Beta): un director y especialistas hacen tu video, y Nano Banana 3 llega a todo el estudio de imagen.',

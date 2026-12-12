@@ -1,5 +1,5 @@
 import { rutaSonidoPaquete } from './paquetesonidos'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, extname, join, resolve, sep } from 'node:path'
 import {
@@ -154,7 +154,8 @@ export async function proyectoDesdeReceta(
     try {
       const info = await probeVideo(ruta)
       const m: MedioProyecto = {
-        id: `m-${randomUUID().slice(0, 8)}`,
+        // Estable entre armados (de la ruta): una receta con `editor` puede nombrar este medio y seguir valiendo al rearmar.
+        id: `m-${createHash('sha1').update(ruta).digest('hex').slice(0, 8)}`,
         ruta,
         nombre: basename(ruta),
         tipo,

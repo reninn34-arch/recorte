@@ -238,7 +238,7 @@ try {
   if (!readFileSync(join(carpeta, 'trabajo', 'vistazo', 'LEEME.txt'), 'utf8').includes('fotos.jpg')) throw new Error('El LEEME del vistazo no describe las fotos.')
   if (!readFileSync(join(carpeta, 'trabajo', 'AGENTS.md'), 'utf8').includes('Trabaja rápido')) throw new Error('El manual no explica cómo trabajar rápido.')
   // El kit: copiado a la carpeta de trabajo, con las rutas de FFmpeg, y el manual dice que se use primero.
-  for (const n of ['kit.py', 'RECETA.md', 'rutas.json']) if (!existsSync(join(carpeta, 'trabajo', 'kit', n))) throw new Error(`Falta kit/${n} en la carpeta de trabajo.`)
+  for (const n of ['kit.py', 'RECETA.md', 'EDITOR.md', 'rutas.json']) if (!existsSync(join(carpeta, 'trabajo', 'kit', n))) throw new Error(`Falta kit/${n} en la carpeta de trabajo.`)
   if (!readFileSync(join(carpeta, 'trabajo', 'AGENTS.md'), 'utf8').includes('El kit: úsalo primero')) throw new Error('El manual no presenta el kit.')
   console.log('kit: copiado a trabajo/kit y presentado en el manual ✓')
   console.log('vistazo preparado (miniaturas y LEEME) y manual con el método rápido ✓')

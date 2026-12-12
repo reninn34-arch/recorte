@@ -8,12 +8,40 @@ import { frasesSubtitulos, FUENTE_PRINCIPAL, huellaSubtitulos, insertarClip, sub
 import type { MedioProyecto, Project } from '../../shared/types'
 import { guardar } from '../disco'
 import { probeVideo } from '../ffmpeg'
+import { aplicarEditorDeReceta, duracionDeReceta, rutaMarcaArmado } from '../armareditor'
 import { proyectoDesdeReceta } from '../recetaeditor'
 import { textoError } from './agentecreacion'
 import { creaciones, proyectos } from './estado'
 import { ingerir } from './ingesta'
 import { subtitulosListos } from './piezasgraficos'
 import { transcribirProyecto } from './proyectoseditor'
+
+/**
+ * Lo mismo que armó el editor para exportar: la receta como proyecto, con las operaciones de su clave `editor` ya aplicadas, para que
+ * el proyecto editable lleve los mismos cambios que el MP4 entregado (y no vuelva a los valores sin ellas).
+ */
+async function armadoConEditor(rutaReceta: string, trabajo: string, carpetaProyecto: string, duracionMp4: number, rutaMp4: string): ReturnType<typeof proyectoDesdeReceta> {
+  let receta: Record<string, unknown> | null = null
+  try {
+    receta = JSON.parse(readFileSync(rutaReceta, 'utf8').replace(/^\uFEFF/, '')) as Record<string, unknown>
+  } catch {
+    receta = null
+  }
+  // Con operaciones de `editor`, el MP4 puede durar distinto de la receta (una velocidad, un recorte): se arma con lo que dura la
+  // receta ANTES de ellas, para que ningún momento se corte, y las operaciones se aplican después, como al exportar.
+  // Solo si el MP4 salió del editor de Recorte (deja su marca): si lo pintó el kit por su cuenta, sus operaciones no se aplicaron
+  // al video, y aparecerlas al abrir lo dejaría distinto de lo entregado.
+  const tieneEditor = Boolean(receta && Array.isArray(receta.editor) && receta.editor.length && existsSync(rutaMarcaArmado(rutaMp4)))
+  const duracion = receta && tieneEditor ? duracionDeReceta(receta) : duracionMp4
+  const armado = await proyectoDesdeReceta(rutaReceta, trabajo, carpetaProyecto, duracion)
+  if (!armado || !receta || !tieneEditor) return armado
+  try {
+    const r = await aplicarEditorDeReceta(receta, armado.timeline, duracion, armado.medios ?? [], carpetaProyecto)
+    return { ...armado, timeline: r.timeline }
+  } catch {
+    return armado
+  }
+}
 
 /** Una creación entra al editor: su video y su receta, y cada versión nueva en el mismo proyecto. */
 
@@ -69,7 +97,7 @@ const armarLargo = async (c: Creacion, carpetaProyecto: string, soloClips = fals
     let timeline: Timeline | null = null
     if (cap.receta && !soloClips) {
       try {
-        const armado = await proyectoDesdeReceta(join(carpeta, cap.receta), join(carpeta, 'trabajo'), carpetaProyecto, video.duracion)
+        const armado = await armadoConEditor(join(carpeta, cap.receta), join(carpeta, 'trabajo'), carpetaProyecto, video.duracion, join(carpeta, cap.archivo))
         if (armado) {
           const limpio = cap.limpio ? await medioDe(cap.limpio, `Capítulo ${cap.n} (sin textos)`) : null
           medios.push(...armado.medios)
@@ -202,7 +230,7 @@ async function versionNuevaAlEditor(c: Creacion, previo: Project): Promise<Proje
         timeline = largo.timeline
       } else if (receta) {
         try {
-          const armado = await proyectoDesdeReceta(join(carpeta, receta), join(carpeta, 'trabajo'), proyectos.carpeta(previo.id), info.duration)
+          const armado = await armadoConEditor(join(carpeta, receta), join(carpeta, 'trabajo'), proyectos.carpeta(previo.id), info.duration, ruta)
           if (armado) {
             medios.push(...armado.medios)
             // Lo que la receta no puede separar sale del video nuevo (sin textos, si lo hay), no del primero.
@@ -254,7 +282,7 @@ async function ingerirCreacion(c: Creacion): Promise<Project> {
     try {
       const carpeta = creaciones.carpeta(id)
       const p = ingesta.project
-      const armado = await proyectoDesdeReceta(join(carpeta, receta), join(carpeta, 'trabajo'), proyectos.carpeta(p.id), p.source.duration)
+      const armado = await armadoConEditor(join(carpeta, receta), join(carpeta, 'trabajo'), proyectos.carpeta(p.id), p.source.duration, join(carpeta, c.salida))
       if (armado) {
         // Los tramos fijos, de la versión sin textos: así los subtítulos y rótulos no salen dos veces.
         const limpio = await medioLimpio(c)

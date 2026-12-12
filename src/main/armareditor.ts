@@ -1,11 +1,14 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
-import { duracionTimeline, frasesSubtitulos, type Timeline } from '../shared/timeline'
+import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../shared/chat'
+import { duracionesDeMedios, duracionTimeline, frasesSubtitulos, type Timeline } from '../shared/timeline'
 import type { MedioProyecto, Project } from '../shared/types'
 import { ejecutar } from './crear'
 import { exportarTimeline } from './exportar'
 import { resolverBinario } from './binarios'
-import { probeVideo } from './ffmpeg'
+import { duracionMedio, probeVideo } from './ffmpeg'
+import { rutaSonidoPorId } from './sonidosia'
 import { renderizarSubtitulos } from './piezas'
 import { PIEZAS_ENCIMA, proyectoDesdeReceta } from './recetaeditor'
 import { buscarPython } from './transcribir'
@@ -37,6 +40,10 @@ export type ResultadoArmar =
       fijos: number
       /** Lo que salió distinto de lo pedido (los subtítulos que no se pudieron animar). */
       avisos?: string[]
+      /** Las operaciones de `editor` de la receta: cuántas se aplicaron y las que el editor no pudo. */
+      editor?: { aplicadas: number; fallos: string[] }
+      /** La timeline armada, en la numeración que usan las operaciones de `editor` (clips, textos, capas, sonidos). */
+      inventario?: string
     }
   | { ok: false; error: string }
 
@@ -146,9 +153,7 @@ export async function armarConEditor(
   const H = Math.round(num(receta.alto, 1920))
   const fps = Math.round(num(receta.fps, 30))
   // Lo que dura, como en el kit: `duracion` o hasta donde acaba el último momento.
-  const momentos = (Array.isArray(receta.momentos) ? receta.momentos : []) as Record<string, unknown>[]
-  const fin = Math.max(1, ...momentos.map((m) => num(m.hasta, 0)))
-  const duracion = num(receta.duracion, fin)
+  const duracion = duracionDeReceta(receta)
   // El proyecto del editor de este armado, en la carpeta de trabajo (se rehace en cada armado).
   const carpeta = join(pedido.trabajo, '.editor')
   rmSync(carpeta, { recursive: true, force: true })
@@ -180,6 +185,14 @@ export async function armarConEditor(
   }
   let timeline: Timeline = armado.timeline
   const avisos: string[] = []
+  // Todo lo que sabe el editor: la receta puede traer `editor`, una lista de operaciones del editor (las mismas del chat y del
+  // MCP: claves de posición y tamaño con curva, animaciones de texto, zoom, color, rampas, transiciones…) que se aplican
+  // sobre lo armado antes de exportar. El inventario dice la numeración (clip 3, texto 2, capa 5) para escribirlas.
+  const aplicado = await aplicarEditorDeReceta(receta, timeline, duracion, armado.medios ?? [], carpeta)
+  timeline = aplicado.timeline
+  const editor = aplicado.editor
+  const nombresMedios: Record<string, string> = Object.fromEntries((armado.medios ?? []).map((m) => [m.id, m.nombre]))
+  const inventario = describirTimelineParaAgente(timeline, undefined, duracion, 12_000, nombresMedios, { compacto: true, secciones: ['clips', 'textos', 'capas', 'sonido'] })
   let subtitulos: { ruta: string; huella: string; inicio: number; duracion: number } | null = null
   // Los subtítulos con su pieza de estilo (los del Explicativo de un video 3D) se animan antes, como al exportar.
   if (timeline.subtitulosHF && frasesSubtitulos(timeline).frases.length) {
@@ -212,7 +225,7 @@ export async function armarConEditor(
       if (ff.codigo !== 0 || !existsSync(destino)) return { ok: false, error: `No pude guardar el fotograma del segundo ${t0}.` }
       pruebas.push(destino)
     }
-    return { ok: true, pruebas, editables: armado.editables, fijos: armado.fijos, ...(avisos.length ? { avisos } : {}) }
+    return { ok: true, pruebas, editables: armado.editables, fijos: armado.fijos, ...(avisos.length ? { avisos } : {}), ...(editor ? { editor } : {}), inventario }
   }
   const r = await exportarTimeline(proyecto, timeline, carpeta, { formato: 'original', subtitulos: false, calidad: 'alta' }, (pct, texto) => onProgreso(0.05 + pct * 0.95, texto), temporal)
   if (!r.ok || !r.output) return { ok: false, error: r.error ?? 'El editor no pudo exportar el video.' }
@@ -250,7 +263,68 @@ export async function armarConEditor(
     ...(subtitulosJunto ? { subtitulos: subtitulosJunto } : {})
   }
   writeFileSync(rutaMarcaArmado(salida), JSON.stringify(marca), 'utf8')
-  return { ok: true, salida, editables: armado.editables, fijos: armado.fijos, ...(avisos.length ? { avisos } : {}) }
+  return { ok: true, salida, editables: armado.editables, fijos: armado.fijos, ...(avisos.length ? { avisos } : {}), ...(editor ? { editor } : {}), inventario }
+}
+
+/** Lo que dura la receta, como en el kit: `duracion` o hasta donde acaba el último momento (antes de las operaciones de `editor`). */
+export function duracionDeReceta(receta: Record<string, unknown>): number {
+  const momentos = (Array.isArray(receta.momentos) ? receta.momentos : []) as Record<string, unknown>[]
+  return num(receta.duracion, Math.max(1, ...momentos.map((m) => num(m.hasta, 0))))
+}
+
+/**
+ * Aplica la clave `editor` de la receta (si trae) sobre la timeline armada: valida, prepara los sonidos incluidos (copia su audio a
+ * `media/` del proyecto, como hace el chat) y aplica en orden. La usan el armado (para exportar) y la apertura en el editor, así que
+ * el proyecto editable lleva los mismos cambios que el MP4 entregado.
+ */
+export async function aplicarEditorDeReceta(
+  receta: Record<string, unknown>,
+  timeline: Timeline,
+  duracion: number,
+  medios: MedioProyecto[],
+  carpetaProyecto: string
+): Promise<{ timeline: Timeline; editor?: { aplicadas: number; fallos: string[] } }> {
+  if (!Array.isArray(receta.editor) || !receta.editor.length) return { timeline }
+  const ops = validarOperaciones(receta.editor)
+  const descartadas = receta.editor.length - ops.length
+  for (const o of ops) {
+    if (o.op !== 'anadir_sonido' || o.audio) continue
+    const s = rutaSonidoPorId(o.sonido)
+    if (!s) continue
+    try {
+      const media = join(carpetaProyecto, 'media')
+      mkdirSync(media, { recursive: true })
+      const nombre = `sonido-${o.sonido}-${randomUUID().slice(0, 8)}${extname(s.ruta).toLowerCase() || '.wav'}`
+      copyFileSync(s.ruta, join(media, nombre))
+      o.audio = { archivo: `media/${nombre}`, duracion: Math.round((await duracionMedio(join(media, nombre))) * 100) / 100 || 0.5, nombre: s.nombre }
+    } catch {
+      // Sin el audio, la operación falla con su aviso normal.
+    }
+  }
+  // Las imágenes cuentan como «muy largas» (MAX_IMAGEN) y los videos con su duración real.
+  const mediosDur = duracionesDeMedios(medios)
+  // Una operación a la vez: «aplicadas» cuenta operaciones (una sola puede dejar varios mensajes de cambio).
+  let tl = timeline
+  let aplicadas = 0
+  const fallos: string[] = []
+  for (let i = 0; i < ops.length; ) {
+    // Una racha de borrar_tramo va en una sola llamada (todas con los tiempos de la timeline de antes de la racha); el resto, de una en una.
+    let j = i + 1
+    if (ops[i].op === 'borrar_tramo') while (j < ops.length && ops[j].op === 'borrar_tramo') j++
+    const lote = ops.slice(i, j)
+    const r = aplicarOperaciones(tl, lote, { duracionFuente: duracion, medios: mediosDur })
+    tl = r.timeline
+    if (r.cambios.length) aplicadas += lote.length
+    fallos.push(...r.fallos)
+    i = j
+  }
+  return {
+    timeline: tl,
+    editor: {
+      aplicadas,
+      fallos: [...(descartadas > 0 ? [`${descartadas} operación${descartadas === 1 ? '' : 'es'} de «editor» no tienen una forma válida (op o campos que no existen): revisa EDITOR.md.`] : []), ...fallos]
+    }
+  }
 }
 
 /** Si `ruta` queda dentro de `carpeta` (o es ella). */

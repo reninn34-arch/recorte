@@ -59,6 +59,7 @@ const PRUEBAS = [
   'mcp-puerto',
   'adaptadores',
   'equipo',
+  'editor-receta',
   'habilidades',
   'sonidos-ia',
   'paquete-sonidos',
