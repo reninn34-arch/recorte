@@ -3,7 +3,8 @@ import type { EstadoUso } from '../../shared/api'
 import { correr, estadoAgentes } from '../agentes'
 import { resolverBinario } from '../binarios'
 import { estadoFlow, leerSaldosFlow, ultimaLecturaSinSaldo } from '../flow'
-import { preguntarAntigravity } from '../antigravity'
+import { statSync } from 'node:fs'
+import { preguntarAntigravity, rutaTokenAntigravity } from '../antigravity'
 import { antigravityLeido, apuntarAntigravity, apuntarClaudeDeSalida, claudeLeido, claudeVigente, cuentaClaude, estadoUso } from '../uso'
 import { estadoVozGoogle } from '../vozgoogle'
 import { ajustes } from './estado'
@@ -15,10 +16,11 @@ export const usoAhora = async (): Promise<EstadoUso> => {
   const agentes = (await estadoAgentes()).filter((a) => a.instalado && a.conectado).map((a) => a.id)
   // Cambió la cuenta de Claude Code (o nunca se leyó con esta): se lee ya, de fondo; el panel la ve en su siguiente vistazo.
   if (agentes.includes('claude') && !claudeVigente() && Date.now() - ultimoIntentoClaude > 5 * 60_000) leerClaude()
+  const firma = firmaAgy()
   const voz = Boolean(estadoVozGoogle().correo || (await ajustes.claveVoz()))
-  const estado = estadoUso({ agentes, voz, flow: estadoFlow().cuentas.map((c) => ({ correo: c.correo, creditos: c.creditos, leido: c.leido })) })
+  const estado = estadoUso({ agentes, firmaAntigravity: firma, voz, flow: estadoFlow().cuentas.map((c) => ({ correo: c.correo, creditos: c.creditos, leido: c.leido })) })
   // Antigravity: igual, su `/usage` se lee de fondo si nunca se leyó (con 5 min de espera entre intentos).
-  if (agentes.includes('antigravity') && !antigravityLeido() && Date.now() - ultimoIntentoAgy > 5 * 60_000) void leerAntigravity()
+  if (agentes.includes('antigravity') && !antigravityLeido(firma) && Date.now() - ultimoIntentoAgy > 5 * 60_000) void leerAntigravity()
   // Se ve al instante lo último guardado; si algo se está leyendo de fondo, el panel lo indica.
   const leyendo = [...(leyendoClaude ? ['claude'] : []), ...(leyendoAgy ? ['antigravity'] : [])]
   return leyendo.length ? { ...estado, leyendo } : estado
@@ -47,15 +49,25 @@ const leerClaude = (): Promise<void> => {
  * El uso de Antigravity: su comando `/usage` (el «View Usage» de su app) responde por el servidor ACP sin gastar nada del
  * modelo, con la cuota de cada familia de modelos y cuándo se renueva. Arrancar el servidor tarda (~40 s).
  */
-let leyendoAgy: Promise<void> | null = null
+let leyendoAgy: Promise<boolean> | null = null
 let ultimoIntentoAgy = 0
-const leerAntigravity = (): Promise<void> => {
+/** Con qué autorización se leyó: si el usuario autoriza otra cuenta de Google, cambia el archivo del token y la lectura vieja no vale. */
+const firmaAgy = (): string | undefined => {
+  try {
+    return String(statSync(rutaTokenAntigravity()).mtimeMs)
+  } catch {
+    return undefined
+  }
+}
+const leerAntigravity = (): Promise<boolean> => {
   if (!leyendoAgy) {
     const inicio = Date.now()
     ultimoIntentoAgy = inicio
+    const firma = firmaAgy()
     leyendoAgy = preguntarAntigravity('/usage', 3 * 60_000)
-      .then((texto) => void apuntarAntigravity(texto, inicio))
-      .catch(() => {})
+      // Si se autorizó otra cuenta mientras leía, esa lectura es de la anterior: no se guarda.
+      .then((texto) => firmaAgy() === firma && apuntarAntigravity(texto, inicio, firma))
+      .catch(() => false)
       .finally(() => (leyendoAgy = null))
   }
   return leyendoAgy
@@ -63,7 +75,10 @@ const leerAntigravity = (): Promise<void> => {
 /** Vuelve a leer el uso de uno: Claude con una consulta mínima, Flow sus créditos. */
 const usoActualizar = async (id: string): Promise<EstadoUso> => {
   if (id === 'claude') await leerClaude()
-  else if (id === 'antigravity') await leerAntigravity()
+  else if (id === 'antigravity') {
+    // Una actualización pedida a mano que no consigue la cuota avisa en vez de dejar la lectura vieja como nueva.
+    if (!(await leerAntigravity())) throw new Error('No pude leer el uso de Antigravity ahora.')
+  }
   else if (id === 'flow') {
     await leerSaldosFlow()
     // Si esa lectura (la propia o la que ya estaba en curso) no consiguió ningún saldo, se avisa en vez de dejar el viejo como nuevo.
@@ -78,7 +93,7 @@ const leerClaudeSiHaceFalta = () => {
 }
 // Antigravity, igual (su `/usage` no gasta cuota): al abrir y cada hora, solo si está instalado y conectado.
 const leerAntigravitySiHaceFalta = () => {
-  if (Date.now() - antigravityLeido() > 55 * 60_000) void estadoAgentes().then((a) => {
+  if (Date.now() - antigravityLeido(firmaAgy()) > 55 * 60_000) void estadoAgentes().then((a) => {
     if (a.some((x) => x.id === 'antigravity' && x.instalado && x.conectado)) void leerAntigravity()
   })
 }

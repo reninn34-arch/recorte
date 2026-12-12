@@ -19,7 +19,8 @@ interface Datos {
   claude?: { ventanas: VentanaUso[]; leido: number; cuenta?: string }
   /** Hasta cuándo se quedó sin plan cada agente (ms), si lo dijo. */
   /** La última lectura del `/usage` de Antigravity (cuota por familia de modelos). */
-  antigravity?: { ventanas: VentanaUso[]; leido: number }
+  /** `firma`: la autorización con la que se leyó (si se autoriza otra cuenta, la lectura ya no vale). */
+  antigravity?: { ventanas: VentanaUso[]; leido: number; firma?: string }
   agotados: Record<string, { hasta?: number; leido: number }>
   voz?: { dia: string; frases: number; agotadaHasta?: number }
   /** Cuántas veces trabajó cada agente desde Recorte, por día local (los últimos 14): lo único que se sabe de los que no informan su uso. */
@@ -120,16 +121,16 @@ export function deUsoAntigravity(texto: string): VentanaUso[] {
 }
 
 /** Apunta lo que dijo `/usage` de Antigravity (si trae cuota). */
-export function apuntarAntigravity(texto: string, ahora = Date.now()): boolean {
+export function apuntarAntigravity(texto: string, ahora = Date.now(), firma?: string): boolean {
   const ventanas = deUsoAntigravity(texto)
   if (!ventanas.length) return false
-  datos.antigravity = { ventanas, leido: ahora }
+  datos.antigravity = { ventanas, leido: ahora, ...(firma ? { firma } : {}) }
   grabar()
   return true
 }
 
-/** Cuándo se leyó por última vez el uso de Antigravity (ms), o 0. */
-export const antigravityLeido = (): number => datos.antigravity?.leido ?? 0
+/** Cuándo se leyó por última vez el uso de Antigravity con esta autorización (ms), o 0 (nunca, o era de otra cuenta). */
+export const antigravityLeido = (firma?: string): number => (datos.antigravity && datos.antigravity.firma === firma ? datos.antigravity.leido : 0)
 
 const nombreVentanaMin = (min: number) => (min <= 300 ? '5 horas' : min <= 1440 ? 'día' : min <= 10080 ? 'semana' : 'mes')
 
@@ -310,14 +311,14 @@ const NOMBRES: Record<string, string> = { claude: 'Claude Code', codex: 'ChatGPT
  * El uso de todo, para el panel y el MCP. `agentes`: los agentes instalados (sus ids); `flow`: los créditos de cada
  * cuenta de Flow (null si no se han leído); `voz`: si hay cuenta o clave de voz conectada.
  */
-export function estadoUso(op: { agentes: string[]; flow?: { correo: string; creditos: number | null; leido?: number }[]; voz: boolean }, ahora = Date.now()): EstadoUso {
+export function estadoUso(op: { agentes: string[]; firmaAntigravity?: string; flow?: { correo: string; creditos: number | null; leido?: number }[]; voz: boolean }, ahora = Date.now()): EstadoUso {
   const servicios: ServicioUso[] = []
   for (const id of op.agentes) {
     const agotado = datos.agotados[id]
     const aviso = agotado?.hasta && agotado.hasta > ahora ? agotado.hasta : undefined
     // Los que no dicen su uso (Gemini, Kimi, OpenCode, Antigravity) no pueden desmentir el aviso: dura a lo más unas
     // horas, para que subir de plan (o que se renueve antes de lo dicho) no lo deje pegado días.
-    const vigenteSinDatos = id === 'claude' || id === 'codex' || (id === 'antigravity' && Boolean(datos.antigravity)) || !agotado?.leido || ahora - agotado.leido < AVISO_SIN_DATOS_MS
+    const vigenteSinDatos = id === 'claude' || id === 'codex' || (id === 'antigravity' && datos.antigravity?.firma === op.firmaAntigravity) || !agotado?.leido || ahora - agotado.leido < AVISO_SIN_DATOS_MS
     let hasta = vigenteSinDatos ? aviso : undefined
     if (id === 'claude') {
       // Una lectura de otra cuenta (el usuario cambió de cuenta en Claude Code) no vale: se vuelve a leer.
@@ -355,7 +356,7 @@ export function estadoUso(op: { agentes: string[]; flow?: { correo: string; cred
       })
       continue
     }
-    if (id === 'antigravity' && datos.antigravity) {
+    if (id === 'antigravity' && datos.antigravity && datos.antigravity.firma === op.firmaAntigravity) {
       const c = datos.antigravity
       const ventanas = c.ventanas.map((v) => (v.renueva && v.renueva <= ahora ? { ...v, usado: 0, renueva: undefined } : v))
       hasta = agotadoVigente(aviso, agotado?.leido, ventanas, c.leido, ahora)

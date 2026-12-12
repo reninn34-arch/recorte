@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const { iniciarUso, apuntarClaude, apuntarClaudeDeSalida, leerCodex, apuntarVoz, apuntarAgotado, apuntarTurno, deUsoAntigravity, apuntarAntigravity, estadoUso, avisoAntesDeHacer, proximaMedianochePacifico } = await import('../src/main/uso.ts')
+const { iniciarUso, apuntarClaude, apuntarClaudeDeSalida, leerCodex, apuntarVoz, apuntarAgotado, apuntarTurno, deUsoAntigravity, apuntarAntigravity, antigravityLeido, estadoUso, avisoAntesDeHacer, proximaMedianochePacifico } = await import('../src/main/uso.ts')
 const { leerLinea } = await import('../src/main/turnoagente.ts')
 const { textoUso } = await import('../src/main/mcprecorte.ts')
 
@@ -125,10 +125,13 @@ try {
   assert.equal(vAgy[2].nombre, 'Claude y GPT · semana')
   assert.equal(vAgy[2].renueva, undefined)
   assert.equal(apuntarAntigravity('no es el formato', t0), false)
-  assert.equal(apuntarAntigravity(textoAgy, t0 + 10), true)
-  const sAgy = estadoUso({ agentes: ['antigravity'], voz: false }, t0 + 20).servicios[0]
+  assert.equal(apuntarAntigravity(textoAgy, t0 + 10, 'f1'), true)
+  const sAgy = estadoUso({ agentes: ['antigravity'], firmaAntigravity: 'f1', voz: false }, t0 + 20).servicios[0]
   assert.equal(sAgy.ventanas.length, 4)
   assert.equal(sAgy.nivel, 'ok')
+  // Si se autoriza otra cuenta (otra firma), la lectura vieja no se muestra.
+  assert.equal(estadoUso({ agentes: ['antigravity'], firmaAntigravity: 'f2', voz: false }, t0 + 30).servicios[0].ventanas.length, 0)
+  assert.equal(antigravityLeido('f2'), 0)
   console.log('uso de agentes, voz y Flow: se lee, se guarda y avisa antes de hacer ✓')
 } finally {
   rmSync(dir, { recursive: true, force: true })
