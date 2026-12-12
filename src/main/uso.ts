@@ -318,7 +318,7 @@ export function estadoUso(op: { agentes: string[]; firmaAntigravity?: string; fl
     const aviso = agotado?.hasta && agotado.hasta > ahora ? agotado.hasta : undefined
     // Los que no dicen su uso (Gemini, Kimi, OpenCode, Antigravity) no pueden desmentir el aviso: dura a lo más unas
     // horas, para que subir de plan (o que se renueve antes de lo dicho) no lo deje pegado días.
-    const vigenteSinDatos = id === 'claude' || id === 'codex' || (id === 'antigravity' && datos.antigravity?.firma === op.firmaAntigravity) || !agotado?.leido || ahora - agotado.leido < AVISO_SIN_DATOS_MS
+    const vigenteSinDatos = id === 'claude' || id === 'codex' || (id === 'antigravity' && Boolean(datos.antigravity) && datos.antigravity?.firma === op.firmaAntigravity) || !agotado?.leido || ahora - agotado.leido < AVISO_SIN_DATOS_MS
     let hasta = vigenteSinDatos ? aviso : undefined
     if (id === 'claude') {
       // Una lectura de otra cuenta (el usuario cambió de cuenta en Claude Code) no vale: se vuelve a leer.
