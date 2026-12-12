@@ -22,11 +22,13 @@ export interface Portada {
   etiqueta: string
   titulo: string
   texto: string
-  /** Los estilos cuyo video sale en el mosaico (el primero, grande). */
+  /** Los estilos cuyo video sale en el mosaico (el primero, grande). Con `collage`, no se usan. */
   estilos: string[]
+  /** En vez del mosaico de videos, un collage de imágenes (tarjetas inclinadas y objetos) arriba. */
+  collage?: boolean
   boton: string
-  /** Adónde lleva el botón. */
-  destino: 'estilos'
+  /** Adónde lleva el botón: la sección «Estilos» o Ajustes → Agentes. */
+  destino: 'estilos' | 'ajustes-agentes'
 }
 
 export interface VersionNovedades {
@@ -39,6 +41,32 @@ export interface VersionNovedades {
 }
 
 export const NOVEDADES: VersionNovedades[] = [
+  {
+    version: '0.9.0',
+    fecha: '2026-12-12',
+    resumen: 'Nano Banana 3 para tus imágenes y el Modo equipo (Beta): un director con especialistas para tus videos nuevos.',
+    portada: {
+      etiqueta: 'Nuevo en Recorte',
+      titulo: 'Ya está aquí Nano Banana 3',
+      texto: 'Imágenes nuevas, con texto bien escrito, y herramientas nuevas con tu cuenta de Flow. Y llega el Modo equipo, en beta: un director reparte tu video entre especialistas.',
+      estilos: [],
+      collage: true,
+      boton: 'Activar el Modo equipo en Ajustes',
+      destino: 'ajustes-agentes'
+    },
+    novedades: [
+      {
+        icono: 'image',
+        titulo: 'Nano Banana 3',
+        texto: 'El modelo de imágenes nuevo de Google, con tu cuenta de Flow y sin gastar créditos. Elígelo en las opciones al crear un video, en «Editar con IA» y en «Tomas». Dibuja bien el texto dentro de la imagen.'
+      },
+      {
+        icono: 'sparkles',
+        titulo: 'Modo equipo (Beta)',
+        texto: 'Un director reparte el trabajo entre especialistas (guion y voz, escenas, textos, sonido) y un revisor cierra. Está en beta: sirve para videos nuevos con Claude Code, y un cambio o una corrección la hace el agente de siempre. Se activa en Ajustes › Agentes.'
+      }
+    ]
+  },
   {
     version: '0.8.3',
     fecha: '2026-12-11',

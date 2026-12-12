@@ -761,7 +761,20 @@ export default function App() {
       {verGuia ? (
         <GuiaInicio agentes={agentes} tieneMarca={tieneMarca} onAjustes={() => setVista('ajustes')} onCerrar={cerrarGuia} />
       ) : (
-        <Novedades forzar={verNovedades} onCerrar={() => setVerNovedades(false)} onEstilos={() => setVista('estilos')} />
+        <Novedades
+          forzar={verNovedades}
+          onCerrar={() => setVerNovedades(false)}
+          onEstilos={() => setVista('estilos')}
+          onAjustesAgentes={() => {
+            // Ajustes se abre en la última sección vista: la dejamos en «Agentes» antes de abrirlo.
+            try {
+              localStorage.setItem('recorte.ajustes.seccion', 'agentes')
+            } catch {
+              // Sin almacenamiento, se abre donde estuviera.
+            }
+            setVista('ajustes')
+          }}
+        />
       )}
     </>
   )

@@ -2021,7 +2021,16 @@ button { cursor: pointer; }
 .nov-icono { display: grid; place-items: center; width: 30px; height: 30px; margin-bottom: 4px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .nov-pie { display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 16px 30px 22px; border-top: 1px solid var(--line); margin-top: 10px; }
 .nov-boton { display: inline-flex; align-items: center; gap: 6px; padding-left: 18px; padding-right: 14px; }
-@media (max-width: 760px) { .nov-mosaico { grid-template-columns: 1fr 1fr; height: 260px; } .nov-cuadro:nth-child(n + 4) { display: none; } .nov-tarjetas { grid-template-columns: 1fr; } }
+/* El collage de Nano Banana 3 y el Modo equipo: tarjetas inclinadas y objetos que flotan un poco. */
+.nov-mosaico.is-colage { display: block; height: 340px; padding: 0; overflow: hidden; background: radial-gradient(120% 90% at 50% 0%, #1b1f3a 0%, #07080d 62%, #000 100%); }
+.nov-colage { position: absolute; inset: 0; }
+.nov-pieza { position: absolute; height: auto; user-select: none; pointer-events: none; transform: rotate(var(--giro, 0deg)); }
+.nov-pieza.is-tarjeta { aspect-ratio: 3 / 4; object-fit: cover; border-radius: 16px; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55); animation: nov-asoma 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.nov-pieza.is-objeto { z-index: 1; filter: drop-shadow(0 12px 16px rgba(0, 0, 0, 0.5)); animation: nov-flota 6s ease-in-out infinite; animation-delay: var(--retraso, 0s); }
+@keyframes nov-asoma { from { opacity: 0; transform: translateY(26px) rotate(var(--giro, 0deg)) scale(0.96); } to { opacity: 1; transform: rotate(var(--giro, 0deg)); } }
+@keyframes nov-flota { 0%, 100% { transform: translateY(0) rotate(var(--giro, 0deg)); } 50% { transform: translateY(-7px) rotate(calc(var(--giro, 0deg) + 2deg)); } }
+@media (prefers-reduced-motion: reduce) { .nov-pieza { animation: none !important; } }
+@media (max-width: 760px) { .nov-mosaico { grid-template-columns: 1fr 1fr; height: 260px; } .nov-cuadro:nth-child(n + 4) { display: none; } .nov-mosaico.is-colage { height: 250px; } .nov-pieza:nth-child(n + 5):not(.is-objeto) { display: none; } .nov-tarjetas { grid-template-columns: 1fr; } }
 
 /* Ajustes → Herramientas de video: progreso de una descarga */
 .op-fila-texto .herr-progreso { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--muted); }
