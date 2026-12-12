@@ -138,6 +138,8 @@ try {
   assert.deepEqual(vReal.map((v) => v.nombre), ['Gemini · semana', 'Gemini · 5 horas', 'Claude y GPT · semana', 'Claude y GPT · 5 horas'])
   assert.equal(vReal[0].renueva, Date.UTC(2026, 11, 19, 20, 14))
   assert.equal(Math.round(vReal[3].usado * 100), 40)
+  // El formato anterior con viñetas «*» también se entiende.
+  assert.equal(deUsoAntigravity('### Quota Limits\n* Gemini Models: Weekly 20% remaining\n')[0].usado, 0.8)
   assert.equal(apuntarAntigravity('no es el formato', t0), false)
   assert.equal(apuntarAntigravity(textoAgy, t0 + 10, 'f1'), true)
   const sAgy = estadoUso({ agentes: ['antigravity'], firmaAntigravity: 'f1', voz: false }, t0 + 20).servicios[0]

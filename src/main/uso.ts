@@ -114,7 +114,7 @@ export function deUsoAntigravity(texto: string): VentanaUso[] {
   }
   // Formato real del servidor: la familia en una línea y cada plazo en una línea hija («- Weekly Limit Remaining: 100% remaining (resets …)»), con negritas.
   let familiaActual = ''
-  for (const linea of (desde >= 0 ? texto.slice(desde) : texto).replace(/\*/g, '').split(/\r?\n/)) {
+  for (const linea of (desde >= 0 ? texto.slice(desde) : texto).replace(/\*\*/g, '').split(/\r?\n/)) {
     const hija = /^\s*-\s*(weekly|five hour|daily|monthly)\b[^:]*:\s*(\d+(?:\.\d+)?)\s*%\s*remaining(?:\s*\(resets\s+([^)]+)\))?/i.exec(linea)
     if (hija) {
       if (familiaActual) poner(familiaActual, hija[1], Number(hija[2]), hija[3])
