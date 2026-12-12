@@ -26,9 +26,9 @@ function gb(bytes: number): string {
   return `${(bytes / 1024 ** 3).toFixed(bytes > 10 * 1024 ** 3 ? 0 : 1)} GB`
 }
 
-function Seccion({ titulo, extra, children, nota }: { titulo: string; extra?: React.ReactNode; children: React.ReactNode; nota?: React.ReactNode }) {
+function Seccion({ titulo, extra, children, nota, id }: { titulo: string; extra?: React.ReactNode; children: React.ReactNode; nota?: React.ReactNode; id?: string }) {
   return (
-    <section className="op-seccion">
+    <section className="op-seccion" id={id}>
       <div className="op-titulo">
         <h3>{titulo}</h3>
         {extra}
@@ -303,6 +303,47 @@ export function Opciones({
     }
   })
   const [busca, setBusca] = useState('')
+  // Si se llegó desde un aviso (p. ej. Novedades) pidiendo una parte concreta, baja hasta ella y la resalta un momento.
+  // Sirve con Ajustes recién abierto (queda anotado en `recorte.ajustes.ir`) y con Ajustes ya abierto (llega el evento).
+  useEffect(() => {
+    let t: number | undefined
+    const bajarA = (destino: string) => {
+      window.clearInterval(t)
+      let intentos = 0
+      t = window.setInterval(() => {
+        const el = document.getElementById(destino)
+        if (el) {
+          window.clearInterval(t)
+          try { localStorage.removeItem('recorte.ajustes.ir') } catch { /* nada */ }
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          el.classList.add('op-resalta')
+          window.setTimeout(() => el.classList.remove('op-resalta'), 2600)
+        } else if (++intentos > 20) {
+          window.clearInterval(t)
+          try { localStorage.removeItem('recorte.ajustes.ir') } catch { /* nada */ }
+        }
+      }, 100)
+    }
+    let pendiente: string | null = null
+    try {
+      pendiente = localStorage.getItem('recorte.ajustes.ir')
+    } catch {
+      /* sin almacenamiento */
+    }
+    if (pendiente) bajarA(pendiente)
+    const alIr = (e: Event) => {
+      const d = (e as CustomEvent<{ seccion: IdSeccion; destino: string }>).detail
+      if (!d) return
+      setSeccion(d.seccion)
+      setBusca('')
+      bajarA(d.destino)
+    }
+    window.addEventListener('recorte:ajustes-ir', alIr)
+    return () => {
+      window.clearInterval(t)
+      window.removeEventListener('recorte:ajustes-ir', alIr)
+    }
+  }, [])
   const elegir = (id: IdSeccion) => {
     setSeccion(id)
     setBusca('')
@@ -453,6 +494,21 @@ export function Opciones({
           </p>
         </section>
           </>
+        )}
+
+        {ver('agentes', 'modo equipo director especialistas revisor beta') && (
+          <Seccion id="op-modo-equipo" titulo="Modo equipo" nota="Un director reparte el trabajo entre especialistas (guion y voz, escenas, textos, sonido) y un revisor cierra. Solo con Claude Code y videos nuevos; un cambio o un video largo lo hace el agente de siempre. Si falla, sigue el agente de siempre.">
+            <div className="op-fila">
+              <span className="op-icono"><Icon name="sparkles" size={16} /></span>
+              <div className="op-fila-texto">
+                <strong>Modo equipo <span className="ag-beta">Beta</span></strong>
+                <span>Apagado, Recorte trabaja como siempre. Cada paso queda apuntado (tiempo y costo) en la carpeta del video, para comparar.</span>
+              </div>
+              <div className="op-fila-lado">
+                {prefs && <Interruptor etiqueta="Activado" activo={Boolean(prefs.modoEquipo)} onCambiar={(v) => void prefsCambio({ modoEquipo: v })} />}
+              </div>
+            </div>
+          </Seccion>
         )}
 
         {ver('agentes', 'uso cuota plan limite queda') && (

@@ -5,7 +5,7 @@ import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node
 import { COSTO_CLIP, MAX_CLIPS_VEO, VOCES_GEMINI, type Creacion } from '../shared/creacion'
 import { audiosSubidos, clasificarAudio, subtitulosQueFaltan } from './subtitulosreceta'
 import { MODELO_CHATGPT, modelosImagenActuales, modelosVideoVigentes } from '../shared/flow'
-import { estiloPorId } from '../shared/estilos'
+import { estiloPorId, PREFIJO_CATALOGO } from '../shared/estilos'
 import {
   MAX_REGISTRO,
   clipsDelPlan,
@@ -37,6 +37,7 @@ import { traerModelos } from './modelos3d'
 import { seccionDirector } from './directorestilo'
 import { seccionExplicativo } from './explicativo'
 import { seccionCine } from './cine'
+import { apartarSalidaDelEquipo, hacerConEquipo, registrarTurno } from './equipo'
 import { guardarHabilidadNueva, guardarLecciones, prepararHabilidades } from './habilidades'
 
 /**
@@ -51,6 +52,8 @@ export interface ConfigModoAgente {
   activa: boolean
   proveedor: 'api' | 'cli'
   comandoCli: string
+  /** Modo equipo (Beta): director + especialistas + revisor (ver main/equipo.ts). */
+  equipo?: { modeloFijo: boolean }
 }
 
 export const carpetaTrabajo = (carpeta: string): string => join(carpeta, 'trabajo')
@@ -181,6 +184,38 @@ function pasoRevisar(c: Pick<Creacion, 'estilo'>): string {
    - Corrige cada defecto, vuelve a armar y vuelve a revisar lo corregido.
      No entregues con un defecto que viste.
 `
+}
+
+/** «La voz» del manual: la voz que eligió el usuario (o sin voz). También la leen los especialistas del modo equipo. */
+export function reglasVoz(c: Creacion, conKit: boolean): string {
+  return (
+    c.vozElegida && conKit
+      ? `El usuario eligió la voz «${c.vozElegida}». Si el video lleva narración (casi siempre que explica o cuenta algo), la
+genera Recorte con esa voz: escribe \`voz/narracion.txt\` (una frase por línea) y corre \`python kit/kit.py voz voz/narracion.txt\`.
+Te devuelve cada frase con su archivo y su duración: ajusta cada momento a su frase y ponlas en \`"voz"\` de la receta
+(lee «La voz» en \`kit/RECETA.md\`). No uses otra voz ni otro programa de voz. Si el video es solo música e imagen, no hace falta.`
+      : 'El usuario eligió hacer este video SIN voz: no pongas narración ni generes voz por tu cuenta.'
+  )
+}
+
+/** «Imágenes y clips generados» del manual: qué puede generar el agente, con qué y cuánto cuesta. También la leen los especialistas del modo equipo. */
+export function reglasGenerados(c: Creacion, conKit: boolean): string {
+    const m = mediosDisponibles(c.flow)
+    if (!conKit || (!m.imagenes && !m.clips)) {
+      return 'El usuario no eligió generar imágenes ni clips: trabaja con sus archivos y con lo que diseñes con código (fondos, formas, tipografía).'
+    }
+    return [
+      m.imagenes
+        ? `- Imágenes con ${m.imagenes}: \`python kit/kit.py imagen "descripción" [--ref entrada/foto.jpg]\`. Úsalas cuando el video necesite algo que no está en sus archivos (una escena, un objeto, un fondo). Con \`--recorte\` sale sin fondo (un PNG para capas que se mueven: personas, objetos, aviones; mira kit/RECETA.md). Un clip con \`--recorte\` y \`--ref\` de esa imagen da el personaje MOVIÉNDOSE sin fondo (gasta créditos).`
+        : '- Imágenes generadas: NO (el usuario no las eligió).',
+      m.clips
+        ? `- Clips de video con ${m.clips}: \`python kit/kit.py clip "descripción" [--ref …]\`. GASTAN créditos del usuario: solo los de las escenas "clip" del guion gráfico que aprobó (${clipsDelPlan(c.agente?.plan, c.duracion) ? `${clipsDelPlan(c.agente?.plan, c.duracion)} clips` : `${MAX_CLIPS_VEO} como mucho, para los momentos clave`}); en un cambio sobre lo ya hecho, los que el usuario pida en ese cambio (hasta ${maxClipsDe(c.duracion)}), y en el resumen di cuántos fueron y cuánto costaron. Haz antes la imagen de cada escena y pásala con --ref al clip para que todo se vea coherente.`
+        : '- Clips generados: NO (el usuario no los eligió).',
+      m.imagenes || m.clips
+        ? '- Varias a la vez: en cuanto sepas qué escenas hacen falta, pídelas TODAS juntas con `python kit/kit.py medios lista.json --sin-esperar` (una lista JSON: [{"nombre": "escena1", "tipo": "imagen", "prompt": "…", "ref": [], "recorte": false}, …]); Flow las genera en paralelo. Sigue con la voz y la receta mientras tanto y recógelas con la misma orden sin `--sin-esperar`. Pedirlas de una en una esperando cada una hace el video mucho más lento. Las que dependen de otra (un clip con `--ref` de su imagen) van en una segunda tanda.'
+        : '',
+      'Lee «Imágenes y clips generados» en `kit/RECETA.md`. Sin texto escrito dentro de lo generado: los rótulos van en la receta.'
+    ].join('\n')
 }
 
 export async function escribirManual(carpeta: string, c: Creacion, agente?: string): Promise<void> {
@@ -329,34 +364,10 @@ Con croma en H.264 4:2:0, alinea los bordes del croma a píxeles pares (el color
 ${seccionAudioSubido(c, carpeta)}
 
 ## La voz
-${
-    c.vozElegida && conKit
-      ? `El usuario eligió la voz «${c.vozElegida}». Si el video lleva narración (casi siempre que explica o cuenta algo), la
-genera Recorte con esa voz: escribe \`voz/narracion.txt\` (una frase por línea) y corre \`python kit/kit.py voz voz/narracion.txt\`.
-Te devuelve cada frase con su archivo y su duración: ajusta cada momento a su frase y ponlas en \`"voz"\` de la receta
-(lee «La voz» en \`kit/RECETA.md\`). No uses otra voz ni otro programa de voz. Si el video es solo música e imagen, no hace falta.`
-      : 'El usuario eligió hacer este video SIN voz: no pongas narración ni generes voz por tu cuenta.'
-  }
+${reglasVoz(c, conKit)}
 
 ## Imágenes y clips generados
-${(() => {
-    const m = mediosDisponibles(c.flow)
-    if (!conKit || (!m.imagenes && !m.clips)) {
-      return 'El usuario no eligió generar imágenes ni clips: trabaja con sus archivos y con lo que diseñes con código (fondos, formas, tipografía).'
-    }
-    return [
-      m.imagenes
-        ? `- Imágenes con ${m.imagenes}: \`python kit/kit.py imagen "descripción" [--ref entrada/foto.jpg]\`. Úsalas cuando el video necesite algo que no está en sus archivos (una escena, un objeto, un fondo). Con \`--recorte\` sale sin fondo (un PNG para capas que se mueven: personas, objetos, aviones; mira kit/RECETA.md). Un clip con \`--recorte\` y \`--ref\` de esa imagen da el personaje MOVIÉNDOSE sin fondo (gasta créditos).`
-        : '- Imágenes generadas: NO (el usuario no las eligió).',
-      m.clips
-        ? `- Clips de video con ${m.clips}: \`python kit/kit.py clip "descripción" [--ref …]\`. GASTAN créditos del usuario: solo los de las escenas "clip" del guion gráfico que aprobó (${clipsDelPlan(c.agente?.plan, c.duracion) ? `${clipsDelPlan(c.agente?.plan, c.duracion)} clips` : `${MAX_CLIPS_VEO} como mucho, para los momentos clave`}); en un cambio sobre lo ya hecho, los que el usuario pida en ese cambio (hasta ${maxClipsDe(c.duracion)}), y en el resumen di cuántos fueron y cuánto costaron. Haz antes la imagen de cada escena y pásala con --ref al clip para que todo se vea coherente.`
-        : '- Clips generados: NO (el usuario no los eligió).',
-      m.imagenes || m.clips
-        ? '- Varias a la vez: en cuanto sepas qué escenas hacen falta, pídelas TODAS juntas con `python kit/kit.py medios lista.json --sin-esperar` (una lista JSON: [{"nombre": "escena1", "tipo": "imagen", "prompt": "…", "ref": [], "recorte": false}, …]); Flow las genera en paralelo. Sigue con la voz y la receta mientras tanto y recógelas con la misma orden sin `--sin-esperar`. Pedirlas de una en una esperando cada una hace el video mucho más lento. Las que dependen de otra (un clip con `--ref` de su imagen) van en una segunda tanda.'
-        : '',
-      'Lee «Imágenes y clips generados» en `kit/RECETA.md`. Sin texto escrito dentro de lo generado: los rótulos van en la receta.'
-    ].join('\n')
-  })()}
+${reglasGenerados(c, conKit)}
 
 ## Reglas
 - No escribas fuera de esta carpeta, no borres nada de \`entrada/\` y no toques archivos del sistema (leer y consultar,
@@ -539,6 +550,13 @@ ${
  * Lanza al agente en su carpeta (ver `turnoConSesion`). Si se queda sin uso de su plan,
  * lo dice como error o como respuesta corta: en los dos casos sale `LimiteUso`.
  */
+/** ¿Pide copiar la edición de un video y trajo videos? Entonces el analista del equipo busca cuál es la referencia. */
+function pideCopiarEdicion(c: Creacion): boolean {
+  if (!c.adjuntos.some((a) => a.tipo === 'video')) return false
+  const dicho = [c.peticion, ...c.mensajes.filter((m) => m.rol === 'usuario').map((m) => m.texto)].filter(Boolean).join(' ')
+  return /como (este|ese|el de|la de)|igual (que|a|al)|igualito|copia\w*|esta(?:r|s)? (edici|estilo)|estilo (de|del)|referencia|inspir\w+ en/i.test(dicho)
+}
+
 export async function trabajarAgente(
   ...args: Parameters<typeof turnoConSesion>
 ): Promise<TurnoModoAgente> {
@@ -571,23 +589,42 @@ async function turnoConSesion(
   imagenes: string[] = [],
   entregaLista?: () => boolean,
   sesion?: SesionAgente,
-  promptCompleto = prompt
+  promptCompleto = prompt,
+  opciones: { ordenFinal?: (comando: string) => string; sinMedir?: boolean } = {}
 ): Promise<TurnoModoAgente> {
   const cmd = comandoAgentico(orden)
   if (!cmd) throw new Error('Este agente no sabe trabajar con herramientas en una carpeta.')
   let turno: TurnoModoAgente
   if (cmd.orden.startsWith('antigravity:acp')) {
     const [{ trabajarAntigravity }, { opcionesAntigravity }] = await Promise.all([import('./antigravity'), import('./modelos')])
+    const t0 = Date.now()
+    const medirAntigravity = (ok: boolean) => {
+      if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: 'antigravity', ms: Date.now() - t0, ok })
+    }
     const respuesta = await trabajarAntigravity(promptCompleto, cwd, onLinea, senal, timeoutMs, imagenes, opcionesAntigravity(cmd.orden), entregaLista).catch((e: unknown) => {
+      medirAntigravity(false)
       if (e instanceof Parado) throw e
       throw new Error(falloDeAgente(cmd.orden, e instanceof Error ? e.message : String(e)))
     })
+    medirAntigravity(true)
     apuntarTurno('antigravity')
     turno = { respuesta }
   } else {
     const retomar = cmd.conSesion && sesion?.agente === cmd.agente ? sesion.id : undefined
-    const lanzar = (conSesion?: string) =>
-      turnoAgente({ base: cmd.orden, cwd, prompt: conSesion ? prompt : promptCompleto, sesion: conSesion, onLinea, senal, timeoutMs, entregaLista })
+    const lanzar = async (conSesion?: string) => {
+      const t0 = Date.now()
+      let r
+      try {
+        r = await turnoAgente({ base: cmd.orden, cwd, prompt: conSesion ? prompt : promptCompleto, sesion: conSesion, onLinea, senal, timeoutMs, entregaLista, ...(opciones.ordenFinal ? { ordenFinal: opciones.ordenFinal } : {}) })
+      } catch (e) {
+        // También se apuntan los intentos que fallan o se paran: cuestan tiempo y plan.
+        if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ok: false })
+        throw e
+      }
+      // Para comparar el gasto de hoy con el del modo equipo (el equipo apunta los suyos).
+      if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ok: true })
+      return r
+    }
     let r
     try {
       r = await lanzar(retomar)
@@ -742,6 +779,20 @@ export async function prepararVistazo(c: Creacion, carpeta: string): Promise<str
 /** Lo que ven en el pedido los agentes que reciben imágenes (Antigravity): las hojas del vistazo, no los originales. */
 async function imagenesDeEntrada(c: Creacion, carpeta: string): Promise<string[]> {
   return prepararVistazo(c, carpeta)
+}
+
+/** Los clips que ya generó el agente en esta ronda (medios/clip-*): al retomar, se reutilizan y no se vuelven a cobrar. */
+function clipsPrevios(trabajo: string, desde?: number): string {
+  if (!desde) return ''
+  try {
+    const dir = join(trabajo, 'medios')
+    const hechos = readdirSync(dir).filter((n) => /^clip-.*\.(mp4|webm|mov)$/i.test(n) && statSync(join(dir, n)).mtimeMs >= desde - 2000)
+    return hechos.length
+      ? `\nYA HAY ${hechos.length} CLIPS GENERADOS en medios/ (${hechos.join(', ')}): úsalos en la receta tal cual. No los vuelvas a generar: cada clip nuevo cuesta créditos de Flow.\n`
+      : ''
+  } catch {
+    return ''
+  }
 }
 
 function contexto(c: Creacion): string {
@@ -972,6 +1023,7 @@ export async function pasoHacer(
   const hay = c.agente?.resultado
   // Al seguir tras el límite, lo que dejó desde que empezó la ronda cortada también cuenta.
   const desde = seguir ? (c.agente?.pausa?.desde ?? Date.now()) : Date.now()
+  const previos = clipsPrevios(trabajo, c.agente?.videoDesde)
   const versionAnterior = hay ? hay.archivo.replace(/^salidas\//, '') : ''
   // El chat marca los pasos del plan según estas líneas (`pasoAnunciado`).
   const anunciar = plan?.pasos.length
@@ -989,7 +1041,10 @@ export async function pasoHacer(
 3. Cambia SOLO esas piezas en tus archivos de trabajo (receta.json…) y conserva todo lo demás tal cual. No vuelvas a
    mirar vistazo/ ni entrada/ ni a medir lo que ya mediste (está en notas.md), y no rehagas el plan.
 4. No regeneres lo que no se pide cambiar: imágenes, clips y frases de voz que ya existen se reutilizan (el kit
-   devuelve lo ya generado si pides lo mismo; una frase de voz solo se vuelve a pedir si cambia su texto).
+   devuelve lo ya generado si pides lo mismo; una frase de voz solo se vuelve a pedir si cambia su texto). Pero si el
+   usuario pide algo que NO está generado (otra pieza, otra posición, otro clip, una imagen distinta), eso sí se
+   genera con las herramientas de generación, dentro de lo que él permitió gastar: no lo reemplaces con otras
+   imágenes o animaciones de las que ya tienes. Si te falta algo para hacerlo (créditos, un archivo), dilo en el resumen.
 5. Arma a un archivo NUEVO en salida/ (otro nombre, p. ej. con -v2), para poder comparar con el anterior. Lo arma el
    editor de Recorte con tu receta cambiada: no reprogramas nada, y el usuario abre el proyecto ya con el cambio.
 6. Comprueba cada punto: saca el cuadro de esos segundos ANTES y DESPUÉS, míralos lado a lado y comprueba también que
@@ -1012,7 +1067,7 @@ Al terminar escribe resultado.json como dice el manual y termina (no dejes servi
       : `Lee AGENTS.md (tu manual) y sigue el método completo, del paso 1 al 7. Empieza por notas.md y vistazo/: no repitas lo que ya viste.
 
 ${contexto(c)}
-${plan ? `\nEL PLAN QUE EL USUARIO APROBÓ:\n${plan.entendi}\n${plan.pasos.map((p, i) => `${i + 1}. ${p}`).join('\n')}\n${anunciar}` : ''}${hay ? `\nYA HICISTE UNA VERSIÓN: ${versionAnterior} (lo que dijiste: ${hay.resumen}). Tus archivos de trabajo siguen en esta carpeta: parte de ellos y cambia solo lo que se pide, conservando lo que al usuario le gustó.\n` : ''}${pedido ? `\nLO QUE PIDE AHORA EL USUARIO: ${pedido}\n` : ''}
+${previos}${plan ? `\nEL PLAN QUE EL USUARIO APROBÓ:\n${plan.entendi}\n${plan.pasos.map((p, i) => `${i + 1}. ${p}`).join('\n')}\n${anunciar}` : ''}${hay ? `\nYA HICISTE UNA VERSIÓN: ${versionAnterior} (lo que dijiste: ${hay.resumen}). Tus archivos de trabajo siguen en esta carpeta: parte de ellos y cambia solo lo que se pide, conservando lo que al usuario le gustó.\n` : ''}${pedido ? `\nLO QUE PIDE AHORA EL USUARIO: ${pedido}\n` : ''}
 Cuando termines y lo hayas comprobado mirando los fotogramas, escribe resultado.json como dice el manual y termina (no dejes servidores ni previsualizaciones abiertas).`
   // Retomando la conversación, el agente ya sabe qué vio, qué planeó y qué hizo: solo lo nuevo.
   const corto = esCorreccion && pedido
@@ -1025,6 +1080,46 @@ ${COMO_CAMBIAR}`
       : `El usuario aprobó el plan${pedido ? ` con esto: ${pedido}` : ''}. Ahora hazlo: sigue el método de AGENTS.md del paso 2 al 7 (ya miraste los archivos y apuntaste en notas.md: no lo repitas).${anunciar}
 Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como dice el manual y termina (no dejes servidores ni previsualizaciones abiertas).`
   const entregaLista = () => fecha(resultadoJson) >= desde && archivoEntregado(carpeta, desde) !== null
+  // Modo equipo (Beta): solo un video nuevo con Claude Code; si algo falla, sigue el agente único de siempre.
+  // Los estilos con motor propio (Explicativo 3D, Cine 3D, directores del catálogo) no usan receta.json: siguen con el agente único.
+  const motorPropio = c.estilo === 'explicativo3d' || c.estilo === 'cine3d' || Boolean(c.estilo?.startsWith(PREFIJO_CATALOGO))
+  const antesDelEquipo = Date.now()
+  if (config.equipo && cmd.agente === 'claude' && !motorPropio && !(hay && pedido) && !seguir && !esCorreccion && !esLargo(c.duracion)) {
+    try {
+      const sesionPlan = c.agente?.sesion?.agente === 'claude' ? c.agente.sesion.id : undefined
+      const r = await hacerConEquipo({
+        trabajo,
+        base: cmd.orden,
+        pedido: `${contexto(c)}${previos}`,
+        ...(plan ? { plan: { entendi: plan.entendi, pasos: plan.pasos } } : {}),
+        ...(sesionPlan ? { sesionPlan } : {}),
+        modeloFijo: config.equipo.modeloFijo,
+        buscarReferencia: pideCopiarEdicion(c),
+        reglas: (() => {
+          const conKit = existsSync(join(trabajo, 'kit', 'kit.py'))
+          return {
+            guion: `${reglasVoz(c, conKit)}\n\n${seccionAudioSubido(c, carpeta)}`,
+            escenas: reglasGenerados(c, conKit)
+          }
+        })(),
+        onLinea,
+        entregaLista,
+        lanzar: async (p) => {
+          const t = await trabajarAgente(p.base, trabajo, p.prompt, onLinea, senal, 40 * 60_000, [], entregaLista, p.sesion ? { agente: 'claude', id: p.sesion } : undefined, p.prompt, { ...(p.ordenFinal ? { ordenFinal: p.ordenFinal } : {}), sinMedir: true })
+          return { respuesta: t.respuesta, ...(t.sesion?.costoUsd !== undefined ? { costoUsd: t.sesion.costoUsd } : {}), ...(t.sesion?.contexto ? { contexto: t.sesion.contexto } : {}) }
+        }
+      })
+      // La conversación del plan no sabe lo que hizo el equipo: el próximo cambio empieza otra con sus archivos.
+      if (c.agente) delete c.agente.sesion
+      return { respuesta: r.respuesta }
+    } catch (e) {
+      if (e instanceof Parado || e instanceof LimiteUso) throw e
+      // Lo que dejó el equipo a medias (resultado.json y los videos que el revisor pudo rechazar) no cuenta como entrega del agente único.
+      rmSync(resultadoJson, { force: true })
+      apartarSalidaDelEquipo(trabajo, antesDelEquipo)
+      onLinea(`El equipo no pudo terminar (${e instanceof Error ? e.message.slice(0, 120) : 'error'}): sigue el agente de siempre`)
+    }
+  }
   // Un video largo se hace por capítulos y Recorte los junta (también al corregir una entrega o al seguir tras el límite).
   if (esLargo(c.duracion) && !(hay && pedido)) {
     return pasoHacerLargo(c, carpeta, cmd, plan, anunciar, onLinea, senal, await imagenesDeEntrada(c, carpeta), esCorreccion ? pedido : undefined)
@@ -1167,6 +1262,20 @@ ${cuerpo}`
       if (c.agente) c.agente.sesion = turno.sesion
     }
     ultimo = turno
+    // Un capítulo que no quedó (o quedó vacío) no detiene el video: el mismo agente lo retoma solo, hasta dos veces.
+    for (let intento = 1; intento <= 2 && !(await capituloHecho(ruta)); intento++) {
+      onLinea(`El capítulo ${t.n} no quedó completo: el agente lo retoma solo (intento ${intento} de 2)`)
+      const inicioRetoma = Date.now()
+      const retoma = `El capítulo ${t.n} (capitulos/cap-${String(t.n).padStart(2, '0')}.mp4) no quedó: falta el archivo o dura menos de un segundo.
+Hazlo completo ahora, con lo que ya tengas en capitulos/ y trabajo/. Si el guion no trae este tramo, toma el plan aprobado y reparte lo que falta: no te quedes esperando nada del usuario ni dejes un archivo de relleno. Ve a lo más simple que quede bien y termina el turno con el archivo armado.`
+      const listoRetoma = (): boolean => esArchivo(ruta) && statSync(ruta).size > 1024 && fecha(ruta) >= inicioRetoma - 2000
+      const otro = await trabajarAgente(cmd.orden, trabajo, retoma, onLinea, senal, 40 * 60_000, imagenes, listoRetoma, sesion, `${completo}\n\n${retoma}`)
+      if (otro.sesion) {
+        sesion = otro.sesion
+        if (c.agente) c.agente.sesion = otro.sesion
+      }
+      ultimo = otro
+    }
     if (!(await capituloHecho(ruta))) throw new Error(`El agente no dejó el capítulo ${t.n} (capitulos/cap-${String(t.n).padStart(2, '0')}.mp4). Pulsa «Seguir donde iba» para que lo retome.`)
   }
   onLinea('Recorte junta los capítulos en un solo video')
@@ -1247,7 +1356,14 @@ export function archivoEntregado(
   }
   const salida = join(trabajo, 'salida')
   if (!existsSync(salida)) return null
+  let conservados: string[] = []
+  try {
+    conservados = JSON.parse(readFileSync(join(trabajo, 'equipo', 'conservados.json'), 'utf8')) as string[]
+  } catch {
+    // Sin equipo: nada que excluir.
+  }
   const candidatos = readdirSync(salida)
+    .filter((n) => !conservados.includes(n))
     .map((n) => join(salida, n))
     .filter((r) => valido(r) && fresco(r))
     .map((ruta) => ({ ruta, fecha: fecha(ruta) }))

@@ -2,6 +2,33 @@ import { useEffect, useState } from 'react'
 import { compararVersion, NOVEDADES, novedadesPendientes, type VersionNovedades } from '../../../shared/novedades'
 import type { EstiloCatalogo } from '../../../shared/estilos'
 import { Icon, type IconName } from '../Icons'
+import img_equipo from '../assets/novedades/equipo.png'
+import img_banana1 from '../assets/novedades/banana1.png'
+import img_banana2 from '../assets/novedades/banana2.png'
+import img_claqueta from '../assets/novedades/claqueta.png'
+import img_cursor from '../assets/novedades/cursor.png'
+import img_goma from '../assets/novedades/goma.png'
+import img_tarjeta1 from '../assets/novedades/tarjeta1.png'
+import img_tarjeta2 from '../assets/novedades/tarjeta2.png'
+import img_tarjeta3 from '../assets/novedades/tarjeta3.png'
+import img_tarjeta4 from '../assets/novedades/tarjeta4.png'
+import img_tarjeta5 from '../assets/novedades/tarjeta5.png'
+import img_tarjeta6 from '../assets/novedades/tarjeta6.png'
+
+/** Las piezas del collage de la portada (imágenes hechas con Nano Banana 3), de atrás hacia adelante. */
+const COLLAGE: { clase: string; src: string }[] = [
+  { clase: 'c-tarjeta3', src: img_tarjeta3 },
+  { clase: 'c-tarjeta2', src: img_tarjeta2 },
+  { clase: 'c-tarjeta1', src: img_tarjeta1 },
+  { clase: 'c-tarjeta4', src: img_tarjeta4 },
+  { clase: 'c-tarjeta5', src: img_tarjeta5 },
+  { clase: 'c-tarjeta6', src: img_tarjeta6 },
+  { clase: 'c-goma', src: img_goma },
+  { clase: 'c-cursor', src: img_cursor },
+  { clase: 'c-banana1', src: img_banana1 },
+  { clase: 'c-banana2', src: img_banana2 },
+  { clase: 'c-claqueta', src: img_claqueta },
+]
 
 /**
  * La ventana de «Novedades»: se abre sola una vez cuando Recorte cambió de versión
@@ -9,7 +36,7 @@ import { Icon, type IconName } from '../Icons'
  * Una versión con portada se presenta en grande: los videos de los estilos en un mosaico, sus novedades en tarjetas
  * y un botón para ir a probarlo.
  */
-export function Novedades({ forzar, onCerrar, onEstilos }: { forzar?: boolean; onCerrar?: () => void; onEstilos?: () => void }) {
+export function Novedades({ forzar, onCerrar, onEstilos, onAgentes }: { forzar?: boolean; onCerrar?: () => void; onEstilos?: () => void; onAgentes?: () => void }) {
   const [lista, setLista] = useState<VersionNovedades[]>([])
   const [actual, setActual] = useState<string | null>(null)
   const [catalogo, setCatalogo] = useState<EstiloCatalogo[]>([])
@@ -50,16 +77,23 @@ export function Novedades({ forzar, onCerrar, onEstilos }: { forzar?: boolean; o
     return (
       <div className="novedades-fondo" role="dialog" aria-modal="true" aria-labelledby="novedades-titulo" onMouseDown={(e) => e.target === e.currentTarget && cerrar()}>
         <div className="novedades is-portada" onKeyDown={(e) => e.key === 'Escape' && cerrar()}>
-          <div className="nov-mosaico">
+          <div className={`nov-mosaico ${!videos.length && portada.piezas?.length ? 'is-collage' : ''}`}>
             {videos.map((e, i) => (
               <figure key={e.id} className={`nov-cuadro ${i === 0 ? 'is-grande' : ''}`}>
                 <video src={e.vista} poster={e.poster} muted loop autoPlay playsInline />
                 <figcaption>{e.nombre}</figcaption>
               </figure>
             ))}
-            {!videos.length && <div className="nov-cuadro is-grande is-vacio" />}
+            {!videos.length && !portada.piezas?.length && <div className="nov-cuadro is-grande is-vacio" />}
+            {!videos.length && portada.piezas?.length ? (
+              <div className="nov-collage" aria-hidden="true">
+                {COLLAGE.map((c, i) => (
+                  <img key={c.clase} src={c.src} alt="" className={`nov-img ${c.clase}`} style={{ animationDelay: `${-i * 0.7}s` }} draggable={false} />
+                ))}
+              </div>
+            ) : null}
             <span className="nov-etiqueta">
-              <Icon name="sparkles" size={12} /> {portada.etiqueta} · {conPortada.version}
+              {portada.etiqueta} · {conPortada.version}
             </span>
             <button className="nov-cerrar" aria-label="Cerrar" onClick={cerrar}>
               <Icon name="x" size={14} />
@@ -68,8 +102,26 @@ export function Novedades({ forzar, onCerrar, onEstilos }: { forzar?: boolean; o
           <div className="nov-cuerpo">
             <h2 id="novedades-titulo">{portada.titulo}</h2>
             <p className="nov-texto">{portada.texto}</p>
+            {portada.piezas?.length ? (
+              <div className="nov-equipo">
+                <img src={img_equipo} alt="" className="nov-equipo-img" draggable={false} />
+                <div className="nov-equipo-texto">
+                  <span className="nov-equipo-beta">Modo equipo · Beta</span>
+                  <strong>Un director, especialistas y un revisor hacen tu video</strong>
+                  <div className="nov-equipo-roles">
+                    {portada.piezas.filter((p) => p.icono !== 'sparkles').map((p, i, l) => (
+                      <span key={p.texto} className="nov-rol">
+                        {p.texto}
+                        {i < l.length - 1 && <i aria-hidden="true">›</i>}
+                      </span>
+                    ))}
+                  </div>
+                  <p>Se activa en Ajustes, en Agentes. Con Claude Code y en videos nuevos.</p>
+                </div>
+              </div>
+            ) : null}
             <div className="nov-tarjetas">
-              {conPortada.novedades.map((n) => (
+              {conPortada.novedades.filter((n) => !(portada.piezas?.length && n.titulo.startsWith('Modo equipo'))).map((n) => (
                 <div key={n.titulo} className="nov-tarjeta">
                   <span className="nov-icono">
                     <Icon name={n.icono as IconName} size={16} />
@@ -106,6 +158,7 @@ export function Novedades({ forzar, onCerrar, onEstilos }: { forzar?: boolean; o
               onClick={() => {
                 cerrar()
                 if (portada.destino === 'estilos') onEstilos?.()
+                else if (portada.destino === 'agentes') onAgentes?.()
               }}
             >
               {portada.boton} <Icon name="chevron" size={14} />

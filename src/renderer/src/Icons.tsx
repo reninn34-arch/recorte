@@ -76,6 +76,7 @@ import {
   Minus,
   Wand2,
   Move,
+  Users,
   type LucideIcon
 } from 'lucide-react'
 
@@ -87,6 +88,7 @@ import {
 
 const ICONOS = {
   recortar: Crop,
+  users: Users,
   scissors: Scissors,
   folder: Folder,
   palette: Palette,

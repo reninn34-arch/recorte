@@ -140,6 +140,8 @@ export interface Preferencias {
   novedadesVistas?: string
   /** Crear con IA: tras el plan, empezar sin esperar el «Hazlo» si el agente no tiene preguntas. */
   crearDirecto?: boolean
+  /** Modo equipo (Beta): director + especialistas + revisor (ver shared/equipo.ts). */
+  modoEquipo?: boolean
   /** Equipo lento: el monitor usa copias de 720p de todo lo que pase de ese tamaño (el MP4 sale del original). */
   equipoLento?: boolean
   /** Atajos de teclado cambiados: la tecla de siempre de una acción → la nueva (ver shared/atajos.ts). */
