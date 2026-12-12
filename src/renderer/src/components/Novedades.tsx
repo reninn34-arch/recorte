@@ -2,6 +2,34 @@ import { useEffect, useState } from 'react'
 import { compararVersion, NOVEDADES, novedadesPendientes, type VersionNovedades } from '../../../shared/novedades'
 import type { EstiloCatalogo } from '../../../shared/estilos'
 import { Icon, type IconName } from '../Icons'
+import img_banana1 from '../assets/novedades/banana1.png'
+import img_banana2 from '../assets/novedades/banana2.png'
+import img_claqueta from '../assets/novedades/claqueta.png'
+import img_cursor from '../assets/novedades/cursor.png'
+import img_equipo from '../assets/novedades/equipo.png'
+import img_goma from '../assets/novedades/goma.png'
+import img_tarjeta1 from '../assets/novedades/tarjeta1.png'
+import img_tarjeta2 from '../assets/novedades/tarjeta2.png'
+import img_tarjeta3 from '../assets/novedades/tarjeta3.png'
+import img_tarjeta4 from '../assets/novedades/tarjeta4.png'
+import img_tarjeta5 from '../assets/novedades/tarjeta5.png'
+import img_tarjeta6 from '../assets/novedades/tarjeta6.png'
+
+/** Las piezas del collage de la portada (imágenes hechas con Nano Banana 3), de atrás hacia adelante. */
+const COLLAGE: { clase: string; src: string }[] = [
+  { clase: 'c-tarjeta3', src: img_tarjeta3 },
+  { clase: 'c-tarjeta2', src: img_tarjeta2 },
+  { clase: 'c-tarjeta1', src: img_tarjeta1 },
+  { clase: 'c-tarjeta4', src: img_tarjeta4 },
+  { clase: 'c-tarjeta5', src: img_tarjeta5 },
+  { clase: 'c-tarjeta6', src: img_tarjeta6 },
+  { clase: 'c-goma', src: img_goma },
+  { clase: 'c-cursor', src: img_cursor },
+  { clase: 'c-banana1', src: img_banana1 },
+  { clase: 'c-equipo', src: img_equipo },
+  { clase: 'c-banana2', src: img_banana2 },
+  { clase: 'c-claqueta', src: img_claqueta },
+]
 
 /**
  * La ventana de «Novedades»: se abre sola una vez cuando Recorte cambió de versión
@@ -50,7 +78,7 @@ export function Novedades({ forzar, onCerrar, onEstilos, onAgentes }: { forzar?:
     return (
       <div className="novedades-fondo" role="dialog" aria-modal="true" aria-labelledby="novedades-titulo" onMouseDown={(e) => e.target === e.currentTarget && cerrar()}>
         <div className="novedades is-portada" onKeyDown={(e) => e.key === 'Escape' && cerrar()}>
-          <div className="nov-mosaico">
+          <div className={`nov-mosaico ${!videos.length && portada.piezas?.length ? 'is-collage' : ''}`}>
             {videos.map((e, i) => (
               <figure key={e.id} className={`nov-cuadro ${i === 0 ? 'is-grande' : ''}`}>
                 <video src={e.vista} poster={e.poster} muted loop autoPlay playsInline />
@@ -60,11 +88,8 @@ export function Novedades({ forzar, onCerrar, onEstilos, onAgentes }: { forzar?:
             {!videos.length && !portada.piezas?.length && <div className="nov-cuadro is-grande is-vacio" />}
             {!videos.length && portada.piezas?.length ? (
               <div className="nov-collage" aria-hidden="true">
-                {portada.piezas.map((p, i) => (
-                  <span key={p.texto} className={`nov-pieza nov-pieza-${i + 1}`}>
-                    <Icon name={p.icono as IconName} size={18} />
-                    {p.texto}
-                  </span>
+                {COLLAGE.map((c, i) => (
+                  <img key={c.clase} src={c.src} alt="" className={`nov-img ${c.clase}`} style={{ animationDelay: `${-i * 0.7}s` }} draggable={false} />
                 ))}
               </div>
             ) : null}
