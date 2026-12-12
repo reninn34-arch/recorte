@@ -761,7 +761,7 @@ export default function App() {
       {verGuia ? (
         <GuiaInicio agentes={agentes} tieneMarca={tieneMarca} onAjustes={() => setVista('ajustes')} onCerrar={cerrarGuia} />
       ) : (
-        <Novedades forzar={verNovedades} onCerrar={() => setVerNovedades(false)} onEstilos={() => setVista('estilos')} />
+        <Novedades forzar={verNovedades} onCerrar={() => setVerNovedades(false)} onEstilos={() => setVista('estilos')} onAgentes={() => { try { localStorage.setItem('recorte.ajustes.seccion', 'agentes') } catch { /* sin guardar */ } setVista('ajustes') }} />
       )}
     </>
   )

@@ -9,7 +9,7 @@ import { Icon, type IconName } from '../Icons'
  * Una versión con portada se presenta en grande: los videos de los estilos en un mosaico, sus novedades en tarjetas
  * y un botón para ir a probarlo.
  */
-export function Novedades({ forzar, onCerrar, onEstilos }: { forzar?: boolean; onCerrar?: () => void; onEstilos?: () => void }) {
+export function Novedades({ forzar, onCerrar, onEstilos, onAgentes }: { forzar?: boolean; onCerrar?: () => void; onEstilos?: () => void; onAgentes?: () => void }) {
   const [lista, setLista] = useState<VersionNovedades[]>([])
   const [actual, setActual] = useState<string | null>(null)
   const [catalogo, setCatalogo] = useState<EstiloCatalogo[]>([])
@@ -57,7 +57,17 @@ export function Novedades({ forzar, onCerrar, onEstilos }: { forzar?: boolean; o
                 <figcaption>{e.nombre}</figcaption>
               </figure>
             ))}
-            {!videos.length && <div className="nov-cuadro is-grande is-vacio" />}
+            {!videos.length && !portada.piezas?.length && <div className="nov-cuadro is-grande is-vacio" />}
+            {!videos.length && portada.piezas?.length ? (
+              <div className="nov-collage" aria-hidden="true">
+                {portada.piezas.map((p, i) => (
+                  <span key={p.texto} className={`nov-pieza nov-pieza-${i + 1}`}>
+                    <Icon name={p.icono as IconName} size={18} />
+                    {p.texto}
+                  </span>
+                ))}
+              </div>
+            ) : null}
             <span className="nov-etiqueta">
               <Icon name="sparkles" size={12} /> {portada.etiqueta} · {conPortada.version}
             </span>
@@ -106,6 +116,7 @@ export function Novedades({ forzar, onCerrar, onEstilos }: { forzar?: boolean; o
               onClick={() => {
                 cerrar()
                 if (portada.destino === 'estilos') onEstilos?.()
+                else if (portada.destino === 'agentes') onAgentes?.()
               }}
             >
               {portada.boton} <Icon name="chevron" size={14} />

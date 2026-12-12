@@ -24,9 +24,11 @@ export interface Portada {
   texto: string
   /** Los estilos cuyo video sale en el mosaico (el primero, grande). */
   estilos: string[]
+  /** Sin videos de estilos: las piezas del collage (un icono y una palabra cada una). */
+  piezas?: { icono: string; texto: string }[]
   boton: string
   /** Adónde lleva el botón. */
-  destino: 'estilos'
+  destino: 'estilos' | 'agentes'
 }
 
 export interface VersionNovedades {
@@ -39,6 +41,44 @@ export interface VersionNovedades {
 }
 
 export const NOVEDADES: VersionNovedades[] = [
+  {
+    version: '0.8.7',
+    fecha: '2026-12-12',
+    resumen: 'Modo equipo (Beta): un director y especialistas hacen tu video, y Nano Banana 3 llega a todo el estudio de imagen.',
+    portada: {
+      etiqueta: 'Nuevo en Recorte',
+      titulo: 'Un equipo para tu video, e imágenes con Nano Banana 3',
+      texto: 'Prueba el Modo equipo, en Beta: un director piensa la idea y reparte el trabajo entre guion y voz, escenas, textos y sonido, y un revisor lo mira antes de entregártelo. Y con Nano Banana 3 editas, recortas, separas en capas y sacas planos de cámara de tus imágenes.',
+      estilos: [],
+      piezas: [
+        { icono: 'users', texto: 'Director' },
+        { icono: 'film', texto: 'Escenas' },
+        { icono: 'type', texto: 'Textos' },
+        { icono: 'music', texto: 'Sonido' },
+        { icono: 'sparkles', texto: 'Nano Banana 3' },
+        { icono: 'check', texto: 'Revisor' }
+      ],
+      boton: 'Ir a Ajustes y activarlo',
+      destino: 'agentes'
+    },
+    novedades: [
+      {
+        icono: 'sparkles',
+        titulo: 'Modo equipo (Beta)',
+        texto: 'Actívalo en Ajustes, en Agentes. Un director reparte el video entre especialistas y un revisor lo comprueba. Funciona con Claude Code y en videos nuevos; si algo falla, sigue el agente de siempre. Cada paso queda apuntado con su tiempo y costo para que compares. Puedes apagarlo cuando quieras.'
+      },
+      {
+        icono: 'image',
+        titulo: 'Nano Banana 3 en todo el estudio',
+        texto: 'Editar con IA, Quitar fondo, Tomas cinematográficas y Capas usan Nano Banana 3, con hasta 14 referencias y PNG con fondo transparente.'
+      },
+      {
+        icono: 'film',
+        titulo: 'Videos más fiables',
+        texto: 'La duración de tu plan aprobado manda sobre un texto largo, un capítulo que no queda se retoma solo, y al retomar un video los clips ya generados se reutilizan sin cobrarse otra vez.'
+      }
+    ]
+  },
   {
     version: '0.8.3',
     fecha: '2026-12-11',
