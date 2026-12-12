@@ -169,6 +169,8 @@ export function apuntarTurno(agente: string, ahora = Date.now()): void {
   const hoy = diaLocal(ahora)
   dias[hoy] = (dias[hoy] ?? 0) + 1
   for (const d of Object.keys(dias).sort().slice(0, -14)) delete dias[d]
+  // Si trabajó un turno completo, tiene plan: un «sin plan» anterior ya no vale (el de los que no informan su uso, que nada más lo desmentiría).
+  delete datos.agotados[agente]
   grabar()
 }
 

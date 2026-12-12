@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const { iniciarUso, apuntarClaude, apuntarClaudeDeSalida, leerCodex, apuntarVoz, apuntarAgotado, estadoUso, avisoAntesDeHacer, proximaMedianochePacifico } = await import('../src/main/uso.ts')
+const { iniciarUso, apuntarClaude, apuntarClaudeDeSalida, leerCodex, apuntarVoz, apuntarAgotado, apuntarTurno, estadoUso, avisoAntesDeHacer, proximaMedianochePacifico } = await import('../src/main/uso.ts')
 const { leerLinea } = await import('../src/main/turnoagente.ts')
 const { textoUso } = await import('../src/main/mcprecorte.ts')
 
@@ -102,6 +102,13 @@ try {
   apuntarClaude({ unifiedWindows: { five_hour: { utilization: 0.9, resetsAt: (t0 + 3_600_000) / 1000 } } }, t0 + 300_000)
   c = estadoUso({ agentes: ['claude'], voz: false }, t0 + 500_000).servicios.find((x) => x.id === 'claude')
   assert.equal(Math.round(c.ventanas[0].usado * 100), 20, 'la lectura vieja no pisa la nueva')
+  // Un turno que acaba bien desmiente un «sin plan» anterior (Antigravity, Gemini, Kimi no dicen su uso).
+  apuntarAgotado('antigravity', t0 + 2 * 86_400_000, t0)
+  assert.equal(estadoUso({ agentes: ['antigravity'], voz: false }, t0 + 1000).servicios[0].nivel, 'agotado')
+  apuntarTurno('antigravity', t0 + 5000)
+  const ag = estadoUso({ agentes: ['antigravity'], voz: false }, t0 + 6000).servicios[0]
+  assert.equal(ag.agotadoHasta, undefined)
+  assert.notEqual(ag.nivel, 'agotado')
   console.log('uso de agentes, voz y Flow: se lee, se guarda y avisa antes de hacer ✓')
 } finally {
   rmSync(dir, { recursive: true, force: true })
