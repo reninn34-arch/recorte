@@ -16,6 +16,7 @@ La receta está explicada en kit/RECETA.md. Todo sale en una sola pasada: los fo
 NumPy y Pillow y van por tubería a FFmpeg, con la música recortada y su fundido.
 """
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -3193,6 +3194,8 @@ def comparar_tomas(video, referencia, salida=None):
     dice dónde NO se parecen."""
     def datos_de(ruta):
         nombre = re.sub(r'[^\w.-]+', '-', os.path.splitext(os.path.basename(ruta))[0]).strip('-') or 'video'
+        # La ruta completa va en el nombre: entrada/final.mp4 y salida/final.mp4 no comparten análisis.
+        nombre += '-' + hashlib.sha1(os.path.abspath(ruta).encode('utf-8')).hexdigest()[:6]
         carpeta = os.path.join(_trabajo(), 'analisis', nombre)
         j = os.path.join(carpeta, 'analisis.json')
         if not (os.path.isfile(j) and os.path.getmtime(j) >= os.path.getmtime(ruta)):
@@ -3227,8 +3230,8 @@ def comparar_tomas(video, referencia, salida=None):
             fila_dif.append(f'paneo {pv[0]:+.2f},{pv[1]:+.2f} (original {pr[0]:+.2f},{pr[1]:+.2f})')
         if bool(txr) != bool(txv):
             fila_dif.append('texto: ' + ('falta' if txr else 'sobra') + ' en esta toma')
-        if abs(r['duracion'] * esc - t['duracion']) > 0.35:
-            fila_dif.append(f"dura {t['duracion']:.1f} s (original {r['duracion'] * esc:.1f} s)")
+        if abs(r['duracion'] - t['duracion']) > 0.35:
+            fila_dif.append(f"dura {t['duracion']:.1f} s (original {r['duracion']:.1f} s)")
         if r['encuadre']['tipo'] != t['encuadre']['tipo']:
             fila_dif.append(f"encuadre «{t['encuadre']['tipo']}» (original «{r['encuadre']['tipo']}»)")
         filas.append(f"{n} | {t['inicio']:.2f}–{t['fin']:.2f} ↔ {r['inicio'] * esc:.2f}–{r['fin'] * esc:.2f} | "

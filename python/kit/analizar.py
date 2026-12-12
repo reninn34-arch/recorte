@@ -452,11 +452,12 @@ def curva_camara(movs, duracion):
     esc = np.array([m[2] if m is not None else 1.0 for m in movs])
     dx = np.array([m[0] if m is not None else 0.0 for m in movs])
     dy = np.array([m[1] if m is not None else 0.0 for m in movs])
-    z = np.exp(np.cumsum(np.log(np.clip(esc, 1e-3, None))))
-    px, py = np.cumsum(dx), np.cumsum(dy)
+    # Parte del encuadre del primer cuadro (zoom 1, sin paneo): cada paso suma sobre ese estado, y el último es el final.
+    z = np.concatenate([[1.0], np.exp(np.cumsum(np.log(np.clip(esc, 1e-3, None))))])
+    px, py = np.concatenate([[0.0], np.cumsum(dx)]), np.concatenate([[0.0], np.cumsum(dy)])
     muestras = []
     for k in range(0, 11):
-        i = min(n - 1, int(round(k / 10 * (n - 1))))
+        i = min(n, int(round(k / 10 * n)))
         muestras.append({'t': round(duracion * k / 10, 2), 'zoom': round(float(z[i]), 3),
                          'paneo': [round(float(px[i]), 3), round(float(py[i]), 3)]})
     ritmo = np.abs(np.log(np.clip(esc, 1e-3, None)))
@@ -464,10 +465,16 @@ def curva_camara(movs, duracion):
     suave = np.convolve(ritmo, np.ones(ventana) / ventana, mode='same')
     pico = float(np.argmax(suave)) / max(n - 1, 1)
     cuando = 'al principio' if pico < 0.25 else 'al final' if pico > 0.75 else 'a mitad'
-    total = abs(math.log(max(float(z[-1]), 1e-3)))
+    final = abs(math.log(max(float(z[-1]), 1e-3)))
+    # Lo que se movió durante la toma, no solo dónde terminó: un zoom de ida y vuelta acaba en 1x pero no es una toma quieta.
+    total = float(np.max(np.abs(np.log(np.clip(z, 1e-3, None)))))
     parejo = bool(total > 0.02 and float(suave.max()) < 2.2 * float(suave.mean() + 1e-9))
     forma = 'parejo (lineal)' if parejo else f'golpe {cuando} y se frena'
-    return {'curva_zoom': muestras, 'forma_zoom': forma if total > 0.02 else 'sin zoom'}
+    if total <= 0.02:
+        forma = 'sin zoom'
+    elif final < 0.3 * total:
+        forma = 'ida y vuelta (acaba casi donde empezó)'
+    return {'curva_zoom': muestras, 'forma_zoom': forma}
 
 
 def encuadre(lista):

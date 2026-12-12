@@ -1,4 +1,5 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../shared/chat'
 import { duracionTimeline, frasesSubtitulos, type Timeline } from '../shared/timeline'
@@ -6,7 +7,8 @@ import type { MedioProyecto, Project } from '../shared/types'
 import { ejecutar } from './crear'
 import { exportarTimeline } from './exportar'
 import { resolverBinario } from './binarios'
-import { probeVideo } from './ffmpeg'
+import { duracionMedio, probeVideo } from './ffmpeg'
+import { rutaSonidoPorId } from './sonidosia'
 import { renderizarSubtitulos } from './piezas'
 import { PIEZAS_ENCIMA, proyectoDesdeReceta } from './recetaeditor'
 import { buscarPython } from './transcribir'
@@ -188,18 +190,9 @@ export async function armarConEditor(
   // Todo lo que sabe el editor: la receta puede traer `editor`, una lista de operaciones del editor (las mismas del chat y del
   // MCP: claves de posición y tamaño con curva, animaciones de texto, zoom, color, rampas, transiciones…) que se aplican
   // sobre lo armado antes de exportar. El inventario dice la numeración (clip 3, texto 2, capa 5) para escribirlas.
-  let editor: { aplicadas: number; fallos: string[] } | undefined
-  if (Array.isArray(receta.editor) && receta.editor.length) {
-    const ops = validarOperaciones(receta.editor)
-    const descartadas = receta.editor.length - ops.length
-    const mediosDur: Record<string, number> = Object.fromEntries((armado.medios ?? []).map((m) => [m.id, m.duracion]))
-    const r = aplicarOperaciones(timeline, ops, { duracionFuente: duracion, medios: mediosDur })
-    timeline = r.timeline
-    editor = {
-      aplicadas: r.cambios.length,
-      fallos: [...(descartadas > 0 ? [`${descartadas} operación${descartadas === 1 ? '' : 'es'} de «editor» no tienen una forma válida (op o campos que no existen): revisa EDITOR.md.`] : []), ...r.fallos]
-    }
-  }
+  const aplicado = await aplicarEditorDeReceta(receta, timeline, duracion, armado.medios ?? [], carpeta)
+  timeline = aplicado.timeline
+  const editor = aplicado.editor
   const nombresMedios: Record<string, string> = Object.fromEntries((armado.medios ?? []).map((m) => [m.id, m.nombre]))
   const inventario = describirTimelineParaAgente(timeline, undefined, duracion, 12_000, nombresMedios, { compacto: true, secciones: ['clips', 'textos', 'capas', 'sonido'] })
   let subtitulos: { ruta: string; huella: string; inicio: number; duracion: number } | null = null
@@ -273,6 +266,46 @@ export async function armarConEditor(
   }
   writeFileSync(rutaMarcaArmado(salida), JSON.stringify(marca), 'utf8')
   return { ok: true, salida, editables: armado.editables, fijos: armado.fijos, ...(avisos.length ? { avisos } : {}), ...(editor ? { editor } : {}), inventario }
+}
+
+/**
+ * Aplica la clave `editor` de la receta (si trae) sobre la timeline armada: valida, prepara los sonidos incluidos (copia su audio a
+ * `media/` del proyecto, como hace el chat) y aplica en orden. La usan el armado (para exportar) y la apertura en el editor, así que
+ * el proyecto editable lleva los mismos cambios que el MP4 entregado.
+ */
+export async function aplicarEditorDeReceta(
+  receta: Record<string, unknown>,
+  timeline: Timeline,
+  duracion: number,
+  medios: MedioProyecto[],
+  carpetaProyecto: string
+): Promise<{ timeline: Timeline; editor?: { aplicadas: number; fallos: string[] } }> {
+  if (!Array.isArray(receta.editor) || !receta.editor.length) return { timeline }
+  const ops = validarOperaciones(receta.editor)
+  const descartadas = receta.editor.length - ops.length
+  for (const o of ops) {
+    if (o.op !== 'anadir_sonido' || o.audio) continue
+    const s = rutaSonidoPorId(o.sonido)
+    if (!s) continue
+    try {
+      const media = join(carpetaProyecto, 'media')
+      mkdirSync(media, { recursive: true })
+      const nombre = `sonido-${o.sonido}-${randomUUID().slice(0, 8)}${extname(s.ruta).toLowerCase() || '.wav'}`
+      copyFileSync(s.ruta, join(media, nombre))
+      o.audio = { archivo: `media/${nombre}`, duracion: Math.round((await duracionMedio(join(media, nombre))) * 100) / 100 || 0.5, nombre: s.nombre }
+    } catch {
+      // Sin el audio, la operación falla con su aviso normal.
+    }
+  }
+  const mediosDur: Record<string, number> = Object.fromEntries(medios.map((m) => [m.id, m.duracion]))
+  const r = aplicarOperaciones(timeline, ops, { duracionFuente: duracion, medios: mediosDur })
+  return {
+    timeline: r.timeline,
+    editor: {
+      aplicadas: r.cambios.length,
+      fallos: [...(descartadas > 0 ? [`${descartadas} operación${descartadas === 1 ? '' : 'es'} de «editor» no tienen una forma válida (op o campos que no existen): revisa EDITOR.md.`] : []), ...r.fallos]
+    }
+  }
 }
 
 /** Si `ruta` queda dentro de `carpeta` (o es ella). */

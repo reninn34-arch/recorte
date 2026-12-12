@@ -911,8 +911,10 @@ export function aplicarOperaciones(
           fallos.push(`No existe el clip ${o.clip}.`)
           break
         }
-        if (o.entrada !== undefined) tl = recortarClip(tl, c.id, 'entrada', o.entrada, contexto.duracionFuente)
-        if (o.salida !== undefined) tl = recortarClip(tl, c.id, 'salida', o.salida, contexto.duracionFuente)
+        // El límite es la duración de la fuente de ese clip (un clip de otro medio no se acorta al largo del principal).
+        const limite = medios[c.fuente] ?? contexto.duracionFuente
+        if (o.entrada !== undefined) tl = recortarClip(tl, c.id, 'entrada', o.entrada, limite)
+        if (o.salida !== undefined) tl = recortarClip(tl, c.id, 'salida', o.salida, limite)
         cambios.push(`Recorté el clip ${o.clip}`)
         break
       }
