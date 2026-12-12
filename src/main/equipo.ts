@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { permitidasClaude } from './adaptadoresagente'
 import type { PeticionTurno, ResultadoTurno } from './turnoagente'
@@ -48,6 +48,26 @@ export function leerMedicion(trabajo: string): RegistroTurno[] {
       .map((l) => JSON.parse(l) as RegistroTurno)
   } catch {
     return []
+  }
+}
+
+/** Aparta de salida/ lo que el equipo dejó desde `desde`, para que el agente único no lo recupere como entrega. */
+export function apartarSalidaDelEquipo(trabajo: string, desde: number): void {
+  const salida = join(trabajo, 'salida')
+  try {
+    const nuevos = readdirSync(salida).filter((n) => {
+      try {
+        return statSync(join(salida, n)).isFile() && statSync(join(salida, n)).mtimeMs >= desde - 2000
+      } catch {
+        return false
+      }
+    })
+    if (!nuevos.length) return
+    const aparte = join(salida, 'descartado-equipo')
+    mkdirSync(aparte, { recursive: true })
+    for (const n of nuevos) renameSync(join(salida, n), join(aparte, n))
+  } catch {
+    // Sin salida/ no hay nada que apartar.
   }
 }
 
@@ -190,6 +210,7 @@ ${segunda ? '4. Ya hubo una vuelta con el especialista: no devuelvas más; deja 
  * Lanza un error si el equipo no llegó a una entrega: quien llama sigue con el agente único.
  */
 export async function hacerConEquipo(ctx: ContextoEquipo): Promise<{ respuesta: string }> {
+  const inicio = Date.now()
   const dir = dirEquipo(ctx.trabajo)
   mkdirSync(dir, { recursive: true })
   for (const f of ['direccion.json', 'devolucion.json']) rmSync(join(dir, f), { force: true })
@@ -202,7 +223,9 @@ export async function hacerConEquipo(ctx: ContextoEquipo): Promise<{ respuesta: 
     ctx.onLinea('Equipo (Beta): el analista estudia el video de referencia')
     await turno(ctx, 'analista', NIVEL_DIRECTOR, HERRAMIENTAS_REVISOR, promptAnalista(ctx))
     const ref = leer(join(dir, 'referencia.md'))
-    refArchivo = /^archivo:\s*(entrada\/[^\s"'`]+)/im.exec(ref)?.[1] ?? null
+    const dicha = /^archivo:\s*(entrada\/[^\s"'`]+)/im.exec(ref)?.[1] ?? null
+    // Solo vale un video que de verdad está en entrada/ (no una ruta que se salga de ahí).
+    refArchivo = dicha && !dicha.includes('..') && existsSync(join(ctx.trabajo, dicha)) ? dicha : null
     hayRef = ref.trim().length > 40 && refArchivo !== null
     if (!hayRef) ctx.onLinea('El analista no encontró una referencia que copiar: el equipo sigue sin ella')
   }
@@ -227,6 +250,7 @@ export async function hacerConEquipo(ctx: ContextoEquipo): Promise<{ respuesta: 
     // Una devolución válida manda sobre cualquier entrega ya escrita: esa versión no se acepta.
     rmSync(join(dir, 'devolucion.json'), { force: true })
     rmSync(join(ctx.trabajo, 'resultado.json'), { force: true })
+    apartarSalidaDelEquipo(ctx.trabajo, inicio)
     // A quien pide el revisor, aunque el director lo hubiera omitido (solo él puede cambiar sus claves).
     const rol = ROLES.find((x) => x.id === dev.rol) ?? activos[0]
     ctx.onLinea(`Revisor: le pide un cambio a ${rol.nombre}`)

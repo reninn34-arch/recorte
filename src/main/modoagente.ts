@@ -37,7 +37,7 @@ import { traerModelos } from './modelos3d'
 import { seccionDirector } from './directorestilo'
 import { seccionExplicativo } from './explicativo'
 import { seccionCine } from './cine'
-import { hacerConEquipo, registrarTurno } from './equipo'
+import { apartarSalidaDelEquipo, hacerConEquipo, registrarTurno } from './equipo'
 import { guardarHabilidadNueva, guardarLecciones, prepararHabilidades } from './habilidades'
 
 /**
@@ -545,28 +545,8 @@ ${
 /** ¿Pide copiar la edición de un video y trajo videos? Entonces el analista del equipo busca cuál es la referencia. */
 function pideCopiarEdicion(c: Creacion): boolean {
   if (!c.adjuntos.some((a) => a.tipo === 'video')) return false
-  const dicho = c.mensajes.filter((m) => m.rol === 'usuario').map((m) => m.texto).join(' ')
+  const dicho = [c.peticion, ...c.mensajes.filter((m) => m.rol === 'usuario').map((m) => m.texto)].filter(Boolean).join(' ')
   return /como (este|ese|el de|la de)|igual (que|a|al)|igualito|copia\w*|esta(?:r|s)? (edici|estilo)|estilo (de|del)|referencia|inspir\w+ en/i.test(dicho)
-}
-
-/** Aparta de salida/ lo que el equipo dejó desde `desde`, para que el agente único no lo recupere como entrega. */
-function apartarSalidaDelEquipo(trabajo: string, desde: number): void {
-  const salida = join(trabajo, 'salida')
-  try {
-    const nuevos = readdirSync(salida).filter((n) => {
-      try {
-        return statSync(join(salida, n)).isFile() && statSync(join(salida, n)).mtimeMs >= desde - 2000
-      } catch {
-        return false
-      }
-    })
-    if (!nuevos.length) return
-    const aparte = join(salida, 'descartado-equipo')
-    mkdirSync(aparte, { recursive: true })
-    for (const n of nuevos) renameSync(join(salida, n), join(aparte, n))
-  } catch {
-    // Sin salida/ no hay nada que apartar.
-  }
 }
 
 export async function trabajarAgente(
