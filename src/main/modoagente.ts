@@ -1324,7 +1324,14 @@ export function archivoEntregado(
   }
   const salida = join(trabajo, 'salida')
   if (!existsSync(salida)) return null
+  let conservados: string[] = []
+  try {
+    conservados = JSON.parse(readFileSync(join(trabajo, 'equipo', 'conservados.json'), 'utf8')) as string[]
+  } catch {
+    // Sin equipo: nada que excluir.
+  }
   const candidatos = readdirSync(salida)
+    .filter((n) => !conservados.includes(n))
     .map((n) => join(salida, n))
     .filter((r) => valido(r) && fresco(r))
     .map((ruta) => ({ ruta, fecha: fecha(ruta) }))

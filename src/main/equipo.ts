@@ -64,6 +64,19 @@ export function apartarSalidaDelEquipo(trabajo: string, desde: number): void {
         return false
       }
     })
+    // Las imágenes que quedan sirven a la receta, pero no son una entrega: se anotan para que
+    // la recuperación automática no las tome como si lo fueran.
+    const conservados = readdirSync(salida).filter((n) => {
+      try {
+        return /\.(png|jpe?g|webp)$/i.test(n) && statSync(join(salida, n)).isFile() && statSync(join(salida, n)).mtimeMs >= desde - 2000
+      } catch {
+        return false
+      }
+    })
+    if (conservados.length) {
+      mkdirSync(dirEquipo(trabajo), { recursive: true })
+      writeFileSync(join(dirEquipo(trabajo), 'conservados.json'), JSON.stringify(conservados), 'utf8')
+    }
     if (!nuevos.length) return
     const aparte = join(salida, 'descartado-equipo')
     mkdirSync(aparte, { recursive: true })
