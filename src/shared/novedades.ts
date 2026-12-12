@@ -42,6 +42,59 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.8.9',
+    fecha: '2026-12-12',
+    resumen: 'El Modo equipo domina toda la edición, y Nano Banana 3 llega a todo el estudio de imagen.',
+    portada: {
+      etiqueta: 'Nuevo en Recorte',
+      titulo: 'Un equipo que sabe de edición, e imágenes con Nano Banana 3',
+      texto: 'El Modo equipo, en Beta, ahora conoce todo el editor: un director reparte el video entre guion y voz, escenas, textos y sonido, y un revisor lo compara toma por toma con números antes de entregártelo. Y con Nano Banana 3 editas, recortas, separas en capas y sacas planos de cámara de tus imágenes.',
+      estilos: [],
+      piezas: [
+        { icono: 'users', texto: 'Director' },
+        { icono: 'film', texto: 'Escenas' },
+        { icono: 'type', texto: 'Textos' },
+        { icono: 'music', texto: 'Sonido' },
+        { icono: 'sparkles', texto: 'Nano Banana 3' },
+        { icono: 'check', texto: 'Revisor' }
+      ],
+      boton: 'Ir a Ajustes y activarlo',
+      destino: 'agentes'
+    },
+    novedades: [
+      {
+        icono: 'users',
+        titulo: 'Un equipo que domina toda la edición',
+        texto: 'El director y los especialistas conocen todo el editor (textos y sus animaciones, zoom con curvas, color, capas, sonido, rampas) y lo que sale queda editable en el editor, igual que el video entregado.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Un revisor que mide',
+        texto: 'Si copias un video, el revisor compara toma por toma con números (zoom, paneo, textos, duración) y devuelve lo que no coincide.'
+      },
+      {
+        icono: 'image',
+        titulo: 'Más herramientas para las escenas',
+        texto: 'Otros planos de una misma imagen, cambiar solo una parte de una imagen, animarla con movimiento de cámara y aplicar un efecto a un video que ya existe.'
+      },
+      {
+        icono: 'sparkles',
+        titulo: 'Nano Banana 3 en todo el estudio',
+        texto: 'Editar con IA, Quitar fondo, Tomas cinematográficas y Capas usan Nano Banana 3, con hasta 14 referencias y PNG con fondo transparente.'
+      },
+      {
+        icono: 'film',
+        titulo: 'Videos más fiables',
+        texto: 'La duración de tu plan aprobado manda sobre un texto largo, un capítulo que no queda se retoma solo, y al retomar un video los clips ya generados se reutilizan sin cobrarse otra vez.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Uso real de Antigravity',
+        texto: 'El panel Uso muestra ahora el consumo real de Antigravity y ya no aparece el falso «Sin plan» cuando tienes un plan activo.'
+      }
+    ]
+  },
+  {
     version: '0.8.8',
     fecha: '2026-12-12',
     resumen: 'El Modo equipo sabe más de edición y trae más herramientas.',
@@ -3164,7 +3217,7 @@ export function notasMarkdown(version: string): string {
   // La app instalada muestra la primera frase de estas notas en el aviso de versión nueva. Si una de las últimas
   // versiones trajo algo grande (con portada), esa frase va primero: quien viene de antes se entera aunque esta
   // versión traiga un cambio chico.
-  const i = NOVEDADES.indexOf(v), grande = NOVEDADES.slice(i + 1, i + 6).find((x) => x.portada)
+  const i = NOVEDADES.indexOf(v), grande = v.portada ? undefined : NOVEDADES.slice(i + 1, i + 6).find((x) => x.portada)
   return [
     ...(grande ? [`${grande.resumen.replace(/\.$/, '')} (desde la ${grande.version}).`, ''] : []),
     v.resumen,
