@@ -2051,7 +2051,7 @@ button { cursor: pointer; }
 .nov-tarjeta p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--dim); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .nov-icono { display: grid; place-items: center; width: 30px; height: 30px; margin-bottom: 4px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .nov-pie { display: flex; justify-content: flex-end; align-items: center; gap: 10px; padding: 16px 30px 22px; border-top: 1px solid var(--line); margin-top: 10px; }
-.nov-boton, .nov-equipo { position: relative; overflow: hidden; }
+.nov-boton, .nov-equipo { position: relative; overflow: hidden; flex-shrink: 0; }
 /* Brillo que cruza de lado a lado (una franja que se desliza con transform), con una pausa entre pasadas. */
 .nov-boton::after, .nov-equipo::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; pointer-events: none; will-change: transform; transform: translateX(-130%) skewX(-18deg); background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.5) 50%, transparent 100%); animation: nov-barrido 3.6s ease-in-out infinite; }
 .nov-equipo::after { width: 30%; background: linear-gradient(105deg, transparent 0%, color-mix(in srgb, var(--accent) 38%, transparent) 50%, transparent 100%); animation-delay: 1.2s; }
