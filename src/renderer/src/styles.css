@@ -2022,7 +2022,7 @@ button { cursor: pointer; }
 .c-tarjeta6 { right: 8%; top: 36%; transform: rotate(-5deg); height: 60%; }
 .c-goma { width: 13%; left: 38%; top: 0%; transform: rotate(-18deg); }
 .c-cursor { width: 14%; left: 8%; top: 8%; }
-.c-banana1 { width: 19%; left: 58%; bottom: -9%; }
+.c-banana1 { width: 22%; left: 28%; bottom: -9%; }
 .c-equipo { width: 24%; left: 30%; bottom: -8%; }
 .c-banana2 { width: 12%; right: 0%; bottom: 1%; }
 .c-claqueta { width: 15%; left: 0%; bottom: 0%; }
@@ -2034,6 +2034,17 @@ button { cursor: pointer; }
 .nov-cuerpo { display: flex; flex-direction: column; gap: 14px; padding: 6px 30px 8px; overflow: auto; }
 .nov-cuerpo h2 { margin: 0; font-size: 28px; line-height: 1.15; letter-spacing: -0.02em; }
 .nov-texto { margin: 0; max-width: 640px; font-size: 14.5px; line-height: 1.5; color: var(--muted); }
+.nov-equipo { position: relative; display: flex; align-items: center; gap: 16px; margin: 4px 0 10px; padding: 14px 18px 14px 12px; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line)); border-radius: 14px; background: radial-gradient(120% 140% at 0% 50%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 70%), color-mix(in srgb, var(--panel-2) 80%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent); }
+.nov-equipo-img { width: 110px; height: 110px; object-fit: contain; flex-shrink: 0; filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.45)); animation: nov-flota 6s ease-in-out infinite; }
+.nov-equipo-texto { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.nov-equipo-texto strong { font-size: 15px; line-height: 1.3; }
+.nov-equipo-texto p { margin: 0; font-size: 12.5px; color: var(--dim); }
+.nov-equipo-beta { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.nov-equipo-roles { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.nov-rol { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--panel) 70%, transparent); }
+.nov-rol i { font-style: normal; color: var(--dim); margin-left: 4px; }
+@media (prefers-reduced-motion: reduce) { .nov-equipo-img { animation: none; } }
+@media (max-width: 760px) { .nov-equipo { flex-direction: column; align-items: flex-start; } }
 .nov-tarjetas { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 4px; }
 .nov-tarjeta { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--panel-2) 70%, transparent); }
 .nov-tarjeta strong { font-size: 13.5px; }

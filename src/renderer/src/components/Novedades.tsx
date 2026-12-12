@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import { compararVersion, NOVEDADES, novedadesPendientes, type VersionNovedades } from '../../../shared/novedades'
 import type { EstiloCatalogo } from '../../../shared/estilos'
 import { Icon, type IconName } from '../Icons'
+import img_equipo from '../assets/novedades/equipo.png'
 import img_banana1 from '../assets/novedades/banana1.png'
 import img_banana2 from '../assets/novedades/banana2.png'
 import img_claqueta from '../assets/novedades/claqueta.png'
 import img_cursor from '../assets/novedades/cursor.png'
-import img_equipo from '../assets/novedades/equipo.png'
 import img_goma from '../assets/novedades/goma.png'
 import img_tarjeta1 from '../assets/novedades/tarjeta1.png'
 import img_tarjeta2 from '../assets/novedades/tarjeta2.png'
@@ -26,7 +26,6 @@ const COLLAGE: { clase: string; src: string }[] = [
   { clase: 'c-goma', src: img_goma },
   { clase: 'c-cursor', src: img_cursor },
   { clase: 'c-banana1', src: img_banana1 },
-  { clase: 'c-equipo', src: img_equipo },
   { clase: 'c-banana2', src: img_banana2 },
   { clase: 'c-claqueta', src: img_claqueta },
 ]
@@ -103,8 +102,28 @@ export function Novedades({ forzar, onCerrar, onEstilos, onAgentes }: { forzar?:
           <div className="nov-cuerpo">
             <h2 id="novedades-titulo">{portada.titulo}</h2>
             <p className="nov-texto">{portada.texto}</p>
+            {portada.piezas?.length ? (
+              <div className="nov-equipo">
+                <img src={img_equipo} alt="" className="nov-equipo-img" draggable={false} />
+                <div className="nov-equipo-texto">
+                  <span className="nov-equipo-beta">
+                    <Icon name="users" size={12} /> Modo equipo · Beta
+                  </span>
+                  <strong>Un director, especialistas y un revisor hacen tu video</strong>
+                  <div className="nov-equipo-roles">
+                    {portada.piezas.filter((p) => p.icono !== 'sparkles').map((p, i, l) => (
+                      <span key={p.texto} className="nov-rol">
+                        <Icon name={p.icono as IconName} size={13} /> {p.texto}
+                        {i < l.length - 1 && <i aria-hidden="true">›</i>}
+                      </span>
+                    ))}
+                  </div>
+                  <p>Se activa en Ajustes, en Agentes. Con Claude Code y en videos nuevos.</p>
+                </div>
+              </div>
+            ) : null}
             <div className="nov-tarjetas">
-              {conPortada.novedades.map((n) => (
+              {conPortada.novedades.filter((n) => !(portada.piezas?.length && n.titulo.startsWith('Modo equipo'))).map((n) => (
                 <div key={n.titulo} className="nov-tarjeta">
                   <span className="nov-icono">
                     <Icon name={n.icono as IconName} size={16} />

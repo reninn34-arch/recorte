@@ -304,29 +304,45 @@ export function Opciones({
   })
   const [busca, setBusca] = useState('')
   // Si se llegó desde un aviso (p. ej. Novedades) pidiendo una parte concreta, baja hasta ella y la resalta un momento.
+  // Sirve con Ajustes recién abierto (queda anotado en `recorte.ajustes.ir`) y con Ajustes ya abierto (llega el evento).
   useEffect(() => {
-    let destino: string | null = null
+    let t: number | undefined
+    const bajarA = (destino: string) => {
+      window.clearInterval(t)
+      let intentos = 0
+      t = window.setInterval(() => {
+        const el = document.getElementById(destino)
+        if (el) {
+          window.clearInterval(t)
+          try { localStorage.removeItem('recorte.ajustes.ir') } catch { /* nada */ }
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          el.classList.add('op-resalta')
+          window.setTimeout(() => el.classList.remove('op-resalta'), 2600)
+        } else if (++intentos > 20) {
+          window.clearInterval(t)
+          try { localStorage.removeItem('recorte.ajustes.ir') } catch { /* nada */ }
+        }
+      }, 100)
+    }
+    let pendiente: string | null = null
     try {
-      destino = localStorage.getItem('recorte.ajustes.ir')
+      pendiente = localStorage.getItem('recorte.ajustes.ir')
     } catch {
       /* sin almacenamiento */
     }
-    if (!destino) return
-    let intentos = 0
-    const t = window.setInterval(() => {
-      const el = document.getElementById(destino as string)
-      if (el) {
-        window.clearInterval(t)
-        try { localStorage.removeItem('recorte.ajustes.ir') } catch { /* nada */ }
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-        el.classList.add('op-resalta')
-        window.setTimeout(() => el.classList.remove('op-resalta'), 2600)
-      } else if (++intentos > 20) {
-        window.clearInterval(t)
-        try { localStorage.removeItem('recorte.ajustes.ir') } catch { /* nada */ }
-      }
-    }, 100)
-    return () => window.clearInterval(t)
+    if (pendiente) bajarA(pendiente)
+    const alIr = (e: Event) => {
+      const d = (e as CustomEvent<{ seccion: IdSeccion; destino: string }>).detail
+      if (!d) return
+      setSeccion(d.seccion)
+      setBusca('')
+      bajarA(d.destino)
+    }
+    window.addEventListener('recorte:ajustes-ir', alIr)
+    return () => {
+      window.clearInterval(t)
+      window.removeEventListener('recorte:ajustes-ir', alIr)
+    }
   }, [])
   const elegir = (id: IdSeccion) => {
     setSeccion(id)
