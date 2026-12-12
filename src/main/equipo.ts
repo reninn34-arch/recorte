@@ -159,6 +159,7 @@ ${FORMATO_DIRECCION}
 - «idea»: la dirección creativa, libre. Dónde quieres llevarlo, qué debe sentir quien lo vea, cómo respira. No pongas reglas ni cifras de estilo.
 - Cada encargo: de 2 a 5 líneas, lo que ese especialista decide y entrega, con lo que necesita de los otros (por ejemplo, las escenas se ajustan a la duración de cada frase de la voz).
 - Deja el encargo vacío ("") en el rol que no hace falta: «guion» solo si el video va sin voz (si el usuario trajo su narración, «guion» la coloca y la sincroniza, sin generar otra voz); «sonido» si no lleva música ni efectos; «textos» si no lleva rótulos ni subtítulos. «escenas» siempre se llena.
+- Para pedirle bien a «escenas»: ese especialista cuenta con las herramientas de generación de Recorte (en su MCP): \`generar_con_flow\` (imagen o clip), \`editar_imagen_con_flow\` (cambia partes de una imagen), \`tomas_cinematograficas\` (planos de cámara distintos de una misma imagen), \`separar_en_capas\` y \`editar_video_con_flow\` (cambia un clip). Gastan créditos de Flow: pídelas en su encargo solo cuando la idea las necesite, y respeta lo que el usuario fijó de clips y gasto.
 Copia también la idea a \`direccion.md\`. No hagas el video ni lances renders. Termina diciendo en una línea cómo lo ves.`
 }
 

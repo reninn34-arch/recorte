@@ -1041,7 +1041,10 @@ export async function pasoHacer(
 3. Cambia SOLO esas piezas en tus archivos de trabajo (receta.json…) y conserva todo lo demás tal cual. No vuelvas a
    mirar vistazo/ ni entrada/ ni a medir lo que ya mediste (está en notas.md), y no rehagas el plan.
 4. No regeneres lo que no se pide cambiar: imágenes, clips y frases de voz que ya existen se reutilizan (el kit
-   devuelve lo ya generado si pides lo mismo; una frase de voz solo se vuelve a pedir si cambia su texto).
+   devuelve lo ya generado si pides lo mismo; una frase de voz solo se vuelve a pedir si cambia su texto). Pero si el
+   usuario pide algo que NO está generado (otra pieza, otra posición, otro clip, una imagen distinta), eso sí se
+   genera con las herramientas de generación, dentro de lo que él permitió gastar: no lo reemplaces con otras
+   imágenes o animaciones de las que ya tienes. Si te falta algo para hacerlo (créditos, un archivo), dilo en el resumen.
 5. Arma a un archivo NUEVO en salida/ (otro nombre, p. ej. con -v2), para poder comparar con el anterior. Lo arma el
    editor de Recorte con tu receta cambiada: no reprogramas nada, y el usuario abre el proyecto ya con el cambio.
 6. Comprueba cada punto: saca el cuadro de esos segundos ANTES y DESPUÉS, míralos lado a lado y comprueba también que
