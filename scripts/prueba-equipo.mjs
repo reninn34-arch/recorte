@@ -47,7 +47,7 @@ const lanzar = async (p) => {
   return { respuesta: 'ok', costoUsd: 0.5 }
 }
 const lineas = []
-const r = await hacerConEquipo({ trabajo, base: 'claude -p --model opus', pedido: 'PEDIDO', modeloFijo: false, onLinea: (t) => lineas.push(t), lanzar, entregaLista: () => entregado })
+const r = await hacerConEquipo({ trabajo, base: 'claude -p --model opus', pedido: 'PEDIDO', modeloFijo: false, reglas: { escenas: 'MAX 3 CLIPS', guion: 'VOZ ELEGIDA ANA' }, onLinea: (t) => lineas.push(t), lanzar, entregaLista: () => entregado })
 assert.equal(r.respuesta, 'ok')
 assert.ok(!existsSync(join(trabajo, 'salida', 'malo.mp4')) && existsSync(join(trabajo, 'salida', 'descartado-equipo', 'malo.mp4'))) // el video rechazado se aparta
 assert.ok(existsSync(join(trabajo, 'salida', 'fondo.png'))) // y los recursos de la receta se quedan
@@ -56,6 +56,9 @@ assert.deepEqual(roles, ['director', 'Escenas y animación', 'Textos y subtítul
 assert.match(llamadas[1].base, /--model opus/)
 assert.match(llamadas[2].base, /--model sonnet/)
 assert.match(llamadas[3].base, /--model haiku/)
+assert.match(llamadas[1].prompt, /MAX 3 CLIPS/) // escenas: el gasto aprobado
+assert.doesNotMatch(llamadas[1].prompt, /VOZ ELEGIDA ANA/)
+assert.doesNotMatch(llamadas[2].prompt, /MAX 3 CLIPS/)
 assert.match(llamadas[2].prompt, /subs/) // solo sus secciones del kit
 assert.doesNotMatch(llamadas[2].prompt, /\nmus\n/)
 assert.match(llamadas[5].prompt, /el título se corta/)

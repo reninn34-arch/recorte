@@ -186,6 +186,38 @@ function pasoRevisar(c: Pick<Creacion, 'estilo'>): string {
 `
 }
 
+/** «La voz» del manual: la voz que eligió el usuario (o sin voz). También la leen los especialistas del modo equipo. */
+export function reglasVoz(c: Creacion, conKit: boolean): string {
+  return (
+    c.vozElegida && conKit
+      ? `El usuario eligió la voz «${c.vozElegida}». Si el video lleva narración (casi siempre que explica o cuenta algo), la
+genera Recorte con esa voz: escribe \`voz/narracion.txt\` (una frase por línea) y corre \`python kit/kit.py voz voz/narracion.txt\`.
+Te devuelve cada frase con su archivo y su duración: ajusta cada momento a su frase y ponlas en \`"voz"\` de la receta
+(lee «La voz» en \`kit/RECETA.md\`). No uses otra voz ni otro programa de voz. Si el video es solo música e imagen, no hace falta.`
+      : 'El usuario eligió hacer este video SIN voz: no pongas narración ni generes voz por tu cuenta.'
+  )
+}
+
+/** «Imágenes y clips generados» del manual: qué puede generar el agente, con qué y cuánto cuesta. También la leen los especialistas del modo equipo. */
+export function reglasGenerados(c: Creacion, conKit: boolean): string {
+    const m = mediosDisponibles(c.flow)
+    if (!conKit || (!m.imagenes && !m.clips)) {
+      return 'El usuario no eligió generar imágenes ni clips: trabaja con sus archivos y con lo que diseñes con código (fondos, formas, tipografía).'
+    }
+    return [
+      m.imagenes
+        ? `- Imágenes con ${m.imagenes}: \`python kit/kit.py imagen "descripción" [--ref entrada/foto.jpg]\`. Úsalas cuando el video necesite algo que no está en sus archivos (una escena, un objeto, un fondo). Con \`--recorte\` sale sin fondo (un PNG para capas que se mueven: personas, objetos, aviones; mira kit/RECETA.md). Un clip con \`--recorte\` y \`--ref\` de esa imagen da el personaje MOVIÉNDOSE sin fondo (gasta créditos).`
+        : '- Imágenes generadas: NO (el usuario no las eligió).',
+      m.clips
+        ? `- Clips de video con ${m.clips}: \`python kit/kit.py clip "descripción" [--ref …]\`. GASTAN créditos del usuario: solo los de las escenas "clip" del guion gráfico que aprobó (${clipsDelPlan(c.agente?.plan, c.duracion) ? `${clipsDelPlan(c.agente?.plan, c.duracion)} clips` : `${MAX_CLIPS_VEO} como mucho, para los momentos clave`}); en un cambio sobre lo ya hecho, los que el usuario pida en ese cambio (hasta ${maxClipsDe(c.duracion)}), y en el resumen di cuántos fueron y cuánto costaron. Haz antes la imagen de cada escena y pásala con --ref al clip para que todo se vea coherente.`
+        : '- Clips generados: NO (el usuario no los eligió).',
+      m.imagenes || m.clips
+        ? '- Varias a la vez: en cuanto sepas qué escenas hacen falta, pídelas TODAS juntas con `python kit/kit.py medios lista.json --sin-esperar` (una lista JSON: [{"nombre": "escena1", "tipo": "imagen", "prompt": "…", "ref": [], "recorte": false}, …]); Flow las genera en paralelo. Sigue con la voz y la receta mientras tanto y recógelas con la misma orden sin `--sin-esperar`. Pedirlas de una en una esperando cada una hace el video mucho más lento. Las que dependen de otra (un clip con `--ref` de su imagen) van en una segunda tanda.'
+        : '',
+      'Lee «Imágenes y clips generados» en `kit/RECETA.md`. Sin texto escrito dentro de lo generado: los rótulos van en la receta.'
+    ].join('\n')
+}
+
 export async function escribirManual(carpeta: string, c: Creacion, agente?: string): Promise<void> {
   const trabajo = carpetaTrabajo(carpeta)
   mkdirSync(join(trabajo, 'salida'), { recursive: true })
@@ -332,34 +364,10 @@ Con croma en H.264 4:2:0, alinea los bordes del croma a píxeles pares (el color
 ${seccionAudioSubido(c, carpeta)}
 
 ## La voz
-${
-    c.vozElegida && conKit
-      ? `El usuario eligió la voz «${c.vozElegida}». Si el video lleva narración (casi siempre que explica o cuenta algo), la
-genera Recorte con esa voz: escribe \`voz/narracion.txt\` (una frase por línea) y corre \`python kit/kit.py voz voz/narracion.txt\`.
-Te devuelve cada frase con su archivo y su duración: ajusta cada momento a su frase y ponlas en \`"voz"\` de la receta
-(lee «La voz» en \`kit/RECETA.md\`). No uses otra voz ni otro programa de voz. Si el video es solo música e imagen, no hace falta.`
-      : 'El usuario eligió hacer este video SIN voz: no pongas narración ni generes voz por tu cuenta.'
-  }
+${reglasVoz(c, conKit)}
 
 ## Imágenes y clips generados
-${(() => {
-    const m = mediosDisponibles(c.flow)
-    if (!conKit || (!m.imagenes && !m.clips)) {
-      return 'El usuario no eligió generar imágenes ni clips: trabaja con sus archivos y con lo que diseñes con código (fondos, formas, tipografía).'
-    }
-    return [
-      m.imagenes
-        ? `- Imágenes con ${m.imagenes}: \`python kit/kit.py imagen "descripción" [--ref entrada/foto.jpg]\`. Úsalas cuando el video necesite algo que no está en sus archivos (una escena, un objeto, un fondo). Con \`--recorte\` sale sin fondo (un PNG para capas que se mueven: personas, objetos, aviones; mira kit/RECETA.md). Un clip con \`--recorte\` y \`--ref\` de esa imagen da el personaje MOVIÉNDOSE sin fondo (gasta créditos).`
-        : '- Imágenes generadas: NO (el usuario no las eligió).',
-      m.clips
-        ? `- Clips de video con ${m.clips}: \`python kit/kit.py clip "descripción" [--ref …]\`. GASTAN créditos del usuario: solo los de las escenas "clip" del guion gráfico que aprobó (${clipsDelPlan(c.agente?.plan, c.duracion) ? `${clipsDelPlan(c.agente?.plan, c.duracion)} clips` : `${MAX_CLIPS_VEO} como mucho, para los momentos clave`}); en un cambio sobre lo ya hecho, los que el usuario pida en ese cambio (hasta ${maxClipsDe(c.duracion)}), y en el resumen di cuántos fueron y cuánto costaron. Haz antes la imagen de cada escena y pásala con --ref al clip para que todo se vea coherente.`
-        : '- Clips generados: NO (el usuario no los eligió).',
-      m.imagenes || m.clips
-        ? '- Varias a la vez: en cuanto sepas qué escenas hacen falta, pídelas TODAS juntas con `python kit/kit.py medios lista.json --sin-esperar` (una lista JSON: [{"nombre": "escena1", "tipo": "imagen", "prompt": "…", "ref": [], "recorte": false}, …]); Flow las genera en paralelo. Sigue con la voz y la receta mientras tanto y recógelas con la misma orden sin `--sin-esperar`. Pedirlas de una en una esperando cada una hace el video mucho más lento. Las que dependen de otra (un clip con `--ref` de su imagen) van en una segunda tanda.'
-        : '',
-      'Lee «Imágenes y clips generados» en `kit/RECETA.md`. Sin texto escrito dentro de lo generado: los rótulos van en la receta.'
-    ].join('\n')
-  })()}
+${reglasGenerados(c, conKit)}
 
 ## Reglas
 - No escribas fuera de esta carpeta, no borres nada de \`entrada/\` y no toques archivos del sistema (leer y consultar,
@@ -1069,6 +1077,13 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
         ...(sesionPlan ? { sesionPlan } : {}),
         modeloFijo: config.equipo.modeloFijo,
         buscarReferencia: pideCopiarEdicion(c),
+        reglas: (() => {
+          const conKit = existsSync(join(trabajo, 'kit', 'kit.py'))
+          return {
+            guion: `${reglasVoz(c, conKit)}\n\n${seccionAudioSubido(c, carpeta)}`,
+            escenas: reglasGenerados(c, conKit)
+          }
+        })(),
         onLinea,
         entregaLista,
         lanzar: async (p) => {

@@ -18,6 +18,7 @@ import {
   type DatosRol,
   type Direccion,
   type NivelEquipo,
+  type RolEquipo,
   type RegistroTurno
 } from '../shared/equipo'
 
@@ -87,6 +88,8 @@ export interface ContextoEquipo {
   onLinea: (t: string) => void
   /** Lanza un turno de Claude Code (con el control de parada y de límite de uso de quien llama). */
   lanzar: (p: Pick<PeticionTurno, 'base' | 'prompt' | 'sesion' | 'ordenFinal'>) => Promise<ResultadoTurno>
+  /** Reglas del manual que solo le tocan a un rol: la voz elegida y el audio subido (guion), y qué se puede generar y a qué costo (escenas). */
+  reglas?: Partial<Record<RolEquipo, string>>
   /** El pedido habla de copiar la edición de un video y hay videos adjuntos: un analista busca cuál es la referencia. */
   buscarReferencia?: boolean
   /** Ya hay una entrega válida (resultado.json y un archivo nuevo). */
@@ -177,7 +180,7 @@ ${idea}
 
 TU ENCARGO:
 ${encargo}
-${extra}${deRef ? `\nLA REFERENCIA QUE SE COPIA (solo tu parte; copia la forma, nunca su contenido):\n${deRef}\n` : ''}
+${extra}${ctx.reglas?.[rol.id] ? `\nLO QUE EL USUARIO ELIGIÓ Y CUÁNTO SE PUEDE GASTAR (del manual; mandan sobre todo lo demás):\n${ctx.reglas[rol.id]}\n` : ''}${deRef ? `\nLA REFERENCIA QUE SE COPIA (solo tu parte; copia la forma, nunca su contenido):\n${deRef}\n` : ''}
 ${ctx.pedido}
 
 CÓMO TRABAJAS
