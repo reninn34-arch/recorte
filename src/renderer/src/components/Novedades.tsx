@@ -106,14 +106,12 @@ export function Novedades({ forzar, onCerrar, onEstilos, onAgentes }: { forzar?:
               <div className="nov-equipo">
                 <img src={img_equipo} alt="" className="nov-equipo-img" draggable={false} />
                 <div className="nov-equipo-texto">
-                  <span className="nov-equipo-beta">
-                    <Icon name="users" size={12} /> Modo equipo · Beta
-                  </span>
+                  <span className="nov-equipo-beta">Modo equipo · Beta</span>
                   <strong>Un director, especialistas y un revisor hacen tu video</strong>
                   <div className="nov-equipo-roles">
                     {portada.piezas.filter((p) => p.icono !== 'sparkles').map((p, i, l) => (
                       <span key={p.texto} className="nov-rol">
-                        <Icon name={p.icono as IconName} size={13} /> {p.texto}
+                        {p.texto}
                         {i < l.length - 1 && <i aria-hidden="true">›</i>}
                       </span>
                     ))}
