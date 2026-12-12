@@ -12,6 +12,8 @@ export interface FlujoRapido {
   codec: 'h264' | 'hevc'
   /** El código del codec para WebCodecs (avc1.PPCCLL, hev1…). */
   codigo: string
+  /** Cuánto hay que girar cada cuadro para verlo derecho (grados a favor del reloj): los videos de celular. */
+  giro?: 90 | 180 | 270
   /** En orden de decodificación: el segundo en que se ve y si es un cuadro clave. */
   cuadros: { t: number; clave: boolean }[]
 }

@@ -98,6 +98,13 @@ class LectorGpu {
     this.enviado = desde
     this.dec = new VideoDecoder({
       output: (f) => {
+        const { giro } = this.cfg
+        if (giro) {
+          // El mismo cuadro con la marca de giro: no copia la imagen, y al subirlo a la tarjeta sale derecho.
+          const derecho = new VideoFrame(f, { rotation: giro } as VideoFrameInit)
+          f.close()
+          f = derecho
+        }
         this.listos.push(f)
         this.aviso()
       },
@@ -186,6 +193,8 @@ class LectorFfmpeg {
   private desde = 0
   private indice = -1
   private actual: Buffer | null = null
+  /** El sitio de los cuadros: uno solo, que se rellena cada vez (uno nuevo por cuadro llenaba la memoria). */
+  private sitio: Buffer | null = null
   private pend: Buffer[] = []
   private hay = 0
   private fin = false
@@ -267,7 +276,7 @@ class LectorFfmpeg {
         if (this.fallo) throw this.fallo
         break
       }
-      const cuadro = Buffer.alloc(this.bytes)
+      const cuadro = (this.sitio ??= Buffer.alloc(this.bytes))
       for (let lleno = 0; lleno < this.bytes; ) {
         const b = this.pend[0]
         const n = Math.min(b.length, this.bytes - lleno)
@@ -425,7 +434,7 @@ async function exportar(p: PedidoRapido): Promise<void> {
     if (x.final) renameSync(x.salida, x.final)
   }
   // La tarjeta codifica a la vez dos tramos mejor que uno (un 30 % más): uno cada codificador, por turnos.
-  const codificadores = Array.from({ length: Math.min(2, partes.length) }, () => {
+  const codificadores = Array.from({ length: Math.min(W * H > 4_000_000 ? 1 : 2, partes.length) }, () => {
     let ultimo = -1
     const c = new VideoEncoder({
       output: (trozo) => {
@@ -498,8 +507,8 @@ async function exportar(p: PedidoRapido): Promise<void> {
         pintor.encima(limpias, W, H, (f, tf) => imagenes.get(`${f}@${tf}`) ?? null)
       }
       const cuadro = new VideoFrame(lienzo, { timestamp: Math.round((i * 1e6) / fps), duration: Math.round(1e6 / fps) })
-      // La cola da para casi un tramo: mientras un codificador la vacía, al otro ya le llega el siguiente.
-      while (codificador.encodeQueueSize > 48 && !error) {
+      // Una cola corta: cada cuadro en espera ocupa memoria de la tarjeta, y con más no se termina antes.
+      while (codificador.encodeQueueSize > 8 && !error) {
         await new Promise<void>((r) => {
           codificador.addEventListener('dequeue', () => r(), { once: true })
           setTimeout(r, 20)

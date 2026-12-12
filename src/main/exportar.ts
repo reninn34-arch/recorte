@@ -1538,7 +1538,7 @@ async function exportarTimelineAhora(
       if (preparado && guardado) for (const f of readdirSync(preparado)) if (f.endsWith('.m4a') && join(preparado, f) !== guardado) rmSync(join(preparado, f), { force: true })
       if (corte) return { ok: true }
       const tramosListos = hechos[1].status === 'fulfilled' ? hechos[1].value : undefined
-      await juntar(Array.isArray(tramosListos) ? tramosListos : crudo, sonido, salida, fps)
+      await juntar(Array.isArray(tramosListos) ? tramosListos : crudo, sonido, salida, fps, crudo)
       const propia = !conTramo ? portadaDe(timeline, carpeta) : null
       const cubierta = await (propia ? pegarPortada(salida, propia) : crearPortada(salida, duracion))
       onProgreso(1, 'Exportación lista')
