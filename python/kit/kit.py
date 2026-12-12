@@ -4537,7 +4537,8 @@ def medios(archivo, espera=1800, sin_esperar=False):
             if previa is not None and (not previa.get('ok') or it.get('nuevo')):
                 ident = None
         if not ident:
-            ident = _dejar_pedido('medios', {'tipo': tipo, 'prompt': prompt + (PARA_RECORTAR if para_recortar else ''), 'referencias': refs})
+            ident = _dejar_pedido('medios', {'tipo': tipo, 'prompt': prompt + (PARA_RECORTAR if para_recortar else ''), 'referencias': refs,
+                                             **({'exigeReferencia': True} if it.get('exige_ref') else {})})
             pendientes[clave] = ident
         item['ident'] = ident
     _guardar_memoria(ruta_pend, pendientes)
@@ -4642,7 +4643,7 @@ def tomas(foto, planos=None, extra='', espera=1800):
                  'el mismo rostro, la misma ropa, los mismos objetos, el mismo lugar, la misma hora del día y la misma luz y color. Solo cambia '
                  'la posición y la lente de la cámara, como en una toma real de cine, con calidad fotográfica y sin texto ni marcas.'
                  + (f' {extra.strip()[:300]}' if extra.strip() else ''))
-        lista.append({'nombre': nombre, 'tipo': 'imagen', 'prompt': texto, 'ref': [foto]})
+        lista.append({'nombre': nombre, 'tipo': 'imagen', 'prompt': texto, 'ref': [foto], 'exige_ref': True})
     ruta = os.path.join(_trabajo(), 'medios', '.tomas-pedido.json')
     _guardar_memoria(ruta, lista)
     medios(ruta, espera=espera)
@@ -4656,10 +4657,10 @@ def editar_imagen(foto, cambio, conservar='', espera=900, nuevo=False):
     prompt = (f'Edita la primera imagen: {cambio.strip()}. Conserva ' + (conservar.strip() or 'todo lo demás exactamente igual')
               + ', con el mismo encuadre, las mismas personas con el mismo rostro, la misma ropa, la misma luz y el mismo lienzo. '
               'No cambies nada que no se haya pedido; sin texto ni marcas de agua.')
-    medio('imagen', prompt, [foto], espera, nuevo=nuevo)
+    medio('imagen', prompt, [foto], espera, nuevo=nuevo, exige_ref=True)
 
 
-def medio(tipo, prompt, referencias, espera, para_recortar=False, nuevo=False, video=None):
+def medio(tipo, prompt, referencias, espera, para_recortar=False, nuevo=False, video=None, exige_ref=False):
     """Pide a Recorte una imagen o un clip generado (Google Flow o ChatGPT, con las cuentas del usuario).
 
     Las referencias (fotos de entrada/ o de medios/) hacen que lo generado se parezca a ellas. Devuelve el archivo en medios/.
@@ -4681,6 +4682,8 @@ def medio(tipo, prompt, referencias, espera, para_recortar=False, nuevo=False, v
     pedido = {'tipo': tipo, 'prompt': prompt + (PARA_RECORTAR if para_recortar else ''), 'referencias': referencias or []}
     if video:
         pedido['video'] = video
+    if exige_ref:
+        pedido['exigeReferencia'] = True
     r = pedir_a_recorte('medios', pedido,
                         espera, 'la imagen' if tipo == 'imagen' else 'el clip', imprimir=not para_recortar)
     if not para_recortar:

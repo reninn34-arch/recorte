@@ -104,6 +104,9 @@ try {
   const sinClip = await kit(['clip', 'algo'])
   assert.notEqual(sinClip.codigo, 0)
   assert.match(sinClip.error, /no eligió generar clips/)
+  const sinOrigen = await kit(['editar-imagen', 'entrada/foto.jpg', 'ponle un sombrero rojo'])
+  assert.notEqual(sinOrigen.codigo, 0, 'editar una imagen con ChatGPT se niega: no recibe la imagen de origen')
+  assert.match(sinOrigen.error, /ChatGPT Imágenes no la recibe/)
   console.log('imagen con ChatGPT; clip sin elegirlo: se niega y lo explica ✓')
   parar()
 

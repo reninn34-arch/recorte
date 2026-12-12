@@ -88,7 +88,7 @@ export function atenderMedios(
   }
 
   const atender = async (id: string): Promise<void> => {
-    let pedido: { tipo?: unknown; prompt?: unknown; referencias?: unknown; video?: unknown }
+    let pedido: { tipo?: unknown; prompt?: unknown; referencias?: unknown; video?: unknown; exigeReferencia?: unknown }
     try {
       pedido = JSON.parse(readFileSync(join(dir, `pedido-${id}.json`), 'utf8').replace(/^\uFEFF/, '')) as typeof pedido
     } catch {
@@ -128,6 +128,11 @@ export function atenderMedios(
     onLinea(`${tipo === 'imagen' ? `Imagen ${n}` : `Clip ${n}`} (${tipo === 'imagen' ? disponible.imagenes : disponible.clips}): ${prompt.slice(0, 80)}`)
     try {
       if (tipo === 'imagen' && flow?.modeloImagen === MODELO_CHATGPT) {
+        // Tomas y editar imagen parten de la imagen de origen: ChatGPT Imágenes no la recibe, y sin ella saldría otra escena.
+        if (pedido.exigeReferencia) {
+          imagenes -= 1
+          return responder(id, { ok: false, tipo, error: 'Este pedido parte de una imagen de origen (tomas o editar-imagen) y ChatGPT Imágenes no la recibe: el usuario necesita elegir Nano Banana (Google Flow) como modelo de imágenes. Dilo en el resumen o usa otro camino.' })
+        }
         const archivo = await generar.chatgpt({ prompt, formato }, dir, `img-${id}`)
         const nombre = `img-${id}${extname(archivo) || '.png'}`
         if (archivo !== join(dir, nombre)) renameSync(archivo, join(dir, nombre))

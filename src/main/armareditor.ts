@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, 
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../shared/chat'
-import { duracionTimeline, frasesSubtitulos, type Timeline } from '../shared/timeline'
+import { duracionesDeMedios, duracionTimeline, frasesSubtitulos, type Timeline } from '../shared/timeline'
 import type { MedioProyecto, Project } from '../shared/types'
 import { ejecutar } from './crear'
 import { exportarTimeline } from './exportar'
@@ -153,9 +153,7 @@ export async function armarConEditor(
   const H = Math.round(num(receta.alto, 1920))
   const fps = Math.round(num(receta.fps, 30))
   // Lo que dura, como en el kit: `duracion` o hasta donde acaba el último momento.
-  const momentos = (Array.isArray(receta.momentos) ? receta.momentos : []) as Record<string, unknown>[]
-  const fin = Math.max(1, ...momentos.map((m) => num(m.hasta, 0)))
-  const duracion = num(receta.duracion, fin)
+  const duracion = duracionDeReceta(receta)
   // El proyecto del editor de este armado, en la carpeta de trabajo (se rehace en cada armado).
   const carpeta = join(pedido.trabajo, '.editor')
   rmSync(carpeta, { recursive: true, force: true })
@@ -268,6 +266,12 @@ export async function armarConEditor(
   return { ok: true, salida, editables: armado.editables, fijos: armado.fijos, ...(avisos.length ? { avisos } : {}), ...(editor ? { editor } : {}), inventario }
 }
 
+/** Lo que dura la receta, como en el kit: `duracion` o hasta donde acaba el último momento (antes de las operaciones de `editor`). */
+export function duracionDeReceta(receta: Record<string, unknown>): number {
+  const momentos = (Array.isArray(receta.momentos) ? receta.momentos : []) as Record<string, unknown>[]
+  return num(receta.duracion, Math.max(1, ...momentos.map((m) => num(m.hasta, 0))))
+}
+
 /**
  * Aplica la clave `editor` de la receta (si trae) sobre la timeline armada: valida, prepara los sonidos incluidos (copia su audio a
  * `media/` del proyecto, como hace el chat) y aplica en orden. La usan el armado (para exportar) y la apertura en el editor, así que
@@ -297,13 +301,23 @@ export async function aplicarEditorDeReceta(
       // Sin el audio, la operación falla con su aviso normal.
     }
   }
-  const mediosDur: Record<string, number> = Object.fromEntries(medios.map((m) => [m.id, m.duracion]))
-  const r = aplicarOperaciones(timeline, ops, { duracionFuente: duracion, medios: mediosDur })
+  // Las imágenes cuentan como «muy largas» (MAX_IMAGEN) y los videos con su duración real.
+  const mediosDur = duracionesDeMedios(medios)
+  // Una operación a la vez: «aplicadas» cuenta operaciones (una sola puede dejar varios mensajes de cambio).
+  let tl = timeline
+  let aplicadas = 0
+  const fallos: string[] = []
+  for (const o of ops) {
+    const r = aplicarOperaciones(tl, [o], { duracionFuente: duracion, medios: mediosDur })
+    tl = r.timeline
+    if (r.cambios.length) aplicadas += 1
+    fallos.push(...r.fallos)
+  }
   return {
-    timeline: r.timeline,
+    timeline: tl,
     editor: {
-      aplicadas: r.cambios.length,
-      fallos: [...(descartadas > 0 ? [`${descartadas} operación${descartadas === 1 ? '' : 'es'} de «editor» no tienen una forma válida (op o campos que no existen): revisa EDITOR.md.`] : []), ...r.fallos]
+      aplicadas,
+      fallos: [...(descartadas > 0 ? [`${descartadas} operación${descartadas === 1 ? '' : 'es'} de «editor» no tienen una forma válida (op o campos que no existen): revisa EDITOR.md.`] : []), ...fallos]
     }
   }
 }

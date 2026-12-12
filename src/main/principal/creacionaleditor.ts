@@ -8,7 +8,7 @@ import { frasesSubtitulos, FUENTE_PRINCIPAL, huellaSubtitulos, insertarClip, sub
 import type { MedioProyecto, Project } from '../../shared/types'
 import { guardar } from '../disco'
 import { probeVideo } from '../ffmpeg'
-import { aplicarEditorDeReceta } from '../armareditor'
+import { aplicarEditorDeReceta, duracionDeReceta } from '../armareditor'
 import { proyectoDesdeReceta } from '../recetaeditor'
 import { textoError } from './agentecreacion'
 import { creaciones, proyectos } from './estado'
@@ -20,11 +20,20 @@ import { transcribirProyecto } from './proyectoseditor'
  * Lo mismo que armó el editor para exportar: la receta como proyecto, con las operaciones de su clave `editor` ya aplicadas, para que
  * el proyecto editable lleve los mismos cambios que el MP4 entregado (y no vuelva a los valores sin ellas).
  */
-async function armadoConEditor(rutaReceta: string, trabajo: string, carpetaProyecto: string, duracion: number): ReturnType<typeof proyectoDesdeReceta> {
-  const armado = await proyectoDesdeReceta(rutaReceta, trabajo, carpetaProyecto, duracion)
-  if (!armado) return armado
+async function armadoConEditor(rutaReceta: string, trabajo: string, carpetaProyecto: string, duracionMp4: number): ReturnType<typeof proyectoDesdeReceta> {
+  let receta: Record<string, unknown> | null = null
   try {
-    const receta = JSON.parse(readFileSync(rutaReceta, 'utf8').replace(/^\uFEFF/, '')) as Record<string, unknown>
+    receta = JSON.parse(readFileSync(rutaReceta, 'utf8').replace(/^\uFEFF/, '')) as Record<string, unknown>
+  } catch {
+    receta = null
+  }
+  // Con operaciones de `editor`, el MP4 puede durar distinto de la receta (una velocidad, un recorte): se arma con lo que dura la
+  // receta ANTES de ellas, para que ningún momento se corte, y las operaciones se aplican después, como al exportar.
+  const tieneEditor = Boolean(receta && Array.isArray(receta.editor) && receta.editor.length)
+  const duracion = receta && tieneEditor ? duracionDeReceta(receta) : duracionMp4
+  const armado = await proyectoDesdeReceta(rutaReceta, trabajo, carpetaProyecto, duracion)
+  if (!armado || !receta || !tieneEditor) return armado
+  try {
     const r = await aplicarEditorDeReceta(receta, armado.timeline, duracion, armado.medios ?? [], carpetaProyecto)
     return { ...armado, timeline: r.timeline }
   } catch {

@@ -843,6 +843,9 @@ def _camara_txt(cam):
         txt += f" · zoom x{cam['zoom']}"
         if cam.get('forma_zoom'):
             txt += f" ({cam['forma_zoom']})"
+    elif cam.get('forma_zoom') and cam['forma_zoom'] != 'sin zoom':
+        # Zoom que acaba donde empezó (ida y vuelta): el total es ~1x pero la cámara sí se movió.
+        txt += f" · zoom {cam['forma_zoom']}"
     if cam.get('paneo') and max(abs(cam['paneo'][0]), abs(cam['paneo'][1])) > 0.03:
         txt += f" · paneo {cam['paneo'][0]:+.2f},{cam['paneo'][1]:+.2f} anchos"
     return txt
