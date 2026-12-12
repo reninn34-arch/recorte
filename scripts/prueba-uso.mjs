@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const { iniciarUso, apuntarClaude, apuntarClaudeDeSalida, leerCodex, apuntarVoz, apuntarAgotado, apuntarTurno, estadoUso, avisoAntesDeHacer, proximaMedianochePacifico } = await import('../src/main/uso.ts')
+const { iniciarUso, apuntarClaude, apuntarClaudeDeSalida, leerCodex, apuntarVoz, apuntarAgotado, apuntarTurno, deUsoAntigravity, apuntarAntigravity, estadoUso, avisoAntesDeHacer, proximaMedianochePacifico } = await import('../src/main/uso.ts')
 const { leerLinea } = await import('../src/main/turnoagente.ts')
 const { textoUso } = await import('../src/main/mcprecorte.ts')
 
@@ -113,6 +113,22 @@ try {
   apuntarAgotado('kimi', t0 + 5 * 86_400_000, t0)
   assert.equal(estadoUso({ agentes: ['kimi'], voz: false }, t0 + 3600_000).servicios[0].nivel, 'agotado')
   assert.equal(estadoUso({ agentes: ['kimi'], voz: false }, t0 + 7 * 3600_000).servicios[0].agotadoHasta, undefined)
+  // El `/usage` de Antigravity (respuesta real de su servidor).
+  const textoAgy = '### Session Usage\n- Session total: data not available yet\n### Quota Limits\n- Gemini Models (Gemini 4 Neon, Carbon, Hydrogen): Weekly 100% remaining (resets Dec 19, 2026, 18:42 UTC); Five Hour 80% remaining (resets Dec 12, 2026, 23:42 UTC)\n- Claude and GPT models (Claude Opus 5.5, Claude Sonnet 5.5): Weekly 100% remaining; Five Hour 100% remaining\n'
+  const vAgy = deUsoAntigravity(textoAgy)
+  assert.equal(vAgy.length, 4)
+  assert.equal(vAgy[0].nombre, 'Gemini · semana')
+  assert.equal(vAgy[0].usado, 0)
+  assert.equal(vAgy[0].renueva, Date.UTC(2026, 11, 19, 18, 42))
+  assert.equal(vAgy[1].nombre, 'Gemini · 5 horas')
+  assert.equal(Math.round(vAgy[1].usado * 100), 20)
+  assert.equal(vAgy[2].nombre, 'Claude y GPT · semana')
+  assert.equal(vAgy[2].renueva, undefined)
+  assert.equal(apuntarAntigravity('no es el formato', t0), false)
+  assert.equal(apuntarAntigravity(textoAgy, t0 + 10), true)
+  const sAgy = estadoUso({ agentes: ['antigravity'], voz: false }, t0 + 20).servicios[0]
+  assert.equal(sAgy.ventanas.length, 4)
+  assert.equal(sAgy.nivel, 'ok')
   console.log('uso de agentes, voz y Flow: se lee, se guarda y avisa antes de hacer ✓')
 } finally {
   rmSync(dir, { recursive: true, force: true })

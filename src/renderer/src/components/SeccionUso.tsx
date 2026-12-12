@@ -72,7 +72,7 @@ export function Fila({ s, actualizando, onActualizar }: { s: ServicioUso; actual
 /** Cuántos minutos puede tener lo guardado de Claude antes de que al abrir el panel se vuelva a leer de fondo. */
 const FRESCO_MIN = 5
 /** Cuándo se pidió por última vez la lectura automática al abrir (cerrar y abrir el panel no la repite antes de FRESCO_MIN). */
-let ultimaAutomatica = 0
+const ultimaAutomatica: Record<string, number> = {}
 
 /** El uso de todo, al día: se lee al abrirse y cada 30 s si `cadaTanto`, y `actualizar(id)` lo vuelve a leer en su origen. */
 export function useUso(onAviso?: (texto: string) => void, cadaTanto = false) {
@@ -113,10 +113,12 @@ export function useUso(onAviso?: (texto: string) => void, cadaTanto = false) {
   const leyendo = [...new Set([...haciendo, ...(uso?.leyendo ?? [])])]
   /** Al abrir el panel: se ve ya lo guardado y, si ya es viejo, se refresca de fondo (sin esperar ni tapar nada). */
   const alAbrir = () => {
-    const c = uso?.servicios.find((s) => s.id === 'claude')
-    if (c?.actualizable && !leyendo.includes('claude') && Date.now() - (c.leido ?? 0) > FRESCO_MIN * 60_000 && Date.now() - ultimaAutomatica > FRESCO_MIN * 60_000) {
-      ultimaAutomatica = Date.now()
-      void actualizar('claude')
+    for (const id of ['claude', 'antigravity']) {
+      const c = uso?.servicios.find((x) => x.id === id)
+      if (c?.actualizable && !leyendo.includes(id) && Date.now() - (c.leido ?? 0) > FRESCO_MIN * 60_000 && Date.now() - (ultimaAutomatica[id] ?? 0) > FRESCO_MIN * 60_000) {
+        ultimaAutomatica[id] = Date.now()
+        void actualizar(id)
+      }
     }
   }
   return { uso, haciendo: leyendo, error, actualizar, leer, alAbrir }

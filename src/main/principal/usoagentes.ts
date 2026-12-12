@@ -3,7 +3,8 @@ import type { EstadoUso } from '../../shared/api'
 import { correr, estadoAgentes } from '../agentes'
 import { resolverBinario } from '../binarios'
 import { estadoFlow, leerSaldosFlow, ultimaLecturaSinSaldo } from '../flow'
-import { apuntarClaudeDeSalida, claudeLeido, claudeVigente, cuentaClaude, estadoUso } from '../uso'
+import { preguntarAntigravity } from '../antigravity'
+import { antigravityLeido, apuntarAntigravity, apuntarClaudeDeSalida, claudeLeido, claudeVigente, cuentaClaude, estadoUso } from '../uso'
 import { estadoVozGoogle } from '../vozgoogle'
 import { ajustes } from './estado'
 
@@ -16,8 +17,11 @@ export const usoAhora = async (): Promise<EstadoUso> => {
   if (agentes.includes('claude') && !claudeVigente() && Date.now() - ultimoIntentoClaude > 5 * 60_000) leerClaude()
   const voz = Boolean(estadoVozGoogle().correo || (await ajustes.claveVoz()))
   const estado = estadoUso({ agentes, voz, flow: estadoFlow().cuentas.map((c) => ({ correo: c.correo, creditos: c.creditos, leido: c.leido })) })
-  // Se ve al instante lo último guardado; si Claude se está leyendo de fondo, el panel lo indica.
-  return leyendoClaude ? { ...estado, leyendo: ['claude'] } : estado
+  // Antigravity: igual, su `/usage` se lee de fondo si nunca se leyó (con 5 min de espera entre intentos).
+  if (agentes.includes('antigravity') && !antigravityLeido() && Date.now() - ultimoIntentoAgy > 5 * 60_000) void leerAntigravity()
+  // Se ve al instante lo último guardado; si algo se está leyendo de fondo, el panel lo indica.
+  const leyendo = [...(leyendoClaude ? ['claude'] : []), ...(leyendoAgy ? ['antigravity'] : [])]
+  return leyendo.length ? { ...estado, leyendo } : estado
 }
 /** Una lectura de Claude a la vez (con la consulta mínima, el modelo más barato). */
 let leyendoClaude: Promise<void> | null = null
@@ -39,9 +43,27 @@ const leerClaude = (): Promise<void> => {
   }
   return leyendoClaude ?? Promise.resolve()
 }
+/**
+ * El uso de Antigravity: su comando `/usage` (el «View Usage» de su app) responde por el servidor ACP sin gastar nada del
+ * modelo, con la cuota de cada familia de modelos y cuándo se renueva. Arrancar el servidor tarda (~40 s).
+ */
+let leyendoAgy: Promise<void> | null = null
+let ultimoIntentoAgy = 0
+const leerAntigravity = (): Promise<void> => {
+  if (!leyendoAgy) {
+    const inicio = Date.now()
+    ultimoIntentoAgy = inicio
+    leyendoAgy = preguntarAntigravity('/usage', 3 * 60_000)
+      .then((texto) => void apuntarAntigravity(texto, inicio))
+      .catch(() => {})
+      .finally(() => (leyendoAgy = null))
+  }
+  return leyendoAgy
+}
 /** Vuelve a leer el uso de uno: Claude con una consulta mínima, Flow sus créditos. */
 const usoActualizar = async (id: string): Promise<EstadoUso> => {
   if (id === 'claude') await leerClaude()
+  else if (id === 'antigravity') await leerAntigravity()
   else if (id === 'flow') {
     await leerSaldosFlow()
     // Si esa lectura (la propia o la que ya estaba en curso) no consiguió ningún saldo, se avisa en vez de dejar el viejo como nuevo.
@@ -54,11 +76,19 @@ const usoActualizar = async (id: string): Promise<EstadoUso> => {
 const leerClaudeSiHaceFalta = () => {
   if (Date.now() - claudeLeido() > 55 * 60_000) void usoActualizar('claude').catch(() => {})
 }
+// Antigravity, igual (su `/usage` no gasta cuota): al abrir y cada hora, solo si está instalado y conectado.
+const leerAntigravitySiHaceFalta = () => {
+  if (Date.now() - antigravityLeido() > 55 * 60_000) void estadoAgentes().then((a) => {
+    if (a.some((x) => x.id === 'antigravity' && x.instalado && x.conectado)) void leerAntigravity()
+  })
+}
 
 /** Sus canales de la interfaz (y lo que arranca con ellos): una vez, al abrir la app. */
 export function registrarUsoAgentes(): void {
   setTimeout(leerClaudeSiHaceFalta, 15_000)
   setInterval(leerClaudeSiHaceFalta, 60 * 60_000)
+  setTimeout(leerAntigravitySiHaceFalta, 45_000)
+  setInterval(leerAntigravitySiHaceFalta, 60 * 60_000)
   ipcMain.handle('uso:estado', () => usoAhora())
   ipcMain.handle('uso:actualizar', (_e, id: unknown) => usoActualizar(String(id)))
 }

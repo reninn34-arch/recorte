@@ -18,6 +18,8 @@ interface Datos {
   /** La última lectura de Claude y de qué cuenta era (si el usuario cambia de cuenta, no vale). */
   claude?: { ventanas: VentanaUso[]; leido: number; cuenta?: string }
   /** Hasta cuándo se quedó sin plan cada agente (ms), si lo dijo. */
+  /** La última lectura del `/usage` de Antigravity (cuota por familia de modelos). */
+  antigravity?: { ventanas: VentanaUso[]; leido: number }
   agotados: Record<string, { hasta?: number; leido: number }>
   voz?: { dia: string; frases: number; agotadaHasta?: number }
   /** Cuántas veces trabajó cada agente desde Recorte, por día local (los últimos 14): lo único que se sabe de los que no informan su uso. */
@@ -31,7 +33,7 @@ export function iniciarUso(ruta: string) {
   archivo = ruta
   try {
     const leido = JSON.parse(readFileSync(ruta, 'utf8')) as Partial<Datos>
-    datos = { agotados: leido.agotados ?? {}, ...(leido.claude ? { claude: leido.claude } : {}), ...(leido.voz ? { voz: leido.voz } : {}), ...(leido.turnos ? { turnos: leido.turnos } : {}) }
+    datos = { agotados: leido.agotados ?? {}, ...(leido.claude ? { claude: leido.claude } : {}), ...(leido.antigravity ? { antigravity: leido.antigravity } : {}), ...(leido.voz ? { voz: leido.voz } : {}), ...(leido.turnos ? { turnos: leido.turnos } : {}) }
   } catch {
     datos = { agotados: {} }
   }
@@ -94,6 +96,40 @@ export function apuntarClaudeDeSalida(salida: string, ahora = Date.now(), cuenta
   }
   return visto
 }
+
+const VENTANA_AGY: Record<string, string> = { 'five hour': '5 horas', weekly: 'semana', daily: 'día', monthly: 'mes' }
+
+/**
+ * La respuesta de `/usage` de Antigravity (Markdown) → una ventana por familia de modelos y plazo. Dice cuánto «queda»
+ * (`Weekly 100% remaining (resets Dec 19, 2026, 18:42 UTC)`); aquí se guarda cuánto se ha usado.
+ */
+export function deUsoAntigravity(texto: string): VentanaUso[] {
+  const ventanas: VentanaUso[] = []
+  const desde = texto.search(/quota limits/i)
+  for (const linea of (desde >= 0 ? texto.slice(desde) : texto).split(/\r?\n/)) {
+    const m = /^\s*[-*]\s*([^:(]+?)\s*(?:\([^)]*\))?\s*:\s*(.+)$/.exec(linea)
+    if (!m) continue
+    const familia = m[1].replace(/\s+models?$/i, '').replace(/\s+and\s+/gi, ' y ').trim()
+    for (const w of m[2].matchAll(/(weekly|five hour|daily|monthly)\s+(\d+(?:\.\d+)?)\s*%\s*remaining(?:\s*\(resets\s+([^)]+)\))?/gi)) {
+      const quedan = Math.max(0, Math.min(100, Number(w[2])))
+      const hora = w[3] ? Date.parse(w[3].replace(/,\s*(\d{1,2}:\d{2})/, ' $1')) : NaN
+      ventanas.push({ nombre: `${familia} · ${VENTANA_AGY[w[1].toLowerCase()] ?? w[1]}`, usado: (100 - quedan) / 100, ...(Number.isFinite(hora) ? { renueva: hora } : {}) })
+    }
+  }
+  return ventanas
+}
+
+/** Apunta lo que dijo `/usage` de Antigravity (si trae cuota). */
+export function apuntarAntigravity(texto: string, ahora = Date.now()): boolean {
+  const ventanas = deUsoAntigravity(texto)
+  if (!ventanas.length) return false
+  datos.antigravity = { ventanas, leido: ahora }
+  grabar()
+  return true
+}
+
+/** Cuándo se leyó por última vez el uso de Antigravity (ms), o 0. */
+export const antigravityLeido = (): number => datos.antigravity?.leido ?? 0
 
 const nombreVentanaMin = (min: number) => (min <= 300 ? '5 horas' : min <= 1440 ? 'día' : min <= 10080 ? 'semana' : 'mes')
 
@@ -281,7 +317,7 @@ export function estadoUso(op: { agentes: string[]; flow?: { correo: string; cred
     const aviso = agotado?.hasta && agotado.hasta > ahora ? agotado.hasta : undefined
     // Los que no dicen su uso (Gemini, Kimi, OpenCode, Antigravity) no pueden desmentir el aviso: dura a lo más unas
     // horas, para que subir de plan (o que se renueve antes de lo dicho) no lo deje pegado días.
-    const vigenteSinDatos = id === 'claude' || id === 'codex' || !agotado?.leido || ahora - agotado.leido < AVISO_SIN_DATOS_MS
+    const vigenteSinDatos = id === 'claude' || id === 'codex' || (id === 'antigravity' && Boolean(datos.antigravity)) || !agotado?.leido || ahora - agotado.leido < AVISO_SIN_DATOS_MS
     let hasta = vigenteSinDatos ? aviso : undefined
     if (id === 'claude') {
       // Una lectura de otra cuenta (el usuario cambió de cuenta en Claude Code) no vale: se vuelve a leer.
@@ -319,14 +355,22 @@ export function estadoUso(op: { agentes: string[]; flow?: { correo: string; cred
       })
       continue
     }
+    if (id === 'antigravity' && datos.antigravity) {
+      const c = datos.antigravity
+      const ventanas = c.ventanas.map((v) => (v.renueva && v.renueva <= ahora ? { ...v, usado: 0, renueva: undefined } : v))
+      hasta = agotadoVigente(aviso, agotado?.leido, ventanas, c.leido, ahora)
+      servicios.push({ id, nombre: NOMBRES[id], ventanas, leido: c.leido, ...(hasta ? { agotadoHasta: hasta } : {}), nivel: nivelDe(ventanas, hasta, ahora), actividad: actividadDe(id, ahora), actualizable: true })
+      continue
+    }
     // Los demás no dicen cuánto llevan: Recorte cuenta lo que trabajan desde aquí y avisa si se quedan sin plan.
     servicios.push({
       id,
       nombre: NOMBRES[id] ?? id,
       ventanas: [],
       ...(hasta ? { agotadoHasta: hasta } : {}),
-      nota: hasta ? undefined : 'Su plan no informa cuánto queda: Recorte cuenta lo que trabaja desde aquí y avisa si se queda sin plan.',
+      nota: hasta ? undefined : id === 'antigravity' ? 'Su uso se lee con «Actualizar» (no gasta cuota).' : 'Su plan no informa cuánto queda: Recorte cuenta lo que trabaja desde aquí y avisa si se queda sin plan.',
       actividad: actividadDe(id, ahora),
+      ...(id === 'antigravity' ? { actualizable: true } : {}),
       nivel: hasta ? 'agotado' : 'sin-datos'
     })
   }
