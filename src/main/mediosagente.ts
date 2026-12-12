@@ -1,8 +1,10 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { extname, join, resolve, sep } from 'node:path'
 import { COSTO_CLIP, MAX_CLIPS_VEO, TOPE_CLIP_VEO, type FlowCreacion } from '../shared/creacion'
-import { MODELO_CHATGPT, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
+import { MAX_EDITAR_VIDEO_S, MODELO_CHATGPT, MODELO_EDITAR_VIDEO, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
 import { guardar } from './disco'
+import { duracionMedio, ffmpegAsync } from './ffmpeg'
 
 /**
  * Imágenes y clips para el agente. El agente no tiene las cuentas del usuario: deja un pedido
@@ -76,8 +78,17 @@ export function atenderMedios(
     return existsSync(ruta) ? ruta : null
   }
 
+  /** El video a editar de un pedido de efecto: un archivo de video dentro de la carpeta de trabajo. */
+  const videoAEditar = (r: unknown): string | null => {
+    if (typeof r !== 'string' || !r.trim()) return null
+    const ruta = resolve(trabajo, r.trim())
+    if (!ruta.toLowerCase().startsWith((resolve(trabajo) + sep).toLowerCase())) return null
+    if (!['.mp4', '.mov', '.webm', '.mkv', '.m4v'].includes(extname(ruta).toLowerCase())) return null
+    return existsSync(ruta) ? ruta : null
+  }
+
   const atender = async (id: string): Promise<void> => {
-    let pedido: { tipo?: unknown; prompt?: unknown; referencias?: unknown }
+    let pedido: { tipo?: unknown; prompt?: unknown; referencias?: unknown; video?: unknown }
     try {
       pedido = JSON.parse(readFileSync(join(dir, `pedido-${id}.json`), 'utf8').replace(/^\uFEFF/, '')) as typeof pedido
     } catch {
@@ -106,6 +117,12 @@ export function atenderMedios(
     }
     if (tipo === 'imagen') imagenes += 1
     else clips += 1
+    // Un efecto: Omni edita un video que ya existe (hasta 10 s), cobrando por segundo.
+    const video = tipo === 'clip' && pedido.video ? videoAEditar(pedido.video) : null
+    if (tipo === 'clip' && pedido.video && !video) {
+      clips -= 1
+      return responder(id, { ok: false, tipo, error: 'El video a editar tiene que ser un archivo de video dentro de la carpeta de trabajo.' })
+    }
     const refs = (Array.isArray(pedido.referencias) ? pedido.referencias : []).map(referencia).filter((r): r is string => Boolean(r)).slice(0, 3)
     const n = tipo === 'imagen' ? imagenes : clips
     onLinea(`${tipo === 'imagen' ? `Imagen ${n}` : `Clip ${n}`} (${tipo === 'imagen' ? disponible.imagenes : disponible.clips}): ${prompt.slice(0, 80)}`)
@@ -115,6 +132,24 @@ export function atenderMedios(
         const nombre = `img-${id}${extname(archivo) || '.png'}`
         if (archivo !== join(dir, nombre)) renameSync(archivo, join(dir, nombre))
         return responder(id, { ok: true, tipo, archivo: `medios/${nombre}`, hecho: 'ChatGPT Imágenes' })
+      }
+      if (video) {
+        const total = await duracionMedio(video)
+        const dura = Math.min(MAX_EDITAR_VIDEO_S, total || MAX_EDITAR_VIDEO_S)
+        const tmp = mkdtempSync(join(tmpdir(), 'recorte-efecto-'))
+        try {
+          // El trozo, sin sonido y a 1280 px como mucho (lo que Flow edita a 720p), en H.264.
+          const tramo = join(tmp, 'tramo.mp4')
+          const c = await ffmpegAsync(['-v', 'error', '-y', '-i', video, '-t', dura.toFixed(3), '-an', '-vf', "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))'", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', tramo],
+            { encoding: 'utf8', windowsHide: true, timeout: 180_000 })
+          if (c.status !== 0 || !existsSync(tramo)) throw new Error(`no pude preparar el trozo de video: ${(c.stderr || '').slice(0, 200)}`)
+          const r = await generar.flow({ tipo: 'video', prompt, formato, modelo: MODELO_EDITAR_VIDEO, video: tramo, tope: Math.ceil(dura * PUNTOS_POR_SEGUNDO_OMNI) + 6 }, dir)
+          const nombre = `clip-${id}${extname(r.archivo)}`
+          renameSync(r.archivo, join(dir, nombre))
+          return responder(id, { ok: true, tipo, archivo: `medios/${nombre}`, hecho: `Google Flow · ${MODELO_EDITAR_VIDEO}`, creditos: r.creditos })
+        } finally {
+          rmSync(tmp, { recursive: true, force: true })
+        }
       }
       const modelo = tipo === 'imagen' ? flow?.modeloImagen : flow?.modeloVideo
       // El tope de cada clip es lo que cuesta su modelo (nunca menos que el tope de siempre).

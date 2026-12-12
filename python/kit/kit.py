@@ -4462,11 +4462,11 @@ def voz(archivo, espera=900, nueva=False):
                       'nuevas': len(faltan), 'reutilizadas': len(frases) - len(faltan)}, ensure_ascii=False))
 
 
-def _clave_medio(tipo, prompt, referencias, para_recortar):
+def _clave_medio(tipo, prompt, referencias, para_recortar, video=None):
     """Lo que identifica un pedido de imagen o clip: mismo texto y mismas referencias = lo mismo (no se genera dos veces)."""
     import hashlib
     firma_refs = []
-    for ref in referencias or []:
+    for ref in list(referencias or []) + ([video] if video else []):
         try:
             st = os.stat(ref)
             firma_refs.append([ref, st.st_size, int(st.st_mtime)])
@@ -4574,7 +4574,92 @@ def medios(archivo, espera=1800, sin_esperar=False):
                       'creditos': sum(it.get('creditos') or 0 for it in salida)}, ensure_ascii=False))
 
 
-def medio(tipo, prompt, referencias, espera, para_recortar=False, nuevo=False):
+# Los planos de «tomas», los movimientos de cámara y el pedido de efecto: los mismos de la app (src/shared/tomasimagen.ts y
+# efectos.ts; scripts/prueba-equipo.mjs comprueba que no se separen).
+PLANOS_TOMA = {
+    'general': ('Plano general', 'un plano general abierto, que muestre todo el lugar y a los sujetos pequeños dentro de él'),
+    'primer': ('Primer plano', 'un primer plano del rostro o del sujeto principal, con fondo desenfocado'),
+    'detalle': ('Plano detalle', 'un plano detalle muy cerrado de un objeto o una parte importante de la escena'),
+    'contrapicado': ('Contrapicado', 'un contrapicado marcado: la cámara pegada al suelo, muy por debajo de los sujetos, mirando hacia arriba en un ángulo pronunciado, de modo que se ve el cielo o el techo detrás y los sujetos se ven altos y de abajo hacia arriba'),
+    'picado': ('Picado', 'un picado: cámara alta mirando hacia abajo'),
+    'cenital': ('Cenital', 'una toma cenital verdadera: la cámara en lo alto, exactamente encima de la escena y mirando recto hacia abajo a 90 grados, como un dron; los sujetos se ven desde arriba de sus cabezas y hombros, con el suelo ocupando todo el fondo'),
+    'gran-angular': ('Gran angular', 'una toma con lente gran angular muy cerca del sujeto, con perspectiva exagerada'),
+    'sobre-hombro': ('Sobre el hombro', 'una toma por encima del hombro de uno de los sujetos, mirando lo que él mira'),
+    'lateral': ('Perfil', 'una toma de perfil, con la cámara al costado del sujeto'),
+}
+PLANOS_PREDETERMINADOS = ['general', 'primer', 'contrapicado', 'detalle']
+MOVIMIENTOS_CAMARA = {
+    'acercar': 'The camera slowly pushes in toward the subject',
+    'alejar': 'The camera slowly pulls back to reveal the surroundings',
+    'paneo-izquierda': 'The camera pans smoothly to the left',
+    'paneo-derecha': 'The camera pans smoothly to the right',
+    'subir': 'The camera tilts and rises upward',
+    'bajar': 'The camera tilts and moves downward',
+    'orbita': 'The camera orbits around the subject in a smooth arc',
+    'dron': 'An aerial drone shot: the camera rises and flies forward over the scene',
+    'fija': 'The camera stays completely still on a tripod',
+}
+VELOCIDADES_CAMARA = {'lenta': 'very slow and gentle', 'normal': 'at a natural, steady pace', 'rapida': 'fast and dynamic'}
+
+
+def prompt_camara(movimiento, velocidad='normal', escena=''):
+    """El pedido para animar una imagen con un movimiento de cámara (la imagen va con --ref)."""
+    if movimiento not in MOVIMIENTOS_CAMARA:
+        raise SystemExit(f"Movimiento de cámara desconocido «{movimiento}». Los hay: {', '.join(MOVIMIENTOS_CAMARA)}.")
+    if velocidad not in VELOCIDADES_CAMARA:
+        raise SystemExit(f"Velocidad desconocida «{velocidad}». Las hay: {', '.join(VELOCIDADES_CAMARA)}.")
+    vel = '' if movimiento == 'fija' else f', {VELOCIDADES_CAMARA[velocidad]}'
+    accion = (escena or '').strip()[:600]
+    return ('Animate the reference image into a realistic video, keeping the same subject, composition, colors and lighting. '
+            f'{MOVIMIENTOS_CAMARA[movimiento]}{vel}.' + (f' In the scene: {accion}.' if accion else ' The scene comes alive with subtle natural motion.')
+            + ' No text, no watermarks, no cuts.')
+
+
+def prompt_efecto(cambio, conservar=''):
+    """El pedido para que Omni edite un video que ya existe: qué cambiar, qué conservar y que no toque lo demás."""
+    return (f'Edit this video. Change: {cambio}. Keep: ' +
+            (conservar.strip() or 'everything else exactly as it is: the camera movement, the framing, the timing and the motion of the people')
+            + '. Do not change anything that was not asked for.')
+
+
+def tomas(foto, planos=None, extra='', espera=1800):
+    """«Tomas»: de UNA imagen, Nano Banana 3 saca otros planos de cámara de la MISMA escena (mismas personas, ropa, luz y lugar).
+
+    `planos`: nombres separados por coma (general, primer, detalle, contrapicado, picado, cenital, gran-angular, sobre-hombro,
+    lateral) o una descripción libre («desde la canasta mirando hacia abajo»); sin ellos salen 4. Hasta 6. Cada plano es una
+    imagen nueva en medios/ (gratis, pero tarda): úsalas como primer cuadro de clips, o para variar los encuadres sin cambiar de escena.
+    """
+    clave = lambda t: re.sub(r'\s+', ' ', t.lower().translate(str.maketrans('áéíóúü', 'aeiouu'))).strip()
+    pedidos = []
+    for t in [x.strip()[:400] for x in re.split(r'[,;\n]', planos or '') if x.strip()][:6]:
+        ok = next(((n, d) for i, (n, d) in PLANOS_TOMA.items() if clave(t) in (clave(i), clave(n))), None)
+        pedidos.append(ok or (t, f'una toma con este encuadre: {t}'))
+    if not pedidos:
+        pedidos = [PLANOS_TOMA[i] for i in PLANOS_PREDETERMINADOS]
+    lista = []
+    for nombre, pedido in pedidos:
+        texto = (f'A partir de la primera imagen, haz {pedido}. Es exactamente la misma escena y el mismo momento: las mismas personas con '
+                 'el mismo rostro, la misma ropa, los mismos objetos, el mismo lugar, la misma hora del día y la misma luz y color. Solo cambia '
+                 'la posición y la lente de la cámara, como en una toma real de cine, con calidad fotográfica y sin texto ni marcas.'
+                 + (f' {extra.strip()[:300]}' if extra.strip() else ''))
+        lista.append({'nombre': nombre, 'tipo': 'imagen', 'prompt': texto, 'ref': [foto]})
+    ruta = os.path.join(_trabajo(), 'medios', '.tomas-pedido.json')
+    _guardar_memoria(ruta, lista)
+    medios(ruta, espera=espera)
+
+
+def editar_imagen(foto, cambio, conservar='', espera=900, nuevo=False):
+    """«Editar con IA»: cambia SOLO lo que pides de una imagen (Nano Banana 3) y deja todo lo demás igual: misma gente, mismo
+    encuadre, misma luz. Sale una imagen nueva en medios/; la original no se toca."""
+    if not cambio.strip():
+        raise SystemExit('Di qué cambiar de la imagen.')
+    prompt = (f'Edita la primera imagen: {cambio.strip()}. Conserva ' + (conservar.strip() or 'todo lo demás exactamente igual')
+              + ', con el mismo encuadre, las mismas personas con el mismo rostro, la misma ropa, la misma luz y el mismo lienzo. '
+              'No cambies nada que no se haya pedido; sin texto ni marcas de agua.')
+    medio('imagen', prompt, [foto], espera, nuevo=nuevo)
+
+
+def medio(tipo, prompt, referencias, espera, para_recortar=False, nuevo=False, video=None):
     """Pide a Recorte una imagen o un clip generado (Google Flow o ChatGPT, con las cuentas del usuario).
 
     Las referencias (fotos de entrada/ o de medios/) hacen que lo generado se parezca a ellas. Devuelve el archivo en medios/.
@@ -4584,7 +4669,7 @@ def medio(tipo, prompt, referencias, espera, para_recortar=False, nuevo=False):
     if not prompt.strip():
         raise SystemExit('Describe qué generar.')
     # Lo mismo pedido otra vez (mismo texto, mismas referencias): se reutiliza lo que ya se generó, sin gastar.
-    clave = _clave_medio(tipo, prompt, referencias, para_recortar)
+    clave = _clave_medio(tipo, prompt, referencias, para_recortar, video)
     ruta_mem, memoria = _memoria(os.path.join('medios', '.generados.json'))
     previo = memoria.get(clave)
     if previo and not nuevo:
@@ -4593,7 +4678,10 @@ def medio(tipo, prompt, referencias, espera, para_recortar=False, nuevo=False):
                               'nota': 'Ya lo habías generado con este mismo pedido: no se volvió a generar ni gastó. Usa --nuevo para otra versión.'},
                              ensure_ascii=False))
             return
-    r = pedir_a_recorte('medios', {'tipo': tipo, 'prompt': prompt + (PARA_RECORTAR if para_recortar else ''), 'referencias': referencias or []},
+    pedido = {'tipo': tipo, 'prompt': prompt + (PARA_RECORTAR if para_recortar else ''), 'referencias': referencias or []}
+    if video:
+        pedido['video'] = video
+    r = pedir_a_recorte('medios', pedido,
                         espera, 'la imagen' if tipo == 'imagen' else 'el clip', imprimir=not para_recortar)
     if not para_recortar:
         memoria[clave] = {k: v for k, v in r.items() if k not in ('creditos',)}
@@ -5619,6 +5707,23 @@ def main():
         m.add_argument('--recorte', action='store_true',
                        help='sobre verde croma y sin fondo: un PNG (imagen) o un WebM con transparencia (clip) para usar como capa')
         m.add_argument('--nuevo', action='store_true', help='generar otra versión aunque ya exista una con el mismo pedido')
+        if nombre == 'clip':
+            m.add_argument('--camara', choices=list(MOVIMIENTOS_CAMARA),
+                           help='anima la imagen de --ref con este movimiento de cámara (el prompt dice qué pasa en la escena)')
+            m.add_argument('--velocidad', choices=list(VELOCIDADES_CAMARA), default='normal', help='con --camara: lenta, normal o rapida')
+            m.add_argument('--efecto', action='store_true',
+                           help='EDITA un video que ya existe (--video) con Omni: el prompt es lo que hay que cambiar (hasta 10 s; cobra por segundo)')
+            m.add_argument('--video', help='con --efecto: el video a editar (dentro de la carpeta de trabajo)')
+            m.add_argument('--conservar', help='con --efecto: lo que no debe cambiar (por defecto, todo lo demás)')
+    tm = sub.add_parser('tomas', help='otros planos de cámara de UNA imagen, la misma escena (Nano Banana 3, gratis)')
+    tm.add_argument('foto', help='la imagen (entrada/… o medios/…)')
+    tm.add_argument('--planos', help='general, primer, detalle, contrapicado, picado, cenital, gran-angular, sobre-hombro, lateral; o una descripción libre; separados por coma (hasta 6; sin esto, 4)')
+    tm.add_argument('--extra', default='', help='algo más que pedirles a todas')
+    ei = sub.add_parser('editar-imagen', help='cambia solo lo que pides de una imagen y deja todo lo demás igual (Nano Banana 3, gratis)')
+    ei.add_argument('foto', help='la imagen a editar (entrada/… o medios/…)')
+    ei.add_argument('cambio', help='qué cambiar, concreto («ponle un saco azul», «quita el letrero de atrás»)')
+    ei.add_argument('--conservar', default='', help='lo que no debe cambiar (por defecto, todo lo demás)')
+    ei.add_argument('--nuevo', action='store_true', help='otra versión aunque ya exista una con el mismo pedido')
     md = sub.add_parser('medios', help='varias imágenes y clips a la vez (Flow los genera en paralelo)')
     md.add_argument('archivo', help='JSON con la lista: [{"nombre": "escena1", "tipo": "imagen", "prompt": "…", "ref": […], "recorte": false}]')
     md.add_argument('--sin-esperar', action='store_true', help='dejarlos pedidos y seguir; la misma orden sin esto los recoge')
@@ -5760,10 +5865,23 @@ def main():
         voz(x.archivo, nueva=x.nueva)
     elif x.orden == 'medios':
         medios(x.archivo, sin_esperar=x.sin_esperar)
+    elif x.orden == 'tomas':
+        tomas(x.foto, x.planos, x.extra)
+    elif x.orden == 'editar-imagen':
+        editar_imagen(x.foto, x.cambio, x.conservar, nuevo=x.nuevo)
     elif x.orden in ('imagen', 'clip'):
+        prompt, refs, video = x.prompt, x.ref, None
+        if x.orden == 'clip' and getattr(x, 'camara', None):
+            if not refs:
+                raise SystemExit('--camara anima una imagen: pásala con --ref (y en el prompt, qué pasa en la escena).')
+            prompt = prompt_camara(x.camara, x.velocidad, x.prompt)
+        elif x.orden == 'clip' and getattr(x, 'efecto', False):
+            if not x.video:
+                raise SystemExit('--efecto edita un video que ya existe: pásalo con --video.')
+            prompt, video = prompt_efecto(x.prompt, x.conservar or ''), x.video
         # Un clip puede tardar varios minutos en Flow.
-        medio(x.orden, x.prompt, x.ref, 900 if x.orden == 'imagen' else 1500, para_recortar=getattr(x, 'recorte', False),
-              nuevo=getattr(x, 'nuevo', False))
+        medio(x.orden, prompt, refs, 900 if x.orden == 'imagen' else 1500, para_recortar=getattr(x, 'recorte', False),
+              nuevo=getattr(x, 'nuevo', False), video=video)
     elif x.orden == 'animar':
         puntos = json.loads(open(x.puntos, encoding='utf-8').read() if os.path.isfile(x.puntos) else x.puntos) if x.puntos else None
         secuencia = json.loads(open(x.secuencia, encoding='utf-8').read() if os.path.isfile(x.secuencia) else x.secuencia) if x.secuencia else None

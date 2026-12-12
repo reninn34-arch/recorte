@@ -331,6 +331,19 @@ Recorte genera la narración con la voz que eligió el usuario; tú solo escribe
 ## Imágenes y clips generados
 Si el usuario eligió generar imágenes o clips (lo dice AGENTS.md), Recorte los hace con SUS cuentas (Google Flow o ChatGPT):
 - `python kit/kit.py imagen "descripción" [--ref entrada/01-foto.jpg]` → `{"archivo": "medios/img-….png"}` (unos segundos o un minuto).
+- **Tomas** (otros planos de UNA imagen, la misma escena, Nano Banana 3, gratis): `python kit/kit.py tomas medios/img-….png
+  [--planos "cenital, primer, contrapicado"]` → una imagen nueva por plano en `medios/` (sin `--planos`, 4: general, primer
+  plano, contrapicado y detalle; hay también picado, gran-angular, sobre-hombro y lateral, o una descripción libre: «desde la
+  canasta mirando hacia abajo»; hasta 6). Mismas personas, ropa, lugar y luz: solo cambia la cámara. Úsalas para variar el
+  encuadre entre momentos sin cambiar de escena, o como primer cuadro de un clip.
+- **Editar una imagen** (cambiar SOLO lo que pides, Nano Banana 3, gratis): `python kit/kit.py editar-imagen medios/img-….png
+  "ponle un saco azul" [--conservar "el fondo y la pose"]` → una imagen nueva; la original no se toca. Para un cambio puntual
+  (ropa, un objeto, un color), en vez de generar todo otra vez y que cambie la cara.
+- **Cámara y efectos en clips**: `python kit/kit.py clip "ella camina hacia la puerta" --ref medios/img-….png --camara orbita
+  [--velocidad lenta|normal|rapida]` anima ESA imagen con un movimiento de cámara (acercar, alejar, paneo-izquierda,
+  paneo-derecha, subir, bajar, orbita, dron, fija); el prompt dice qué pasa en la escena. `python kit/kit.py clip "cielo de
+  tormenta" --efecto --video medios/clip-….mp4 [--conservar "la cámara y la gente"]` EDITA un video que ya existe con Omni (hasta
+  10 s; gasta créditos por segundo y cuenta como un clip de los que aprobó el usuario).
 - `python kit/kit.py imagen "descripción" --recorte` → la pide sola sobre verde croma y le quita el fondo: además de `archivo`
   devuelve `recorte`, un PNG con transparencia para usarlo como capa (una persona, un avión, una bandera, un cohete). Así se
   arman las escenas por capas con paralaje: fondo como foto y cada pieza recortada encima, entrando y moviéndose.

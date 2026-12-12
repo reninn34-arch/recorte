@@ -104,6 +104,15 @@ console.log('reparto: director → especialistas → revisor → un solo especia
   assert.match(llam.at(-1).prompt, /kit\.py comparar salida\/<tu video> entrada\/ref\.mp4/)
   assert.match(llam[0].prompt, /EDITOR\.md/)
   assert.match(llam[0].prompt, /curva_zoom/)
+  assert.ok(llam.some((l) => /kit\.py tomas/.test(l.prompt)))
+  assert.ok(llam.some((l) => /kit\.py editar-imagen/.test(l.prompt)))
+  // Los planos de «tomas» y los movimientos de cámara del kit son los de la app (no se separan).
+  const kit = readFileSync(new URL('../python/kit/kit.py', import.meta.url), 'utf8')
+  const { PLANOS_TOMA } = await import('../src/shared/tomasimagen.ts')
+  const { MOVIMIENTOS_CAMARA, VELOCIDADES_CAMARA } = await import('../src/shared/efectos.ts')
+  for (const p of PLANOS_TOMA) assert.ok(kit.includes(p.pedido), `kit.py no trae el plano «${p.id}» de la app`)
+  for (const m of MOVIMIENTOS_CAMARA) assert.ok(kit.includes(m.prompt), `kit.py no trae el movimiento «${m.id}» de la app`)
+  for (const v of VELOCIDADES_CAMARA) assert.ok(kit.includes(v.prompt), `kit.py no trae la velocidad «${v.id}» de la app`)
   console.log('referencia: analista → director → cada uno su parte → el revisor compara ✓')
 }
 

@@ -170,14 +170,14 @@ const EL_EDITOR_ENTERO = `EL EDITOR LO SABE TODO, Y EL EQUIPO TAMBIÉN: sois un 
 
 /**
  * Lo que de verdad pueden hacer los especialistas, para que el director pida lo que existe y diga por qué camino.
- * Los especialistas trabajan con el kit de la carpeta; las herramientas de Recorte por MCP (tomas_cinematograficas,
- * animar_con_camara…) no les llegan: lo equivalente es lo de «escenas».
+ * Los especialistas trabajan con el kit de la carpeta; las herramientas de Recorte por MCP no les llegan: lo equivalente
+ * (tomas, editar imagen, cámara, efecto) es de «escenas», con los comandos del kit.
  */
 const HERRAMIENTAS_DEL_EQUIPO = `LO QUE PUEDE HACER CADA ESPECIALISTA (pide solo esto; tú no lo ejecutas, lo encargas con el camino concreto):
 - Escenas y animación: reutilizar lo ya generado en \`medios/\` (clips e imágenes) y montarlo en otro orden o con otros tiempos; pedir una IMAGEN nueva (\`kit.py imagen\`, con \`--ref\` de las fotos del usuario) para otra posición, ángulo o plano de lo mismo; pedir CLIPS a Flow (\`kit.py medios\`: cuestan créditos); dar movimiento de cámara a una foto (zoom, desplazamiento, temblor), capas con profundidad y animar piezas recortadas sin créditos.
 - Textos: rótulos, subtítulos, gráficos editables (\`kit.py grafico\`) y letras.
 - Guion y voz; sonido y música.
-- Las herramientas de Recorte por MCP (por ejemplo «tomas cinematográficas» o «animar con cámara») NO están en el equipo: para otro ángulo o plano pide una imagen nueva con referencia y, si hace falta movimiento, un clip o un movimiento de cámara sobre esa imagen.
+- Lo generativo de Recorte lo tiene el especialista de escenas por el kit (el MCP de Recorte no llega al equipo, pero esto es lo mismo): TOMAS (\`kit.py tomas <imagen> --planos …\`: otros planos de la misma escena con Nano Banana 3), EDITAR UNA IMAGEN (\`kit.py editar-imagen <imagen> "<cambio>"\`: solo lo pedido, lo demás igual), CÁMARA sobre una imagen (\`kit.py clip "<escena>" --ref <imagen> --camara orbita|acercar|alejar|paneo-izquierda|paneo-derecha|subir|bajar|dron|fija\`), EFECTO sobre un video que ya existe (\`kit.py clip "<cambio>" --efecto --video <clip>\`: Omni, cuesta créditos), PIEZAS SIN FONDO (\`--recorte\`) y capas (\`kit.py separar\`).
 - En el encargo de «escenas», di para cada escena por qué camino va: reutilizar, mover la cámara, imagen nueva o clip nuevo. Si un cambio exige un clip nuevo, dilo, y nunca pidas más clips ni gastes más de lo que el usuario aprobó (lo que aprobó manda).
 `
 
