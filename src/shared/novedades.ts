@@ -86,6 +86,11 @@ export const NOVEDADES: VersionNovedades[] = [
         icono: 'film',
         titulo: 'Videos más fiables',
         texto: 'La duración de tu plan aprobado manda sobre un texto largo, un capítulo que no queda se retoma solo, y al retomar un video los clips ya generados se reutilizan sin cobrarse otra vez.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Uso real de Antigravity',
+        texto: 'El panel Uso muestra ahora el consumo real de Antigravity y ya no aparece el falso «Sin plan» cuando tienes un plan activo.'
       }
     ]
   },
