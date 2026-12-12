@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const { iniciarUso, apuntarClaude, apuntarClaudeDeSalida, leerCodex, apuntarVoz, apuntarAgotado, estadoUso, avisoAntesDeHacer, proximaMedianochePacifico } = await import('../src/main/uso.ts')
+const { iniciarUso, apuntarClaude, apuntarClaudeDeSalida, leerCodex, apuntarVoz, apuntarAgotado, apuntarTurno, deUsoAntigravity, apuntarAntigravity, antigravityLeido, estadoUso, avisoAntesDeHacer, proximaMedianochePacifico } = await import('../src/main/uso.ts')
 const { leerLinea } = await import('../src/main/turnoagente.ts')
 const { textoUso } = await import('../src/main/mcprecorte.ts')
 
@@ -102,6 +102,44 @@ try {
   apuntarClaude({ unifiedWindows: { five_hour: { utilization: 0.9, resetsAt: (t0 + 3_600_000) / 1000 } } }, t0 + 300_000)
   c = estadoUso({ agentes: ['claude'], voz: false }, t0 + 500_000).servicios.find((x) => x.id === 'claude')
   assert.equal(Math.round(c.ventanas[0].usado * 100), 20, 'la lectura vieja no pisa la nueva')
+  // Un turno que acaba bien desmiente un «sin plan» anterior (Antigravity, Gemini, Kimi no dicen su uso).
+  apuntarAgotado('antigravity', t0 + 2 * 86_400_000, t0)
+  assert.equal(estadoUso({ agentes: ['antigravity'], voz: false }, t0 + 1000).servicios[0].nivel, 'agotado')
+  apuntarTurno('antigravity', t0 + 5000)
+  const ag = estadoUso({ agentes: ['antigravity'], voz: false }, t0 + 6000).servicios[0]
+  assert.equal(ag.agotadoHasta, undefined)
+  assert.notEqual(ag.nivel, 'agotado')
+  // Y el aviso de uno que no informa su uso no dura días: pasadas unas horas ya no cuenta.
+  apuntarAgotado('kimi', t0 + 5 * 86_400_000, t0)
+  assert.equal(estadoUso({ agentes: ['kimi'], voz: false }, t0 + 3600_000).servicios[0].nivel, 'agotado')
+  assert.equal(estadoUso({ agentes: ['kimi'], voz: false }, t0 + 7 * 3600_000).servicios[0].agotadoHasta, undefined)
+  // Antigravity sin ninguna lectura de uso: su aviso también vence a las 6 horas.
+  apuntarAgotado('antigravity', t0 + 5 * 86_400_000, t0 + 10_000)
+  assert.equal(estadoUso({ agentes: ['antigravity'], voz: false }, t0 + 8 * 3600_000).servicios[0].agotadoHasta, undefined)
+  apuntarTurno('antigravity', t0 + 9 * 3600_000)
+  // Un aviso más nuevo que el inicio del turno no lo borra ese turno.
+  apuntarAgotado('kimi', t0 + 3 * 86_400_000, t0 + 100)
+  apuntarTurno('kimi', t0 + 200, t0 + 50)
+  assert.equal(estadoUso({ agentes: ['kimi'], voz: false }, t0 + 300).servicios[0].nivel, 'agotado')
+  // El `/usage` de Antigravity (respuesta real de su servidor).
+  const textoAgy = '### Session Usage\n- Session total: data not available yet\n### Quota Limits\n- Gemini Models (Gemini 4 Neon, Carbon, Hydrogen): Weekly 100% remaining (resets Dec 19, 2026, 18:42 UTC); Five Hour 80% remaining (resets Dec 12, 2026, 23:42 UTC)\n- Claude and GPT models (Claude Opus 5.5, Claude Sonnet 5.5): Weekly 100% remaining; Five Hour 100% remaining\n'
+  const vAgy = deUsoAntigravity(textoAgy)
+  assert.equal(vAgy.length, 4)
+  assert.equal(vAgy[0].nombre, 'Gemini · semana')
+  assert.equal(vAgy[0].usado, 0)
+  assert.equal(vAgy[0].renueva, Date.UTC(2026, 11, 19, 18, 42))
+  assert.equal(vAgy[1].nombre, 'Gemini · 5 horas')
+  assert.equal(Math.round(vAgy[1].usado * 100), 20)
+  assert.equal(vAgy[2].nombre, 'Claude y GPT · semana')
+  assert.equal(vAgy[2].renueva, undefined)
+  assert.equal(apuntarAntigravity('no es el formato', t0), false)
+  assert.equal(apuntarAntigravity(textoAgy, t0 + 10, 'f1'), true)
+  const sAgy = estadoUso({ agentes: ['antigravity'], firmaAntigravity: 'f1', voz: false }, t0 + 20).servicios[0]
+  assert.equal(sAgy.ventanas.length, 4)
+  assert.equal(sAgy.nivel, 'ok')
+  // Si se autoriza otra cuenta (otra firma), la lectura vieja no se muestra.
+  assert.equal(estadoUso({ agentes: ['antigravity'], firmaAntigravity: 'f2', voz: false }, t0 + 30).servicios[0].ventanas.length, 0)
+  assert.equal(antigravityLeido('f2'), 0)
   console.log('uso de agentes, voz y Flow: se lee, se guarda y avisa antes de hacer ✓')
 } finally {
   rmSync(dir, { recursive: true, force: true })

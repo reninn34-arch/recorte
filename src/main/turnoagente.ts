@@ -149,6 +149,7 @@ export async function turnoAgente(p: PeticionTurno): Promise<ResultadoTurno> {
       }
     }
     let cerrado = false
+    const inicioTurno = Date.now()
     let ultimaSalida = Date.now()
     let graciaFinal: ReturnType<typeof setTimeout> | null = null
     let finEn = 0
@@ -173,7 +174,7 @@ export async function turnoAgente(p: PeticionTurno): Promise<ResultadoTurno> {
       limpiar()
       if (e) rechazar(e)
       else {
-        apuntarTurno(agente)
+        apuntarTurno(agente, Date.now(), inicioTurno)
         resolver({ respuesta: (final?.respuesta || respuesta).trim(), ...(idSesion ? { sesion: idSesion } : {}), ...(final?.costoUsd !== undefined ? { costoUsd: final.costoUsd } : {}), ...(final?.contexto ? { contexto: final.contexto } : {}) })
       }
     }

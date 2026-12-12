@@ -607,7 +607,7 @@ async function turnoConSesion(
       throw new Error(falloDeAgente(cmd.orden, e instanceof Error ? e.message : String(e)))
     })
     medirAntigravity(true)
-    apuntarTurno('antigravity')
+    apuntarTurno('antigravity', Date.now(), t0)
     turno = { respuesta }
   } else {
     const retomar = cmd.conSesion && sesion?.agente === cmd.agente ? sesion.id : undefined
