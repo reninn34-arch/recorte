@@ -124,6 +124,10 @@ export function atenderMedios(
       return responder(id, { ok: false, tipo, error: 'El video a editar tiene que ser un archivo de video dentro de la carpeta de trabajo.' })
     }
     const refs = (Array.isArray(pedido.referencias) ? pedido.referencias : []).map(referencia).filter((r): r is string => Boolean(r)).slice(0, 3)
+    if (tipo === 'imagen' && pedido.exigeReferencia && refs.length === 0) {
+      imagenes -= 1
+      return responder(id, { ok: false, tipo, error: 'Este pedido parte de una imagen de origen y no hay ninguna válida (la ruta no existe o no es una imagen). No se generó nada: usa una imagen de entrada/ o medios/ que exista.' })
+    }
     const n = tipo === 'imagen' ? imagenes : clips
     onLinea(`${tipo === 'imagen' ? `Imagen ${n}` : `Clip ${n}`} (${tipo === 'imagen' ? disponible.imagenes : disponible.clips}): ${prompt.slice(0, 80)}`)
     try {

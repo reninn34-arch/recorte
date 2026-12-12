@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../src/shared/chat.ts'
 import { proyectoDesdeReceta } from '../src/main/recetaeditor.ts'
+import { aplicarEditorDeReceta } from '../src/main/armareditor.ts'
+import { duracionTimeline } from '../src/shared/timeline.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'editor-receta-'))
 try {
@@ -51,6 +53,23 @@ try {
   assert.match(inventario, /Textos/)
   assert.match(inventario, /Uno/)
   console.log('clave «editor» de la receta: operaciones aplicadas e inventario ✓')
+
+  // Lo mismo por el camino del armado y la apertura: operaciones contadas una a una, recortes con la duración de su medio y
+  // las rachas de borrar_tramo con los tiempos de la timeline de antes de la racha.
+  const a2 = await aplicarEditorDeReceta(
+    { editor: [{ op: 'cambiar_texto', texto_n: 1, animacion: 'desenfoque' }, { op: 'recortar_clip', clip: 1, salida: 1 }] },
+    antes, 4, armado.medios, join(dir, 'proyecto')
+  )
+  assert.equal(a2.editor.aplicadas, 2, 'una operación = una aplicada')
+  assert.equal(a2.editor.fallos.length, 0, a2.editor.fallos.join('\n'))
+  const largo = duracionTimeline(antes)
+  const a3 = await aplicarEditorDeReceta(
+    { editor: [{ op: 'borrar_tramo', desde: 0.2, hasta: 0.6 }, { op: 'borrar_tramo', desde: 2.2, hasta: 2.6 }] },
+    antes, 4, armado.medios, join(dir, 'proyecto')
+  )
+  assert.equal(a3.editor.aplicadas, 2)
+  assert.ok(Math.abs(duracionTimeline(a3.timeline) - (largo - 0.8)) < 0.05, 'los dos tramos se borran de lo ORIGINAL (2.2–2.6 no se corre)')
+  console.log('editor de receta: conteo por operación y rachas de borrar_tramo ✓')
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }

@@ -92,6 +92,9 @@ try {
   assert.equal(pedidos.at(-1).modelo, 'Omni 1.2 Flash')
   assert.match(pedidos.at(-1).prompt, /^Edit this video\. Change: cielo de tormenta\./)
   assert.ok(pedidos.at(-1).video && pedidos.at(-1).tope > 0, 'el trozo a editar va como video, con su tope por segundo')
+  const inexistente = await kit(['editar-imagen', 'entrada/no-existe.jpg', 'ponle un bigote'])
+  assert.notEqual(inexistente.codigo, 0, 'sin imagen de origen válida no se genera nada')
+  assert.match(inexistente.error, /no hay ninguna válida/)
   console.log('tomas, editar imagen, cámara y efecto de video ✓')
   parar()
 

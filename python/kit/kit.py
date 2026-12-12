@@ -4462,7 +4462,7 @@ def voz(archivo, espera=900, nueva=False):
                       'nuevas': len(faltan), 'reutilizadas': len(frases) - len(faltan)}, ensure_ascii=False))
 
 
-def _clave_medio(tipo, prompt, referencias, para_recortar, video=None):
+def _clave_medio(tipo, prompt, referencias, para_recortar, video=None, exige_ref=False):
     """Lo que identifica un pedido de imagen o clip: mismo texto y mismas referencias = lo mismo (no se genera dos veces)."""
     import hashlib
     firma_refs = []
@@ -4472,7 +4472,9 @@ def _clave_medio(tipo, prompt, referencias, para_recortar, video=None):
             firma_refs.append([ref, st.st_size, int(st.st_mtime)])
         except OSError:
             firma_refs.append([ref])
-    return hashlib.sha1(json.dumps([tipo, prompt.strip(), bool(para_recortar), firma_refs], ensure_ascii=False).encode()).hexdigest()[:16]
+    # `exige_ref` solo entra en la clave cuando está activo: un pedido que parte de una imagen no reutiliza uno que no la tuvo.
+    partes = [tipo, prompt.strip(), bool(para_recortar), firma_refs] + ([True] if exige_ref else [])
+    return hashlib.sha1(json.dumps(partes, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
 def _ya_generado(previo, para_recortar):
@@ -4524,7 +4526,7 @@ def medios(archivo, espera=1800, sin_esperar=False):
         if not prompt:
             item['error'] = 'Sin prompt: describe qué generar.'
             continue
-        clave = _clave_medio(tipo, prompt, refs, para_recortar)
+        clave = _clave_medio(tipo, prompt, refs, para_recortar, exige_ref=bool(it.get('exige_ref')))
         item.update(clave=clave, recortar=para_recortar)
         previo = memoria.get(clave)
         if previo and not it.get('nuevo') and _ya_generado(previo, para_recortar):
@@ -4670,7 +4672,7 @@ def medio(tipo, prompt, referencias, espera, para_recortar=False, nuevo=False, v
     if not prompt.strip():
         raise SystemExit('Describe qué generar.')
     # Lo mismo pedido otra vez (mismo texto, mismas referencias): se reutiliza lo que ya se generó, sin gastar.
-    clave = _clave_medio(tipo, prompt, referencias, para_recortar, video)
+    clave = _clave_medio(tipo, prompt, referencias, para_recortar, video, exige_ref)
     ruta_mem, memoria = _memoria(os.path.join('medios', '.generados.json'))
     previo = memoria.get(clave)
     if previo and not nuevo:

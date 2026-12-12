@@ -307,11 +307,16 @@ export async function aplicarEditorDeReceta(
   let tl = timeline
   let aplicadas = 0
   const fallos: string[] = []
-  for (const o of ops) {
-    const r = aplicarOperaciones(tl, [o], { duracionFuente: duracion, medios: mediosDur })
+  for (let i = 0; i < ops.length; ) {
+    // Una racha de borrar_tramo va en una sola llamada (todas con los tiempos de la timeline de antes de la racha); el resto, de una en una.
+    let j = i + 1
+    if (ops[i].op === 'borrar_tramo') while (j < ops.length && ops[j].op === 'borrar_tramo') j++
+    const lote = ops.slice(i, j)
+    const r = aplicarOperaciones(tl, lote, { duracionFuente: duracion, medios: mediosDur })
     tl = r.timeline
-    if (r.cambios.length) aplicadas += 1
+    if (r.cambios.length) aplicadas += lote.length
     fallos.push(...r.fallos)
+    i = j
   }
   return {
     timeline: tl,
