@@ -117,6 +117,10 @@ try {
   apuntarAgotado('antigravity', t0 + 5 * 86_400_000, t0 + 10_000)
   assert.equal(estadoUso({ agentes: ['antigravity'], voz: false }, t0 + 8 * 3600_000).servicios[0].agotadoHasta, undefined)
   apuntarTurno('antigravity', t0 + 9 * 3600_000)
+  // Un aviso más nuevo que el inicio del turno no lo borra ese turno.
+  apuntarAgotado('kimi', t0 + 3 * 86_400_000, t0 + 100)
+  apuntarTurno('kimi', t0 + 200, t0 + 50)
+  assert.equal(estadoUso({ agentes: ['kimi'], voz: false }, t0 + 300).servicios[0].nivel, 'agotado')
   // El `/usage` de Antigravity (respuesta real de su servidor).
   const textoAgy = '### Session Usage\n- Session total: data not available yet\n### Quota Limits\n- Gemini Models (Gemini 4 Neon, Carbon, Hydrogen): Weekly 100% remaining (resets Dec 19, 2026, 18:42 UTC); Five Hour 80% remaining (resets Dec 12, 2026, 23:42 UTC)\n- Claude and GPT models (Claude Opus 5.5, Claude Sonnet 5.5): Weekly 100% remaining; Five Hour 100% remaining\n'
   const vAgy = deUsoAntigravity(textoAgy)

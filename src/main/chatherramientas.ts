@@ -158,10 +158,11 @@ export async function turnoChatHerramientas(p: PeticionChatHerramientas & { agen
   const lanzar = async (conSesion: string | undefined): Promise<{ respuesta: string; sesion?: string }> => {
     if (p.agente === 'antigravity') {
       const [{ trabajarAntigravity }, { opcionesAntigravity }] = await Promise.all([import('./antigravity'), import('./modelos')])
+      const inicioTurno = Date.now()
       const respuesta = await trabajarAntigravity(completo, p.carpeta, (t) => p.onPaso?.(t), p.senal, 30 * 60_000, [], opcionesAntigravity(p.base), undefined, [
         { nombre: 'recorte', url: p.mcp.url, cabeceras: { Authorization: `Bearer ${p.mcp.contrasena}` } }
       ])
-      apuntarTurno('antigravity')
+      apuntarTurno('antigravity', Date.now(), inicioTurno)
       return { respuesta }
     }
     return turnoAgente({

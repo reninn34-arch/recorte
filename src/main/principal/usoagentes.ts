@@ -60,6 +60,8 @@ const firmaAgy = (): string | undefined => {
   }
 }
 const leerAntigravity = (): Promise<boolean> => {
+  // Sin autorización guardada no se abre su servidor: pediría iniciar sesión con Google.
+  if (!leyendoAgy && firmaAgy() === undefined) return Promise.resolve(false)
   if (!leyendoAgy) {
     const inicio = Date.now()
     ultimoIntentoAgy = inicio

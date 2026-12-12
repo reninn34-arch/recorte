@@ -200,14 +200,16 @@ export function leerCodex(carpeta = join(homedir(), '.codex', 'sessions')): { ve
 const diaLocal = (t: number) => new Date(t).toLocaleDateString('en-CA')
 
 /** Un agente trabajó un turno desde Recorte (se cuenta, para los que no dicen cuánto llevan). */
-export function apuntarTurno(agente: string, ahora = Date.now()): void {
+export function apuntarTurno(agente: string, ahora = Date.now(), inicio?: number): void {
   const turnos = (datos.turnos ??= {})
   const dias = (turnos[agente] ??= {})
   const hoy = diaLocal(ahora)
   dias[hoy] = (dias[hoy] ?? 0) + 1
   for (const d of Object.keys(dias).sort().slice(0, -14)) delete dias[d]
   // Si trabajó un turno completo, tiene plan: un «sin plan» anterior ya no vale (el de los que no informan su uso, que nada más lo desmentiría).
-  delete datos.agotados[agente]
+  // Solo el que se avisó antes de que empezara el turno: uno más nuevo (de otro turno en paralelo) se queda.
+  const aviso = datos.agotados[agente]
+  if (aviso && (inicio === undefined || aviso.leido <= inicio)) delete datos.agotados[agente]
   grabar()
 }
 
