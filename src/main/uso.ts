@@ -107,7 +107,24 @@ const VENTANA_AGY: Record<string, string> = { 'five hour': '5 horas', weekly: 's
 export function deUsoAntigravity(texto: string): VentanaUso[] {
   const ventanas: VentanaUso[] = []
   const desde = texto.search(/quota limits/i)
-  for (const linea of (desde >= 0 ? texto.slice(desde) : texto).split(/\r?\n/)) {
+  const nombreFamilia = (t: string) => t.replace(/\s+models?$/i, '').replace(/\s+and\s+/gi, ' y ').trim()
+  const poner = (familia: string, plazo: string, quedan: number, reinicio?: string) => {
+    const hora = reinicio ? Date.parse(reinicio.replace(/,\s*(\d{1,2}:\d{2})/, ' $1')) : NaN
+    ventanas.push({ nombre: `${familia} · ${VENTANA_AGY[plazo.toLowerCase()] ?? plazo}`, usado: (100 - Math.max(0, Math.min(100, quedan))) / 100, ...(Number.isFinite(hora) ? { renueva: hora } : {}) })
+  }
+  // Formato real del servidor: la familia en una línea y cada plazo en una línea hija («- Weekly Limit Remaining: 100% remaining (resets …)»), con negritas.
+  let familiaActual = ''
+  for (const linea of (desde >= 0 ? texto.slice(desde) : texto).replace(/\*/g, '').split(/\r?\n/)) {
+    const hija = /^\s*-\s*(weekly|five hour|daily|monthly)\b[^:]*:\s*(\d+(?:\.\d+)?)\s*%\s*remaining(?:\s*\(resets\s+([^)]+)\))?/i.exec(linea)
+    if (hija) {
+      if (familiaActual) poner(familiaActual, hija[1], Number(hija[2]), hija[3])
+      continue
+    }
+    const fam = /^\s*-\s*([^:()]*\bmodels?)\s*$/i.exec(linea)
+    if (fam) {
+      familiaActual = nombreFamilia(fam[1])
+      continue
+    }
     const m = /^\s*[-*]\s*([^:(]+?)\s*(?:\([^)]*\))?\s*:\s*(.+)$/.exec(linea)
     if (!m) continue
     const familia = m[1].replace(/\s+models?$/i, '').replace(/\s+and\s+/gi, ' y ').trim()
