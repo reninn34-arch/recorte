@@ -159,8 +159,22 @@ ${FORMATO_DIRECCION}
 - «idea»: la dirección creativa, libre. Dónde quieres llevarlo, qué debe sentir quien lo vea, cómo respira. No pongas reglas ni cifras de estilo.
 - Cada encargo: de 2 a 5 líneas, lo que ese especialista decide y entrega, con lo que necesita de los otros (por ejemplo, las escenas se ajustan a la duración de cada frase de la voz).
 - Deja el encargo vacío ("") en el rol que no hace falta: «guion» solo si el video va sin voz (si el usuario trajo su narración, «guion» la coloca y la sincroniza, sin generar otra voz); «sonido» si no lleva música ni efectos; «textos» si no lleva rótulos ni subtítulos. «escenas» siempre se llena.
+${HERRAMIENTAS_DEL_EQUIPO}
 Copia también la idea a \`direccion.md\`. No hagas el video ni lances renders. Termina diciendo en una línea cómo lo ves.`
 }
+
+/**
+ * Lo que de verdad pueden hacer los especialistas, para que el director pida lo que existe y diga por qué camino.
+ * Los especialistas trabajan con el kit de la carpeta; las herramientas de Recorte por MCP (tomas_cinematograficas,
+ * animar_con_camara…) no les llegan: lo equivalente es lo de «escenas».
+ */
+const HERRAMIENTAS_DEL_EQUIPO = `LO QUE PUEDE HACER CADA ESPECIALISTA (pide solo esto; tú no lo ejecutas, lo encargas con el camino concreto):
+- Escenas y animación: reutilizar lo ya generado en \`medios/\` (clips e imágenes) y montarlo en otro orden o con otros tiempos; pedir una IMAGEN nueva (\`kit.py imagen\`, con \`--ref\` de las fotos del usuario) para otra posición, ángulo o plano de lo mismo; pedir CLIPS a Flow (\`kit.py medios\`: cuestan créditos); dar movimiento de cámara a una foto (zoom, desplazamiento, temblor), capas con profundidad y animar piezas recortadas sin créditos.
+- Textos: rótulos, subtítulos, gráficos editables (\`kit.py grafico\`) y letras.
+- Guion y voz; sonido y música.
+- Las herramientas de Recorte por MCP (por ejemplo «tomas cinematográficas» o «animar con cámara») NO están en el equipo: para otro ángulo o plano pide una imagen nueva con referencia y, si hace falta movimiento, un clip o un movimiento de cámara sobre esa imagen.
+- En el encargo de «escenas», di para cada escena por qué camino va: reutilizar, mover la cámara, imagen nueva o clip nuevo. Si un cambio exige un clip nuevo, dilo, y nunca pidas más clips ni gastes más de lo que el usuario aprobó (lo que aprobó manda).
+`
 
 function promptAnalista(ctx: ContextoEquipo): string {
   return `Eres el ANALISTA DE REFERENCIA de un equipo que hace un video. El usuario pide copiar la FORMA de la edición de un video (su ritmo, textos, color, cierre), nunca su contenido (sus imágenes, su música, su marca).
