@@ -1244,6 +1244,20 @@ ${cuerpo}`
       if (c.agente) c.agente.sesion = turno.sesion
     }
     ultimo = turno
+    // Un capítulo que no quedó (o quedó vacío) no detiene el video: el mismo agente lo retoma solo, hasta dos veces.
+    for (let intento = 1; intento <= 2 && !(await capituloHecho(ruta)); intento++) {
+      onLinea(`El capítulo ${t.n} no quedó completo: el agente lo retoma solo (intento ${intento} de 2)`)
+      const inicioRetoma = Date.now()
+      const retoma = `El capítulo ${t.n} (capitulos/cap-${String(t.n).padStart(2, '0')}.mp4) no quedó: falta el archivo o dura menos de un segundo.
+Hazlo completo ahora, con lo que ya tengas en capitulos/ y trabajo/. Si el guion no trae este tramo, toma el plan aprobado y reparte lo que falta: no te quedes esperando nada del usuario ni dejes un archivo de relleno. Ve a lo más simple que quede bien y termina el turno con el archivo armado.`
+      const listoRetoma = (): boolean => esArchivo(ruta) && statSync(ruta).size > 1024 && fecha(ruta) >= inicioRetoma - 2000
+      const otro = await trabajarAgente(cmd.orden, trabajo, retoma, onLinea, senal, 40 * 60_000, imagenes, listoRetoma, sesion, `${completo}\n\n${retoma}`)
+      if (otro.sesion) {
+        sesion = otro.sesion
+        if (c.agente) c.agente.sesion = otro.sesion
+      }
+      ultimo = otro
+    }
     if (!(await capituloHecho(ruta))) throw new Error(`El agente no dejó el capítulo ${t.n} (capitulos/cap-${String(t.n).padStart(2, '0')}.mp4). Pulsa «Seguir donde iba» para que lo retome.`)
   }
   onLinea('Recorte junta los capítulos en un solo video')
