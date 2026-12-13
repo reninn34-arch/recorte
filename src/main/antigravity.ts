@@ -509,7 +509,10 @@ async function abrirSesion(
         .pedir<{ configOptions?: OpcionAcp[] } | null>('session/set_config_option', { sessionId: s.sessionId, configId: o.id, value: valor }, 30_000)
         .catch((e) => {
           // La cuenta no aceptó este modelo o nivel: se avisa para que quien llama pruebe con los de la cuenta.
-          throw new ErrorDeSeleccion(e instanceof Error ? e.message : String(e))
+          const msg = e instanceof Error ? e.message : String(e)
+          // Tiempo agotado o proceso caído no son un rechazo de la cuenta: se propagan tal cual, sin cambiar de modelo.
+          if (/no contestó|cerr|closed|EPIPE|exit/i.test(msg)) throw e
+          throw new ErrorDeSeleccion(msg)
         })
       if (r?.configOptions?.length) opcionesSesion = r.configOptions
     }
