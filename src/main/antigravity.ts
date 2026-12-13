@@ -507,7 +507,10 @@ async function abrirSesion(
       if (!valor || !o || !o.options?.some((v) => v.value === valor) || o.currentValue === valor) return
       const r = await rpc
         .pedir<{ configOptions?: OpcionAcp[] } | null>('session/set_config_option', { sessionId: s.sessionId, configId: o.id, value: valor }, 30_000)
-        .catch(() => undefined)
+        .catch((e) => {
+          // La cuenta no aceptó este modelo o nivel: se avisa para que quien llama pruebe con los de la cuenta.
+          throw new ErrorDeSeleccion(e instanceof Error ? e.message : String(e))
+        })
       if (r?.configOptions?.length) opcionesSesion = r.configOptions
     }
     await elegir('model', opciones.modelo)
@@ -520,6 +523,9 @@ async function abrirSesion(
     throw e
   }
 }
+
+/** La sesión rechazó el modelo o el nivel de pensamiento elegidos (antes de mandar nada). */
+class ErrorDeSeleccion extends Error {}
 
 /** Una opción de la sesión ACP (modelo, nivel de pensamiento, modo…). */
 interface OpcionAcp {
@@ -680,7 +686,7 @@ async function trabajarAntigravityUna(
 }
 
 /** Un error de «este modelo no se puede usar» (la cuenta no lo admite, sin cupo, ya no existe), no de la tarea. */
-const ERROR_DE_MODELO = /model|modelo|not (?:available|supported|allowed|found|enabled)|unsupported|permission|forbidden|unauthori[sz]ed|access|invalid (?:value|params)|internal error/i
+const ERROR_DE_MODELO = /(?:model|modelo)[^.\n]{0,60}(?:not (?:available|supported|found|enabled)|unsupported|no longer|unavailable|no disponible)|unsupported model/i
 
 /**
  * Como `trabajarAntigravityUna`, pero si el modelo o el nivel elegidos los rechaza la cuenta (con Google, Claude y
@@ -707,7 +713,9 @@ export async function trabajarAntigravity(
     return await trabajarAntigravityUna(prompt, cwd, aviso, senal, timeoutMs, imagenes, opciones, entregaLista, mcp)
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
-    if (!(opciones.modelo || opciones.esfuerzo) || hizoAlgo || senal?.aborted || e instanceof Parado || !ERROR_DE_MODELO.test(msg)) throw e
+    // Rechazo al elegir (antes de mandar nada): seguro repetir. Rechazo ya en el turno: solo si aún no hizo nada (no repetir ediciones).
+    const antes = e instanceof ErrorDeSeleccion
+    if (!(opciones.modelo || opciones.esfuerzo) || senal?.aborted || e instanceof Parado || !(antes || (!hizoAlgo && ERROR_DE_MODELO.test(msg)))) throw e
     onLinea('La cuenta no aceptó ese modelo; sigo con el que trae por defecto.')
     return trabajarAntigravityUna(prompt, cwd, onLinea, senal, timeoutMs, imagenes, {}, entregaLista, mcp)
   }
@@ -723,12 +731,14 @@ export async function preguntarAntigravity(
   senal?: AbortSignal,
   opciones: { modelo?: string; esfuerzo?: string } = {}
 ): Promise<string> {
+  const avance = { hubo: false }
   try {
-    return await preguntarAntigravityUna(prompt, timeoutMs, senal, opciones)
+    return await preguntarAntigravityUna(prompt, timeoutMs, senal, opciones, avance)
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
-    if (!(opciones.modelo || opciones.esfuerzo) || senal?.aborted || e instanceof Parado || !ERROR_DE_MODELO.test(msg)) throw e
-    return preguntarAntigravityUna(prompt, timeoutMs, senal, {})
+    const antes = e instanceof ErrorDeSeleccion
+    if (!(opciones.modelo || opciones.esfuerzo) || senal?.aborted || e instanceof Parado || !(antes || (!avance.hubo && ERROR_DE_MODELO.test(msg)))) throw e
+    return preguntarAntigravityUna(prompt, timeoutMs, senal, {}, avance)
   }
 }
 
@@ -736,7 +746,8 @@ async function preguntarAntigravityUna(
   prompt: string,
   timeoutMs: number,
   senal: AbortSignal | undefined,
-  opciones: { modelo?: string; esfuerzo?: string }
+  opciones: { modelo?: string; esfuerzo?: string },
+  avance: { hubo: boolean }
 ): Promise<string> {
   if (senal?.aborted) throw new Parado()
   let texto = ''
@@ -745,6 +756,7 @@ async function preguntarAntigravityUna(
     alAvisar: (metodo, params) => {
       if (metodo !== 'session/update') return
       const u = params.update as { sessionUpdate?: string; content?: { type?: string; text?: string } } | undefined
+      if (u?.sessionUpdate) avance.hubo = true
       if (u?.sessionUpdate === 'agent_message_chunk' && u.content?.type === 'text') texto += u.content.text ?? ''
     }
   }, undefined, opciones)
