@@ -612,7 +612,7 @@ async function turnoConSesion(
         onLinea,
         senal,
         timeoutMs,
-        conSesion ? [] : imagenes,
+        imagenes,
         { ...opc, ...(conSesion ? { sesion: conSesion } : {}), alSesion: (id) => { idSesion = id } },
         entregaLista
       ).catch((e: unknown) => {

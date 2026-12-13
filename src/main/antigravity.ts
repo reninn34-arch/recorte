@@ -424,7 +424,7 @@ export class Manos {
         const linea = args.length ? [comando, ...args.map(citar)].join(' ') : comando
         // Con argumentos separados y un binario directo (no .cmd/.bat en Windows ni comando compuesto),
         // evitar el shell protege comillas, espacios, & y % frente a cmd.exe.
-        const bin = args.length ? (existsSync(comando) ? comando : resolverBinario(comando)) : null
+        const bin = args.length ? (existsSync(comando) ? comando : resolverBinario(comando, typeof env.PATH === 'string' ? env.PATH : undefined)) : null
         const esRuta = bin !== null && existsSync(bin)
         const sinShell = args.length > 0 && (process.platform !== 'win32' ? !/\s/.test(comando) || esRuta : esRuta && !/\.(cmd|bat)$/i.test(bin))
         const hijo = sinShell
@@ -734,6 +734,8 @@ function extraerOpcionesDeUpdate(params: Record<string, unknown>): OpcionAcp[] |
 }
 
 let catalogo: ModeloAgente[] | null = null
+/** El modelo que trae la cuenta por defecto (el de una sesión nueva, antes de cambiar nada). */
+let modeloPorDefectoAcp: string | undefined
 let alActualizarCatalogoCb: ((modelos: ModeloAgente[]) => void) | null = null
 
 /** Avisa al catálogo central si durante una sesión se descubren modelos o esfuerzos actualizados. */
@@ -765,7 +767,10 @@ function guardarCatalogo(opciones?: OpcionAcp[], completo = false, notificar = t
   const previos = new Map((catalogo ?? []).map((m) => [m.id, m]))
   const nuevosIds = modelo.options.map((v) => v.value).join('\n')
   const previosIds = (catalogo ?? []).map((m) => m.id).join('\n')
-  if (!completo && catalogo?.length && nuevosIds === previosIds) return
+  const actualId = modelo.currentValue
+  const previoActual = actualId ? (catalogo ?? []).find((m) => m.id === actualId) : undefined
+  const mismosEsfuerzos = !previoActual || !esfuerzosActuales.length || previoActual.esfuerzos.join('\n') === esfuerzosActuales.join('\n')
+  if (!completo && catalogo?.length && nuevosIds === previosIds && mismosEsfuerzos) return
 
   const defecto = modelo.currentValue
   const lista: ModeloAgente[] = modelo.options.map((v) => {
@@ -879,6 +884,7 @@ async function abrirSesion(
       opcionesActuales = s.configOptions ?? []
       proceso.opcionesSesion.set(sessionId, opcionesActuales)
       guardarCatalogo(opcionesActuales, true)
+      modeloPorDefectoAcp ??= buscarOpcion(opcionesActuales, 'model', ['model'])?.currentValue
     }
 
     if (cerrado) throw cerrado
@@ -899,9 +905,11 @@ async function abrirSesion(
       }
     }
 
-    if (opciones.modelo) {
+    // «Su modelo de siempre» en una sesión que se retoma: vuelve al de la cuenta, no se queda con el elegido antes.
+    const modeloPedido = opciones.modelo ?? (sesionExistente ? modeloPorDefectoAcp : undefined)
+    if (modeloPedido) {
       const optModelo = buscarOpcion(opcionesActuales, 'model', ['model'])
-      const elegido = optModelo?.options?.find((v) => v.value === opciones.modelo || v.name === opciones.modelo)
+      const elegido = optModelo?.options?.find((v) => v.value === modeloPedido || v.name === modeloPedido)
       if (optModelo && elegido) {
         if (optModelo.currentValue !== elegido.value) {
           await pedirConfig(optModelo.id, elegido.value, 'el modelo')
@@ -1043,6 +1051,9 @@ export async function trabajarAntigravity(
     opciones.sesion
   )
   opciones.alSesion?.(sesion.sessionId)
+  // Lo que `session/load` reproduce del historial no es la respuesta de este turno.
+  texto = ''
+  renglon = ''
   const partes: unknown[] = [{ type: 'text', text: prompt }]
   if (sesion.imagenes) {
     for (const ruta of imagenes.slice(0, 6)) {
@@ -1183,7 +1194,8 @@ export async function loginAntigravity(onUrl: (url: string) => void, reautorizar
     mkdirSync(datos(), { recursive: true })
     writeFileSync(join(datos(), 'sesion-activa.json'), JSON.stringify({ fecha: Date.now() }))
     dejarEnReserva(Promise.resolve(proceso))
-    await catalogoAntigravity(true).catch(() => {})
+    const final = await catalogoAntigravity(true).catch(() => [] as ModeloAgente[])
+    if (final.length) alActualizarCatalogoCb?.(final)
     return { ok: true }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }

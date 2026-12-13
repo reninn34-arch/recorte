@@ -5,7 +5,7 @@ import type { MensajeChat } from '../shared/chat'
 import type { Project } from '../shared/types'
 import { leerRespuesta, type TurnoAgente } from './chat'
 import { guardar } from './disco'
-import { esParado, falloDeAgente, Parado, rechazoPorPolitica } from './ia'
+import { esParado, extraerJson, falloDeAgente, Parado, rechazoPorPolitica } from './ia'
 import { ordenCodexConRecorte, ordenConRecorte } from './adaptadoresagente'
 import { SesionPerdida, turnoAgente } from './turnoagente'
 
@@ -201,7 +201,16 @@ export async function turnoChatHerramientas(p: PeticionChatHerramientas & { agen
     if (r.sesion) guardar(archivoSesion, JSON.stringify({ sesion: r.sesion }))
     // No vio las herramientas de Recorte (su versión no lee el MCP así): el chat sigue en modo texto.
     if (/"sin_herramientas"\s*:\s*true/.test(r.respuesta)) return { ok: false, mensaje: '', operaciones: [], sinHerramientas: true }
-    const rechazo = r.respuesta.length < 1500 ? rechazoPorPolitica(r.respuesta) : null
+    // Solo si no trae su JSON: una respuesta correcta que menciona esas palabras no es un rechazo.
+    const tieneJson = (() => {
+      try {
+        extraerJson(r.respuesta)
+        return true
+      } catch {
+        return false
+      }
+    })()
+    const rechazo = r.respuesta.length < 1500 && !tieneJson ? rechazoPorPolitica(r.respuesta) : null
     if (rechazo) return { ok: false, mensaje: '', operaciones: [], error: rechazo }
     const turno = leerRespuesta(r.respuesta)
     // Las ediciones ya las hizo por el MCP (y llegaron al editor): las operaciones del JSON no se aplican otra vez.
