@@ -42,6 +42,34 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.8.14',
+    fecha: '2026-12-13',
+    resumen: 'Si Antigravity pide iniciar sesión otra vez, la caja lo muestra en vez de esconder el agente y el uso.',
+    portada: {
+      etiqueta: 'Nuevo en Recorte',
+      titulo: 'Prueba el Modo equipo, y edita tus imágenes con Nano Banana 3',
+      texto: 'El Modo equipo, en Beta, pone a un director, especialistas y un revisor a armar tu video de principio a fin. Y con Nano Banana 3 editas, recortas, separas en capas y sacas planos de cámara de tus imágenes.',
+      estilos: [],
+      piezas: [
+        { icono: 'users', texto: 'Director' },
+        { icono: 'film', texto: 'Escenas' },
+        { icono: 'type', texto: 'Textos' },
+        { icono: 'music', texto: 'Sonido' },
+        { icono: 'sparkles', texto: 'Nano Banana 3' },
+        { icono: 'check', texto: 'Revisor' }
+      ],
+      boton: 'Ir a Ajustes y activarlo',
+      destino: 'agentes'
+    },
+    novedades: [
+      {
+        icono: 'check',
+        titulo: 'El agente y el uso siempre a la vista',
+        texto: 'Si tu agente necesita iniciar sesión otra vez, la caja de peticiones muestra «Conectar» y el uso en vez de esconderlos.'
+      }
+    ]
+  },
+  {
     version: '0.8.13',
     fecha: '2026-12-13',
     resumen: 'Antigravity ya no abre su aplicación mientras trabaja en tu video.',
