@@ -42,6 +42,23 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.8.11',
+    fecha: '2026-12-12',
+    resumen: 'Recorte gasta mucho menos al abrir, y exporta los videos del celular en una fracción del tiempo.',
+    novedades: [
+      {
+        icono: 'film',
+        titulo: 'Exportar videos del celular es mucho más rápido',
+        texto: 'Los videos verticales y en HDR del celular ahora los lee la tarjeta gráfica: en las pruebas, un reel de 1:22 pasó de casi dos minutos a unos 35 segundos.'
+      },
+      {
+        icono: 'sparkles',
+        titulo: 'Abrir Recorte ya no dispara la computadora',
+        texto: 'Los programas de IA arrancan cuando los usas, no al abrir. El uso de cada uno se actualiza al abrir su panel.'
+      }
+    ]
+  },
+  {
     version: '0.8.10',
     fecha: '2026-12-12',
     resumen: 'El Modo equipo domina toda la edición, y Nano Banana 3 llega a todo el estudio de imagen.',
