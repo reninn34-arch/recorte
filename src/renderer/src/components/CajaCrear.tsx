@@ -496,6 +496,8 @@ export function CajaCrear({
           rows={chat ? 2 : 3}
           placeholder={chat ? (chat.placeholder ?? 'Escríbele al agente…') : 'Qué video quieres… un reel con 3 trucos para fotografiar comida'}
           onChange={(e) => {
+            // Al empezar a escribir: el agente arranca mientras tanto.
+            if (!peticion) void window.recorte.agentesCalentar?.()
             setPeticion(e.target.value)
             setFalta(false)
           }}

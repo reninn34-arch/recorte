@@ -35,6 +35,7 @@ const api: RecorteApi = {
   cargarAjustes: () => ipcRenderer.invoke('ajustes:cargar'),
   guardarAjustes: (ajustes, clave) => ipcRenderer.invoke('ajustes:guardar', ajustes, clave),
   agentesEstado: () => ipcRenderer.invoke('agentes:estado'),
+  agentesCalentar: () => ipcRenderer.invoke('agentes:calentar'),
   agentesModelos: (id, forzar) => ipcRenderer.invoke('agentes:modelos', id, forzar),
   onModelosCambiaron: (cb) => {
     const listener = (_evento: Electron.IpcRendererEvent, id: string, modelos: ModeloAgente[]) => cb(id, modelos)

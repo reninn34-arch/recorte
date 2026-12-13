@@ -385,6 +385,8 @@ export interface RecorteApi {
   /** `clave` undefined conserva la actual; '' la borra. */
   guardarAjustes: (ajustes: Omit<AjustesIA, 'tieneClave' | 'claveCifrada'>, clave?: string) => Promise<AjustesIA>
   agentesEstado: () => Promise<EstadoAgente[]>
+  /** Se está empezando a escribir un pedido: que el agente vaya arrancando. */
+  agentesCalentar: () => Promise<void>
   /** Los modelos del agente con sus esfuerzos, tal como los dice el agente (se recuerdan un día). */
   agentesModelos: (id: string, forzar?: boolean) => Promise<ModeloAgente[]>
   /** Cuando un agente suma o quita modelos (se revisa al abrir y cada hora). */

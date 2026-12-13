@@ -24,7 +24,7 @@ import { matarArbol } from './ia'
  * así un modelo nuevo aparece sin esperar un día. «forzar» pregunta ya.
  */
 
-const UNA_HORA = 60 * 60_000
+const UN_DIA = 24 * 60 * 60_000
 const ruta = () => join(app.getPath('userData'), 'catalogo-modelos.json')
 type Guardado = Partial<Record<AgenteId, { fecha: number; modelos: ModeloAgente[] }>>
 
@@ -115,7 +115,7 @@ async function modelosClaude(): Promise<ModeloAgente[]> {
   if (!resolverBinario('claude')) return []
   const pedido = JSON.stringify({ type: 'control_request', request_id: 'catalogo', request: { subtype: 'initialize' } }) + '\n'
   // Se espera a la línea entera de la respuesta (puede llegar en varios trozos).
-  const salida = await salidaDe('claude -p --input-format stream-json --output-format stream-json --verbose', pedido, 45_000, (s) =>
+  const salida = await salidaDe('claude -p --strict-mcp-config --input-format stream-json --output-format stream-json --verbose', pedido, 45_000, (s) =>
     /"control_response"[^\n]*\n/.test(s)
   )
   if (!salida) return []
@@ -396,8 +396,8 @@ export async function catalogoAgente(id: AgenteId, forzar = false): Promise<Mode
   }
   const guardado = leer()[id]
   if (!forzar && guardado?.modelos.length) {
-    // Lo recordado al instante; si es de hace más de una hora, se pregunta de fondo para la próxima.
-    if (Date.now() - guardado.fecha > UNA_HORA && !enCurso.has(id)) void catalogoAgente(id, true).catch(() => [])
+    // Lo recordado al instante; si es de hace más de un día, se pregunta de fondo para la próxima.
+    if (Date.now() - guardado.fecha > UN_DIA && !enCurso.has(id)) void catalogoAgente(id, true).catch(() => [])
     if (!avisado.has(id)) avisado.set(id, JSON.stringify(guardado.modelos))
     return guardado.modelos
   }
