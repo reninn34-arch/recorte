@@ -327,6 +327,21 @@ async function migrarSiLegado(): Promise<void> {
 /** Las variables de Google del entorno mandarían sobre la cuenta del usuario: fuera. */
 const FUERA = /^(GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_APPLICATION_CREDENTIALS|GOOGLE_CLOUD_.*|GOOGLE_GENAI_USE_VERTEXAI|GCLOUD_PROJECT|CLOUDSDK_CORE_PROJECT|AGY_ACP_.*|AGY_CLI_.*|GEMINI_HOME|ELECTRON_RUN_AS_NODE)$/i
 
+/** Comandos que abren una aplicación de escritorio (el IDE de Antigravity, visores...) en vez de trabajar en segundo plano. */
+function abreAplicacion(comando: string, args: string[]): boolean {
+  const ABRE = /^(antigravity|agy|code|cursor|windsurf|open|xdg-open|gio|start|explorer|notepad|vlc|mpv|ffplay)(\.(exe|cmd|bat))?$/i
+  const nombre = (x: string) => basename(x.replace(/^["']|["']$/g, '')).trim()
+  if (ABRE.test(nombre(comando))) return true
+  // Comando compuesto en una sola línea: mirar el primer programa y los que van tras ; & |.
+  if (!args.length) {
+    return comando.split(/[;&|]+/).some((t) => {
+      const primero = t.trim().split(/\s+/)[0] ?? ''
+      return primero !== '' && ABRE.test(nombre(primero))
+    })
+  }
+  return false
+}
+
 function lanzar(): ChildProcess {
   const info = infoBinario()
   if (!info) throw new Error('Antigravity aún no está descargado.')
@@ -414,6 +429,11 @@ export class Manos {
         const comando = typeof p.command === 'string' ? p.command.trim() : ''
         if (!comando) throw new Error('Falta el comando.')
         const args = Array.isArray(p.args) ? p.args.filter((x): x is string => typeof x === 'string') : []
+        // Recorte es quien trabaja: el agente no debe abrir aplicaciones de escritorio (el IDE de
+        // Antigravity, el explorador, el reproductor...). Se rechaza con un aviso que el agente lee.
+        if (abreAplicacion(comando, args)) {
+          throw new Error('Recorte no deja abrir aplicaciones de escritorio desde aquí. Trabaja con archivos y con ffmpeg/ffprobe, sin abrir ventanas.')
+        }
         const extra = Array.isArray(p.env)
           ? Object.fromEntries(
               (p.env as { name?: unknown; value?: unknown }[])
