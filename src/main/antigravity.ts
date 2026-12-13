@@ -292,7 +292,7 @@ class Rpc {
         const linea = this.resto.slice(0, i).replace(/\r$/, '')
         this.resto = this.resto.slice(i + 1)
         if (!linea.trim()) continue
-        let m: { id?: number; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { message: string } }
+        let m: { id?: number; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { message: string; data?: unknown } }
         try {
           m = JSON.parse(linea)
         } catch {
@@ -305,7 +305,12 @@ class Rpc {
           const p = this.pendientes.get(m.id)
           if (!p) continue
           this.pendientes.delete(m.id)
-          if (m.error) p.mal(new Error(m.error.message))
+          if (m.error) {
+            // Con el detalle que dé el servidor (p. ej. «modelo no disponible»): sin él el error era un genérico.
+            const d = m.error.data
+            const detalle = typeof d === 'string' ? d : d && typeof d === 'object' && typeof (d as { message?: unknown }).message === 'string' ? (d as { message: string }).message : ''
+            p.mal(new Error(detalle && !m.error.message.includes(detalle) ? `${m.error.message}: ${detalle}` : m.error.message))
+          }
           else p.ok(m.result)
         }
       }
@@ -494,10 +499,16 @@ async function abrirSesion(
     if (cerrado) throw cerrado
     guardarCatalogo(s.configOptions)
     // El modelo y el nivel de pensamiento elegidos, con las opciones que dio la sesión (ACP).
+    // Cada modelo tiene sus propios niveles: tras cambiar de modelo se usan las opciones que devuelve el servidor
+    // (no las del modelo de antes), y un nivel que el modelo no admite se deja en el suyo en vez de fallar.
+    let opcionesSesion = s.configOptions
     const elegir = async (categoria: string, valor?: string) => {
-      const o = s.configOptions?.find((x) => x.category === categoria || x.id === categoria)
+      const o = opcionesSesion?.find((x) => x.category === categoria || x.id === categoria)
       if (!valor || !o || !o.options?.some((v) => v.value === valor) || o.currentValue === valor) return
-      await rpc.pedir('session/set_config_option', { sessionId: s.sessionId, configId: o.id, value: valor }, 30_000).catch(() => {})
+      const r = await rpc
+        .pedir<{ configOptions?: OpcionAcp[] } | null>('session/set_config_option', { sessionId: s.sessionId, configId: o.id, value: valor }, 30_000)
+        .catch(() => undefined)
+      if (r?.configOptions?.length) opcionesSesion = r.configOptions
     }
     await elegir('model', opciones.modelo)
     await elegir('thought_level', opciones.esfuerzo)
@@ -562,7 +573,7 @@ const MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg'
  * solo ahí), le pasa el pedido (con las imágenes, si las acepta) y devuelve lo que dijo.
  * Lo que va haciendo (sus pasos y cada comando) llega por `onLinea`.
  */
-export async function trabajarAntigravity(
+async function trabajarAntigravityUna(
   prompt: string,
   cwd: string,
   onLinea: (t: string) => void,
@@ -668,6 +679,40 @@ export async function trabajarAntigravity(
   }
 }
 
+/** Un error de «este modelo no se puede usar» (la cuenta no lo admite, sin cupo, ya no existe), no de la tarea. */
+const ERROR_DE_MODELO = /model|modelo|not (?:available|supported|allowed|found|enabled)|unsupported|permission|forbidden|unauthori[sz]ed|access|invalid (?:value|params)|internal error/i
+
+/**
+ * Como `trabajarAntigravityUna`, pero si el modelo o el nivel elegidos los rechaza la cuenta (con Google, Claude y
+ * Orchestrator se rechazan) y todavía no hizo nada, lo repite una vez con el modelo que la cuenta trae por defecto,
+ * avisando, en vez de quedarse en el error.
+ */
+export async function trabajarAntigravity(
+  prompt: string,
+  cwd: string,
+  onLinea: (t: string) => void,
+  senal?: AbortSignal,
+  timeoutMs = 40 * 60_000,
+  imagenes: string[] = [],
+  opciones: { modelo?: string; esfuerzo?: string } = {},
+  entregaLista?: () => boolean,
+  mcp: { nombre: string; url: string; cabeceras: Record<string, string> }[] = []
+): Promise<string> {
+  let hizoAlgo = false
+  const aviso = (t: string) => {
+    if (!/^Arrancando Antigravity/.test(t)) hizoAlgo = true
+    onLinea(t)
+  }
+  try {
+    return await trabajarAntigravityUna(prompt, cwd, aviso, senal, timeoutMs, imagenes, opciones, entregaLista, mcp)
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    if (!(opciones.modelo || opciones.esfuerzo) || hizoAlgo || senal?.aborted || e instanceof Parado || !ERROR_DE_MODELO.test(msg)) throw e
+    onLinea('La cuenta no aceptó ese modelo; sigo con el que trae por defecto.')
+    return trabajarAntigravityUna(prompt, cwd, onLinea, senal, timeoutMs, imagenes, {}, entregaLista, mcp)
+  }
+}
+
 /**
  * Una pregunta de ida y vuelta: abre el servidor, pregunta y cierra.
  * Arrancar Antigravity desempaca mucho y tarda (~40 s); se paga en cada llamada.
@@ -677,6 +722,21 @@ export async function preguntarAntigravity(
   timeoutMs = 10 * 60_000,
   senal?: AbortSignal,
   opciones: { modelo?: string; esfuerzo?: string } = {}
+): Promise<string> {
+  try {
+    return await preguntarAntigravityUna(prompt, timeoutMs, senal, opciones)
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    if (!(opciones.modelo || opciones.esfuerzo) || senal?.aborted || e instanceof Parado || !ERROR_DE_MODELO.test(msg)) throw e
+    return preguntarAntigravityUna(prompt, timeoutMs, senal, {})
+  }
+}
+
+async function preguntarAntigravityUna(
+  prompt: string,
+  timeoutMs: number,
+  senal: AbortSignal | undefined,
+  opciones: { modelo?: string; esfuerzo?: string }
 ): Promise<string> {
   if (senal?.aborted) throw new Parado()
   let texto = ''
