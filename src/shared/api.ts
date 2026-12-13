@@ -28,6 +28,7 @@ export interface LetraBibliotecaVista {
 import type { Grafico } from './grafico'
 import type { ProblemaAudio } from './audio'
 import type { PiezaAnimada, ValoresPieza } from './piezas'
+import type { ImagenCreacion } from './imagenescreacion'
 import type { AjustesCreacion, Creacion, EstiloPropio, MensajeCreacion, ModeloAgente, PeticionCreacion, EleccionTarea } from './creacion'
 import type { EstadoFlow, PedidoFlow, ResultadoFlow } from './flow'
 import type { Efecto, EfectoPropio } from './efectos'
@@ -567,6 +568,18 @@ export interface RecorteApi {
   pararAgente: (id: string) => Promise<boolean>
   /** Para lo que el agente esté haciendo en esa creación (guion, Flow, render). */
   creacionParar: (id: string) => Promise<boolean>
+  /** El pliegue «Imágenes» del chat: lo generado para el video, rehacer una imagen y solo su clip. */
+  creacionImagenes: (id: string) => Promise<ImagenCreacion[]>
+  creacionImagenCambiar: (
+    id: string,
+    imagen: string,
+    ajustes: { herramienta?: import('./editarimagen').HerramientaImagen; cambio?: string; objeto?: string; nuevo?: string; color?: string; estilo?: string }
+  ) => Promise<ImagenCreacion[]>
+  creacionImagenClip: (id: string, imagen: string) => Promise<ImagenCreacion[]>
+  creacionImagenVersion: (id: string, imagen: string, version: string) => Promise<ImagenCreacion[]>
+  /** Lo que falta poner en el video, como pedido para el agente (null si no hay nada). */
+  creacionImagenPedido: (id: string) => Promise<{ texto: string; ids: string[] } | null>
+  creacionImagenPuestas: (id: string, ids: string[]) => Promise<ImagenCreacion[]>
   /** Si se pueden hacer imágenes con la cuenta de ChatGPT (Codex instalado y con sesión). */
   chatgptEstado: () => Promise<{ instalado: boolean; conectado: boolean; conCuenta: boolean }>
   /** Actualizaciones desde GitHub Releases (solo en la app instalada). */

@@ -8,6 +8,7 @@ import { MODELO_CHATGPT, modeloImagenBase, modelosVideoVigentes, ponerModelosIma
 import type { Project } from '../../../shared/types'
 import type { Agentes } from '../hooks/agentes'
 import { Icon } from '../Icons'
+import { PliegueImagenes } from './PliegueImagenes'
 import { CajaCrear } from './CajaCrear'
 import { describirDonde } from '../donde'
 import type { PuenteEditor } from './ChatAgente'
@@ -476,6 +477,8 @@ export function ChatCreacion({
         })}
 
         {entrega}
+
+        <PliegueImagenes creacion={c} trabajando={trabajando} onPoner={(t) => onPedir(t)} />
 
         {c.agente?.pausa && !ocupado && (
           <div className="cr-pausa">

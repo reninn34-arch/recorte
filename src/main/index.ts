@@ -14,6 +14,7 @@ import { registrarMedia } from './media'
 import { iniciarUso } from './uso'
 import { prepararActualizaciones } from './actualizar'
 import { registrarAgenteCreacion } from './principal/agentecreacion'
+import { registrarImagenesCreacion } from './principal/imagenescreacion'
 import { registrarAgentesConectados } from './principal/agentesconectados'
 import { registrarAjustesApp } from './principal/ajustesapp'
 import { registrarBibliotecaProyecto } from './principal/bibliotecaproyecto'
@@ -62,6 +63,7 @@ app.whenReady().then(() => {
   registrarAgentesConectados()
   registrarUsoAgentes()
   registrarAgenteCreacion()
+  registrarImagenesCreacion()
   registrarPausasAgente()
   registrarChatCreacion()
   registrarVersiones()
