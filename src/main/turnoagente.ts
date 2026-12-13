@@ -52,7 +52,7 @@ export function ultimoArchivo(carpeta: string, nivel = 0): number {
 /** Qué agente corre la orden y si sabe trabajar con herramientas (null si no: una API, o desconocido). */
 export function agenteConHerramientas(base: string): { agente: string; conSesion: boolean } | null {
   const b = base.trim()
-  if (b.startsWith('antigravity:acp')) return { agente: 'antigravity', conSesion: true }
+  if (b.startsWith('antigravity:acp')) return { agente: 'antigravity', conSesion: false }
   const agente = agenteDeOrden(b)
   const a = agente ? ADAPTADORES[agente] : undefined
   return agente && a ? { agente, conSesion: a.conSesion } : null

@@ -1,349 +1,95 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { app, shell } from 'electron'
-import { pathAmpliado, resolverBinario } from './binarios'
+import { pathAmpliado } from './binarios'
 import type { ModeloAgente } from '../shared/creacion'
 import { matarArbol, Parado } from './ia'
-import { SesionPerdida, SIN_AVANCE, ultimoArchivo } from './turnoagente'
+import { SIN_AVANCE, ultimoArchivo } from './turnoagente'
 
 /**
  * Antigravity, el agente de Google, con la cuenta de Google del usuario.
  *
- * Usa el CLI nativo oficial (`antigravity acp --process-per-session`, publicado en el
- * ACP Registry y alojado en Google Cloud Storage) con verificación SHA-256. Recorte lo
- * descarga en su propia carpeta y habla JSON-RPC 2.0 (ACP):
- *   initialize → authenticate (oauth-personal) → session/new (o session/load) → session/prompt.
- * Al autenticar, el servidor abre el navegador con la página de Google y espera; si no se
- * abre, Recorte captura el enlace que imprime y lo abre.
+ * Google publica un servidor ACP (Agent Client Protocol: JSON-RPC 2.0, un mensaje
+ * por línea, por stdin/stdout). Recorte lo descarga de dl.google.com con su huella
+ * sha256, lo instala en su propia carpeta y habla con él:
+ *   initialize → authenticate (oauth-personal) → session/new → session/prompt.
+ * Al autenticar, el servidor abre él mismo el navegador con la página de Google y
+ * espera; si no se abre, Recorte captura el enlace que imprime y lo abre.
  *
- * La sesión de Google vive aislada en `<userData>/antigravity` (`GEMINI_HOME` +
- * `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`), sin tocar el Antigravity o Gemini CLI del usuario.
+ * La sesión de Google vive en `<userData>/antigravity` (GEMINI_HOME), sin tocar
+ * el Antigravity o el Gemini CLI que el usuario tenga instalados.
  */
 
-const VERSION_RESPALDO = '1.5.29'
-const ARGS_DEFECTO = ['acp', '--process-per-session']
-const REGISTRY_URL = 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json'
-const HASH_SHA256 = /^[0-9a-f]{64}$/i
-const ORIGEN_GOOGLE = /^https:\/\/(storage\.googleapis\.com\/antigravity-public|dl\.google\.com)\//i
-
-interface PaqueteAcp {
-  version: string
-  archive: string
-  cmd: string
-  args: string[]
-  sha256: string
-}
-
-const PLATAFORMAS_REGISTRO: Record<string, string> = {
-  'win32-x64': 'windows-x86_64',
-  'win32-arm64': 'windows-aarch64',
-  'darwin-arm64': 'darwin-aarch64',
-  'darwin-x64': 'darwin-x86_64',
-  'linux-x64': 'linux-x86_64',
-  'linux-arm64': 'linux-aarch64'
-}
-
-/** Respaldo verificado (ACP Registry 1.5.29) por si no se puede consultar el índice en vivo. */
-const RESPALDO: Record<string, PaqueteAcp> = {
-  'win32-x64': {
-    version: VERSION_RESPALDO,
-    archive: 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/windows-x64/cli_windows_x64.exe',
-    cmd: 'cli_windows_x64.exe',
-    args: ARGS_DEFECTO,
-    sha256: '1e6bc614f11310a6c6e9c6d643d3309f071d7d9f099e7e24c9007f0fea59e88c'
-  },
-  'win32-arm64': {
-    version: VERSION_RESPALDO,
-    archive: 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/windows-arm/cli_windows_arm64.exe',
-    cmd: 'cli_windows_arm64.exe',
-    args: ARGS_DEFECTO,
-    sha256: 'be5ea15ffb58c82f7f59ee028b0d59bde28e9ef18287671c6325810d4573fb59'
-  },
-  'darwin-arm64': {
-    version: VERSION_RESPALDO,
-    archive: 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/darwin-arm/cli_mac_arm64.tar.gz',
-    cmd: 'antigravity',
-    args: ARGS_DEFECTO,
-    sha256: '66fd36a9d337ab7328d1c5fc617724c2bc1e4cd42918c4cb59dcaa8e4c26e664'
-  },
-  'darwin-x64': {
-    version: VERSION_RESPALDO,
-    archive: 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/darwin-x64/cli_mac_x64.tar.gz',
-    cmd: 'antigravity',
-    args: ARGS_DEFECTO,
-    sha256: '3a7daf4897fca675e52cba96a81a94feb8f62d78812b22c27d80621f3acecf5d'
-  },
-  'linux-x64': {
-    version: VERSION_RESPALDO,
-    archive: 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/linux-x64/cli_linux_x64.tar.gz',
-    cmd: 'antigravity',
-    args: ARGS_DEFECTO,
-    sha256: '617ab53be8c77ad6c496ca9d3d108f569612b82785d639c69c45b0075b263555'
-  },
-  'linux-arm64': {
-    version: VERSION_RESPALDO,
-    archive: 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.29-4984632496750592/linux-arm/cli_linux_arm64.tar.gz',
-    cmd: 'antigravity',
-    args: ARGS_DEFECTO,
-    sha256: 'b9669b72775e0fe604ae71389b2b4fd34bf4a0dc8ed4edae7806349a677a6a20'
-  }
+const VERSION = '1.4.1'
+/** Los zips que publica Google, con su huella para no correr otra cosa. */
+const ZIPS: Record<string, { url: string; sha256: string }> = {
+  'win32-x64': { url: `windows/agy-acp-server-${VERSION}-windows-x86_64.zip`, sha256: '5f5b7d0328df17c128b2be338d4567b0d24e56ace8196e88794fec37d1372554' },
+  'win32-arm64': { url: `windows/agy-acp-server-${VERSION}-windows-arm64.zip`, sha256: '24c52bbc12aae20f55eb53d373669412d95a9c44fd59be4ea4e355918b91fbf7' },
+  'darwin-arm64': { url: `macos/agy-acp-server-${VERSION}-darwin-arm64.zip`, sha256: 'f9bdd68291ae78c38d2141e63bc86b84e6cc7b9f60f71652c68435a7943deb17' },
+  'darwin-x64': { url: `macos/agy-acp-server-${VERSION}-darwin-x86_64.zip`, sha256: '27e31f096874704f14167b07ef9e84cc77134615ee41d024f7b1c957add85307' },
+  'linux-x64': { url: `linux/agy-acp-server-${VERSION}-linux-x86_64.zip`, sha256: '2e37012ceb2a5c7fc7309b6e6596234fb637ee3c62a5199f65d4cbe777871384' },
+  'linux-arm64': { url: `linux/agy-acp-server-${VERSION}-linux-arm64.zip`, sha256: '609336a1c97545487e3ddd55dbd153dc0f40f4e6534486cc1c5f4c0ebb85c2da' }
 }
 
 const carpeta = () => join(app.getPath('userData'), 'agentes', 'antigravity')
 const datos = () => join(app.getPath('userData'), 'antigravity')
-const rutaMetaBin = () => join(carpeta(), 'recorte-bin.json')
-const rutaCatalogo = () => join(datos(), 'recorte-modelos.json')
-
-/** Lo que escribe el CLI nuevo (o Recorte tras entrar con él): prueba de que no va a pedir iniciar sesión. */
-function candidatosCli(): string[] {
-  const d = datos()
-  return [
-    join(d, 'antigravity-cli', 'antigravity-oauth-token'),
-    join(d, 'antigravity-oauth-token'),
-    join(d, 'antigravity-cli', 'acp_token.json'),
-    join(d, 'oauth_creds.json'),
-    join(d, 'sesion-cli.json')
-  ]
-}
-
-// La sesión de antes de actualizar sigue contando: actualizar el programa no desconecta a nadie.
-function candidatosToken(): string[] {
-  const d = datos()
-  return [...candidatosCli(), join(d, 'antigravity-acp', 'acp_token.json'), join(d, 'sesion-activa.json')]
-}
-
-function tokenValido(ruta: string): number {
-  try {
-    const st = statSync(ruta)
-    return st.isFile() && st.size > 2 ? st.mtimeMs : 0
-  } catch {
-    return 0
-  }
-}
-
-export function rutaTokenAntigravity(): string {
-  let mejor = ''
-  let fecha = 0
-  for (const r of candidatosToken()) {
-    const m = tokenValido(r)
-    if (m > fecha) {
-      fecha = m
-      mejor = r
-    }
-  }
-  return mejor || candidatosToken()[0]
-}
-
-export const conectadoAntigravity = () => candidatosToken().some((r) => tokenValido(r) > 0)
-
-/** El programa instalado ya entró con esta cuenta (o es el anterior, que la tiene). */
-const sesionProbada = () => (infoBinario()?.legado ? candidatosToken() : candidatosCli()).some((r) => tokenValido(r) > 0)
-
-/**
- * Para lo que Recorte hace por su cuenta (calentar, leer el uso, pedir los modelos): solo con una sesión probada,
- * así nunca se abre la página de Google sin que el usuario haya pedido algo.
- */
-export async function sesionProbadaAntigravity(): Promise<boolean> {
-  await migrarSiLegado()
-  return sesionProbada()
-}
-
-/** Borra solo las credenciales guardadas dentro del perfil privado de Recorte (nunca `~/.gemini`). */
-export function limpiarCredencialesAntigravity(): void {
-  cerrarAntigravity()
-  // Otra cuenta puede traer otro modelo por defecto.
-  modeloPorDefectoAcp = undefined
-  for (const r of candidatosToken()) {
-    try {
-      rmSync(r, { force: true })
-    } catch {
-      // Si algún archivo no se puede borrar ahora, el resto igual se limpia.
-    }
-  }
-}
-
-interface InfoBinario {
-  exe: string
-  args: string[]
-  version: string
-  legado: boolean
-}
-
-function infoBinario(): InfoBinario | null {
-  const mock = process.env.RECORTE_ANTIGRAVITY_MOCK?.trim()
-  if (mock) return { exe: process.execPath, args: [mock], version: 'mock', legado: false }
-
-  const dir = carpeta()
-  // Si una actualización se cortó entre los dos renombrados, la copia anterior sigue siendo la buena.
-  if (!existsSync(dir) && existsSync(`${dir}-viejo`)) {
-    try {
-      renameSync(`${dir}-viejo`, dir)
-    } catch {
-      // Sin permiso para renombrar ahora: se reintenta en la próxima lectura.
-    }
-  }
-  const metaRuta = rutaMetaBin()
-  if (existsSync(metaRuta)) {
-    try {
-      const m = JSON.parse(readFileSync(metaRuta, 'utf8')) as { version?: unknown; cmd?: unknown; args?: unknown }
-      const cmd = typeof m.cmd === 'string' ? basename(m.cmd.replace(/^\.[\\/]/, '')) : ''
-      const exe = cmd ? join(dir, cmd) : ''
-      if (exe && existsSync(exe)) {
-        const args = Array.isArray(m.args) ? m.args.filter((x): x is string => typeof x === 'string') : ARGS_DEFECTO
-        return { exe, args: args.length ? args : ARGS_DEFECTO, version: typeof m.version === 'string' && m.version ? m.version : 'instalado', legado: false }
-      }
-    } catch {
-      // Sigue buscando ejecutables en la carpeta.
-    }
-  }
-
-  for (const nombre of ['cli_windows_x64.exe', 'cli_windows_arm64.exe', 'antigravity.exe', 'antigravity']) {
-    const exe = join(dir, nombre)
-    if (existsSync(exe)) return { exe, args: ARGS_DEFECTO, version: 'instalado', legado: false }
-  }
-
-  const legado = join(dir, process.platform === 'win32' ? 'agy_acp_server.exe' : 'agy_acp_server.par')
-  if (existsSync(legado)) return { exe: legado, args: [], version: '1.4.1', legado: true }
-  return null
-}
+const rutaToken = () => join(datos(), 'antigravity-acp', 'acp_token.json')
+export const rutaTokenAntigravity = rutaToken
 
 export function exeAntigravity(): string | null {
-  return infoBinario()?.exe ?? null
+  const exe = join(carpeta(), process.platform === 'win32' ? 'agy_acp_server.exe' : 'agy_acp_server.par')
+  return existsSync(exe) ? exe : null
 }
 
-export function versionAntigravity(): string | null {
-  return infoBinario()?.version ?? null
-}
+export const conectadoAntigravity = () => existsSync(rutaToken())
 
-async function paqueteParaInstalar(clave: string): Promise<PaqueteAcp> {
-  const respaldo = RESPALDO[clave]
-  const claveReg = PLATAFORMAS_REGISTRO[clave]
-  if (claveReg) {
-    try {
-      const res = await fetch(REGISTRY_URL, { signal: AbortSignal.timeout(8_000) })
-      if (res.ok) {
-        const reg = (await res.json()) as { agents?: unknown } | unknown[]
-        const lista = Array.isArray(reg) ? reg : Array.isArray((reg as { agents?: unknown }).agents) ? ((reg as { agents: unknown[] }).agents) : []
-        const ag = lista.find((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object' && (x as { id?: unknown }).id === 'antigravity-acp'))
-        const bin = (ag?.distribution as { binary?: Record<string, Record<string, unknown>> } | undefined)?.binary?.[claveReg]
-        const archive = typeof bin?.archive === 'string' ? bin.archive : ''
-        const sha256 = typeof bin?.sha256 === 'string' ? bin.sha256.toLowerCase() : ''
-        if (ORIGEN_GOOGLE.test(archive) && HASH_SHA256.test(sha256)) {
-          const cmdCrudo = typeof bin?.cmd === 'string' && bin.cmd ? bin.cmd : basename(archive)
-          const cmd = basename(cmdCrudo.replace(/^\.[\\/]/, '')) || (process.platform === 'win32' ? 'antigravity.exe' : 'antigravity')
-          const args = Array.isArray(bin?.args) ? bin.args.filter((x): x is string => typeof x === 'string') : []
-          return {
-            version: typeof ag?.version === 'string' && ag.version ? ag.version : respaldo?.version ?? VERSION_RESPALDO,
-            archive,
-            cmd,
-            args: args.length ? args : ARGS_DEFECTO,
-            sha256
-          }
-        }
-      }
-    } catch {
-      // Sin red al índice: se usa el paquete verificado de respaldo.
-    }
-  }
-  if (!respaldo) throw new Error(`Antigravity no tiene programa para esta computadora (${clave}).`)
-  return respaldo
-}
-
-/** Descarga el CLI nativo de Antigravity (ACP) desde Google y verifica su SHA-256. */
+/** Descarga el servidor ACP de Google y lo deja listo (unos 230 MB). */
 export async function instalarAntigravity(): Promise<void> {
   const clave = `${process.platform}-${process.arch}`
-  const pkg = await paqueteParaInstalar(clave)
-  const res = await fetch(pkg.archive)
+  const zip = ZIPS[clave]
+  if (!zip) throw new Error(`Antigravity no tiene programa para esta computadora (${clave}).`)
+  const res = await fetch(`https://dl.google.com/agy-extensions/releases/${zip.url}`)
   if (!res.ok) throw new Error(`Google respondió ${res.status} al pedir Antigravity.`)
   const bytes = Buffer.from(await res.arrayBuffer())
-  if (createHash('sha256').update(bytes).digest('hex').toLowerCase() !== pkg.sha256.toLowerCase()) {
+  if (createHash('sha256').update(bytes).digest('hex') !== zip.sha256) {
     throw new Error('El archivo descargado no es el que publica Google. Vuelve a intentarlo.')
   }
-
-  cerrarAntigravity()
-  if (process.platform === 'win32') await new Promise((r) => setTimeout(r, 400))
-
-  // Se descomprime en una carpeta aparte y solo si salió bien reemplaza a la actual: si falla, lo anterior sigue funcionando.
-  const final = carpeta()
-  const destino = `${final}-nuevo`
+  const destino = carpeta()
   rmSync(destino, { recursive: true, force: true })
   mkdirSync(destino, { recursive: true })
-
-  const esTarGz = /\.(tar\.gz|tgz)$/i.test(pkg.archive)
-  const esZip = /\.zip$/i.test(pkg.archive)
-  const nombreCmd = basename(pkg.cmd.replace(/^\.[\\/]/, '')) || (process.platform === 'win32' ? 'antigravity.exe' : 'antigravity')
-
-  if (esTarGz || esZip) {
-    const archivo = join(destino, esTarGz ? 'antigravity.tar.gz' : 'antigravity.zip')
-    writeFileSync(archivo, bytes)
-    try {
-      const comando = esTarGz
-        ? process.platform === 'win32'
-          ? `"${join(process.env.SystemRoot ?? '', 'System32', 'tar.exe')}" -xzf "${archivo}" -C "${destino}"`
-          : process.platform === 'darwin'
-            ? `/usr/bin/tar -xzf "${archivo}" -C "${destino}"`
-            : `tar -xzf "${archivo}" -C "${destino}"`
-        : process.platform === 'linux'
-          ? `unzip -o -q "${archivo}" -d "${destino}"`
-          : process.platform === 'darwin'
-            ? `/usr/bin/ditto -x -k "${archivo}" "${destino}"`
-            : `"${join(process.env.SystemRoot ?? '', 'System32', 'tar.exe')}" -xf "${archivo}" -C "${destino}"`
-      await new Promise<void>((resolver, rechazar) => {
-        const hijo = spawn(comando, { shell: true, windowsHide: true })
-        hijo.on('error', rechazar)
-        hijo.on('close', (c) => (c === 0 ? resolver() : rechazar(new Error(`No pude descomprimir Antigravity (código ${c}).`))))
-      })
-    } finally {
-      rmSync(archivo, { force: true })
-    }
-  } else {
-    writeFileSync(join(destino, nombreCmd), bytes)
-  }
-
-  const exe = join(destino, nombreCmd)
-  if (!existsSync(exe)) {
-    rmSync(destino, { recursive: true, force: true })
-    throw new Error('Antigravity se descargó pero no encontré su programa.')
-  }
-  if (process.platform !== 'win32') chmodSync(exe, 0o755)
-  writeFileSync(join(destino, 'recorte-bin.json'), JSON.stringify({ version: pkg.version, cmd: nombreCmd, args: pkg.args }, null, 2))
-  const viejo = `${final}-viejo`
-  rmSync(viejo, { recursive: true, force: true })
-  if (existsSync(final)) renameSync(final, viejo)
+  const archivo = join(destino, 'antigravity.zip')
+  writeFileSync(archivo, bytes)
   try {
-    renameSync(destino, final)
-  } catch (e) {
-    if (existsSync(viejo)) renameSync(viejo, final)
-    throw e
+    // En Windows, su tar (abre zips); en Mac, ditto (el del sistema, conserva los permisos); en Linux, unzip.
+    const comando =
+      process.platform === 'linux'
+        ? `unzip -o -q "${archivo}" -d "${destino}"`
+        : process.platform === 'darwin'
+          ? `/usr/bin/ditto -x -k "${archivo}" "${destino}"`
+          : `"${join(process.env.SystemRoot ?? '', 'System32', 'tar.exe')}" -xf "${archivo}" -C "${destino}"`
+    await new Promise<void>((resolver, rechazar) => {
+      const hijo = spawn(comando, { shell: true, windowsHide: true })
+      hijo.on('error', rechazar)
+      hijo.on('close', (c) => (c === 0 ? resolver() : rechazar(new Error(`No pude descomprimir Antigravity (código ${c}).`))))
+    })
+  } finally {
+    rmSync(archivo, { force: true })
   }
-  rmSync(viejo, { recursive: true, force: true })
-}
-
-let migrando: Promise<void> | null = null
-let migracionIntentada = false
-
-async function migrarSiLegado(): Promise<void> {
-  if (process.env.RECORTE_ANTIGRAVITY_MOCK) return
-  const info = infoBinario()
-  if (!info?.legado) return
-  if (migrando) return migrando
-  if (migracionIntentada) return
-  migracionIntentada = true
-  migrando = instalarAntigravity()
-    .catch(() => {
-      // Sin red: se sigue usando el servidor anterior hasta que pueda actualizarse.
-    })
-    .finally(() => {
-      migrando = null
-    })
-  return migrando
+  if (!exeAntigravity()) throw new Error('Antigravity se descargó pero no encontré su programa.')
+  // Fuera de Windows, sus programas tienen que poder ejecutarse.
+  if (process.platform !== 'win32') {
+    for (const f of ['agy_acp_server.par', 'localharness_external']) {
+      const ruta = join(destino, f)
+      if (existsSync(ruta)) chmodSync(ruta, 0o755)
+    }
+  }
 }
 
 /** Las variables de Google del entorno mandarían sobre la cuenta del usuario: fuera. */
-const FUERA = /^(GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_APPLICATION_CREDENTIALS|GOOGLE_CLOUD_.*|GOOGLE_GENAI_USE_VERTEXAI|GCLOUD_PROJECT|CLOUDSDK_CORE_PROJECT|AGY_ACP_.*|AGY_CLI_.*|GEMINI_HOME|ELECTRON_RUN_AS_NODE)$/i
+const FUERA = /^(GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_APPLICATION_CREDENTIALS|GOOGLE_CLOUD_.*|GOOGLE_GENAI_USE_VERTEXAI|GCLOUD_PROJECT|CLOUDSDK_CORE_PROJECT|AGY_ACP_.*|GEMINI_HOME|ELECTRON_RUN_AS_NODE)$/i
 
 /** Comandos que abren una aplicación de escritorio (el IDE de Antigravity, visores...) en vez de trabajar en segundo plano. */
 function abreAplicacion(comando: string, args: string[]): boolean {
@@ -363,27 +109,37 @@ function abreAplicacion(comando: string, args: string[]): boolean {
   return !args.length && lineaAbre(comando)
 }
 
+/** Falta el programa que ya se usaba (una actualización lo cambió por otro): con la sesión de antes, se vuelve a bajar solo. */
+export const reparableAntigravity = () => !exeAntigravity() && conectadoAntigravity() && existsSync(carpeta())
+
+let reparando: Promise<void> | null = null
+async function repararSiFalta(): Promise<void> {
+  if (!reparableAntigravity()) return
+  reparando ??= instalarAntigravity()
+    .then(() => {
+      // Los nombres de modelos que guardó el otro programa no sirven para este.
+      catalogo = null
+      rmSync(rutaCatalogo(), { force: true })
+    })
+    .finally(() => (reparando = null))
+  await reparando
+}
+
 function lanzar(): ChildProcess {
-  const info = infoBinario()
-  if (!info) throw new Error('Antigravity aún no está descargado.')
-  for (const sub of ['antigravity-cli', 'antigravity-acp']) {
-    const dir = join(datos(), sub)
-    const ajustes = join(dir, 'settings.json')
-    if (!existsSync(ajustes)) {
-      mkdirSync(dir, { recursive: true })
-      writeFileSync(ajustes, JSON.stringify({ auth: { type: 'oauth-personal' } }, null, 2))
-    }
+  const exe = exeAntigravity()
+  if (!exe) throw new Error('Antigravity aún no está descargado.')
+  const ajustes = join(datos(), 'antigravity-acp', 'settings.json')
+  if (!existsSync(ajustes)) {
+    mkdirSync(join(datos(), 'antigravity-acp'), { recursive: true })
+    writeFileSync(ajustes, JSON.stringify({ auth: { type: 'oauth-personal' } }, null, 2))
   }
-  const env: Record<string, string | undefined> = Object.fromEntries(Object.entries(process.env).filter(([k]) => !FUERA.test(k)))
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !FUERA.test(k)))
   Object.assign(env, {
     GEMINI_HOME: datos(),
-    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
-    AGY_ACP_FORCE_FILE_STORAGE: '1'
+    AGY_ACP_FORCE_FILE_STORAGE: '1',
+    ANTIGRAVITY_HARNESS_PATH: join(carpeta(), process.platform === 'win32' ? 'localharness_external.exe' : 'localharness_external')
   })
-  if (info.legado) {
-    env.ANTIGRAVITY_HARNESS_PATH = join(carpeta(), process.platform === 'win32' ? 'localharness_external.exe' : 'localharness_external')
-  }
-  return spawn(info.exe, info.args, { cwd: tmpdir(), env, windowsHide: true, stdio: 'pipe' })
+  return spawn(exe, [], { cwd: tmpdir(), env, windowsHide: true, stdio: 'pipe' })
 }
 
 /**
@@ -447,14 +203,16 @@ export class Manos {
       }
       case 'terminal/create': {
         const cwd = this.dentro(typeof p.cwd === 'string' && p.cwd ? p.cwd : this.raiz)
-        const comando = typeof p.command === 'string' ? p.command.trim() : ''
+        const comando = typeof p.command === 'string' ? p.command : ''
         if (!comando) throw new Error('Falta el comando.')
         const args = Array.isArray(p.args) ? p.args.filter((x): x is string => typeof x === 'string') : []
-        // Recorte es quien trabaja: el agente no debe abrir aplicaciones de escritorio (el IDE de
-        // Antigravity, el explorador, el reproductor...): se rechazan los programas más comunes de esa clase. Se rechaza con un aviso que el agente lee.
         if (abreAplicacion(comando, args)) {
           throw new Error('Recorte no deja abrir aplicaciones de escritorio desde aquí. Trabaja con archivos y con ffmpeg/ffprobe, sin abrir ventanas.')
         }
+        // Con shell, como en una terminal (deja usar .cmd y comandos compuestos); los
+        // argumentos con espacios o símbolos van entre comillas.
+        const citar = (x: string) => (/^[\w./:=@%+,-]+$/.test(x) ? x : `"${x.replace(/"/g, '\\"')}"`)
+        const linea = [comando, ...args.map(citar)].join(' ')
         const extra = Array.isArray(p.env)
           ? Object.fromEntries(
               (p.env as { name?: unknown; value?: unknown }[])
@@ -462,17 +220,7 @@ export class Manos {
                 .map((v) => [v.name as string, v.value as string])
             )
           : {}
-        const env = { ...process.env, PATH: pathAmpliado(), ...extra }
-        const citar = (x: string) => (/^[\w./:=@%+,-]+$/.test(x) ? x : `"${x.replace(/"/g, '\\"')}"`)
-        const linea = args.length ? [comando, ...args.map(citar)].join(' ') : comando
-        // Con argumentos separados y un binario directo (no .cmd/.bat en Windows ni comando compuesto),
-        // evitar el shell protege comillas, espacios, & y % frente a cmd.exe.
-        const bin = args.length ? (existsSync(comando) ? comando : resolverBinario(comando, typeof env.PATH === 'string' ? env.PATH : undefined)) : null
-        const esRuta = bin !== null && existsSync(bin)
-        const sinShell = args.length > 0 && (process.platform !== 'win32' ? !/\s/.test(comando) || esRuta : esRuta && !/\.(cmd|bat)$/i.test(bin))
-        const hijo = sinShell
-          ? spawn(bin ?? comando, args, { cwd, shell: false, windowsHide: true, env })
-          : spawn(linea, { cwd, shell: true, windowsHide: true, env })
+        const hijo = spawn(linea, { cwd, shell: true, windowsHide: true, env: { ...process.env, PATH: pathAmpliado(), ...extra } })
         const id = `term_${++this.siguiente}`
         const t: Terminal = { hijo, salida: '', truncada: false, limite: typeof p.outputByteLimit === 'number' ? p.outputByteLimit : 1_000_000, esperas: [] }
         const anadir = (b: Buffer) => {
@@ -581,7 +329,7 @@ class Rpc {
         const linea = this.resto.slice(0, i).replace(/\r$/, '')
         this.resto = this.resto.slice(i + 1)
         if (!linea.trim()) continue
-        let m: { id?: number; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { message: string } }
+        let m: { id?: number; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { message: string; data?: unknown } }
         try {
           m = JSON.parse(linea)
         } catch {
@@ -594,7 +342,12 @@ class Rpc {
           const p = this.pendientes.get(m.id)
           if (!p) continue
           this.pendientes.delete(m.id)
-          if (m.error) p.mal(new Error(m.error.message))
+          if (m.error) {
+            // Con el detalle que dé el servidor (p. ej. «modelo no disponible»): sin él el error era un genérico.
+            const d = m.error.data
+            const detalle = typeof d === 'string' ? d : d && typeof d === 'object' && typeof (d as { message?: unknown }).message === 'string' ? (d as { message: string }).message : ''
+            p.mal(new Error(detalle && !m.error.message.includes(detalle) ? `${m.error.message}: ${detalle}` : m.error.message))
+          }
           else p.ok(m.result)
         }
       }
@@ -605,6 +358,7 @@ class Rpc {
     })
     const caido = (e: Error) => {
       this.muerto = true
+      // Lo que esperaba respuesta ya no la tendrá.
       for (const p of this.pendientes.values()) p.mal(e)
       this.pendientes.clear()
       eventos.alCerrar(e)
@@ -628,20 +382,19 @@ class Rpc {
         resultado = elegida
           ? { outcome: { outcome: 'selected', optionId: elegida.optionId } }
           : { outcome: { outcome: 'cancelled' } }
+      } else if (metodo === 'fs/read_text_file' && typeof params.path === 'string') {
+        resultado = { content: readFileSync(params.path, 'utf8') }
       } else {
         throw new Error('Recorte no admite esta petición del agente.')
       }
     } catch (e) {
       error = { code: -32603, message: e instanceof Error ? e.message : String(e) }
     }
-    if (!this.muerto && this.hijo.stdin?.writable) {
-      this.hijo.stdin.write(JSON.stringify(error ? { jsonrpc: '2.0', id, error } : { jsonrpc: '2.0', id, result: resultado }) + '\n')
-    }
+    this.hijo.stdin!.write(JSON.stringify(error ? { jsonrpc: '2.0', id, error } : { jsonrpc: '2.0', id, result: resultado }) + '\n')
   }
 
   pedir<T>(metodo: string, params: unknown, timeoutMs: number): Promise<T> {
     return new Promise((resolver, rechazar) => {
-      if (this.muerto) return rechazar(new Error('Antigravity se cerró.'))
       const id = ++this.siguiente
       const reloj = setTimeout(() => {
         this.pendientes.delete(id)
@@ -662,24 +415,6 @@ class Rpc {
   }
 }
 
-/** Una opción de la sesión ACP (modelo, nivel de pensamiento, modo…). */
-interface OpcionAcp {
-  id: string
-  category?: string
-  currentValue?: string
-  options?: { value: string; name?: string }[]
-}
-
-/** Un servidor de Antigravity arrancado y con la cuenta lista: sirve para varias sesiones seguidas. */
-interface ProcesoAcp {
-  hijo: ChildProcess
-  rpc: Rpc
-  imagenes: boolean
-  loadSession: boolean
-  sesionesAbiertas: Set<string>
-  opcionesSesion: Map<string, OpcionAcp[]>
-}
-
 interface SesionAcp {
   rpc: Rpc
   hijo: ChildProcess
@@ -687,39 +422,37 @@ interface SesionAcp {
   /** Si el agente acepta imágenes dentro del pedido. */
   imagenes: boolean
   proceso: ProcesoAcp
-  opciones: OpcionAcp[]
+}
+
+/** Un servidor de Antigravity arrancado y con la cuenta lista: sirve para varias sesiones seguidas. */
+interface ProcesoAcp {
+  hijo: ChildProcess
+  rpc: Rpc
+  imagenes: boolean
 }
 
 const SIN_EVENTOS: EventosRpc = { alAvisar: () => {}, alTexto: () => {}, alCerrar: () => {} }
 
-/** Lanza el servidor, lo inicializa y entra con la cuenta. */
-async function arrancarProceso(alTexto?: (linea: string) => void): Promise<ProcesoAcp> {
-  await migrarSiLegado()
+/** Lanza el servidor, lo inicializa y entra con la cuenta. Es lo lento (unos 30 s): desempaca mucho al arrancar. */
+async function arrancarProceso(conManos: boolean): Promise<ProcesoAcp> {
+  await repararSiFalta()
   const hijo = lanzar()
-  const rpc = new Rpc(hijo, { alAvisar: () => {}, alTexto: alTexto ?? (() => {}), alCerrar: () => {} })
+  const rpc = new Rpc(hijo, SIN_EVENTOS)
   try {
-    const ini = await rpc.pedir<{ agentCapabilities?: { loadSession?: boolean; promptCapabilities?: { image?: boolean } } }>(
+    const ini = await rpc.pedir<{ agentCapabilities?: { promptCapabilities?: { image?: boolean } } }>(
       'initialize',
       {
         protocolVersion: 1,
-        clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: true },
-        clientInfo: { name: 'recorte', version: '0.2' }
+        clientCapabilities: conManos
+          ? { fs: { readTextFile: true, writeTextFile: true }, terminal: true }
+          : { fs: { readTextFile: true, writeTextFile: false }, terminal: false },
+        clientInfo: { name: 'recorte', version: '0.1' }
       },
       180_000
     )
     // Con el token guardado esto vuelve al instante; sin él, abre el navegador y espera.
     await rpc.pedir('authenticate', { methodId: 'oauth-personal' }, 10 * 60_000)
-    // Entró con el programa nuevo: desde ahora también vale para lo que se hace sin preguntar.
-    const marca = join(datos(), 'sesion-cli.json')
-    if (!infoBinario()?.legado && !existsSync(marca)) writeFileSync(marca, JSON.stringify({ fecha: Date.now() }))
-    return {
-      hijo,
-      rpc,
-      imagenes: Boolean(ini?.agentCapabilities?.promptCapabilities?.image),
-      loadSession: Boolean(ini?.agentCapabilities?.loadSession),
-      sesionesAbiertas: new Set(),
-      opcionesSesion: new Map()
-    }
+    return { hijo, rpc, imagenes: Boolean(ini?.agentCapabilities?.promptCapabilities?.image) }
   } catch (e) {
     matarArbol(hijo)
     throw e
@@ -727,9 +460,9 @@ async function arrancarProceso(alTexto?: (linea: string) => void): Promise<Proce
 }
 
 /**
- * Antigravity en reserva: al acabar un turno su servidor no se cierra y el siguiente turno
- * reutiliza el mismo proceso (y sus sesiones vivas). Se cierra tras `RESERVA_MS` sin usarse,
- * si falla o se para un turno, y al salir de Recorte.
+ * Antigravity en reserva para el modo agente: al acabar un turno su servidor no se cierra y el
+ * siguiente turno solo abre una sesión nueva en él (unos 4 s en vez de 30). Se cierra tras
+ * `RESERVA_MS` sin usarse, si falla o se para un turno, y al salir de Recorte.
  */
 const RESERVA_MS = 15 * 60_000
 let reserva: Promise<ProcesoAcp | null> | null = null
@@ -743,12 +476,8 @@ function dejarEnReserva(p: Promise<ProcesoAcp | null>) {
 
 /** Arranca Antigravity por adelantado (si no hay uno esperando), para que el próximo turno no espere. */
 export function calentarAntigravity(): void {
-  if (reserva || !exeAntigravity() || !conectadoAntigravity()) return
-  dejarEnReserva(
-    sesionProbadaAntigravity()
-      .then((probada) => (probada ? arrancarProceso() : null))
-      .catch(() => null)
-  )
+  if (reserva || !(exeAntigravity() || reparableAntigravity()) || !conectadoAntigravity()) return
+  dejarEnReserva(arrancarProceso(true).catch(() => null))
 }
 
 /** Cierra el Antigravity que espera en reserva (al salir de Recorte o al pasar su tiempo). */
@@ -768,120 +497,28 @@ async function tomarProceso(): Promise<{ proceso: ProcesoAcp; deReserva: boolean
   reserva = null
   const p = r ? await r : null
   if (p && !p.rpc.muerto) return { proceso: p, deReserva: true }
-  return { proceso: await arrancarProceso(), deReserva: false }
+  return { proceso: await arrancarProceso(true), deReserva: false }
 }
 
-function buscarOpcion(opciones: OpcionAcp[] | undefined, categoria: string, alias: string[] = []): OpcionAcp | undefined {
-  return opciones?.find((o) => o.category === categoria || o.id === categoria || alias.includes(o.id))
-}
-
-function extraerOpcionesDeUpdate(params: Record<string, unknown>): OpcionAcp[] | undefined {
-  const u = params.update as { sessionUpdate?: string; configOptions?: OpcionAcp[] } | undefined
-  if (u?.sessionUpdate !== 'config_option_update') return undefined
-  if (Array.isArray(u.configOptions)) return u.configOptions
-  if (Array.isArray(params.configOptions)) return params.configOptions as OpcionAcp[]
-  return undefined
-}
-
-let catalogo: ModeloAgente[] | null = null
-/** El modelo que trae la cuenta por defecto (el de una sesión nueva, antes de cambiar nada). */
-let modeloPorDefectoAcp: string | undefined
-let alActualizarCatalogoCb: ((modelos: ModeloAgente[]) => void) | null = null
-
-/** Avisa al catálogo central si durante una sesión se descubren modelos o esfuerzos actualizados. */
-export function alActualizarCatalogoAntigravity(cb: (modelos: ModeloAgente[]) => void): void {
-  alActualizarCatalogoCb = cb
-}
-
-function guardarYNotificar(siguiente: ModeloAgente[], notificar: boolean) {
-  const antes = catalogo ? JSON.stringify(catalogo) : ''
-  const ahora = JSON.stringify(siguiente)
-  catalogo = siguiente
-  if (antes !== ahora) {
-    try {
-      mkdirSync(datos(), { recursive: true })
-      writeFileSync(rutaCatalogo(), ahora)
-    } catch {
-      // Solo es una caché.
-    }
-    if (notificar) alActualizarCatalogoCb?.(siguiente)
-  }
-}
-
-/** Lo que la sesión dijo de sus modelos y niveles, guardado para el selector. */
-function guardarCatalogo(opciones?: OpcionAcp[], completo = false, notificar = true) {
-  const modelo = buscarOpcion(opciones, 'model', ['model'])
-  const nivel = buscarOpcion(opciones, 'thought_level', ['thought_level', 'thinking_level', 'effort'])
-  if (!modelo?.options?.length) return
-  const esfuerzosActuales = (nivel?.options ?? []).map((n) => n.value)
-  const previos = new Map((catalogo ?? []).map((m) => [m.id, m]))
-  const nuevosIds = modelo.options.map((v) => v.value).join('\n')
-  const previosIds = (catalogo ?? []).map((m) => m.id).join('\n')
-  const actualId = modelo.currentValue
-  const previoActual = actualId ? (catalogo ?? []).find((m) => m.id === actualId) : undefined
-  const mismosEsfuerzos = !previoActual || !esfuerzosActuales.length || previoActual.esfuerzos.join('\n') === esfuerzosActuales.join('\n')
-  if (!completo && catalogo?.length && nuevosIds === previosIds && mismosEsfuerzos) return
-
-  const defecto = modelo.currentValue
-  const lista: ModeloAgente[] = modelo.options.map((v) => {
-    const prev = previos.get(v.value)
-    const esActual = Boolean(defecto && v.value === defecto)
-    const esfuerzos = esActual && esfuerzosActuales.length ? esfuerzosActuales : (prev?.esfuerzos ?? esfuerzosActuales)
-    const esfuerzoDefecto = esActual ? (nivel?.currentValue ?? prev?.esfuerzoDefecto) : (prev?.esfuerzoDefecto ?? nivel?.currentValue)
-    return {
-      id: v.value,
-      nombre: v.name ?? v.value,
-      esfuerzos,
-      ...(esfuerzoDefecto ? { esfuerzoDefecto } : {}),
-      ...(esActual || prev?.recomendado ? { recomendado: true } : {})
-    }
-  })
-  guardarYNotificar(lista, notificar)
-}
-
-function actualizarEsfuerzosModelo(modeloId: string, opciones: OpcionAcp[], notificar = true) {
-  if (!catalogo?.length) return
-  const nivel = buscarOpcion(opciones, 'thought_level', ['thought_level', 'thinking_level', 'effort'])
-  if (!nivel) return
-  const esfuerzos = (nivel.options ?? []).map((n) => n.value)
-  const siguiente = catalogo.map((m) =>
-    m.id === modeloId
-      ? { ...m, esfuerzos, ...(nivel.currentValue ? { esfuerzoDefecto: nivel.currentValue } : {}) }
-      : m
-  )
-  guardarYNotificar(siguiente, notificar)
-}
-
-/** Abre o retoma una sesión en el proceso de Antigravity (conservando `mcp` en reintentos). */
+/** Abre una sesión: en el modo agente, en el Antigravity de reserva (o uno nuevo); si no, en uno solo para ella. */
 async function abrirSesion(
   eventos: {
     alTexto: (linea: string) => void
     alAvisar: (metodo: string, params: Record<string, unknown>) => void
   },
+  /** Modo agente: trabaja en esta carpeta, con permiso para escribir y terminal (solo ahí). */
   manos?: { cwd: string; manos: Manos },
+  /** El modelo y el nivel de pensamiento elegidos (si no, los de la cuenta). */
   opciones: { modelo?: string; esfuerzo?: string } = {},
-  mcp: { nombre: string; url: string; cabeceras: Record<string, string> }[] = [],
-  sesionExistente?: string
+  /** Servidores MCP por HTTP para esta sesión (el chat del editor le da el de Recorte). */
+  mcp: { nombre: string; url: string; cabeceras: Record<string, string> }[] = []
 ): Promise<SesionAcp> {
-  const { proceso, deReserva } = await tomarProceso()
+  const { proceso, deReserva } = manos ? await tomarProceso() : { proceso: await arrancarProceso(false), deReserva: false }
   const { rpc, hijo } = proceso
   let cerrado: Error | null = null
-  let sessionId = ''
-  let opcionesActuales: OpcionAcp[] = []
-
   rpc.usar(
     {
-      alAvisar: (metodo, params) => {
-        if (metodo === 'session/update') {
-          const nuevas = extraerOpcionesDeUpdate(params)
-          if (nuevas?.length) {
-            opcionesActuales = nuevas
-            if (sessionId) proceso.opcionesSesion.set(sessionId, nuevas)
-            guardarCatalogo(nuevas, false)
-          }
-        }
-        eventos.alAvisar(metodo, params)
-      },
+      alAvisar: eventos.alAvisar,
       alTexto: eventos.alTexto,
       alCerrar: (e) => {
         cerrado = e
@@ -889,108 +526,76 @@ async function abrirSesion(
     },
     manos?.manos
   )
-
-  const mcpServers = mcp.map((m) => ({
-    type: 'http',
-    name: m.nombre,
-    url: m.url,
-    headers: Object.entries(m.cabeceras).map(([name, value]) => ({ name, value }))
-  }))
-
   try {
-    if (sesionExistente) {
-      if (proceso.sesionesAbiertas.has(sesionExistente)) {
-        sessionId = sesionExistente
-        opcionesActuales = proceso.opcionesSesion.get(sessionId) ?? []
-      } else if (proceso.loadSession) {
-        try {
-          const cargada = await rpc.pedir<{ configOptions?: OpcionAcp[] }>(
-            'session/load',
-            { sessionId: sesionExistente, cwd: manos?.cwd ?? tmpdir(), mcpServers },
-            60_000
-          )
-          sessionId = sesionExistente
-          proceso.sesionesAbiertas.add(sessionId)
-          opcionesActuales = cargada?.configOptions ?? []
-          proceso.opcionesSesion.set(sessionId, opcionesActuales)
-        } catch {
-          rpc.usar(SIN_EVENTOS)
-          dejarEnReserva(Promise.resolve(proceso))
-          throw new SesionPerdida('La sesión anterior de Antigravity ya no está disponible.')
-        }
-      } else {
-        rpc.usar(SIN_EVENTOS)
-        dejarEnReserva(Promise.resolve(proceso))
-        throw new SesionPerdida('La sesión anterior de Antigravity se cerró al reiniciar el servidor.')
-      }
-    } else {
-      const s = await rpc.pedir<{ sessionId: string; configOptions?: OpcionAcp[] }>(
-        'session/new',
-        { cwd: manos?.cwd ?? tmpdir(), mcpServers },
-        180_000
-      )
-      sessionId = s.sessionId
-      proceso.sesionesAbiertas.add(sessionId)
-      opcionesActuales = s.configOptions ?? []
-      proceso.opcionesSesion.set(sessionId, opcionesActuales)
-      guardarCatalogo(opcionesActuales, true)
-      modeloPorDefectoAcp ??= buscarOpcion(opcionesActuales, 'model', ['model'])?.currentValue
-    }
-
+    const s = await rpc.pedir<{ sessionId: string; configOptions?: OpcionAcp[] }>('session/new',
+      {
+        cwd: manos?.cwd ?? tmpdir(),
+        mcpServers: mcp.map((m) => ({ type: 'http', name: m.nombre, url: m.url, headers: Object.entries(m.cabeceras).map(([name, value]) => ({ name, value })) }))
+      },
+      180_000
+    )
     if (cerrado) throw cerrado
-
-    const pedirConfig = async (configId: string, value: string, etiqueta: string) => {
-      try {
-        const res = await rpc.pedir<{ configOptions?: OpcionAcp[] }>(
-          'session/set_config_option',
-          { sessionId, configId, value },
-          30_000
-        )
-        if (res?.configOptions?.length) {
-          opcionesActuales = res.configOptions
-          proceso.opcionesSesion.set(sessionId, opcionesActuales)
-        }
-      } catch (e) {
-        eventos.alTexto(`No pude ajustar ${etiqueta} (${value}): ${e instanceof Error ? e.message : String(e)}`)
-      }
+    guardarCatalogo(s.configOptions)
+    // El modelo y el nivel de pensamiento elegidos, con las opciones que dio la sesión (ACP).
+    // Cada modelo tiene sus propios niveles: tras cambiar de modelo se usan las opciones que devuelve el servidor
+    // (no las del modelo de antes), y un nivel que el modelo no admite se deja en el suyo en vez de fallar.
+    let opcionesSesion = s.configOptions
+    const elegir = async (categoria: string, valor?: string) => {
+      const o = opcionesSesion?.find((x) => x.category === categoria || x.id === categoria)
+      if (!valor || !o || !o.options?.some((v) => v.value === valor) || o.currentValue === valor) return
+      const r = await rpc
+        .pedir<{ configOptions?: OpcionAcp[] } | null>('session/set_config_option', { sessionId: s.sessionId, configId: o.id, value: valor }, 30_000)
+        .catch((e) => {
+          // La cuenta no aceptó este modelo o nivel: se avisa para que quien llama pruebe con los de la cuenta.
+          const msg = e instanceof Error ? e.message : String(e)
+          // Tiempo agotado o proceso caído no son un rechazo de la cuenta: se propagan tal cual, sin cambiar de modelo.
+          if (/no contestó|cerr|closed|EPIPE|exit/i.test(msg)) throw e
+          throw new ErrorDeSeleccion(msg)
+        })
+      if (r?.configOptions?.length) opcionesSesion = r.configOptions
     }
-
-    // «Su modelo de siempre» en una sesión que se retoma: vuelve al de la cuenta, no se queda con el elegido antes.
-    const modeloPedido = opciones.modelo ?? (sesionExistente ? modeloPorDefectoAcp : undefined)
-    if (modeloPedido) {
-      const optModelo = buscarOpcion(opcionesActuales, 'model', ['model'])
-      const elegido = optModelo?.options?.find((v) => v.value === modeloPedido || v.name === modeloPedido)
-      if (optModelo && elegido) {
-        if (optModelo.currentValue !== elegido.value) {
-          await pedirConfig(optModelo.id, elegido.value, 'el modelo')
-        }
-        actualizarEsfuerzosModelo(elegido.value, opcionesActuales)
-      }
-    }
-
-    if (opciones.esfuerzo) {
-      const optNivel = buscarOpcion(opcionesActuales, 'thought_level', ['thought_level', 'thinking_level', 'effort'])
-      const alias = opciones.esfuerzo === 'xhigh' ? 'extra' : opciones.esfuerzo === 'extra' ? 'xhigh' : ''
-      const elegido = optNivel?.options?.find((v) => v.value === opciones.esfuerzo || (alias && v.value === alias))
-      if (optNivel && elegido && optNivel.currentValue !== elegido.value) {
-        await pedirConfig(optNivel.id, elegido.value, 'el nivel de pensamiento')
-      }
-    }
-
-    return { rpc, hijo, sessionId, imagenes: proceso.imagenes, proceso, opciones: opcionesActuales }
+    await elegir('model', opciones.modelo)
+    await elegir('thought_level', opciones.esfuerzo)
+    return { rpc, hijo, sessionId: s.sessionId, imagenes: proceso.imagenes, proceso }
   } catch (e) {
-    if (e instanceof SesionPerdida) throw e
     matarArbol(hijo)
-    // El de reserva pudo quedarse sin cuenta o colgarse mientras esperaba: se prueba con uno nuevo conservando MCP y sesión.
-    if (deReserva) return abrirSesion(eventos, manos, opciones, mcp, sesionExistente)
+    // El de reserva pudo quedarse sin cuenta o colgarse mientras esperaba: se prueba con uno nuevo.
+    if (deReserva) return abrirSesion(eventos, manos, opciones, mcp)
     throw e
+  }
+}
+
+/** La sesión rechazó el modelo o el nivel de pensamiento elegidos (antes de mandar nada). */
+class ErrorDeSeleccion extends Error {}
+
+/** Una opción de la sesión ACP (modelo, nivel de pensamiento, modo…). */
+interface OpcionAcp {
+  id: string
+  category?: string
+  currentValue?: string
+  options?: { value: string; name?: string }[]
+}
+
+let catalogo: ModeloAgente[] | null = null
+const rutaCatalogo = () => join(datos(), 'recorte-modelos.json')
+
+/** Lo que la sesión dijo de sus modelos y niveles, guardado para el selector. */
+function guardarCatalogo(opciones?: OpcionAcp[]) {
+  const modelo = opciones?.find((o) => o.category === 'model' || o.id === 'model')
+  const nivel = opciones?.find((o) => o.category === 'thought_level')
+  if (!modelo?.options?.length) return
+  const esfuerzos = (nivel?.options ?? []).map((n) => n.value)
+  catalogo = modelo.options.map((v) => ({ id: v.value, nombre: v.name ?? v.value, esfuerzos, esfuerzoDefecto: nivel?.currentValue }))
+  try {
+    writeFileSync(rutaCatalogo(), JSON.stringify(catalogo))
+  } catch {
+    // Solo es una caché.
   }
 }
 
 /**
  * Los modelos de Antigravity con sus niveles de pensamiento. Dependen de la cuenta, así que se
- * preguntan abriendo una sesión en el proceso en reserva (sin mandar nada al modelo: no gasta cuota)
- * y recorriendo sus modelos para conocer los esfuerzos de cada uno.
+ * preguntan abriendo una sesión (sin mandar nada: no gasta cuota) y se recuerdan.
  */
 export async function catalogoAntigravity(forzar = false): Promise<ModeloAgente[]> {
   if (!forzar && catalogo) return catalogo
@@ -1002,75 +607,36 @@ export async function catalogoAntigravity(forzar = false): Promise<ModeloAgente[
       // Se vuelve a preguntar.
     }
   }
-  if (!exeAntigravity() || !(await sesionProbadaAntigravity())) return catalogo ?? []
+  if (!exeAntigravity() || !conectadoAntigravity()) return []
   const sesion = await abrirSesion({ alTexto: () => {}, alAvisar: () => {} })
-  try {
-    const optModelo = buscarOpcion(sesion.opciones, 'model', ['model'])
-    const lista = optModelo?.options ?? []
-    if (optModelo && lista.length > 1 && lista.length <= 10) {
-      const inicial = optModelo.currentValue
-      for (const m of lista) {
-        if (m.value === inicial) continue
-        try {
-          const res = await sesion.rpc.pedir<{ configOptions?: OpcionAcp[] }>(
-            'session/set_config_option',
-            { sessionId: sesion.sessionId, configId: optModelo.id, value: m.value },
-            5_000
-          )
-          if (res?.configOptions?.length) {
-            sesion.proceso.opcionesSesion.set(sesion.sessionId, res.configOptions)
-            actualizarEsfuerzosModelo(m.value, res.configOptions, false)
-          }
-        } catch {
-          // Si un modelo no acepta consultarse ahora, conserva los esfuerzos conocidos.
-        }
-      }
-      if (inicial) {
-        const res = await sesion.rpc
-          .pedir<{ configOptions?: OpcionAcp[] }>(
-            'session/set_config_option',
-            { sessionId: sesion.sessionId, configId: optModelo.id, value: inicial },
-            5_000
-          )
-          .catch(() => null)
-        if (res?.configOptions?.length) sesion.proceso.opcionesSesion.set(sesion.sessionId, res.configOptions)
-      }
-    }
-    return catalogo ?? []
-  } finally {
-    if (!sesion.rpc.muerto) {
-      sesion.rpc.usar(SIN_EVENTOS)
-      dejarEnReserva(Promise.resolve(sesion.proceso))
-    } else {
-      matarArbol(sesion.hijo)
-    }
-  }
+  matarArbol(sesion.hijo)
+  return catalogo ?? []
 }
 
 const MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }
-const SESION_ACP_PERDIDA = /session.*(not found|closed|expired|invalid)|unknown session|no such session/i
 
 /**
- * Modo agente con Antigravity: abre (o retoma) una sesión en `cwd` con «manos» (archivos y terminal,
+ * Modo agente con Antigravity: abre una sesión en `cwd` con «manos» (archivos y terminal,
  * solo ahí), le pasa el pedido (con las imágenes, si las acepta) y devuelve lo que dijo.
  * Lo que va haciendo (sus pasos y cada comando) llega por `onLinea`.
  */
-export async function trabajarAntigravity(
+async function trabajarAntigravityUna(
   prompt: string,
   cwd: string,
   onLinea: (t: string) => void,
   senal?: AbortSignal,
   timeoutMs = 40 * 60_000,
   imagenes: string[] = [],
-  opciones: { modelo?: string; esfuerzo?: string; sesion?: string; alSesion?: (id: string) => void } = {},
+  opciones: { modelo?: string; esfuerzo?: string } = {},
   /** Si ya dejó su entrega (resultado.json y el archivo): si se queda callado después, terminó. */
   entregaLista?: () => boolean,
   /** Servidores MCP por HTTP para esta sesión. */
   mcp: { nombre: string; url: string; cabeceras: Record<string, string> }[] = []
 ): Promise<string> {
   if (senal?.aborted) throw new Parado()
-  onLinea(opciones.sesion ? 'Siguiendo la conversación con Antigravity' : 'Arrancando Antigravity (tarda unos segundos)')
+  onLinea('Arrancando Antigravity (tarda unos segundos)')
   let texto = ''
+  // Lo que escribe, línea a línea, también va al chat: así se ve lo que cuenta y se marcan los pasos («PASO 2: …»).
   let renglon = ''
   let ultimaSenal = Date.now()
   const avance = (t: string) => {
@@ -1078,7 +644,6 @@ export async function trabajarAntigravity(
     onLinea(t)
   }
   const manos = new Manos(cwd, avance)
-  if (!sesionProbada()) onLinea('Si se abre el navegador, entra con tu cuenta de Google para seguir')
   const sesion = await abrirSesion(
     {
       alTexto: () => {},
@@ -1097,14 +662,13 @@ export async function trabajarAntigravity(
       }
     },
     { cwd, manos },
-    { modelo: opciones.modelo, esfuerzo: opciones.esfuerzo },
-    mcp,
-    opciones.sesion
+    opciones,
+    mcp
   )
-  opciones.alSesion?.(sesion.sessionId)
-  // Lo que `session/load` reproduce del historial no es la respuesta de este turno.
-  texto = ''
-  renglon = ''
+  if (senal?.aborted) {
+    matarArbol(sesion.hijo)
+    throw new Parado()
+  }
   const partes: unknown[] = [{ type: 'text', text: prompt }]
   if (sesion.imagenes) {
     for (const ruta of imagenes.slice(0, 6)) {
@@ -1124,6 +688,10 @@ export async function trabajarAntigravity(
     else senal?.addEventListener('abort', alParar, { once: true })
   })
   parado.catch(() => {})
+  // Como con los demás agentes: un trabajo largo (un video entero, con clips e imágenes que tardan) no se corta por reloj
+  // mientras avance; solo tras SIN_AVANCE sin decir nada ni crear archivos, o pasado el tope de seguridad. Antes tenía
+  // 40 min fijos y un video con clips se cortaba justo al final. Y si ya dejó su entrega pero no cierra el turno (se queda
+  // colgado al final), terminó.
   const largo = timeoutMs >= 30 * 60_000
   const tope = largo ? Math.max(timeoutMs * 3, 2 * 60 * 60_000) : timeoutMs
   let vigia: ReturnType<typeof setInterval> | null = null
@@ -1137,6 +705,7 @@ export async function trabajarAntigravity(
     }, 15_000)
   })
   vigilado.catch(() => {})
+  // Solo si el turno acabó por sí mismo, el servidor queda en reserva para el siguiente.
   let limpio = false
   try {
     const fin = await Promise.race([sesion.rpc.pedir('session/prompt', { sessionId: sesion.sessionId, prompt: partes }, tope), parado, vigilado])
@@ -1144,14 +713,7 @@ export async function trabajarAntigravity(
     if (renglon.trim()) onLinea(renglon.trim().slice(0, 200))
     return texto
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e)
-    if (opciones.sesion && SESION_ACP_PERDIDA.test(msg)) {
-      sesion.proceso.sesionesAbiertas.delete(sesion.sessionId)
-      sesion.proceso.opcionesSesion.delete(sesion.sessionId)
-      limpio = !sesion.rpc.muerto
-      throw new SesionPerdida(msg)
-    }
-    if (/no contestó «session\/prompt» a tiempo/.test(msg)) {
+    if (e instanceof Error && /no contestó «session\/prompt» a tiempo/.test(e.message)) {
       throw new Error(`Antigravity lleva ${Math.round(tope / 60_000)} min trabajando: lo paré por si se quedó dando vueltas.`)
     }
     throw e
@@ -1169,7 +731,35 @@ export async function trabajarAntigravity(
 }
 
 /**
- * Una pregunta de ida y vuelta: reutiliza el servidor en reserva si está listo.
+ * Como `trabajarAntigravityUna`, pero si el modelo o el nivel elegidos los rechaza la cuenta (con Google, Claude y
+ * Orchestrator se rechazan) y todavía no hizo nada, lo repite una vez con el modelo que la cuenta trae por defecto,
+ * avisando, en vez de quedarse en el error.
+ */
+export async function trabajarAntigravity(
+  prompt: string,
+  cwd: string,
+  onLinea: (t: string) => void,
+  senal?: AbortSignal,
+  timeoutMs = 40 * 60_000,
+  imagenes: string[] = [],
+  opciones: { modelo?: string; esfuerzo?: string } = {},
+  entregaLista?: () => boolean,
+  mcp: { nombre: string; url: string; cabeceras: Record<string, string> }[] = []
+): Promise<string> {
+  try {
+    return await trabajarAntigravityUna(prompt, cwd, onLinea, senal, timeoutMs, imagenes, opciones, entregaLista, mcp)
+  } catch (e) {
+    // Solo se repite si el rechazo fue al elegir (antes de mandar el pedido): después, el MCP pudo ya editar el proyecto y repetirlo lo aplicaría dos veces.
+    const antes = e instanceof ErrorDeSeleccion
+    if (!(opciones.modelo || opciones.esfuerzo) || senal?.aborted || e instanceof Parado || !antes) throw e
+    onLinea('La cuenta no aceptó ese modelo; sigo con el que trae por defecto.')
+    return trabajarAntigravityUna(prompt, cwd, onLinea, senal, timeoutMs, imagenes, {}, entregaLista, mcp)
+  }
+}
+
+/**
+ * Una pregunta de ida y vuelta: abre el servidor, pregunta y cierra.
+ * Arrancar Antigravity desempaca mucho y tarda (~40 s); se paga en cada llamada.
  */
 export async function preguntarAntigravity(
   prompt: string,
@@ -1177,20 +767,34 @@ export async function preguntarAntigravity(
   senal?: AbortSignal,
   opciones: { modelo?: string; esfuerzo?: string } = {}
 ): Promise<string> {
+  const avance = { hubo: false }
+  try {
+    return await preguntarAntigravityUna(prompt, timeoutMs, senal, opciones, avance)
+  } catch (e) {
+    const antes = e instanceof ErrorDeSeleccion
+    if (!(opciones.modelo || opciones.esfuerzo) || senal?.aborted || e instanceof Parado || !antes) throw e
+    return preguntarAntigravityUna(prompt, timeoutMs, senal, {}, avance)
+  }
+}
+
+async function preguntarAntigravityUna(
+  prompt: string,
+  timeoutMs: number,
+  senal: AbortSignal | undefined,
+  opciones: { modelo?: string; esfuerzo?: string },
+  avance: { hubo: boolean }
+): Promise<string> {
   if (senal?.aborted) throw new Parado()
   let texto = ''
-  const sesion = await abrirSesion(
-    {
-      alTexto: () => {},
-      alAvisar: (metodo, params) => {
-        if (metodo !== 'session/update') return
-        const u = params.update as { sessionUpdate?: string; content?: { type?: string; text?: string } } | undefined
-        if (u?.sessionUpdate === 'agent_message_chunk' && u.content?.type === 'text') texto += u.content.text ?? ''
-      }
-    },
-    undefined,
-    opciones
-  )
+  const sesion = await abrirSesion({
+    alTexto: () => {},
+    alAvisar: (metodo, params) => {
+      if (metodo !== 'session/update') return
+      const u = params.update as { sessionUpdate?: string; content?: { type?: string; text?: string } } | undefined
+      if (u?.sessionUpdate) avance.hubo = true
+      if (u?.sessionUpdate === 'agent_message_chunk' && u.content?.type === 'text') texto += u.content.text ?? ''
+    }
+  }, undefined, opciones)
   let alParar = () => {}
   const parado = new Promise<never>((_, mal) => {
     alParar = () => {
@@ -1201,7 +805,6 @@ export async function preguntarAntigravity(
     else senal?.addEventListener('abort', alParar, { once: true })
   })
   parado.catch(() => {})
-  let limpio = false
   try {
     await Promise.race([
       sesion.rpc.pedir(
@@ -1211,42 +814,35 @@ export async function preguntarAntigravity(
       ),
       parado
     ])
-    limpio = true
     if (!texto.trim()) throw new Error('Antigravity no dijo nada.')
     return texto
   } finally {
     senal?.removeEventListener('abort', alParar)
-    if (limpio && !senal?.aborted && !sesion.rpc.muerto) {
-      sesion.rpc.usar(SIN_EVENTOS)
-      dejarEnReserva(Promise.resolve(sesion.proceso))
-    } else {
-      matarArbol(sesion.hijo)
-    }
+    matarArbol(sesion.hijo)
   }
 }
 
 /**
- * Conectar la cuenta de Google: arranca el servidor (capturando el enlace OAuth mientras autentica),
- * marca la sesión lista al terminar y deja el servidor preparado en reserva sin fugas de procesos.
+ * Conectar la cuenta de Google: abre el servidor, que abre el navegador con la
+ * página de Google (si no, abrimos nosotros el enlace que imprime) y espera la
+ * autorización. Devuelve `pendiente` en cuanto hay enlace; el token se detecta
+ * solo después (`conectadoAntigravity`).
  */
-export async function loginAntigravity(onUrl: (url: string) => void, reautorizar = false): Promise<{ ok: boolean; error?: string }> {
-  if (reautorizar) limpiarCredencialesAntigravity()
+export async function loginAntigravity(onUrl: (url: string) => void): Promise<{ ok: boolean; error?: string }> {
   let urlVista = false
   try {
-    const proceso = await arrancarProceso((linea) => {
-      if (urlVista) return
-      const m = /https?:\/\/[^\s"')>\]]+/.exec(linea)
-      if (m && /accounts\.google|oauth|auth/i.test(m[0])) {
-        urlVista = true
-        onUrl(m[0])
-        shell.openExternal(m[0]).catch(() => {})
+    await abrirSesion({
+      alAvisar: () => {},
+      alTexto: (linea) => {
+        if (urlVista) return
+        const m = /https?:\/\/[^\s"')>\]]+/.exec(linea)
+        if (m && /accounts\.google|oauth|auth/i.test(m[0])) {
+          urlVista = true
+          onUrl(m[0])
+          shell.openExternal(m[0]).catch(() => {})
+        }
       }
     })
-    mkdirSync(datos(), { recursive: true })
-    writeFileSync(join(datos(), 'sesion-cli.json'), JSON.stringify({ fecha: Date.now() }))
-    dejarEnReserva(Promise.resolve(proceso))
-    const final = await catalogoAntigravity(true).catch(() => [] as ModeloAgente[])
-    if (final.length) alActualizarCatalogoCb?.(final)
     return { ok: true }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }

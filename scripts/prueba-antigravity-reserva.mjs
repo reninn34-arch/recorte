@@ -22,14 +22,14 @@ const turno = async (n) => {
 try {
   const a = await turno(1)
   const b = await turno(2)
-  assert.ok(b < a, `el segundo turno usa el Antigravity en reserva (${(a / 1000).toFixed(1)} s → ${(b / 1000).toFixed(1)} s)`)
+  assert.ok(b < a - 15_000, `el segundo turno usa el Antigravity en reserva (${(a / 1000).toFixed(0)} s → ${(b / 1000).toFixed(0)} s)`)
   console.log('Antigravity en reserva: el segundo turno no vuelve a arrancar ✓')
   // Al cerrarlo no queda nada abierto (antes, en Windows, `kill()` dejaba el servidor y su arnés vivos).
   cerrarAntigravity()
   await new Promise((r) => setTimeout(r, 4000))
   if (process.platform === 'win32') {
     const { execSync } = await import('node:child_process')
-    const quedan = execSync('tasklist', { encoding: 'utf8' }).split('\n').filter((l) => /antigravity|cli_windows|agy_acp_server|localharness_external/i.test(l))
+    const quedan = execSync('tasklist', { encoding: 'utf8' }).split('\n').filter((l) => /agy_acp_server|localharness_external/i.test(l))
     assert.equal(quedan.length, 0, `quedó Antigravity abierto:\n${quedan.join('\n')}`)
     console.log('al cerrarlo no queda ningún proceso de Antigravity ✓')
   }

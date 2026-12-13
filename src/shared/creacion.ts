@@ -55,7 +55,6 @@ export const NOMBRE_ESFUERZO: Record<string, string> = {
   low: 'Bajo',
   medium: 'Medio',
   high: 'Alto',
-  extra: 'Muy alto',
   xhigh: 'Muy alto',
   max: 'Máximo',
   ultra: 'Ultra'
@@ -63,8 +62,6 @@ export const NOMBRE_ESFUERZO: Record<string, string> = {
 
 /** Solo letras, números y . - _ / : (va en la línea de comandos del agente). */
 export const ID_SEGURO = /^[\w.\-/:]{1,120}$/
-/** IDs de modelo/esfuerzo para Antigravity ACP (se envían por JSON-RPC, nunca al shell: admiten espacios, paréntesis y +). */
-export const ID_MODELO_ACP = /^[\w.\-/: ()+]{1,120}$/
 /**
  * Quién hace cada paso de la creación. Vacío (optimizado): el agente activo
  * hace todo con su modelo por defecto.

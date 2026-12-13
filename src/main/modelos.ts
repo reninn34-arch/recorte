@@ -1,4 +1,4 @@
-import { ID_MODELO_ACP, ID_SEGURO, type AgenteId, type ModeloAgente, type NivelModelo } from '../shared/creacion'
+import { ID_SEGURO, type AgenteId, type ModeloAgente, type NivelModelo } from '../shared/creacion'
 
 /**
  * Qué modelo usa cada agente cuando el usuario elige el nivel de una tarea
@@ -83,14 +83,12 @@ export function comandoConEleccion(
   agente: AgenteId,
   e: { nivel?: NivelModelo; modelo?: string; esfuerzo?: string }
 ): string {
-  const regla = agente === 'antigravity' ? ID_MODELO_ACP : ID_SEGURO
-  const seguro = (x?: string) => (x && regla.test(x) ? x : undefined)
+  const seguro = (x?: string) => (x && ID_SEGURO.test(x) ? x : undefined)
   const modelo = seguro(e.modelo)
   const esfuerzo = seguro(e.esfuerzo)
   if (!modelo && !esfuerzo) return comandoConNivel(comandoBase, agente, e.nivel)
   const base = modelo ? comandoBase.trim() : comandoConNivel(comandoBase, agente, e.nivel).trim()
   const extra: string[] = []
-  const codificarAcp = (v: string) => (ID_SEGURO.test(v) ? v : encodeURIComponent(v))
   switch (agente) {
     case 'claude':
       if (modelo) extra.push(`--model ${modelo}`)
@@ -101,8 +99,8 @@ export function comandoConEleccion(
       if (esfuerzo) extra.push(`--variant ${esfuerzo}`)
       break
     case 'antigravity':
-      if (modelo) extra.push(`--model ${codificarAcp(modelo)}`)
-      if (esfuerzo) extra.push(`--effort ${codificarAcp(esfuerzo)}`)
+      if (modelo) extra.push(`--model ${modelo}`)
+      if (esfuerzo) extra.push(`--effort ${esfuerzo}`)
       break
     case 'codex':
       // `codex exec -m <modelo> -c model_reasoning_effort=<nivel>` (verificado con Codex 0.167).
@@ -118,14 +116,8 @@ export function comandoConEleccion(
 /** Antigravity: el modelo y el esfuerzo que lleva su marca (`antigravity:acp --model x --effort y`). */
 export function opcionesAntigravity(orden: string): { modelo?: string; esfuerzo?: string } {
   const de = (flag: string) => {
-    const crudo = new RegExp(`--${flag}\\s+(\\S+)`).exec(orden)?.[1]
-    if (!crudo) return undefined
-    try {
-      const v = decodeURIComponent(crudo)
-      return ID_MODELO_ACP.test(v) ? v : undefined
-    } catch {
-      return ID_MODELO_ACP.test(crudo) ? crudo : undefined
-    }
+    const v = new RegExp(`--${flag}\\s+(\\S+)`).exec(orden)?.[1]
+    return v && ID_SEGURO.test(v) ? v : undefined
   }
   return { modelo: de('model'), esfuerzo: de('effort') }
 }

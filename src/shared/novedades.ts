@@ -44,7 +44,7 @@ export const NOVEDADES: VersionNovedades[] = [
   {
     version: '0.8.14',
     fecha: '2026-12-13',
-    resumen: 'Antigravity sigue conectado al actualizar, con su modelo y su uso a la vista.',
+    resumen: 'Antigravity vuelve a funcionar como antes, con tu sesión y tus herramientas.',
     portada: {
       etiqueta: 'Nuevo en Recorte',
       titulo: 'Prueba el Modo equipo, y edita tus imágenes con Nano Banana 3',
@@ -64,8 +64,13 @@ export const NOVEDADES: VersionNovedades[] = [
     novedades: [
       {
         icono: 'check',
-        titulo: 'Antigravity sigue conectado',
-        texto: 'Al actualizar ya no se desconecta: el botón del modelo y el uso siguen donde estaban. Si Google te pide entrar otra vez, es una sola vez.'
+        titulo: 'Antigravity como antes',
+        texto: 'Vuelve el programa que ya funcionaba: tu sesión, el botón del modelo y el uso. Si la actualización anterior lo cambió, Recorte lo recupera solo (tarda unos minutos la primera vez).'
+      },
+      {
+        icono: 'sparkles',
+        titulo: 'Elegir modelo y nivel ya no rompe el chat',
+        texto: 'Cada modelo usa sus propios niveles de pensamiento, y si tu cuenta no acepta uno, sigue con el que trae por defecto.'
       }
     ]
   },

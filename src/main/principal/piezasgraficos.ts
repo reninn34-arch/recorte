@@ -113,7 +113,7 @@ export async function crearPieza(id: string, peticion: string, referencias: stri
   if (!p) throw new Error('El proyecto ya no existe.')
   const config = await configAgente()
   if (config.proveedor !== 'cli' || !config.comandoCli) {
-    throw new Error('Para crear animaciones nuevas conecta un agente que trabaje en tu equipo (Claude Code, Codex, Kimi, OpenCode o Antigravity).')
+    throw new Error('Para crear animaciones nuevas conecta un agente que trabaje en tu equipo (Claude Code, Codex, Kimi u OpenCode).')
   }
   if (creandoPieza) throw new Error('Ya hay una animación creándose: espera a que termine o párala.')
   creandoPieza = new AbortController()
