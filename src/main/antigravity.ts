@@ -138,6 +138,8 @@ export const conectadoAntigravity = () => candidatosToken().some((r) => tokenVal
 /** Borra solo las credenciales guardadas dentro del perfil privado de Recorte (nunca `~/.gemini`). */
 export function limpiarCredencialesAntigravity(): void {
   cerrarAntigravity()
+  // Otra cuenta puede traer otro modelo por defecto.
+  modeloPorDefectoAcp = undefined
   for (const r of candidatosToken()) {
     try {
       rmSync(r, { force: true })
