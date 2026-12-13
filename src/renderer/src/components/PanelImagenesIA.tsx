@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { COSTO_CLIP, type Creacion, type MedioGenerado } from '../../../shared/creacion'
-import { ESTILOS_IMAGEN } from '../../../shared/editarimagen'
+import { COLORES_ZONA, ESTILOS_IMAGEN, pedidoDeZonas, type Zona } from '../../../shared/editarimagen'
+import { ELEMENTOS_CAPAS, pedidoDeElemento, pedidoDeFondo } from '../../../shared/capasimagen'
+import { MAX_TOMAS, PLANOS_TOMA, pedidoDeToma, planosDe } from '../../../shared/tomasimagen'
 import { modeloImagenPrecision } from '../../../shared/flow'
 import { Icon } from '../Icons'
 import { mediaUrl } from '../media'
@@ -54,6 +56,14 @@ export function PanelImagenesIA({
   // Qué clip original de la imagen se ve, se rehace y se manda (una imagen puede tener varios).
   const [familiaDe, setFamiliaDe] = useState<Record<string, number>>({})
   const [cambio, setCambio] = useState('')
+  const [herramienta, setHerramienta] = useState<'editar' | 'zonas' | 'capas' | 'tomas'>('editar')
+  const [zonas, setZonas] = useState<Zona[]>([])
+  const [marca, setMarca] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
+  const inicioMarca = useRef<{ x: number; y: number } | null>(null)
+  const foto = useRef<HTMLImageElement>(null)
+  const [planos, setPlanos] = useState('')
+  const [elementos, setElementos] = useState('')
+  const [avance, setAvance] = useState('')
   const [trabajando, setTrabajando] = useState<'imagen' | 'clip' | null>(null)
   const [error, setError] = useState('')
 
@@ -129,6 +139,64 @@ export function PanelImagenesIA({
     }
   }
 
+  /** Imágenes nuevas a partir de la elegida (tomas, capas): cada una es una imagen aparte en la rejilla, una tras otra. */
+  async function sacarNuevas(prompts: string[], texto: string) {
+    if (!grupo || !elegida || !libre || !prompts.length) return
+    setTrabajando('imagen')
+    setError('')
+    try {
+      for (let i = 0; i < prompts.length; i++) {
+        setAvance(`${texto} ${i + 1} de ${prompts.length}…`)
+        await window.recorte.creacionRehacerMedio(c.id, { tipo: 'imagen', prompt: prompts[i], referencias: [elegida.archivo], modelo: modeloImagenPrecision() })
+        await cargar()
+      }
+    } catch (e) {
+      setError(sinPrefijo(e))
+      await cargar()
+    } finally {
+      setAvance('')
+      setTrabajando(null)
+    }
+  }
+  const sacarTomas = () => {
+    const lista = planosDe(planos)
+    void sacarNuevas(lista.map((p) => pedidoDeToma(p.pedido)), 'Sacando la toma')
+  }
+  const separarCapas = () => {
+    const lista = (elementos.trim() ? elementos.split(',').map((x) => x.trim()).filter(Boolean) : ELEMENTOS_CAPAS).slice(0, 6)
+    void sacarNuevas([...lista.map(pedidoDeElemento), pedidoDeFondo(lista)], 'Separando la capa')
+  }
+  async function aplicarZonas() {
+    const pedido = pedidoDeZonas(zonas)
+    if (!grupo || !elegida || !pedido || !libre) return
+    setTrabajando('imagen')
+    setError('')
+    try {
+      const nueva = await window.recorte.creacionRehacerMedio(c.id, {
+        tipo: 'imagen',
+        prompt: `Edita la primera imagen: ${pedido}. Conserva todo lo demás igual (composición, encuadre, personas, luz y colores que no se mencionan).`,
+        referencias: [elegida.archivo],
+        versionDe: grupo.raiz.archivo,
+        modelo: modeloImagenPrecision(),
+        zonas
+      })
+      await cargar()
+      setVersion((v) => ({ ...v, [grupo.raiz.archivo]: nueva.archivo }))
+      setZonas([])
+    } catch (e) {
+      setError(sinPrefijo(e))
+    } finally {
+      setTrabajando(null)
+    }
+  }
+  // Marcar zonas con el ratón sobre la imagen (hasta 5, cada una con su cambio).
+  const punto = (e: React.PointerEvent) => {
+    const r = foto.current!.getBoundingClientRect()
+    return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }
+  }
+  const cajaDe = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) })
+  const marcando = herramienta === 'zonas' && libre
+
   async function usar() {
     if (!grupo || !elegida || !libre) return
     const cambios: string[] = []
@@ -164,7 +232,31 @@ export function PanelImagenesIA({
       {grupo && elegida && (
         <div className="cr-imgs-editor">
           <div className="cr-imgs-vista">
-            <img src={url(elegida.archivo)} alt="" />
+            <div
+              className={`cr-imgs-foto${marcando ? ' marcando' : ''}`}
+              onPointerDown={(e) => {
+                if (!marcando || e.button !== 0 || zonas.length >= COLORES_ZONA.length) return
+                e.currentTarget.setPointerCapture(e.pointerId)
+                inicioMarca.current = punto(e)
+                setMarca({ ...inicioMarca.current, w: 0, h: 0 })
+              }}
+              onPointerMove={(e) => {
+                if (inicioMarca.current) setMarca(cajaDe(inicioMarca.current, punto(e)))
+              }}
+              onPointerUp={(e) => {
+                if (!inicioMarca.current) return
+                const caja = cajaDe(inicioMarca.current, punto(e))
+                inicioMarca.current = null
+                setMarca(null)
+                if (caja.w > 0.02 && caja.h > 0.02) setZonas((z) => [...z, { ...caja, accion: 'editar', texto: '', color: '#c9f26a' }])
+              }}
+            >
+              <img ref={foto} src={url(elegida.archivo)} alt="" draggable={false} />
+              {herramienta === 'zonas' &&
+                [...zonas, ...(marca ? [{ ...marca, accion: 'editar' as const, texto: '', color: '' }] : [])].map((z, i) => (
+                  <span key={i} className="cr-imgs-zona" style={{ left: `${z.x * 100}%`, top: `${z.y * 100}%`, width: `${z.w * 100}%`, height: `${z.h * 100}%`, borderColor: COLORES_ZONA[Math.min(i, COLORES_ZONA.length - 1)].hex }} />
+                ))}
+            </div>
             {clipActual && <video src={url(clipActual.archivo)} controls muted playsInline preload="metadata" />}
           </div>
           {grupo.familias.length > 1 && (
@@ -186,12 +278,74 @@ export function PanelImagenesIA({
             </div>
           )}
           <div className="cr-imgs-estilos">
+            {(
+              [
+                ['editar', 'Editar'],
+                ['zonas', 'Seleccionar'],
+                ['capas', 'Capas'],
+                ['tomas', 'Tomas']
+              ] as const
+            ).map(([id, nombre]) => (
+              <button key={id} className={`chip${herramienta === id ? ' is-on' : ''}`} onClick={() => setHerramienta(id)}>
+                {nombre}
+              </button>
+            ))}
+          </div>
+          {herramienta === 'zonas' && (
+            <div className="cr-imgs-zonas">
+              {zonas.length === 0 && <p className="cr-imgs-nota">Arrastra sobre la imagen para marcar hasta 5 zonas y di qué cambia en cada una.</p>}
+              {zonas.map((z, i) => (
+                <div key={i} className="cr-imgs-zona-fila">
+                  <i style={{ background: COLORES_ZONA[i].hex }} />
+                  <input
+                    value={z.texto}
+                    onChange={(e) => setZonas((v) => v.map((x, j) => (j === i ? { ...x, texto: e.target.value } : x)))}
+                    placeholder="¿Qué cambia aquí?"
+                    disabled={!libre}
+                  />
+                  <button className="chip" onClick={() => setZonas((v) => v.filter((_, j) => j !== i))} disabled={!libre} aria-label={`Quitar la zona ${i + 1}`}>
+                    <Icon name="x" size={11} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {herramienta === 'tomas' && (
+            <>
+              <div className="cr-imgs-estilos">
+                {PLANOS_TOMA.map((p) => {
+                  const lista = planos.split(/[,;\n]/).map((x) => x.trim().toLowerCase())
+                  const on = lista.includes(p.nombre.toLowerCase())
+                  return (
+                    <button
+                      key={p.id}
+                      className={`chip${on ? ' is-on' : ''}`}
+                      onClick={() =>
+                        setPlanos((t) => {
+                          const l = t.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean)
+                          return (l.some((x) => x.toLowerCase() === p.nombre.toLowerCase()) ? l.filter((x) => x.toLowerCase() !== p.nombre.toLowerCase()) : [...l, p.nombre]).join(', ')
+                        })
+                      }
+                    >
+                      {p.nombre}
+                    </button>
+                  )
+                })}
+              </div>
+              <textarea value={planos} onChange={(e) => setPlanos(e.target.value)} rows={2} placeholder={`Planos de la misma escena (hasta ${MAX_TOMAS}); vacío: general, primer plano, contrapicado y detalle`} />
+            </>
+          )}
+          {herramienta === 'capas' && <textarea value={elementos} onChange={(e) => setElementos(e.target.value)} rows={2} placeholder="Qué separar, separado por comas: «la taza, el título»; vacío: personas, objetos y textos" />}
+          {herramienta === 'editar' && (
+            <div className="cr-imgs-estilos">
             {ESTILOS_IMAGEN.map((e) => (
               <button key={e.id} className="chip" onClick={() => setCambio(`vuelve toda la imagen una ${e.pedido}`)}>
                 {e.nombre}
               </button>
             ))}
-          </div>
+            </div>
+          )}
+          {herramienta === 'editar' && (
           <textarea
             value={cambio}
             onChange={(e) => setCambio(e.target.value)}
@@ -204,10 +358,28 @@ export function PanelImagenesIA({
               }
             }}
           />
+          )}
           <div className="cr-imgs-acciones">
-            <button className="btn small primary" disabled={!libre || !cambio.trim()} onClick={() => void rehacerImagen()}>
-              <Icon name="sparkles" size={12} /> {trabajando === 'imagen' ? 'Rehaciendo la imagen…' : 'Rehacer imagen'}
-            </button>
+            {herramienta === 'editar' && (
+              <button className="btn small primary" disabled={!libre || !cambio.trim()} onClick={() => void rehacerImagen()}>
+                <Icon name="sparkles" size={12} /> {trabajando === 'imagen' ? 'Rehaciendo la imagen…' : 'Rehacer imagen'}
+              </button>
+            )}
+            {herramienta === 'zonas' && (
+              <button className="btn small primary" disabled={!libre || !pedidoDeZonas(zonas)} onClick={() => void aplicarZonas()}>
+                <Icon name="sparkles" size={12} /> {trabajando === 'imagen' ? 'Rehaciendo la imagen…' : zonas.length > 1 ? `Aplicar los ${zonas.length} cambios` : 'Aplicar el cambio'}
+              </button>
+            )}
+            {herramienta === 'capas' && (
+              <button className="btn small primary" disabled={!libre} onClick={separarCapas}>
+                <Icon name="layers" size={12} /> {trabajando === 'imagen' ? 'Separando…' : 'Separar en capas'}
+              </button>
+            )}
+            {herramienta === 'tomas' && (
+              <button className="btn small primary" disabled={!libre || planos.split(/[,;\n]/).filter((x) => x.trim()).length > MAX_TOMAS} onClick={sacarTomas}>
+                <Icon name="film" size={12} /> {trabajando === 'imagen' ? 'Sacando tomas…' : 'Sacar tomas'}
+              </button>
+            )}
             {clipActual && clipDesfasado && (
               <button className="btn small" disabled={!libre} onClick={() => void rehacerClip()} title="Hace de nuevo solo el clip de esta imagen, con el mismo pedido de antes">
                 <Icon name="film" size={12} /> {trabajando === 'clip' ? 'Rehaciendo el clip…' : `Rehacer su clip${costoClip ? ` (≈ ${costoClip} créditos)` : ''}`}
@@ -219,7 +391,8 @@ export function PanelImagenesIA({
               </button>
             )}
           </div>
-          {trabajando === 'imagen' && <p className="cr-imgs-nota">Con Nano Banana 3 puede tardar uno o dos minutos.</p>}
+          {trabajando === 'imagen' && <p className="cr-imgs-nota">{avance || 'Con Nano Banana 3 puede tardar uno o dos minutos.'}</p>}
+          {herramienta !== 'editar' && herramienta !== 'zonas' && trabajando === null && <p className="cr-imgs-nota">Cada resultado sale como imagen nueva en la rejilla de arriba.</p>}
           {error && <p className="cr-imgs-error">{error}</p>}
         </div>
       )}

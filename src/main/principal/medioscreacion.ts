@@ -1,8 +1,11 @@
 import { ipcMain } from 'electron'
-import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { basename, extname, join, resolve, sep } from 'node:path'
 import { COSTO_CLIP, TOPE_CLIP_VEO, type MedioGenerado } from '../../shared/creacion'
+import { limpiarZonas, type Zona } from '../../shared/editarimagen'
 import { pedirFlow } from '../flow'
+import { guiaDeZonas } from '../mcprecorte'
 import { creaciones } from './estado'
 
 /**
@@ -76,7 +79,7 @@ export function registrarMediosCreacion(): void {
   ipcMain.handle('creacion:rehacer-medio', async (_e, id: unknown, pedido: unknown) => {
     const c = typeof id === 'string' ? creaciones.get(id) : null
     if (!c) throw new Error('Esa creación ya no existe.')
-    const p = (pedido ?? {}) as { tipo?: unknown; prompt?: unknown; referencias?: unknown; versionDe?: unknown; modelo?: unknown }
+    const p = (pedido ?? {}) as { tipo?: unknown; prompt?: unknown; referencias?: unknown; versionDe?: unknown; modelo?: unknown; zonas?: unknown }
     const tipo = p.tipo === 'clip' ? 'clip' : 'imagen'
     const prompt = typeof p.prompt === 'string' ? p.prompt.replace(/\s+/g, ' ').trim().slice(0, 1500) : ''
     if (!prompt) throw new Error('Escribe qué quieres cambiar.')
@@ -87,18 +90,27 @@ export function registrarMediosCreacion(): void {
     const original = typeof p.versionDe === 'string' ? p.versionDe : ''
     const modelo = typeof p.modelo === 'string' && p.modelo.trim() ? p.modelo.trim().slice(0, 80) : tipo === 'clip' ? c.flow?.modeloVideo : c.flow?.modeloImagen
     const dir = join(carpeta, 'trabajo', 'medios')
-    const nuevo = `r${Date.now().toString(36)}`
-    const r = await pedirFlow(
+    const nuevo = `r${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`
+    // Con zonas marcadas, la segunda imagen es la misma con recuadros de colores: solo señalan, no salen en el resultado.
+    const zonas: Zona[] = tipo === 'imagen' ? limpiarZonas(p.zonas) : []
+    const tmp = zonas.length ? mkdtempSync(join(tmpdir(), 'recorte-zonas-')) : null
+    let r: Awaited<ReturnType<typeof pedirFlow>>
+    try {
+      const guia = tmp ? guiaDeZonas(refs[0], zonas, tmp) : null
+      r = await pedirFlow(
       {
         tipo: tipo === 'clip' ? 'video' : 'imagen',
-        prompt,
+        prompt: guia ? `${prompt} La segunda imagen es una copia de la primera con recuadros de colores que solo señalan las zonas: el resultado no lleva ningún recuadro.` : prompt,
         formato: c.formato === 'horizontal' ? '16:9' : '9:16',
         ...(modelo ? { modelo } : {}),
         ...(tipo === 'clip' ? { tope: Math.max(TOPE_CLIP_VEO, COSTO_CLIP[modelo ?? ''] ?? 0) } : {}),
-        ...(refs.length ? { referencias: refs } : {})
+        ...(refs.length ? { referencias: guia ? [refs[0], guia, ...refs.slice(1)] : refs } : {})
       },
       dir
-    )
+      )
+    } finally {
+      if (tmp) rmSync(tmp, { recursive: true, force: true })
+    }
     const nombre = `${tipo === 'clip' ? 'clip' : 'img'}-${nuevo}${extname(r.archivo)}`
     renameSync(r.archivo, join(dir, nombre))
     // Primero la respuesta y luego el pedido: así el buzón del agente no lo toma por un pedido sin atender.

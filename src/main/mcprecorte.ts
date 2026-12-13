@@ -41,7 +41,7 @@ function tieneContenido(ruta: string): boolean {
 }
 
 /** La imagen con las zonas marcadas, para que Nano Banana sepa cuál es cada una. */
-function guiaDeZonas(ruta: string, zonas: Zona[], carpeta: string): string {
+export function guiaDeZonas(ruta: string, zonas: Zona[], carpeta: string): string {
   const destino = join(carpeta, `guia-${randomBytes(4).toString('hex')}.png`)
   const cajas = zonas
     .map((z, i) => `drawbox=x=iw*${z.x}:y=ih*${z.y}:w=iw*${z.w}:h=ih*${z.h}:color=0x${COLORES_ZONA[i].hex.slice(1)}:t=max(4\\,iw/150)`)

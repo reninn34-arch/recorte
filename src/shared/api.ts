@@ -509,7 +509,7 @@ export interface RecorteApi {
   /** Las imágenes y clips que el agente generó en esta creación. */
   creacionMediosIA: (id: string) => Promise<import('./creacion').MedioGenerado[]>
   /** Rehace una imagen (con la actual de referencia) o su clip; queda anotado en el registro. */
-  creacionRehacerMedio: (id: string, pedido: { tipo: 'imagen' | 'clip'; prompt: string; referencias?: string[]; versionDe?: string; modelo?: string }) => Promise<import('./creacion').MedioGenerado>
+  creacionRehacerMedio: (id: string, pedido: { tipo: 'imagen' | 'clip'; prompt: string; referencias?: string[]; versionDe?: string; modelo?: string; zonas?: Zona[] }) => Promise<import('./creacion').MedioGenerado>
   /** «Mis estilos»: los estilos guardados desde videos que salieron bien. */
   estilosPropios: () => Promise<EstiloPropio[]>
   guardarEstiloPropio: (id: string, nombre: string, n?: number) => Promise<EstiloPropio>
