@@ -624,6 +624,10 @@ async function trabajarAntigravityUna(
     opciones,
     mcp
   )
+  if (senal?.aborted) {
+    matarArbol(sesion.hijo)
+    throw new Parado()
+  }
   const partes: unknown[] = [{ type: 'text', text: prompt }]
   if (sesion.imagenes) {
     for (const ruta of imagenes.slice(0, 6)) {
@@ -685,9 +689,6 @@ async function trabajarAntigravityUna(
   }
 }
 
-/** Un error de «este modelo no se puede usar» (la cuenta no lo admite, sin cupo, ya no existe), no de la tarea. */
-const ERROR_DE_MODELO = /(?:model|modelo)[^.\n]{0,60}(?:not (?:available|supported|found|enabled)|unsupported|no longer|unavailable|no disponible)|unsupported model/i
-
 /**
  * Como `trabajarAntigravityUna`, pero si el modelo o el nivel elegidos los rechaza la cuenta (con Google, Claude y
  * Orchestrator se rechazan) y todavía no hizo nada, lo repite una vez con el modelo que la cuenta trae por defecto,
@@ -729,9 +730,8 @@ export async function preguntarAntigravity(
   try {
     return await preguntarAntigravityUna(prompt, timeoutMs, senal, opciones, avance)
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e)
     const antes = e instanceof ErrorDeSeleccion
-    if (!(opciones.modelo || opciones.esfuerzo) || senal?.aborted || e instanceof Parado || !(antes || (!avance.hubo && ERROR_DE_MODELO.test(msg)))) throw e
+    if (!(opciones.modelo || opciones.esfuerzo) || senal?.aborted || e instanceof Parado || !antes) throw e
     return preguntarAntigravityUna(prompt, timeoutMs, senal, {}, avance)
   }
 }
