@@ -2,8 +2,9 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, extname, join, resolve } from 'node:path'
+import { basename, delimiter, dirname, extname, join, resolve } from 'node:path'
 import { app, shell } from 'electron'
+import { abreAlgo, permisoQueAbre, REGLA_SIN_ABRIR, sinAppAntigravity } from './abreprogramas'
 import { pathAmpliado, resolverBinario } from './binarios'
 import type { ModeloAgente } from '../shared/creacion'
 import { matarArbol, Parado } from './ia'
@@ -344,6 +345,8 @@ function lanzar(): ChildProcess {
     AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
     AGY_ACP_FORCE_FILE_STORAGE: '1'
   })
+  // Sin la aplicación de Antigravity del usuario a mano: aquí trabaja el de Recorte, sin ventanas.
+  for (const k of Object.keys(env)) if (/^path$/i.test(k)) env[k] = sinAppAntigravity(env[k] ?? '', delimiter)
   if (info.legado) {
     env.ANTIGRAVITY_HARNESS_PATH = join(carpeta(), process.platform === 'win32' ? 'localharness_external.exe' : 'localharness_external')
   }
@@ -421,9 +424,13 @@ export class Manos {
                 .map((v) => [v.name as string, v.value as string])
             )
           : {}
-        const env = { ...process.env, PATH: pathAmpliado(), ...extra }
+        const env = { ...process.env, PATH: sinAppAntigravity(pathAmpliado(), delimiter), ...extra }
         const citar = (x: string) => (/^[\w./:=@%+,-]+$/.test(x) ? x : `"${x.replace(/"/g, '\\"')}"`)
         const linea = args.length ? [comando, ...args.map(citar)].join(' ') : comando
+        const abre = abreAlgo(linea)
+        if (abre) {
+          throw new Error(`Recorte no deja abrir programas ni ventanas (${abre}). Ejecuta con su intérprete y lee los archivos en vez de abrirlos.`)
+        }
         // Con argumentos separados y un binario directo (no .cmd/.bat en Windows ni comando compuesto),
         // evitar el shell protege comillas, espacios, & y % frente a cmd.exe.
         const bin = args.length ? (existsSync(comando) ? comando : resolverBinario(comando, typeof env.PATH === 'string' ? env.PATH : undefined)) : null
@@ -583,7 +590,12 @@ class Rpc {
         resultado = await this.manos.contestar(metodo, params)
       } else if (metodo === 'session/request_permission') {
         const ops = (params.options ?? []) as { optionId: string; kind: string }[]
-        const elegida = ops.find((o) => o.kind === 'allow_once') ?? ops.find((o) => o.kind === 'allow_always')
+        // Lo que abriría algo en la pantalla del usuario no se permite; lo demás sí.
+        const abre = permisoQueAbre(params)
+        if (abre) this.eventos.alAvisar('session/update', { update: { sessionUpdate: 'tool_call', title: `Recorte no dejó abrir: ${abre}` } })
+        const elegida = abre
+          ? ops.find((o) => o.kind === 'reject_once') ?? ops.find((o) => o.kind === 'reject_always')
+          : ops.find((o) => o.kind === 'allow_once') ?? ops.find((o) => o.kind === 'allow_always')
         resultado = elegida
           ? { outcome: { outcome: 'selected', optionId: elegida.optionId } }
           : { outcome: { outcome: 'cancelled' } }
@@ -1056,7 +1068,7 @@ export async function trabajarAntigravity(
   // Lo que `session/load` reproduce del historial no es la respuesta de este turno.
   texto = ''
   renglon = ''
-  const partes: unknown[] = [{ type: 'text', text: prompt }]
+  const partes: unknown[] = [{ type: 'text', text: `${REGLA_SIN_ABRIR}\n\n${prompt}` }]
   if (sesion.imagenes) {
     for (const ruta of imagenes.slice(0, 6)) {
       const mime = MIME[extname(ruta).toLowerCase()]
