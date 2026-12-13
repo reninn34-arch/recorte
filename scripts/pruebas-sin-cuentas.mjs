@@ -58,6 +58,7 @@ const PRUEBAS = [
   'mcp-ahorro',
   'mcp-puerto',
   'adaptadores',
+  'antigravity-acp',
   'equipo',
   'editor-receta',
   'habilidades',
