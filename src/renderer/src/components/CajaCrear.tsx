@@ -282,6 +282,11 @@ export function CajaCrear({
   const [falta, setFalta] = useState(false)
   // Quién hace el video: null = el agente activo, con su modelo de siempre.
   const [tVideo, setTVideo] = useState<EleccionTarea | null>(c0?.tareas?.video ?? null)
+  // Al empezar a escribir (o al cambiar de agente a medio escribir), el que hará el video arranca mientras tanto.
+  const escribiendo = peticion.length > 0
+  useEffect(() => {
+    if (escribiendo) void window.recorte.agentesCalentar?.(tVideo ?? undefined)
+  }, [escribiendo, tVideo?.agente])
   // Google Flow
   const [conFlow, setConFlow] = useState(false)
   const [conChatGPT, setConChatGPT] = useState(false)
@@ -496,8 +501,6 @@ export function CajaCrear({
           rows={chat ? 2 : 3}
           placeholder={chat ? (chat.placeholder ?? 'Escríbele al agente…') : 'Qué video quieres… un reel con 3 trucos para fotografiar comida'}
           onChange={(e) => {
-            // Al empezar a escribir: el agente arranca mientras tanto.
-            if (!peticion) void window.recorte.agentesCalentar?.()
             setPeticion(e.target.value)
             setFalta(false)
           }}

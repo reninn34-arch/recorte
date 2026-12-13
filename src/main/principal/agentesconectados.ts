@@ -118,10 +118,10 @@ const revisarModelos = async () => {
 export function registrarAgentesConectados(): void {
   // Si los videos los hace Antigravity, se arranca al empezar a escribirle (tarda unos 30 s): el primer turno no lo
   // espera, y abrir Recorte solo para editar no lo carga.
-  ipcMain.handle('agentes:calentar', () =>
-    configParaTarea()
+  ipcMain.handle('agentes:calentar', (_e, eleccion: unknown) =>
+    configParaTarea((eleccion ?? undefined) as EleccionTarea | undefined)
       .then((cfg) => {
-        if (agenteDeOrden(cfg.comandoCli ?? '') === 'antigravity') calentarAntigravity()
+        if (cfg.activa && cfg.proveedor === 'cli' && agenteDeOrden(cfg.comandoCli ?? '') === 'antigravity') calentarAntigravity()
       })
       .catch(() => {})
   )

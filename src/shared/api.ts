@@ -28,7 +28,7 @@ export interface LetraBibliotecaVista {
 import type { Grafico } from './grafico'
 import type { ProblemaAudio } from './audio'
 import type { PiezaAnimada, ValoresPieza } from './piezas'
-import type { AjustesCreacion, Creacion, EstiloPropio, MensajeCreacion, ModeloAgente, PeticionCreacion } from './creacion'
+import type { AjustesCreacion, Creacion, EstiloPropio, MensajeCreacion, ModeloAgente, PeticionCreacion, EleccionTarea } from './creacion'
 import type { EstadoFlow, PedidoFlow, ResultadoFlow } from './flow'
 import type { Efecto, EfectoPropio } from './efectos'
 import type { AjustesIA, Project, TranscriptSegment } from './types'
@@ -386,7 +386,7 @@ export interface RecorteApi {
   guardarAjustes: (ajustes: Omit<AjustesIA, 'tieneClave' | 'claveCifrada'>, clave?: string) => Promise<AjustesIA>
   agentesEstado: () => Promise<EstadoAgente[]>
   /** Se está empezando a escribir un pedido: que el agente vaya arrancando. */
-  agentesCalentar: () => Promise<void>
+  agentesCalentar: (eleccion?: EleccionTarea) => Promise<void>
   /** Los modelos del agente con sus esfuerzos, tal como los dice el agente (se recuerdan un día). */
   agentesModelos: (id: string, forzar?: boolean) => Promise<ModeloAgente[]>
   /** Cuando un agente suma o quita modelos (se revisa al abrir y cada hora). */

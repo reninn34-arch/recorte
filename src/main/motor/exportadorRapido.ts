@@ -37,11 +37,11 @@ const exec = promisify(execFile)
 async function prepararFlujo(ruta: string, archivo: string, signal?: AbortSignal): Promise<FlujoRapido | null> {
   const { stdout } = await exec(
     rutaFfprobe(),
-    ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,profile,level,pix_fmt,field_order,color_space,color_range:stream_side_data=rotation:packet=pts_time,flags', '-of', 'json', ruta],
+    ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,profile,level,pix_fmt,field_order,color_space,color_range:stream_side_data=rotation,displaymatrix:packet=pts_time,flags', '-of', 'json', ruta],
     { maxBuffer: 256 * 1024 * 1024, windowsHide: true, signal }
   )
   const datos = JSON.parse(stdout) as {
-    streams?: { codec_name?: string; profile?: string; level?: number; pix_fmt?: string; field_order?: string; color_space?: string; color_range?: string; side_data_list?: { rotation?: number }[] }[]
+    streams?: { codec_name?: string; profile?: string; level?: number; pix_fmt?: string; field_order?: string; color_space?: string; color_range?: string; side_data_list?: { rotation?: number; displaymatrix?: string }[] }[]
     packets?: { pts_time?: string; flags?: string }[]
   }
   const s = datos.streams?.[0]
@@ -54,7 +54,11 @@ async function prepararFlujo(ruta: string, archivo: string, signal?: AbortSignal
   if (s.field_order && s.field_order !== 'progressive' && s.field_order !== 'unknown') return null
   if (s.color_space && !['bt709', 'unknown', 'smpte170m', 'bt470bg', ...(diez ? ['bt2020nc'] : [])].includes(s.color_space)) return null
   // Los videos de celular vienen acostados con la marca de girarlos (ffprobe la da contra el reloj).
-  const marca = Number(s.side_data_list?.find((d) => d.rotation !== undefined)?.rotation ?? 0)
+  const lado = s.side_data_list?.find((d) => d.rotation !== undefined)
+  // Un video en espejo trae el mismo ángulo que uno girado: ese sigue por FFmpeg, que sí lo voltea.
+  const [a, b] = (lado?.displaymatrix ?? '').split('\n').filter((l) => l.includes(':')).map((l) => l.split(':')[1].trim().split(/\s+/).map(Number))
+  if (a && b && a[0] * b[1] - a[1] * b[0] < 0) return null
+  const marca = Number(lado?.rotation ?? 0)
   const giro = ((((-marca % 360) + 360) % 360) as 0 | 90 | 180 | 270)
   if (![0, 90, 180, 270].includes(giro)) return null
   // Con cuadros que el archivo manda descartar (cortes sin recodificar), la cuenta no cuadraría.
