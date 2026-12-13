@@ -12,6 +12,7 @@ import { CajaCrear } from './CajaCrear'
 import { describirDonde } from '../donde'
 import type { PuenteEditor } from './ChatAgente'
 import { LogoAgente } from './Logos'
+import { PanelImagenesIA } from './PanelImagenesIA'
 import { mediaUrl } from '../media'
 
 /**
@@ -474,6 +475,8 @@ export function ChatCreacion({
             </div>
           )
         })}
+
+        <PanelImagenesIA creacion={c} ocupado={ocupado} onUsar={(t) => onPedir(t)} />
 
         {entrega}
 

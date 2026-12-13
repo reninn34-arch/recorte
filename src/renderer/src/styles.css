@@ -3879,3 +3879,28 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .exp-nombre:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
 .exp-nombre input { flex: 1; min-width: 0; height: 100%; border: none; outline: none; background: none; color: var(--text); font-size: 13.5px; }
 .exp-nombre span { color: var(--dim); font-size: 13px; }
+
+/* Imágenes de Nano Banana plegadas en el chat de crear */
+.cr-imgs { margin: 8px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.cr-imgs > summary { cursor: pointer; padding: 8px 10px; font-size: 12px; display: flex; align-items: center; gap: 6px; color: var(--text-dim); list-style: none; }
+.cr-imgs > summary::-webkit-details-marker { display: none; }
+.cr-imgs[open] > summary { color: var(--text); }
+.cr-imgs-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; padding: 0 10px 10px; }
+.cr-imgs-rejilla button { position: relative; padding: 0; border: 2px solid transparent; border-radius: 8px; background: none; cursor: pointer; overflow: hidden; }
+.cr-imgs-rejilla button.is-on { border-color: var(--accent, #c9f26a); }
+.cr-imgs-rejilla img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.cr-imgs-marca { position: absolute; left: 3px; bottom: 3px; font-size: 9px; padding: 1px 5px; border-radius: 6px; background: rgba(0, 0, 0, .65); color: #fff; }
+.cr-imgs-marca.v { left: auto; right: 3px; }
+.cr-imgs-editor { padding: 0 10px 10px; display: flex; flex-direction: column; gap: 8px; }
+.cr-imgs-vista { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.cr-imgs-vista img, .cr-imgs-vista video { width: 100%; max-height: 220px; object-fit: contain; border-radius: 8px; background: var(--panel-3); border: 1px solid var(--line); }
+.cr-imgs-vista img:only-child { grid-column: 1 / -1; }
+.cr-imgs-versiones { display: flex; gap: 6px; overflow-x: auto; }
+.cr-imgs-versiones button { flex: none; width: 44px; padding: 0; border: 2px solid transparent; border-radius: 6px; background: none; cursor: pointer; overflow: hidden; }
+.cr-imgs-versiones button.is-on { border-color: var(--accent, #c9f26a); }
+.cr-imgs-versiones img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.cr-imgs-estilos { display: flex; flex-wrap: wrap; gap: 4px; }
+.cr-imgs-editor textarea { width: 100%; resize: vertical; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-3); color: var(--text); padding: 8px; font: inherit; font-size: 12px; }
+.cr-imgs-acciones { display: flex; flex-wrap: wrap; gap: 6px; }
+.cr-imgs-nota { margin: 0; font-size: 11px; color: var(--text-dim); }
+.cr-imgs-error { margin: 0; font-size: 12px; color: #ff7a7a; }

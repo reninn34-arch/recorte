@@ -33,6 +33,7 @@ import { registrarServidores } from './principal/servidores'
 import { registrarUsoAgentes } from './principal/usoagentes'
 import { crearVentana } from './principal/ventana'
 import { registrarVersiones } from './principal/versiones'
+import { registrarMediosCreacion } from './principal/medioscreacion'
 import { registrarVozEditor } from './principal/vozeditor'
 
 // El esquema tiene que declararse antes de que Electron esté listo.
@@ -65,6 +66,7 @@ app.whenReady().then(() => {
   registrarPausasAgente()
   registrarChatCreacion()
   registrarVersiones()
+  registrarMediosCreacion()
   registrarCreacionAlEditor()
   registrarVozEditor()
   registrarProyectosEditor()

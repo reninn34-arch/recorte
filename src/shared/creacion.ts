@@ -335,3 +335,18 @@ export const MAX_CLIPS_VEO = 3
 export const TOPE_CLIP_VEO = 20
 
 export const DURACIONES = [15, 30, 60, 90]
+
+/** Una imagen o un clip que el agente generó (o se rehízo desde el chat): lo que dice su registro. */
+export interface MedioGenerado {
+  id: string
+  tipo: 'imagen' | 'clip'
+  /** Relativo a la carpeta de la creación (`trabajo/medios/img-x.png`). */
+  archivo: string
+  prompt: string
+  /** Las imágenes de partida del pedido, en la misma forma. */
+  referencias: string[]
+  /** La imagen o el clip del que este es una nueva versión. */
+  versionDe?: string
+  modelo?: string
+  fecha: number
+}
