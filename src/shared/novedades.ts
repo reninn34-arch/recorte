@@ -65,7 +65,7 @@ export const NOVEDADES: VersionNovedades[] = [
       {
         icono: 'check',
         titulo: 'Sin ventanas inesperadas',
-        texto: 'Cuando Antigravity edita tu video dentro de Recorte, ya no puede abrir otras aplicaciones de tu computador.'
+        texto: 'Cuando Antigravity edita tu video dentro de Recorte, ya no puede abrir el IDE de Antigravity ni los visores y editores más comunes de tu computador.'
       },
       {
         icono: 'sparkles',

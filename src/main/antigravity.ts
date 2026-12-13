@@ -339,15 +339,18 @@ const FUERA = /^(GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_APPLICATION_CREDENTIALS|GO
 function abreAplicacion(comando: string, args: string[]): boolean {
   const ABRE = /^(antigravity|agy|code|cursor|windsurf|open|xdg-open|gio|start|explorer|notepad|vlc|mpv|ffplay)(\.(exe|cmd|bat))?$/i
   const nombre = (x: string) => basename(x.replace(/^["']|["']$/g, '')).trim()
-  if (ABRE.test(nombre(comando))) return true
-  // Comando compuesto en una sola línea: mirar el primer programa y los que van tras ; & |.
-  if (!args.length) {
-    return comando.split(/[;&|]+/).some((t) => {
+  const lineaAbre = (linea: string) =>
+    linea.split(/[;&|]+/).some((t) => {
       const primero = t.trim().split(/\s+/)[0] ?? ''
       return primero !== '' && ABRE.test(nombre(primero))
     })
+  if (ABRE.test(nombre(comando))) return true
+  // Un intérprete que recibe la orden como argumento (sh -c "open x", cmd /c start x, powershell -Command ...).
+  if (/^(sh|bash|zsh|cmd|powershell|pwsh)(\.exe)?$/i.test(nombre(comando))) {
+    return args.some((a) => lineaAbre(a.replace(/^start\s/i, 'start ')))
   }
-  return false
+  // Comando compuesto en una sola línea: mirar el primer programa y los que van tras ; & |.
+  return !args.length && lineaAbre(comando)
 }
 
 function lanzar(): ChildProcess {
@@ -438,7 +441,7 @@ export class Manos {
         if (!comando) throw new Error('Falta el comando.')
         const args = Array.isArray(p.args) ? p.args.filter((x): x is string => typeof x === 'string') : []
         // Recorte es quien trabaja: el agente no debe abrir aplicaciones de escritorio (el IDE de
-        // Antigravity, el explorador, el reproductor...). Se rechaza con un aviso que el agente lee.
+        // Antigravity, el explorador, el reproductor...): se rechazan los programas más comunes de esa clase. Se rechaza con un aviso que el agente lee.
         if (abreAplicacion(comando, args)) {
           throw new Error('Recorte no deja abrir aplicaciones de escritorio desde aquí. Trabaja con archivos y con ffmpeg/ffprobe, sin abrir ventanas.')
         }
