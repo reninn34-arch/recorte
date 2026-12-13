@@ -334,6 +334,8 @@ export function CajaCrear({
 
   const conectados = agentes.lista.filter((a) => a.conectado && a.instalado)
   const activo = agentes.activo
+  // El agente que el usuario eligió pero cuya sesión cayó (por ejemplo Antigravity tras pasar a su programa nuevo): sigue a la vista, pidiendo conectar.
+  const caido = !activo && agentes.ajustes?.activa && agentes.ajustes.proveedor === 'cli' ? agentes.lista.find((a) => a.comando === agentes.ajustes?.comandoCli && a.instalado && !a.conectado) : undefined
   const hayFotos = adjuntos.some((r) => /\.(jpe?g|png|webp|heic|heif|zip)$/i.test(r))
 
   async function adjuntar() {
@@ -546,6 +548,18 @@ export function CajaCrear({
               </>
             )}
           </Menu>
+          {caido && (
+            <Menu ancho={340} activo etiqueta={<><LogoAgente id={caido.id} size={16} /> {caido.nombre.replace(/ Code| CLI| · Google/g, '')} · Conectar</>}>
+              {(cerrar) => (
+                <>
+                  <p className="cc-nota">{caido.nombre} necesita que inicies sesión otra vez para trabajar.</p>
+                  <Opcion elegida={false} onClick={() => (cerrar(), void agentes.conectar(caido))} nota={agentes.ocupado?.id === caido.id ? 'conectando…' : 'abre el navegador'}>
+                    Conectar {caido.nombre.replace(/ Code| CLI| · Google/g, '')}
+                  </Opcion>
+                </>
+              )}
+            </Menu>
+          )}
           {enAgente && (
             <Menu ancho={560} activo={Boolean(tVideo)} etiqueta={<>{logoQuien(tVideo)} {corto(tVideo)}</>}>
               {(cerrar) =>
@@ -734,7 +748,7 @@ export function CajaCrear({
           </Menu>
 
           <span className="tl-flex" />
-          <BotonUso agenteId={tVideo?.agente ?? activo?.id} />
+          <BotonUso agenteId={tVideo?.agente ?? activo?.id ?? caido?.id} />
           {chat?.ocupado ? (
             <button type="button" className="cc-enviar is-parar" onClick={chat.onParar} title="Parar al agente: deja de gastar al instante (Esc)" aria-label="Parar">
               <span className="chat-cuadro" />
