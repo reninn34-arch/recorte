@@ -99,8 +99,8 @@ const rutaCatalogo = () => join(datos(), 'recorte-modelos.json')
 
 function candidatosToken(): string[] {
   const d = datos()
-  // El token del servidor anterior (1.4.1) no sirve para el CLI nuevo: solo cuenta mientras ese sea el programa instalado.
-  const delLegado = infoBinario()?.legado ? [join(d, 'antigravity-acp', 'acp_token.json')] : []
+  // El token y el marcador del servidor anterior (1.4.1) no sirven para el CLI nuevo: solo cuenta mientras ese sea el programa instalado.
+  const delLegado = infoBinario()?.legado ? [join(d, 'antigravity-acp', 'acp_token.json'), join(d, 'sesion-activa.json')] : []
   return [
     join(d, 'antigravity-cli', 'antigravity-oauth-token'),
     join(d, 'antigravity-oauth-token'),
