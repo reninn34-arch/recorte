@@ -450,7 +450,10 @@ export function useMusica(
     const largo = audio.duration
     const propio = (trozo.desde ?? 0) + (tiempo - trozo.inicio)
     const esperado = Number.isFinite(largo) && largo > 0 ? propio % largo : propio
-    if (Math.abs(audio.currentTime - esperado) > 0.3) audio.currentTime = esperado
+    // Cerca del empalme del bucle (el final y el principio del archivo) no es un desvío: no se salta, o se oye cortado.
+    const desvio = Math.abs(audio.currentTime - esperado)
+    const enEmpalme = Number.isFinite(largo) && largo > 0 && Math.abs(desvio - largo) < 0.3
+    if (desvio > 0.3 && !enEmpalme) audio.currentTime = esperado
     if (audio.paused) void audio.play().catch(() => {})
   }, [reproduciendo, tiempo, musica, trozo])
 
