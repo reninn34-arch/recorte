@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, extname, join, resolve, sep } from 'node:path'
 import { COSTO_CLIP, TOPE_CLIP_VEO, type MedioGenerado } from '../../shared/creacion'
@@ -67,6 +67,23 @@ export function leerMediosGenerados(carpeta: string): MedioGenerado[] {
 }
 
 export function registrarMediosCreacion(): void {
+  /** Imágenes de referencia propias: se copian a la carpeta de trabajo para poder mandarlas junto a la que se edita. */
+  ipcMain.handle('creacion:agregar-referencia', (_e, id: unknown, rutas: unknown) => {
+    const c = typeof id === 'string' ? creaciones.get(id) : null
+    if (!c) throw new Error('Esa creación ya no existe.')
+    const dir = join(creaciones.carpeta(c.id), 'trabajo', 'medios')
+    mkdirSync(dir, { recursive: true })
+    const hechas: string[] = []
+    for (const r of (Array.isArray(rutas) ? rutas : []).slice(0, 13)) {
+      if (typeof r !== 'string' || !EXT_IMAGEN.includes(extname(r).toLowerCase()) || !existsSync(r) || statSync(r).size > 40 * 1024 * 1024) continue
+      const nombre = `ref-${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}${extname(r).toLowerCase()}`
+      copyFileSync(r, join(dir, nombre))
+      hechas.push(`trabajo/medios/${nombre}`)
+    }
+    if (!hechas.length) throw new Error('No pude leer esa imagen (usa PNG, JPG o WebP).')
+    return hechas
+  })
+
   ipcMain.handle('creacion:medios-ia', (_e, id: unknown) => {
     if (typeof id !== 'string' || !creaciones.get(id)) return []
     return leerMediosGenerados(creaciones.carpeta(id))

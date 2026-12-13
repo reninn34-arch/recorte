@@ -130,6 +130,7 @@ const api: RecorteApi = {
   creacionVolver: (id, n) => ipcRenderer.invoke('creacion:volver', id, n),
   creacionOtroAsi: (id, peticion, n) => ipcRenderer.invoke('creacion:otro-asi', id, peticion, n),
   creacionMediosIA: (id) => ipcRenderer.invoke('creacion:medios-ia', id),
+  creacionAgregarReferencia: (id, rutas) => ipcRenderer.invoke('creacion:agregar-referencia', id, rutas),
   creacionRehacerMedio: (id, pedido) => ipcRenderer.invoke('creacion:rehacer-medio', id, pedido),
   estilosPropios: () => ipcRenderer.invoke('estilos-propios:listar'),
   guardarEstiloPropio: (id, nombre, n) => ipcRenderer.invoke('estilos-propios:guardar', id, nombre, n),
