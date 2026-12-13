@@ -519,7 +519,7 @@ async function abrirSesion(
   } catch (e) {
     matarArbol(hijo)
     // El de reserva pudo quedarse sin cuenta o colgarse mientras esperaba: se prueba con uno nuevo.
-    if (deReserva) return abrirSesion(eventos, manos, opciones)
+    if (deReserva) return abrirSesion(eventos, manos, opciones, mcp)
     throw e
   }
 }
@@ -704,18 +704,12 @@ export async function trabajarAntigravity(
   entregaLista?: () => boolean,
   mcp: { nombre: string; url: string; cabeceras: Record<string, string> }[] = []
 ): Promise<string> {
-  let hizoAlgo = false
-  const aviso = (t: string) => {
-    if (!/^Arrancando Antigravity/.test(t)) hizoAlgo = true
-    onLinea(t)
-  }
   try {
-    return await trabajarAntigravityUna(prompt, cwd, aviso, senal, timeoutMs, imagenes, opciones, entregaLista, mcp)
+    return await trabajarAntigravityUna(prompt, cwd, onLinea, senal, timeoutMs, imagenes, opciones, entregaLista, mcp)
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e)
-    // Rechazo al elegir (antes de mandar nada): seguro repetir. Rechazo ya en el turno: solo si aún no hizo nada (no repetir ediciones).
+    // Solo se repite si el rechazo fue al elegir (antes de mandar el pedido): después, el MCP pudo ya editar el proyecto y repetirlo lo aplicaría dos veces.
     const antes = e instanceof ErrorDeSeleccion
-    if (!(opciones.modelo || opciones.esfuerzo) || senal?.aborted || e instanceof Parado || !(antes || (!hizoAlgo && ERROR_DE_MODELO.test(msg)))) throw e
+    if (!(opciones.modelo || opciones.esfuerzo) || senal?.aborted || e instanceof Parado || !antes) throw e
     onLinea('La cuenta no aceptó ese modelo; sigo con el que trae por defecto.')
     return trabajarAntigravityUna(prompt, cwd, onLinea, senal, timeoutMs, imagenes, {}, entregaLista, mcp)
   }
