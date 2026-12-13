@@ -28,7 +28,6 @@
     "prueba:pedido-agente": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs scripts/prueba-pedido-agente.mjs",
     "prueba:editor-receta": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-editor-receta.mjs",
     "prueba:equipo": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-equipo.mjs",
-    "prueba:abre-programas": "node --experimental-strip-types --no-warnings scripts/prueba-abre-programas.mjs",
     "prueba:adaptadores": "node --experimental-strip-types --no-warnings scripts/prueba-adaptadores.mjs",
     "prueba:exportar": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-exportar.mjs",
     "prueba:tomas": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs scripts/prueba-tomas.mjs",

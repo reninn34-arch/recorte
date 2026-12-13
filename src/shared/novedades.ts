@@ -44,11 +44,11 @@ export const NOVEDADES: VersionNovedades[] = [
   {
     version: '0.8.13',
     fecha: '2026-12-13',
-    resumen: 'Antigravity trabaja sin abrir nada en tu pantalla, con el Modo equipo y Nano Banana 3 a mano.',
+    resumen: 'Antigravity ya no abre su aplicación mientras trabaja en tu video.',
     portada: {
       etiqueta: 'Nuevo en Recorte',
-      titulo: 'Un equipo que sabe de edición, e imágenes con Nano Banana 3',
-      texto: 'El Modo equipo, en Beta, conoce todo el editor: un director reparte el video entre guion y voz, escenas, textos y sonido, y un revisor lo compara toma por toma con números antes de entregártelo. Y con Nano Banana 3 editas, recortas, separas en capas y sacas planos de cámara de tus imágenes.',
+      titulo: 'Prueba el Modo equipo, y edita tus imágenes con Nano Banana 3',
+      texto: 'El Modo equipo, en Beta, pone a un director, especialistas y un revisor a armar tu video de principio a fin. Y con Nano Banana 3 editas, recortas, separas en capas y sacas planos de cámara de tus imágenes. Esta versión además evita que Antigravity abra su aplicación mientras trabaja.',
       estilos: [],
       piezas: [
         { icono: 'users', texto: 'Director' },
@@ -64,18 +64,13 @@ export const NOVEDADES: VersionNovedades[] = [
     novedades: [
       {
         icono: 'check',
-        titulo: 'Antigravity sin ventanas que se abren',
-        texto: 'Mientras edita, Recorte le pide no abrir programas, archivos ni el navegador, y rechaza las órdenes que lo harían.'
-      },
-      {
-        icono: 'users',
-        titulo: 'Prueba el Modo equipo',
-        texto: 'Actívalo en Ajustes, en Agentes: un director y especialistas hacen tu video y un revisor lo comprueba.'
+        titulo: 'Sin ventanas inesperadas',
+        texto: 'Cuando Antigravity edita tu video dentro de Recorte, ya no puede abrir el IDE de Antigravity ni los visores y editores más comunes de tu computador.'
       },
       {
         icono: 'sparkles',
-        titulo: 'Nano Banana 3 en todo el estudio',
-        texto: 'Editar con IA, Quitar fondo, Tomas cinematográficas y Capas usan Nano Banana 3.'
+        titulo: 'Actualización más segura',
+        texto: 'Si el cambio al programa nuevo de Antigravity se corta a la mitad, Recorte recupera el anterior solo y no te pide conectar de nuevo.'
       }
     ]
   },
