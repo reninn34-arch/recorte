@@ -125,7 +125,12 @@ export function useUso(onAviso?: (texto: string) => void, cadaTanto = false) {
 }
 
 export function SeccionUso({ onAviso }: { onAviso: (texto: string) => void }) {
-  const { uso, haciendo, actualizar, leer } = useUso(onAviso)
+  const { uso, haciendo, actualizar, leer, alAbrir } = useUso(onAviso)
+  // Con el panel a la vista se pregunta lo que esté viejo (una vez que se sabe qué hay).
+  const hayUso = Boolean(uso)
+  useEffect(() => {
+    if (hayUso) alAbrir()
+  }, [hayUso])
 
   if (!uso?.servicios.length) return null
   return (

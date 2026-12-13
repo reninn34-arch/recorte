@@ -1,7 +1,8 @@
-import { execFile, spawn } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import type { FlujoRapido, FuenteRapida, PedidoRapido } from '../../shared/motor/rapida'
 import { escenaEn } from '../../shared/motor/escena'
@@ -36,28 +37,40 @@ const exec = promisify(execFile)
 async function prepararFlujo(ruta: string, archivo: string, signal?: AbortSignal): Promise<FlujoRapido | null> {
   const { stdout } = await exec(
     rutaFfprobe(),
-    ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,profile,level,pix_fmt,field_order,color_space,color_range:stream_side_data=rotation:packet=pts_time,flags', '-of', 'json', ruta],
+    ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,profile,level,pix_fmt,field_order,color_space,color_range:stream_side_data=rotation,displaymatrix:packet=pts_time,flags', '-of', 'json', ruta],
     { maxBuffer: 256 * 1024 * 1024, windowsHide: true, signal }
   )
   const datos = JSON.parse(stdout) as {
-    streams?: { codec_name?: string; profile?: string; level?: number; pix_fmt?: string; field_order?: string; color_space?: string; color_range?: string; side_data_list?: { rotation?: number }[] }[]
+    streams?: { codec_name?: string; profile?: string; level?: number; pix_fmt?: string; field_order?: string; color_space?: string; color_range?: string; side_data_list?: { rotation?: number; displaymatrix?: string }[] }[]
     packets?: { pts_time?: string; flags?: string }[]
   }
   const s = datos.streams?.[0]
   const paquetes = datos.packets ?? []
   if (!s || !paquetes.length) return null
   const codec = s.codec_name === 'h264' ? 'h264' : s.codec_name === 'hevc' ? 'hevc' : null
-  if (!codec || s.pix_fmt !== 'yuv420p' || s.color_range === 'pc') return null
+  // 10 bits (HDR de celular) la tarjeta solo lo decodifica en H.265.
+  const diez = codec === 'hevc' && s.pix_fmt === 'yuv420p10le'
+  if (!codec || (s.pix_fmt !== 'yuv420p' && !diez) || s.color_range === 'pc') return null
   if (s.field_order && s.field_order !== 'progressive' && s.field_order !== 'unknown') return null
-  if (s.color_space && !['bt709', 'unknown', 'smpte170m', 'bt470bg'].includes(s.color_space)) return null
-  if (s.side_data_list?.some((d) => Math.abs(Number(d.rotation ?? 0)) > 0)) return null
+  if (s.color_space && !['bt709', 'unknown', 'smpte170m', 'bt470bg', ...(diez ? ['bt2020nc'] : [])].includes(s.color_space)) return null
+  // Los videos de celular vienen acostados con la marca de girarlos (ffprobe la da contra el reloj).
+  const lado = s.side_data_list?.find((d) => d.rotation !== undefined)
+  // Un video en espejo trae el mismo ángulo que uno girado: ese sigue por FFmpeg, que sí lo voltea.
+  const [a, b] = (lado?.displaymatrix ?? '').split('\n').filter((l) => l.includes(':')).map((l) => l.split(':')[1].trim().split(/\s+/).map(Number))
+  if (a && b && a[0] * b[1] - a[1] * b[0] < 0) return null
+  const marca = Number(lado?.rotation ?? 0)
+  const giro = ((((-marca % 360) + 360) % 360) as 0 | 90 | 180 | 270)
+  if (![0, 90, 180, 270].includes(giro)) return null
   // Con cuadros que el archivo manda descartar (cortes sin recodificar), la cuenta no cuadraría.
   if (paquetes.some((p) => p.pts_time === undefined || p.flags?.includes('D'))) return null
   const base = Math.min(...paquetes.map((p) => Number(p.pts_time)))
   const perfil = s.profile?.includes('Baseline') ? '42' : s.profile === 'Main' ? '4d' : '64'
-  const codigo = codec === 'h264' ? `avc1.${perfil}00${(s.level && s.level > 0 ? s.level : 52).toString(16).padStart(2, '0')}` : 'hev1.1.6.L153.B0'
-  await exec(rutaFfmpeg(), ['-v', 'error', '-y', '-i', ruta, '-map', '0:v:0', '-c', 'copy', '-bsf:v', `${codec}_mp4toannexb,${codec}_metadata=aud=insert`, '-f', codec, archivo], { windowsHide: true, signal })
-  return { archivo, codec, codigo, cuadros: paquetes.map((p) => ({ t: Number(p.pts_time) - base, clave: Boolean(p.flags?.includes('K')) })) }
+  // Un video HDR (el de un celular) se lee con sus valores tal cual, como lo hace FFmpeg: si la tarjeta viera la marca
+  // HDR, lo convertiría a su manera y la piel y las luces saldrían quemadas.
+  const hdr = diez && s.color_space === 'bt2020nc' ? ':colour_primaries=1:transfer_characteristics=1' : ''
+  const codigo = codec === 'h264' ? `avc1.${perfil}00${(s.level && s.level > 0 ? s.level : 52).toString(16).padStart(2, '0')}` : diez ? 'hev1.2.4.L153.B0' : 'hev1.1.6.L153.B0'
+  await exec(rutaFfmpeg(), ['-v', 'error', '-y', '-i', ruta, '-map', '0:v:0', '-c', 'copy', '-bsf:v', `${codec}_mp4toannexb,${codec}_metadata=aud=insert${hdr}`, '-f', codec, archivo], { windowsHide: true, signal })
+  return { archivo, codec, codigo, ...(giro ? { giro } : {}), cuadros: paquetes.map((p) => ({ t: Number(p.pts_time) - base, clave: Boolean(p.flags?.includes('K')) })) }
 }
 
 type PedidoImagen = Omit<PedidoVideoMotor, 'salida' | 'onProgreso' | 'yuv' | 'debajo'>
@@ -174,51 +187,28 @@ export async function videoRapido(p: PedidoImagen, qp: number, trabajo: string, 
   if (partes) return terminar()
 }
 
-/** Junta la imagen (H.264 en crudo) con el sonido ya mezclado, sin recodificar nada. */
-export function juntar(video: string | string[], audio: string | null, salida: string, fps: number): Promise<void> {
-  return new Promise((resolver, rechazar) => {
-    const hijo = spawn(
-      rutaFfmpeg(),
-      [
-        '-y', '-hide_banner', '-loglevel', 'error',
-        '-f', 'h264', '-framerate', String(fps), '-i', typeof video === 'string' ? video : 'pipe:0',
-        ...(audio ? ['-i', audio] : []),
-        '-map', '0:v', ...(audio ? ['-map', '1:a'] : []),
-        '-c', 'copy',
-        '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0',
-        '-movflags', '+faststart', salida
-      ],
-      { windowsHide: true }
-    )
-    let error = ''
-    hijo.stderr.on('data', (b: Buffer) => (error = (error + b.toString()).slice(-2000)))
-    hijo.on('error', rechazar)
-    let leyendo: ReturnType<typeof createReadStream> | null = null
-    let cerrado = false
-    hijo.on('close', (c) => {
-      // Si ffmpeg se fue antes de leerlo todo, el tramo que iba no se queda abierto.
-      cerrado = true
-      leyendo?.destroy()
-      if (c === 0) resolver()
-      else rechazar(new Error(error.trim() || `FFmpeg terminó con código ${c}.`))
-    })
-    if (typeof video !== 'string') {
-      // Los tramos, uno detrás de otro por la entrada de ffmpeg.
-      hijo.stdin.on('error', () => {})
-      const siguiente = (i: number): void => {
-        if (cerrado) return
-        if (i >= video.length) return void hijo.stdin.end()
-        const lectura = createReadStream(video[i])
-        leyendo = lectura
-        lectura.on('error', (e) => {
-          hijo.kill()
-          rechazar(e)
-        })
-        lectura.on('end', () => siguiente(i + 1))
-        lectura.pipe(hijo.stdin, { end: false })
-      }
-      siguiente(0)
-    }
+/**
+ * Junta la imagen (H.264 en crudo) con el sonido ya mezclado, sin recodificar nada. Si la imagen viene en tramos, antes
+ * se pegan en `entero`: FFmpeg lee un archivo treinta veces más rápido que lo mismo por su entrada estándar.
+ */
+export async function juntar(video: string | string[], audio: string | null, salida: string, fps: number, entero: string): Promise<void> {
+  if (typeof video !== 'string') {
+    for (const [i, tramo] of video.entries()) await pipeline(createReadStream(tramo), createWriteStream(entero, { flags: i ? 'a' : 'w' }))
+  }
+  await exec(
+    rutaFfmpeg(),
+    [
+      '-y', '-hide_banner', '-loglevel', 'error',
+      '-f', 'h264', '-framerate', String(fps), '-i', typeof video === 'string' ? video : entero,
+      ...(audio ? ['-i', audio] : []),
+      '-map', '0:v', ...(audio ? ['-map', '1:a'] : []),
+      '-c', 'copy',
+      '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0',
+      '-movflags', '+faststart', salida
+    ],
+    { windowsHide: true }
+  ).catch((e: Error & { stderr?: string }) => {
+    throw new Error(e.stderr?.trim().slice(-2000) || e.message)
   })
 }
 

@@ -107,7 +107,8 @@ const agentesConPago = async () => {
 const revisarModelos = async () => {
   try {
     const conectados = (await estadoAgentes()).filter((a) => a.instalado && a.conectado)
-    for (const a of conectados) await catalogoAgente(a.id as AgenteId, a.id === 'claude' || a.id === 'opencode' || a.id === 'antigravity').catch(() => [])
+    // Sin forzar: si la lista es de hoy no se arranca a nadie (preguntarle a Claude o a OpenCode cuesta ~600 MB).
+    for (const a of conectados) await catalogoAgente(a.id as AgenteId).catch(() => [])
   } catch {
     // Se intenta en la próxima vuelta.
   }
@@ -115,14 +116,15 @@ const revisarModelos = async () => {
 
 /** Sus canales de la interfaz (y lo que arranca con ellos): una vez, al abrir la app. */
 export function registrarAgentesConectados(): void {
-  // Si los videos los hace Antigravity, se arranca ya (tarda unos 30 s): el primer turno no lo espera.
-  setTimeout(() => {
-    void configParaTarea()
+  // Si los videos los hace Antigravity, se arranca al empezar a escribirle (tarda unos 30 s): el primer turno no lo
+  // espera, y abrir Recorte solo para editar no lo carga.
+  ipcMain.handle('agentes:calentar', (_e, eleccion: unknown) =>
+    configParaTarea((eleccion ?? undefined) as EleccionTarea | undefined)
       .then((cfg) => {
-        if (agenteDeOrden(cfg.comandoCli ?? '') === 'antigravity') calentarAntigravity()
+        if (cfg.activa && cfg.proveedor === 'cli' && agenteDeOrden(cfg.comandoCli ?? '') === 'antigravity') calentarAntigravity()
       })
       .catch(() => {})
-  }, 10_000)
+  )
 
   ipcMain.handle('ajustes:cargar', () => ajustes.cargar())
   // Si un agente paga con llave, su proceso la recibe en su variable (p. ej. ANTHROPIC_API_KEY).
