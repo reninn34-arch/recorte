@@ -42,6 +42,39 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.8.13',
+    fecha: '2026-12-13',
+    resumen: 'Antigravity ya no abre su aplicación mientras trabaja en tu video.',
+    portada: {
+      etiqueta: 'Nuevo en Recorte',
+      titulo: 'Prueba el Modo equipo, y edita tus imágenes con Nano Banana 3',
+      texto: 'El Modo equipo, en Beta, pone a un director, especialistas y un revisor a armar tu video de principio a fin. Y con Nano Banana 3 editas, recortas, separas en capas y sacas planos de cámara de tus imágenes. Esta versión además evita que Antigravity abra su aplicación mientras trabaja.',
+      estilos: [],
+      piezas: [
+        { icono: 'users', texto: 'Director' },
+        { icono: 'film', texto: 'Escenas' },
+        { icono: 'type', texto: 'Textos' },
+        { icono: 'music', texto: 'Sonido' },
+        { icono: 'sparkles', texto: 'Nano Banana 3' },
+        { icono: 'check', texto: 'Revisor' }
+      ],
+      boton: 'Ir a Ajustes y activarlo',
+      destino: 'agentes'
+    },
+    novedades: [
+      {
+        icono: 'check',
+        titulo: 'Sin ventanas inesperadas',
+        texto: 'Cuando Antigravity edita tu video dentro de Recorte, ya no puede abrir el IDE de Antigravity ni los visores y editores más comunes de tu computador.'
+      },
+      {
+        icono: 'sparkles',
+        titulo: 'Actualización más segura',
+        texto: 'Si el cambio al programa nuevo de Antigravity se corta a la mitad, Recorte recupera el anterior solo y no te pide conectar de nuevo.'
+      }
+    ]
+  },
+  {
     version: '0.8.12',
     fecha: '2026-12-13',
     resumen: 'Antigravity usa su programa nuevo y ya no se cae al elegir modelo y nivel.',

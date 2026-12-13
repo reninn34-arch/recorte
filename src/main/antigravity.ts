@@ -99,15 +99,15 @@ const rutaCatalogo = () => join(datos(), 'recorte-modelos.json')
 
 function candidatosToken(): string[] {
   const d = datos()
-  // El token del servidor anterior (1.4.1) no sirve para el CLI nuevo: solo cuenta mientras ese sea el programa instalado.
-  const delLegado = infoBinario()?.legado ? [join(d, 'antigravity-acp', 'acp_token.json')] : []
+  // El token y el marcador del servidor anterior (1.4.1) no sirven para el CLI nuevo: solo cuenta mientras ese sea el programa instalado.
+  const delLegado = infoBinario()?.legado ? [join(d, 'antigravity-acp', 'acp_token.json'), join(d, 'sesion-activa.json')] : []
   return [
     join(d, 'antigravity-cli', 'antigravity-oauth-token'),
     join(d, 'antigravity-oauth-token'),
     ...delLegado,
     join(d, 'antigravity-cli', 'acp_token.json'),
     join(d, 'oauth_creds.json'),
-    join(d, 'sesion-activa.json')
+    join(d, 'sesion-cli.json')
   ]
 }
 
@@ -161,6 +161,14 @@ function infoBinario(): InfoBinario | null {
   if (mock) return { exe: process.execPath, args: [mock], version: 'mock', legado: false }
 
   const dir = carpeta()
+  // Si una actualización se cortó entre los dos renombrados, la copia anterior sigue siendo la buena.
+  if (!existsSync(dir) && existsSync(`${dir}-viejo`)) {
+    try {
+      renameSync(`${dir}-viejo`, dir)
+    } catch {
+      // Sin permiso para renombrar ahora: se reintenta en la próxima lectura.
+    }
+  }
   const metaRuta = rutaMetaBin()
   if (existsSync(metaRuta)) {
     try {
@@ -327,6 +335,24 @@ async function migrarSiLegado(): Promise<void> {
 /** Las variables de Google del entorno mandarían sobre la cuenta del usuario: fuera. */
 const FUERA = /^(GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_APPLICATION_CREDENTIALS|GOOGLE_CLOUD_.*|GOOGLE_GENAI_USE_VERTEXAI|GCLOUD_PROJECT|CLOUDSDK_CORE_PROJECT|AGY_ACP_.*|AGY_CLI_.*|GEMINI_HOME|ELECTRON_RUN_AS_NODE)$/i
 
+/** Comandos que abren una aplicación de escritorio (el IDE de Antigravity, visores...) en vez de trabajar en segundo plano. */
+function abreAplicacion(comando: string, args: string[]): boolean {
+  const ABRE = /^(antigravity|agy|code|cursor|windsurf|open|xdg-open|gio|start|explorer|notepad|vlc|mpv|ffplay)(\.(exe|cmd|bat))?$/i
+  const nombre = (x: string) => basename(x.replace(/^["']|["']$/g, '')).trim()
+  const lineaAbre = (linea: string) =>
+    linea.split(/[;&|]+/).some((t) => {
+      const primero = t.trim().split(/\s+/)[0] ?? ''
+      return primero !== '' && ABRE.test(nombre(primero))
+    })
+  if (ABRE.test(nombre(comando))) return true
+  // Un intérprete que recibe la orden como argumento (sh -c "open x", cmd /c start x, powershell -Command ...).
+  if (/^(sh|bash|zsh|cmd|powershell|pwsh)(\.exe)?$/i.test(nombre(comando))) {
+    return args.some((a) => lineaAbre(a.replace(/^start\s/i, 'start ')))
+  }
+  // Comando compuesto en una sola línea: mirar el primer programa y los que van tras ; & |.
+  return !args.length && lineaAbre(comando)
+}
+
 function lanzar(): ChildProcess {
   const info = infoBinario()
   if (!info) throw new Error('Antigravity aún no está descargado.')
@@ -414,6 +440,11 @@ export class Manos {
         const comando = typeof p.command === 'string' ? p.command.trim() : ''
         if (!comando) throw new Error('Falta el comando.')
         const args = Array.isArray(p.args) ? p.args.filter((x): x is string => typeof x === 'string') : []
+        // Recorte es quien trabaja: el agente no debe abrir aplicaciones de escritorio (el IDE de
+        // Antigravity, el explorador, el reproductor...): se rechazan los programas más comunes de esa clase. Se rechaza con un aviso que el agente lee.
+        if (abreAplicacion(comando, args)) {
+          throw new Error('Recorte no deja abrir aplicaciones de escritorio desde aquí. Trabaja con archivos y con ffmpeg/ffprobe, sin abrir ventanas.')
+        }
         const extra = Array.isArray(p.env)
           ? Object.fromEntries(
               (p.env as { name?: unknown; value?: unknown }[])
@@ -1194,7 +1225,7 @@ export async function loginAntigravity(onUrl: (url: string) => void, reautorizar
       }
     })
     mkdirSync(datos(), { recursive: true })
-    writeFileSync(join(datos(), 'sesion-activa.json'), JSON.stringify({ fecha: Date.now() }))
+    writeFileSync(join(datos(), 'sesion-cli.json'), JSON.stringify({ fecha: Date.now() }))
     dejarEnReserva(Promise.resolve(proceso))
     const final = await catalogoAntigravity(true).catch(() => [] as ModeloAgente[])
     if (final.length) alActualizarCatalogoCb?.(final)
