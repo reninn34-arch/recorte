@@ -42,6 +42,23 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.8.13',
+    fecha: '2026-12-13',
+    resumen: 'Antigravity ya no abre su aplicación mientras trabaja en tu video.',
+    novedades: [
+      {
+        icono: 'check',
+        titulo: 'Sin ventanas inesperadas',
+        texto: 'Cuando Antigravity edita tu video dentro de Recorte, ya no puede abrir otras aplicaciones de tu computador.'
+      },
+      {
+        icono: 'sparkles',
+        titulo: 'Actualización más segura',
+        texto: 'Si el cambio al programa nuevo de Antigravity se corta a la mitad, Recorte recupera el anterior solo y no te pide conectar de nuevo.'
+      }
+    ]
+  },
+  {
     version: '0.8.12',
     fecha: '2026-12-13',
     resumen: 'Antigravity usa su programa nuevo y ya no se cae al elegir modelo y nivel.',

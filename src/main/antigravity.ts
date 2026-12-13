@@ -107,7 +107,7 @@ function candidatosToken(): string[] {
     ...delLegado,
     join(d, 'antigravity-cli', 'acp_token.json'),
     join(d, 'oauth_creds.json'),
-    join(d, 'sesion-activa.json')
+    join(d, 'sesion-cli.json')
   ]
 }
 
@@ -161,6 +161,14 @@ function infoBinario(): InfoBinario | null {
   if (mock) return { exe: process.execPath, args: [mock], version: 'mock', legado: false }
 
   const dir = carpeta()
+  // Si una actualización se cortó entre los dos renombrados, la copia anterior sigue siendo la buena.
+  if (!existsSync(dir) && existsSync(`${dir}-viejo`)) {
+    try {
+      renameSync(`${dir}-viejo`, dir)
+    } catch {
+      // Sin permiso para renombrar ahora: se reintenta en la próxima lectura.
+    }
+  }
   const metaRuta = rutaMetaBin()
   if (existsSync(metaRuta)) {
     try {
@@ -1214,7 +1222,7 @@ export async function loginAntigravity(onUrl: (url: string) => void, reautorizar
       }
     })
     mkdirSync(datos(), { recursive: true })
-    writeFileSync(join(datos(), 'sesion-activa.json'), JSON.stringify({ fecha: Date.now() }))
+    writeFileSync(join(datos(), 'sesion-cli.json'), JSON.stringify({ fecha: Date.now() }))
     dejarEnReserva(Promise.resolve(proceso))
     const final = await catalogoAntigravity(true).catch(() => [] as ModeloAgente[])
     if (final.length) alActualizarCatalogoCb?.(final)
