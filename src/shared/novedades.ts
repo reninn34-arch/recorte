@@ -42,6 +42,34 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.8.14',
+    fecha: '2026-12-13',
+    resumen: 'Antigravity sigue conectado al actualizar, con su modelo y su uso a la vista.',
+    portada: {
+      etiqueta: 'Nuevo en Recorte',
+      titulo: 'Prueba el Modo equipo, y edita tus imágenes con Nano Banana 3',
+      texto: 'El Modo equipo, en Beta, pone a un director, especialistas y un revisor a armar tu video de principio a fin. Y con Nano Banana 3 editas, recortas, separas en capas y sacas planos de cámara de tus imágenes.',
+      estilos: [],
+      piezas: [
+        { icono: 'users', texto: 'Director' },
+        { icono: 'film', texto: 'Escenas' },
+        { icono: 'type', texto: 'Textos' },
+        { icono: 'music', texto: 'Sonido' },
+        { icono: 'sparkles', texto: 'Nano Banana 3' },
+        { icono: 'check', texto: 'Revisor' }
+      ],
+      boton: 'Ir a Ajustes y activarlo',
+      destino: 'agentes'
+    },
+    novedades: [
+      {
+        icono: 'check',
+        titulo: 'Antigravity sigue conectado',
+        texto: 'Al actualizar ya no se desconecta: el botón del modelo y el uso siguen donde estaban. Si Google te pide entrar otra vez, es una sola vez.'
+      }
+    ]
+  },
+  {
     version: '0.8.13',
     fecha: '2026-12-13',
     resumen: 'Antigravity ya no abre su aplicación mientras trabaja en tu video.',

@@ -3,7 +3,7 @@
 // conservación de MCP al caer la reserva, continuidad de sesión, login OAuth, errores traducidos y cierre limpio.
 // npm run prueba:antigravity-acp
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -359,6 +359,29 @@ try {
   const cat = await catalogoAgente('antigravity')
   assert.equal(cat.length, 2)
   console.log('9. Desconectar + reautorizar y sincronización de catálogo ✓')
+
+  // 10. Al actualizar, la sesión de antes sigue contando y nada entra por su cuenta con ella
+  {
+    const { calentarAntigravity, limpiarCredencialesAntigravity } = await import('../src/main/antigravity.ts')
+    // Que termine lo que dejó andando la parte 9 antes de borrar la sesión.
+    await new Promise((r) => setTimeout(r, 3000))
+    limpiarCredencialesAntigravity()
+    await new Promise((r) => setTimeout(r, 200))
+    assert.equal(conectadoAntigravity(), false)
+    const vieja = join(userData, 'antigravity', 'antigravity-acp')
+    mkdirSync(vieja, { recursive: true })
+    writeFileSync(join(vieja, 'acp_token.json'), '{"token":"de-antes"}')
+    assert.equal(conectadoAntigravity(), true, 'la sesión anterior sigue contando')
+    const antes = leerRegistro().filter((x) => x.method === 'authenticate').length
+    calentarAntigravity()
+    await catalogoAntigravity(true)
+    await new Promise((r) => setTimeout(r, 500))
+    assert.equal(leerRegistro().filter((x) => x.method === 'authenticate').length, antes, 'no entra sin que se pida algo')
+    // En cuanto el usuario pide algo y entra, ya queda probada.
+    await preguntarAntigravity('hola', 10_000)
+    assert.equal(existsSync(join(userData, 'antigravity', 'sesion-cli.json')), true)
+    console.log('10. La sesión de antes sigue contando y solo entra cuando se le pide algo ✓')
+  }
 
   cerrarAntigravity()
   await new Promise((r) => setTimeout(r, 200))

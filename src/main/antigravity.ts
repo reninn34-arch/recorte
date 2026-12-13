@@ -97,18 +97,22 @@ const datos = () => join(app.getPath('userData'), 'antigravity')
 const rutaMetaBin = () => join(carpeta(), 'recorte-bin.json')
 const rutaCatalogo = () => join(datos(), 'recorte-modelos.json')
 
-function candidatosToken(): string[] {
+/** Lo que escribe el CLI nuevo (o Recorte tras entrar con él): prueba de que no va a pedir iniciar sesión. */
+function candidatosCli(): string[] {
   const d = datos()
-  // El token y el marcador del servidor anterior (1.4.1) no sirven para el CLI nuevo: solo cuenta mientras ese sea el programa instalado.
-  const delLegado = infoBinario()?.legado ? [join(d, 'antigravity-acp', 'acp_token.json'), join(d, 'sesion-activa.json')] : []
   return [
     join(d, 'antigravity-cli', 'antigravity-oauth-token'),
     join(d, 'antigravity-oauth-token'),
-    ...delLegado,
     join(d, 'antigravity-cli', 'acp_token.json'),
     join(d, 'oauth_creds.json'),
     join(d, 'sesion-cli.json')
   ]
+}
+
+// La sesión de antes de actualizar sigue contando: actualizar el programa no desconecta a nadie.
+function candidatosToken(): string[] {
+  const d = datos()
+  return [...candidatosCli(), join(d, 'antigravity-acp', 'acp_token.json'), join(d, 'sesion-activa.json')]
 }
 
 function tokenValido(ruta: string): number {
@@ -134,6 +138,18 @@ export function rutaTokenAntigravity(): string {
 }
 
 export const conectadoAntigravity = () => candidatosToken().some((r) => tokenValido(r) > 0)
+
+/** El programa instalado ya entró con esta cuenta (o es el anterior, que la tiene). */
+const sesionProbada = () => (infoBinario()?.legado ? candidatosToken() : candidatosCli()).some((r) => tokenValido(r) > 0)
+
+/**
+ * Para lo que Recorte hace por su cuenta (calentar, leer el uso, pedir los modelos): solo con una sesión probada,
+ * así nunca se abre la página de Google sin que el usuario haya pedido algo.
+ */
+export async function sesionProbadaAntigravity(): Promise<boolean> {
+  await migrarSiLegado()
+  return sesionProbada()
+}
 
 /** Borra solo las credenciales guardadas dentro del perfil privado de Recorte (nunca `~/.gemini`). */
 export function limpiarCredencialesAntigravity(): void {
@@ -304,12 +320,6 @@ export async function instalarAntigravity(): Promise<void> {
     throw e
   }
   rmSync(viejo, { recursive: true, force: true })
-  catalogo = null
-  try {
-    rmSync(rutaCatalogo(), { force: true })
-  } catch {
-    // Si no existía caché de modelos, no pasa nada.
-  }
 }
 
 let migrando: Promise<void> | null = null
@@ -699,6 +709,9 @@ async function arrancarProceso(alTexto?: (linea: string) => void): Promise<Proce
     )
     // Con el token guardado esto vuelve al instante; sin él, abre el navegador y espera.
     await rpc.pedir('authenticate', { methodId: 'oauth-personal' }, 10 * 60_000)
+    // Entró con el programa nuevo: desde ahora también vale para lo que se hace sin preguntar.
+    const marca = join(datos(), 'sesion-cli.json')
+    if (!infoBinario()?.legado && !existsSync(marca)) writeFileSync(marca, JSON.stringify({ fecha: Date.now() }))
     return {
       hijo,
       rpc,
@@ -731,7 +744,11 @@ function dejarEnReserva(p: Promise<ProcesoAcp | null>) {
 /** Arranca Antigravity por adelantado (si no hay uno esperando), para que el próximo turno no espere. */
 export function calentarAntigravity(): void {
   if (reserva || !exeAntigravity() || !conectadoAntigravity()) return
-  dejarEnReserva(arrancarProceso().catch(() => null))
+  dejarEnReserva(
+    sesionProbadaAntigravity()
+      .then((probada) => (probada ? arrancarProceso() : null))
+      .catch(() => null)
+  )
 }
 
 /** Cierra el Antigravity que espera en reserva (al salir de Recorte o al pasar su tiempo). */
@@ -985,7 +1002,7 @@ export async function catalogoAntigravity(forzar = false): Promise<ModeloAgente[
       // Se vuelve a preguntar.
     }
   }
-  if (!exeAntigravity() || !conectadoAntigravity()) return []
+  if (!exeAntigravity() || !(await sesionProbadaAntigravity())) return catalogo ?? []
   const sesion = await abrirSesion({ alTexto: () => {}, alAvisar: () => {} })
   try {
     const optModelo = buscarOpcion(sesion.opciones, 'model', ['model'])
@@ -1061,6 +1078,7 @@ export async function trabajarAntigravity(
     onLinea(t)
   }
   const manos = new Manos(cwd, avance)
+  if (!sesionProbada()) onLinea('Si se abre el navegador, entra con tu cuenta de Google para seguir')
   const sesion = await abrirSesion(
     {
       alTexto: () => {},
