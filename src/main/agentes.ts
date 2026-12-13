@@ -8,7 +8,15 @@ import { anadirCarpetaBinarios, pathAmpliado, resolverBinario } from './binarios
 import { guardar } from './disco'
 import { descargarHerramienta, PUEDE_BAJAR } from './herramientas'
 import { apartarConfigDanada, sanearConfigCodex } from './configcodex'
-import { conectadoAntigravity, exeAntigravity, instalarAntigravity, loginAntigravity, rutaTokenAntigravity } from './antigravity'
+import {
+  cerrarAntigravity,
+  conectadoAntigravity,
+  exeAntigravity,
+  instalarAntigravity,
+  loginAntigravity,
+  rutaTokenAntigravity,
+  versionAntigravity
+} from './antigravity'
 
 /**
  * Detección y conexión de agentes CLI (los "planes" del usuario).
@@ -128,7 +136,7 @@ export async function versionesAgentes(): Promise<Record<string, string | null>>
     AGENTES.map(
       (agente) =>
         new Promise<[string, string | null]>((resolver) => {
-          if (agente.acp) return resolver([agente.id, exeAntigravity() ? 'instalado' : null])
+          if (agente.acp) return resolver([agente.id, versionAntigravity()])
           if (!resolverBinario(agente.binario)) return resolver([agente.id, null])
           exec(`${agente.binario} --version`, { timeout: 20000, windowsHide: true, env: entorno() }, (error, stdout, stderr) => {
             const v = /\d+\.\d+(?:\.\d+)?/.exec(`${stdout} ${stderr}`)
@@ -168,6 +176,7 @@ function cambioDesde(ruta: string): number {
 /** La sesión de un agente se cayó: deja de contar como conectado hasta que vuelva a iniciarla. */
 export function marcarSesionCaida(id: EstadoAgente['id']): void {
   caidas.set(id, Date.now())
+  if (id === 'antigravity') cerrarAntigravity()
 }
 
 /**
@@ -258,7 +267,7 @@ export async function estadoAgentes(): Promise<EstadoAgente[]> {
       instalado: agente.acp ? exeAntigravity() !== null : resolverBinario(agente.binario) !== null,
       conectado: conectadoAhora(agente),
       comando: agente.comando,
-      instalar: agente.acp ? 'Se descarga de Google (~230 MB)' : `npm i -g ${agente.paquete}`
+      instalar: agente.acp ? 'Se descarga de Google' : `npm i -g ${agente.paquete}`
     }))
   )
 }
@@ -460,14 +469,26 @@ export async function conectarAgente(id: unknown): Promise<ConexionResultado> {
       if (!exeAntigravity()) {
         await instalarAntigravity()
       }
-      if (!reautorizar && conectadoAhora(agente)) return { ok: true }
-      // La autorización sigue en el navegador; el token se detecta solo al volver.
+      if (!reautorizar && conectadoAhora(agente)) {
+        enCurso.delete(agente.id)
+        return { ok: true }
+      }
+      // La autorización sigue en el navegador; esperamos un poco por si ya terminó o devolvió la URL.
       let aviso = `Se abrió tu navegador para autorizar ${agente.nombre} con tu cuenta de Google.`
-      void loginAntigravity((url) => {
-        aviso = `Se abrió tu navegador para autorizar ${agente.nombre}. Si no se abrió, pega esta dirección: ${url}`
+      let avisarUrl: ((url: string) => void) | null = null
+      const urlLista = new Promise<string>((r) => {
+        avisarUrl = r
       })
-        .catch(() => {})
-        .finally(() => enCurso.delete(agente.id))
+      const login = loginAntigravity((url) => {
+        aviso = `Se abrió tu navegador para autorizar ${agente.nombre}. Si no se abrió, pega esta dirección: ${url}`
+        avisarUrl?.(url)
+      }, reautorizar).finally(() => enCurso.delete(agente.id))
+      const res = await Promise.race([
+        login.then((r) => ({ tipo: 'fin' as const, r })),
+        urlLista.then(() => ({ tipo: 'url' as const })),
+        new Promise<{ tipo: 'espera' }>((r) => setTimeout(() => r({ tipo: 'espera' }), 2500))
+      ])
+      if (res.tipo === 'fin') return res.r
       return { ok: false, pendiente: true, aviso }
     } catch (e) {
       enCurso.delete(agente.id)

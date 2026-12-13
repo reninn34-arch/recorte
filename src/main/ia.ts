@@ -183,7 +183,12 @@ export async function preguntarAgente(
   // Marca interna: Antigravity no es un CLI de texto; se habla ACP con su servidor.
   if (orden.startsWith('antigravity:acp')) {
     const [{ preguntarAntigravity }, { opcionesAntigravity }] = await Promise.all([import('./antigravity'), import('./modelos')])
-    return preguntarAntigravity(prompt, timeoutMs, senal, opcionesAntigravity(orden))
+    try {
+      return await preguntarAntigravity(prompt, timeoutMs, senal, opcionesAntigravity(orden))
+    } catch (e) {
+      if (esParado(e)) throw e
+      throw new Error(falloDeAgente(orden, e instanceof Error ? e.message : String(e)))
+    }
   }
 
   let archivoPrompt: string | null = null

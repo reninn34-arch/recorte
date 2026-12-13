@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { app } from 'electron'
 import { ID_SEGURO, type AgenteId, type ModeloAgente } from '../shared/creacion'
+import { alActualizarCatalogoAntigravity } from './antigravity'
 import { pathAmpliado, resolverBinario } from './binarios'
 import { matarArbol } from './ia'
 
@@ -348,6 +349,14 @@ let alCambiar: ((id: AgenteId, modelos: ModeloAgente[]) => void) | null = null
 export function alCambiarCatalogo(cb: (id: AgenteId, modelos: ModeloAgente[]) => void): void {
   alCambiar = cb
 }
+
+alActualizarCatalogoAntigravity((modelos) => {
+  if (!modelos.length) return
+  const todo = leer()
+  todo.antigravity = { fecha: Date.now(), modelos }
+  guardarCache()
+  anotar('antigravity', modelos)
+})
 function anotar(id: AgenteId, modelos: ModeloAgente[]): ModeloAgente[] {
   if (!modelos.length) return modelos
   const huella = JSON.stringify(modelos)

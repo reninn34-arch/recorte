@@ -42,6 +42,28 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.8.12',
+    fecha: '2026-12-13',
+    resumen: 'Antigravity usa su programa nuevo y ya no se cae al elegir modelo y nivel.',
+    novedades: [
+      {
+        icono: 'sparkles',
+        titulo: 'Antigravity con su programa nuevo',
+        texto: 'Recorte descarga el programa oficial más reciente de Google, verificado, y actualiza solo el que tenías. Si el cambio falla, el anterior sigue funcionando.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Modelos y niveles que sí funcionan',
+        texto: 'Cada modelo muestra sus propios niveles de pensamiento, también los nombres con espacios y paréntesis, y elegir uno ya no rompe el chat.'
+      },
+      {
+        icono: 'film',
+        titulo: 'Conversaciones que continúan',
+        texto: 'El chat con Antigravity sigue donde iba en vez de empezar de cero, y los errores de la cuenta se explican en claro.'
+      }
+    ]
+  },
+  {
     version: '0.8.11',
     fecha: '2026-12-12',
     resumen: 'Recorte gasta mucho menos al abrir, y exporta los videos del celular en una fracción del tiempo.',

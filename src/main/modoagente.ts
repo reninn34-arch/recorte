@@ -410,12 +410,13 @@ export interface TurnoModoAgente {
  * (ms), si lo dijo. Lo que ya hizo sigue en su carpeta y su conversación sigue viva.
  */
 export class LimiteUso extends Error {
-  constructor(
-    readonly reanudar: number | undefined,
-    readonly detalle: string
-  ) {
+  readonly reanudar: number | undefined
+  readonly detalle: string
+  constructor(reanudar: number | undefined, detalle: string) {
     super('Tu agente se quedó sin uso de su plan.')
     this.name = 'LimiteUso'
+    this.reanudar = reanudar
+    this.detalle = detalle
   }
 }
 
@@ -597,18 +598,45 @@ async function turnoConSesion(
   let turno: TurnoModoAgente
   if (cmd.orden.startsWith('antigravity:acp')) {
     const [{ trabajarAntigravity }, { opcionesAntigravity }] = await Promise.all([import('./antigravity'), import('./modelos')])
-    const t0 = Date.now()
-    const medirAntigravity = (ok: boolean) => {
-      if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: 'antigravity', ms: Date.now() - t0, ok })
+    const opc = opcionesAntigravity(cmd.orden)
+    const retomar = sesion?.agente === 'antigravity' ? sesion.id : undefined
+    const lanzar = async (conSesion?: string) => {
+      const t0 = Date.now()
+      let idSesion: string | undefined
+      const medirAntigravity = (ok: boolean) => {
+        if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: 'antigravity', ms: Date.now() - t0, ok })
+      }
+      const respuesta = await trabajarAntigravity(
+        conSesion ? prompt : promptCompleto,
+        cwd,
+        onLinea,
+        senal,
+        timeoutMs,
+        imagenes,
+        { ...opc, ...(conSesion ? { sesion: conSesion } : {}), alSesion: (id) => { idSesion = id } },
+        entregaLista
+      ).catch((e: unknown) => {
+        medirAntigravity(false)
+        if (e instanceof Parado || e instanceof SesionPerdida) throw e
+        throw new Error(falloDeAgente(cmd.orden, e instanceof Error ? e.message : String(e)))
+      })
+      medirAntigravity(true)
+      return { respuesta, idSesion, t0 }
     }
-    const respuesta = await trabajarAntigravity(promptCompleto, cwd, onLinea, senal, timeoutMs, imagenes, opcionesAntigravity(cmd.orden), entregaLista).catch((e: unknown) => {
-      medirAntigravity(false)
-      if (e instanceof Parado) throw e
-      throw new Error(falloDeAgente(cmd.orden, e instanceof Error ? e.message : String(e)))
-    })
-    medirAntigravity(true)
-    apuntarTurno('antigravity', Date.now(), t0)
-    turno = { respuesta }
+    let r
+    try {
+      r = await lanzar(retomar)
+    } catch (e) {
+      if (!(e instanceof SesionPerdida)) throw e
+      onLinea('La conversación anterior del agente ya no está: empiezo una nueva con todo el contexto')
+      r = await lanzar(undefined)
+    }
+    apuntarTurno('antigravity', Date.now(), r.t0)
+    const id = r.idSesion ?? retomar
+    turno = {
+      respuesta: r.respuesta,
+      ...(id ? { sesion: { agente: 'antigravity', id } } : {})
+    }
   } else {
     const retomar = cmd.conSesion && sesion?.agente === cmd.agente ? sesion.id : undefined
     const lanzar = async (conSesion?: string) => {
