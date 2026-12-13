@@ -610,6 +610,9 @@ export function Editor({
         nuevos.length ? `${nuevos.length} ${nuevos.length === 1 ? 'archivo' : 'archivos'} a la biblioteca` : '',
         r.audios.length ? `${r.audios.length} ${r.audios.length === 1 ? 'audio' : 'audios'} a ${carril?.classList.contains('musica') ? 'la música' : 'los sonidos'}` : ''
       ].filter(Boolean)
+      // El video con su propio sonido (un clip generado con IA trae el suyo) suena junto a la música: se avisa.
+      const suenan = tl.musica && tl.clips.some((c) => !c.mudo && (c.fuente === 'principal' ? true : proyecto.medios?.find((m) => m.id === c.fuente)?.conAudio))
+      if (suenan && carril?.classList.contains('musica')) partes.push('ojo: los clips del video traen su propio sonido y suenan junto a la música (clic derecho en el clip › Silenciar)')
       onAviso(`${partes.length ? `Listo: ${partes.join(' y ')}.` : 'No pude agregar esos archivos.'}${r.fallos.length ? ` No pude leer: ${r.fallos.join(', ')}.` : ''}`)
     } catch (error) {
       onAviso(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error))
