@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { COSTO_CLIP, type Creacion, type MedioGenerado } from '../../../shared/creacion'
 import { ESTILOS_IMAGEN } from '../../../shared/editarimagen'
 import { modeloImagenPrecision } from '../../../shared/flow'
@@ -13,8 +13,8 @@ import { mediaUrl } from '../media'
 interface Grupo {
   raiz: MedioGenerado
   versiones: MedioGenerado[]
-  /** Los clips que salieron de esta imagen (el primero es el original; los demás, sus versiones). */
-  clips: MedioGenerado[]
+  /** Los clips que salieron de esta imagen: cada familia es un clip original (el primero) y sus versiones. */
+  familias: MedioGenerado[][]
 }
 
 const quitarTrabajo = (r: string) => r.replace(/^trabajo\//, '')
@@ -29,8 +29,8 @@ export function agruparMedios(lista: MedioGenerado[]): Grupo[] {
     const versiones = [raiz, ...imagenes.filter((m) => m !== raiz && m.versionDe === raiz.archivo)]
     const archivos = new Set(versiones.map((v) => v.archivo))
     const origen = clips.filter((k) => !k.versionDe && k.referencias.some((r) => archivos.has(r)))
-    const delClip = origen.flatMap((o) => [o, ...clips.filter((k) => k.versionDe === o.archivo)])
-    return { raiz, versiones, clips: delClip }
+    const familias = origen.map((o) => [o, ...clips.filter((k) => k.versionDe === o.archivo)])
+    return { raiz, versiones, familias }
   })
 }
 
@@ -45,17 +45,23 @@ export function PanelImagenesIA({
   onUsar: (texto: string) => Promise<unknown>
 }) {
   const c = creacion
+  const idActual = useRef(c.id)
+  idActual.current = c.id
   const [lista, setLista] = useState<MedioGenerado[]>([])
   const [abierto, setAbierto] = useState(false)
   const [raizId, setRaizId] = useState<string | null>(null)
   const [version, setVersion] = useState<Record<string, string>>({})
+  // Qué clip original de la imagen se ve, se rehace y se manda (una imagen puede tener varios).
+  const [familiaDe, setFamiliaDe] = useState<Record<string, number>>({})
   const [cambio, setCambio] = useState('')
   const [trabajando, setTrabajando] = useState<'imagen' | 'clip' | null>(null)
   const [error, setError] = useState('')
 
   const cargar = useCallback(async () => {
     try {
-      setLista(await window.recorte.creacionMediosIA(c.id))
+      const l = await window.recorte.creacionMediosIA(c.id)
+      // Una lectura vieja que llega tarde no pisa la de otra creación.
+      if (idActual.current === c.id) setLista(l)
     } catch {
       /* sin registro: no hay nada que mostrar */
     }
@@ -69,7 +75,8 @@ export function PanelImagenesIA({
   if (!grupos.length) return null
   const grupo = grupos.find((g) => g.raiz.id === raizId) ?? null
   const elegida = grupo ? (grupo.versiones.find((v) => v.archivo === version[grupo.raiz.archivo]) ?? grupo.versiones.at(-1)!) : null
-  const clipActual = grupo?.clips.at(-1)
+  const familia = grupo ? (grupo.familias[Math.min(familiaDe[grupo.raiz.archivo] ?? 0, grupo.familias.length - 1)] ?? null) : null
+  const clipActual = familia?.at(-1)
   // El clip usa la imagen que tenía al hacerse: si la elegida es otra, su clip está desfasado.
   const clipDesfasado = Boolean(grupo && elegida && clipActual && !clipActual.referencias.includes(elegida.archivo))
   const url = (r: string) => mediaUrl(`c-${c.id}`, r)
@@ -103,11 +110,15 @@ export function PanelImagenesIA({
     setTrabajando('clip')
     setError('')
     try {
-      const origen = grupo.clips[0]
+      const origen = familia![0]
+      // Las demás referencias del clip se conservan, en su orden: solo la de esta imagen pasa a la elegida.
+      const enGrupo = new Set(grupo.versiones.map((v) => v.archivo))
+      let puesta = false
+      const referencias = origen.referencias.flatMap((r) => (enGrupo.has(r) ? (puesta ? [] : ((puesta = true), [elegida.archivo])) : [r]))
       await window.recorte.creacionRehacerMedio(c.id, {
         tipo: 'clip',
         prompt: origen.prompt,
-        referencias: [elegida.archivo],
+        referencias: puesta ? referencias : [...referencias, elegida.archivo],
         versionDe: origen.archivo
       })
       await cargar()
@@ -122,7 +133,8 @@ export function PanelImagenesIA({
     if (!grupo || !elegida || !libre) return
     const cambios: string[] = []
     if (elegida.archivo !== grupo.raiz.archivo) cambios.push(`la imagen ${quitarTrabajo(grupo.raiz.archivo)} ahora es ${quitarTrabajo(elegida.archivo)}`)
-    if (clipActual && grupo.clips.length > 1) cambios.push(`su clip ${quitarTrabajo(grupo.clips[0].archivo)} ahora es ${quitarTrabajo(clipActual.archivo)}`)
+    // Solo el clip hecho con la imagen elegida: uno hecho con otra versión no va con esta.
+    if (familia && clipActual && familia.length > 1 && clipActual.referencias.includes(elegida.archivo)) cambios.push(`su clip ${quitarTrabajo(familia[0].archivo)} ahora es ${quitarTrabajo(clipActual.archivo)}`)
     if (!cambios.length) return
     const hay = Boolean(c.agente?.resultado)
     await onUsar(
@@ -130,7 +142,7 @@ export function PanelImagenesIA({
     )
   }
 
-  const hayCambio = Boolean(grupo && elegida && (elegida.archivo !== grupo.raiz.archivo || (clipActual && grupo.clips.length > 1)))
+  const hayCambio = Boolean(grupo && elegida && (elegida.archivo !== grupo.raiz.archivo || (familia && clipActual && familia.length > 1 && clipActual.referencias.includes(elegida.archivo))))
 
   return (
     <details className="cr-imgs" open={abierto} onToggle={(e) => setAbierto((e.currentTarget as HTMLDetailsElement).open)}>
@@ -143,7 +155,7 @@ export function PanelImagenesIA({
           return (
             <button key={g.raiz.id} className={g.raiz.id === raizId ? 'is-on' : ''} onClick={() => setRaizId(g.raiz.id === raizId ? null : g.raiz.id)} title={g.raiz.prompt}>
               <img src={url(v.archivo)} alt="" loading="lazy" />
-              {g.clips.length > 0 && <span className="cr-imgs-marca">clip</span>}
+              {g.familias.length > 0 && <span className="cr-imgs-marca">clip</span>}
               {g.versiones.length > 1 && <span className="cr-imgs-marca v">v{g.versiones.length}</span>}
             </button>
           )
@@ -155,6 +167,15 @@ export function PanelImagenesIA({
             <img src={url(elegida.archivo)} alt="" />
             {clipActual && <video src={url(clipActual.archivo)} controls muted playsInline preload="metadata" />}
           </div>
+          {grupo.familias.length > 1 && (
+            <div className="cr-imgs-estilos">
+              {grupo.familias.map((f, i) => (
+                <button key={f[0].id} className={`chip${f === familia ? ' is-on' : ''}`} onClick={() => setFamiliaDe((x) => ({ ...x, [grupo.raiz.archivo]: i }))}>
+                  Clip {i + 1}
+                </button>
+              ))}
+            </div>
+          )}
           {grupo.versiones.length > 1 && (
             <div className="cr-imgs-versiones">
               {grupo.versiones.map((v, i) => (

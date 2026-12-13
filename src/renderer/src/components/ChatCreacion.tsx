@@ -476,7 +476,7 @@ export function ChatCreacion({
           )
         })}
 
-        <PanelImagenesIA creacion={c} ocupado={ocupado} onUsar={(t) => onPedir(t)} />
+        <PanelImagenesIA key={c.id} creacion={c} ocupado={ocupado} onUsar={(t) => onPedir(t)} />
 
         {entrega}
 

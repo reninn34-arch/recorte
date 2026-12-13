@@ -3904,3 +3904,4 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .cr-imgs-acciones { display: flex; flex-wrap: wrap; gap: 6px; }
 .cr-imgs-nota { margin: 0; font-size: 11px; color: var(--text-dim); }
 .cr-imgs-error { margin: 0; font-size: 12px; color: #ff7a7a; }
+.cr-imgs-estilos .chip.is-on { border-color: var(--accent, #c9f26a); color: var(--text); }
