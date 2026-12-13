@@ -44,7 +44,7 @@ export const NOVEDADES: VersionNovedades[] = [
   {
     version: '0.8.14',
     fecha: '2026-12-13',
-    resumen: 'Si Antigravity pide iniciar sesión otra vez, la caja lo muestra en vez de esconder el agente y el uso.',
+    resumen: 'Antigravity sigue conectado al actualizar, con su modelo y su uso a la vista.',
     portada: {
       etiqueta: 'Nuevo en Recorte',
       titulo: 'Prueba el Modo equipo, y edita tus imágenes con Nano Banana 3',
@@ -62,6 +62,11 @@ export const NOVEDADES: VersionNovedades[] = [
       destino: 'agentes'
     },
     novedades: [
+      {
+        icono: 'check',
+        titulo: 'Antigravity sigue conectado',
+        texto: 'Al actualizar ya no se desconecta: el botón del modelo y el uso siguen donde estaban. Si Google te pide entrar otra vez, es una sola vez.'
+      },
       {
         icono: 'check',
         titulo: 'El agente y el uso siempre a la vista',
