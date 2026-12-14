@@ -141,10 +141,10 @@ export function Recorrido({ agentes, onCerrar }: { agentes: Agentes; onCerrar: (
                       </span>
                       <span className="rec-herr-texto">
                         <strong>{h.nombre}</strong>
-                        <small>{enCurso && p ? p.texto : h.estado === 'ok' ? (h.version ? `Listo · ${h.version}` : 'Listo') : (h.detalle ?? h.descripcion)}</small>
+                        <small>{enCurso && p ? `${p.texto} · ${Math.round(p.pct * 100)} %` : h.estado === 'ok' ? (h.version ? `Listo · ${h.version}` : 'Listo') : (h.detalle ?? h.descripcion)}</small>
                         {enCurso && p && (
-                          <span className="rec-barra" role="progressbar" aria-valuenow={Math.round(p.pct)} aria-valuemin={0} aria-valuemax={100}>
-                            <span style={{ width: `${Math.max(3, Math.min(100, p.pct))}%` }} />
+                          <span className="rec-barra" role="progressbar" aria-valuenow={Math.round(p.pct * 100)} aria-valuemin={0} aria-valuemax={100}>
+                            <span style={{ width: `${Math.max(3, Math.min(100, p.pct * 100))}%` }} />
                           </span>
                         )}
                       </span>
