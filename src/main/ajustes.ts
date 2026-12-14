@@ -162,7 +162,7 @@ export class Ajustes {
   async estadoVoz(): Promise<{ tieneClave: boolean; vozGemini?: string; delAgente?: boolean }> {
     const datos = await this.leer()
     const delAgente =
-      !datos.claveVoz && datos.proveedor === 'api' && descifrar(datos.clave, datos.claveCifrada) !== null && (datos.baseUrl ?? '').includes('generativelanguage')
+      descifrar(datos.claveVoz, datos.claveVozCifrada) === null && datos.proveedor === 'api' && descifrar(datos.clave, datos.claveCifrada) !== null && (datos.baseUrl ?? '').includes('generativelanguage')
     return { tieneClave: descifrar(datos.claveVoz, datos.claveVozCifrada) !== null || delAgente, vozGemini: datos.vozGemini, ...(delAgente ? { delAgente: true } : {}) }
   }
 

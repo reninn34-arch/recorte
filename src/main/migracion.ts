@@ -20,6 +20,15 @@ const esEnlace = (ruta: string): boolean => {
   }
 }
 
+/** Borrar la marca nunca debe impedir el arranque: si no se puede, queda pendiente y se reintenta. */
+const quitarMarca = (marca: string): void => {
+  try {
+    rmSync(marca, { force: true })
+  } catch {
+    /* queda pendiente para el próximo arranque */
+  }
+}
+
 const existe = (ruta: string): boolean => {
   try {
     lstatSync(ruta)
@@ -58,13 +67,13 @@ export function migrarCarpeta(vieja: string, nueva: string): ResultadoMigracion 
   if (existsSync(marca)) {
     if (existsSync(nueva) && !existe(vieja)) {
       if (!enlazar(vieja, nueva)) return 'fallo'
-      rmSync(marca, { force: true })
+      quitarMarca(marca)
       return 'hecha'
     }
     if (!existsSync(nueva) && existsSync(vieja)) {
-      rmSync(marca, { force: true }) // el renombrado no llegó a hacerse: se parte de cero
+      quitarMarca(marca) // el renombrado no llegó a hacerse: se parte de cero
     } else {
-      rmSync(marca, { force: true })
+      quitarMarca(marca)
       return 'nada'
     }
   }
@@ -77,16 +86,16 @@ export function migrarCarpeta(vieja: string, nueva: string): ResultadoMigracion 
   try {
     renameSync(vieja, nueva)
   } catch {
-    rmSync(marca, { force: true })
+    quitarMarca(marca)
     return 'fallo' // en uso o sin permiso: queda como estaba
   }
   if (enlazar(vieja, nueva)) {
-    rmSync(marca, { force: true })
+    quitarMarca(marca)
     return 'hecha'
   }
   try {
     renameSync(nueva, vieja)
-    rmSync(marca, { force: true })
+    quitarMarca(marca)
   } catch {
     /* si tampoco vuelve, la marca sigue: el próximo arranque completa el enlace */
   }

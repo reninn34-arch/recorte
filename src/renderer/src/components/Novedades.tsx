@@ -36,6 +36,9 @@ const COLLAGE: { clase: string; src: string }[] = [
  * Una versión con portada se presenta en grande: los videos de los estilos en un mosaico, sus novedades en tarjetas
  * y un botón para ir a probarlo.
  */
+/** Referencia estable: lleva el foco al diálogo solo cuando aparece. */
+const enfocar = (el: HTMLElement | null): void => el?.focus({ preventScroll: true })
+
 export function Novedades({ forzar, onCerrar, onEstilos, onAgentes }: { forzar?: boolean; onCerrar?: () => void; onEstilos?: () => void; onAgentes?: () => void }) {
   const [lista, setLista] = useState<VersionNovedades[]>([])
   const [actual, setActual] = useState<string | null>(null)
@@ -76,7 +79,7 @@ export function Novedades({ forzar, onCerrar, onEstilos, onAgentes }: { forzar?:
     const otras = mostrar.filter((v) => compararVersion(v.version, conPortada.version) > 0)
     return (
       <div className="novedades-fondo" role="dialog" aria-modal="true" aria-labelledby="novedades-titulo" onMouseDown={(e) => e.target === e.currentTarget && cerrar()}>
-        <div className="novedades is-portada" tabIndex={-1} autoFocus onKeyDown={(e) => e.key === 'Escape' && cerrar()}>
+        <div className="novedades is-portada" tabIndex={-1} ref={enfocar} onKeyDown={(e) => e.key === 'Escape' && cerrar()}>
           <div className={`nov-mosaico ${!videos.length && portada.piezas?.length ? 'is-collage' : ''}`}>
             {videos.map((e, i) => (
               <figure key={e.id} className={`nov-cuadro ${i === 0 ? 'is-grande' : ''}`}>
