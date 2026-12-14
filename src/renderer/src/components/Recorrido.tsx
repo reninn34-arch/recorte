@@ -43,7 +43,9 @@ export function Recorrido({ agentes, onCerrar }: { agentes: Agentes; onCerrar: (
     void window.recorte.sistemaEstado().then(setSistema).catch(() => {})
   }, [])
 
-  const herramientas = sistema?.herramientas.filter((h) => h.estado !== 'opcional') ?? []
+  // En pantalla van en el mismo orden en que se instalan (HyperFrames necesita Node.js, así que va después).
+  const lugar = (id: string): number => (ORDEN.includes(id) ? ORDEN.indexOf(id) : ORDEN.length)
+  const herramientas = (sistema?.herramientas.filter((h) => h.estado !== 'opcional') ?? []).slice().sort((x, y) => lugar(x.id) - lugar(y.id))
   const faltan = herramientas.filter((h) => h.estado === 'falta')
   const hayQueInstalar = faltan.some((h) => h.instalable || h.descargable)
   const herramientasListas = sistema !== null && faltan.length === 0
