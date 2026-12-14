@@ -15,6 +15,7 @@ import { catalogoRecordado } from './catalogo'
 import { registrarMedia } from './media'
 import { iniciarUso } from './uso'
 import { prepararActualizaciones } from './actualizar'
+import { prepararAgentesEnLinea } from './agentesenlinea'
 import { registrarAgenteCreacion } from './principal/agentecreacion'
 import { registrarAgentesConectados } from './principal/agentesconectados'
 import { migrarVideos, registrarAjustesApp } from './principal/ajustesapp'
@@ -58,6 +59,7 @@ app.whenReady().then(() => {
   iniciarRecetas()
   prepararAgentes()
   prepararActualizaciones()
+  prepararAgentesEnLinea()
   iniciarEstado()
   iniciarUso(join(app.getPath('userData'), 'uso.json'))
   // Los MCP de Claude Code que se vieron al arrancarlo (los de sus plugins), para permitirlos en el modo agente.

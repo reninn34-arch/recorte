@@ -1,3 +1,4 @@
+import { leerIndicaciones } from './agentesenlinea'
 import { datosServidorArmar, datosServidorGraficos } from './servidorgraficos'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
@@ -218,6 +219,12 @@ export function reglasGenerados(c: Creacion, conKit: boolean): string {
     ].join('\n')
 }
 
+/** Lo que se cambió del agente sin sacar versión (python/indicaciones.md, ver agentesenlinea.ts). */
+function seccionIndicaciones(): string {
+  const texto = leerIndicaciones(rutaScriptPython('indicaciones.md'))
+  return texto ? `\n## Indicaciones al día (mandan sobre lo de arriba; lo que pida el usuario manda sobre todo)\n${texto}\n` : ''
+}
+
 export async function escribirManual(carpeta: string, c: Creacion, agente?: string): Promise<void> {
   const trabajo = carpetaTrabajo(carpeta)
   mkdirSync(join(trabajo, 'salida'), { recursive: true })
@@ -380,7 +387,7 @@ ${reglasGenerados(c, conKit)}
   en PowerShell no uses Set-Content ni Out-File (agregan BOM o pierden las tildes); escríbelos con Python o con
   \`[IO.File]::WriteAllText(ruta, texto, (New-Object Text.UTF8Encoding $false))\`.
 - Textos en pantalla solo si el pedido los pide o el tipo de video claramente los necesita.
-`
+${seccionIndicaciones()}`
   writeFileSync(join(trabajo, 'AGENTS.md'), manual, 'utf8')
   writeFileSync(join(trabajo, 'CLAUDE.md'), manual, 'utf8')
 }

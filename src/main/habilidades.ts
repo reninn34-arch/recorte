@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
+import { carpetaEnLinea } from './agentesenlinea'
 import { guardar } from './disco'
 import { fichasEstilos, habilidadDeEstilo } from './estiloscatalogo'
 import { rutaScriptPython } from './transcribir'
@@ -78,6 +79,13 @@ function leerHabilidad(carpeta: string, id: string, origen: Habilidad['origen'])
   }
 }
 
+/** Una habilidad puede pedir en su cabecera `desde: x.y.z`: en apps más viejas no se usa. */
+function sirveAqui(carpeta: string): boolean {
+  const archivo = archivoHabilidad(carpeta)
+  const desde = archivo && /^desde:\s*(\d+(\.\d+)*)\s*$/m.exec(readFileSync(archivo, 'utf8').split(/^---\s*$/m)[1] ?? '')?.[1]
+  return !desde || app.getVersion().localeCompare(desde, undefined, { numeric: true }) >= 0
+}
+
 function enCarpeta(base: string, origen: Habilidad['origen']): Habilidad[] {
   if (!existsSync(base)) return []
   return readdirSync(base)
@@ -90,6 +98,9 @@ function enCarpeta(base: string, origen: Habilidad['origen']): Habilidad[] {
 export function listarHabilidades(): Habilidad[] {
   const porId = new Map<string, Habilidad>()
   for (const h of enCarpeta(carpetaHabilidadesRecorte(), 'recorte')) porId.set(h.id, h)
+  // Las bajadas de master (sin versión nueva) mandan sobre las que trae la app.
+  const enLinea = carpetaEnLinea()
+  if (enLinea) for (const h of enCarpeta(join(enLinea, 'habilidades'), 'recorte')) if (sirveAqui(h.carpeta)) porId.set(h.id, h)
   for (const h of enCarpeta(carpetaHabilidadesUsuario(), 'usuario')) porId.set(h.id, h)
   // Los estilos de la sección «Estilos»: el agente los usa si el usuario los nombra, y aprende de cada uno.
   for (const e of fichasEstilos()) {
