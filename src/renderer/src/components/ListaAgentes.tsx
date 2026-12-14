@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { PROVEEDORES_API, type EstadoAgente, type ProveedorApi } from '../../../shared/api'
+import { PROVEEDORES_API, type EstadoAgente, type EstadoRecetas, type ProveedorApi } from '../../../shared/api'
 import type { Agentes } from '../hooks/agentes'
 import { LogoAgente, LogoProveedor } from './Logos'
 
@@ -105,6 +105,40 @@ function CampoLlave({
       </div>
       {ayuda && <p className="ag-ayuda">{ayuda}</p>}
     </div>
+  )
+}
+
+/** Las recetas de los agentes se bajan solas (firmadas): aquí se ve cuál se usa y se puede mirar si hay una nueva. */
+function LineaRecetas() {
+  const [estado, setEstado] = useState<EstadoRecetas | null>(null)
+  const [buscando, setBuscando] = useState(false)
+  useEffect(() => {
+    void window.recorte.recetasEstado().then(setEstado).catch(() => {})
+    return window.recorte.onRecetasCambiaron(setEstado)
+  }, [])
+  if (!estado) return null
+  const buscar = async () => {
+    setBuscando(true)
+    try {
+      setEstado(await window.recorte.recetasBuscar())
+    } catch {
+      // Sin conexión: se queda lo que había.
+    } finally {
+      setBuscando(false)
+    }
+  }
+  const hora = estado.revisado ? new Date(estado.revisado).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' }) : null
+  return (
+    <p className="ag-recetas hint">
+      <span>
+        {estado.serie > 0 ? `Ajustes de los agentes: receta ${estado.serie}${estado.nota ? ` · ${estado.nota}` : ''}.` : 'Ajustes de los agentes: los que trae esta versión.'} Se ponen al día solos, sin bajar una versión nueva de Obsicut.
+        {hora ? ` Última revisión a las ${hora}.` : ''}
+        {estado.aviso ? ` ${estado.aviso}` : ''}
+      </span>{' '}
+      <button className="ag-enlace" disabled={buscando} onClick={() => void buscar()}>
+        {buscando ? 'Buscando…' : 'Buscar ahora'}
+      </button>
+    </p>
   )
 }
 
@@ -249,6 +283,7 @@ export function ListaAgentes({ agentes, compacta = false }: { agentes: Agentes; 
         )
       })}
 
+      {!compacta && <LineaRecetas />}
       {!compacta && <p className="ag-separador">Solo con su llave de API, sin instalar nada</p>}
       {PROVEEDORES_API.map((p) => {
         const info = INFO_API[p.id]

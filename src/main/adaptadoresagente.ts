@@ -1,6 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, win32 } from 'node:path'
+import type { AgenteId } from '../shared/creacion'
+import { recetaDe } from './recetas'
+import type { PermisosPorSistema } from './recetabase'
 
 /** El nombre del archivo de una ruta de Windows o de Mac (las dos barras valen, sea cual sea el equipo). */
 const basename = (ruta: string): string => win32.basename(ruta)
@@ -51,6 +54,22 @@ export function colaUtil(texto: string): string {
   for (let i = lineas.length - 1; i >= 0 && fuera.length < 600; i--) fuera = fuera ? `${lineas[i]} · ${fuera}` : lineas[i]
   return fuera.length > 600 ? `…${fuera.slice(-600)}` : fuera
 }
+
+/** Rellena las marcas de una plantilla de la receta. {cwd} y {sesion} van al final y tal cual (una carpeta con dos espacios no se toca). */
+export function llenarOrden(plantilla: string, v: { base: string; cwd?: string; sesion?: string; resto?: string; permisos?: string; permitidas?: string }): string {
+  const ya = plantilla
+    .replace(/\{base\}/g, () => v.base)
+    .replace(/\{resto\}/g, () => v.resto ?? '')
+    .replace(/\{permisos\}/g, () => v.permisos ?? '')
+    .replace(/\{permitidas\}/g, () => v.permitidas ?? '')
+    .replace(/ {2,}/g, ' ')
+    .trim()
+  return ya.replace(/\{cwd\}/g, () => v.cwd ?? '').replace(/\{sesion\}/g, () => v.sesion ?? '')
+}
+
+/** El comando base sin lo que la receta pide quitar (flags que el agente ya no admite). */
+const sinQuitados = (agente: AgenteId, base: string): string => (recetaDe(agente).orden.quitar ?? []).reduce((b, r) => b.replace(new RegExp(r, 'g'), ''), base.trim())
+const segunSistema = (p: PermisosPorSistema | undefined): string => (p ? (process.platform === 'win32' ? p.win32 : p.otro) : '')
 
 const corto = (t: string, n = 160) => t.replace(/\s+/g, ' ').trim().slice(0, n)
 
@@ -165,9 +184,11 @@ export function ordenCodexConRecorte(comando: string, url: string): string {
 const CLAUDE: Adaptador = {
   conSesion: true,
   stderrEsAvance: false,
-  orden: (base, _cwd, sesion) =>
-    // acceptEdits: escribe solo dentro de su directorio de trabajo; stream-json para ver qué hace.
-    `${base.trim()} --permission-mode acceptEdits --allowedTools "${permitidasClaude().join(' ')}" --disallowedTools "mcp__recorte" --output-format stream-json --verbose${sesion ? ` --resume ${sesion}` : ''}`,
+  orden(base, _cwd, sesion) {
+    const o = recetaDe('claude').orden
+    const plantilla = sesion && o.retomar ? o.retomar : o.nueva
+    return llenarOrden(plantilla, { base, permitidas: permitidasClaude().join(' '), sesion })
+  },
   leer(linea) {
     const ev = json(linea)
     if (!ev) return linea.trim() ? [{ t: 'linea', texto: corto(linea, 200) }] : []
@@ -206,20 +227,17 @@ const CLAUDE: Adaptador = {
 // ---------------------------------------------------------------------------
 
 export const SIN_SANDBOX_CODEX = process.platform === 'win32'
-/** Con sandbox (Mac): que pueda usar internet (buscar, sus MCP), como fuera de Obsicut. Solo escribe en su carpeta. */
-const RED_CODEX = '-c sandbox_workspace_write.network_access=true'
 
 const CODEX: Adaptador = {
   conSesion: true,
   stderrEsAvance: false,
   orden(base, cwd, sesion) {
-    const b = base.trim()
-    const permisos = SIN_SANDBOX_CODEX ? '--dangerously-bypass-approvals-and-sandbox' : null
-    if (!sesion) return `${b} --json --skip-git-repo-check ${permisos ?? `-s workspace-write ${RED_CODEX}`} -C "${cwd}" -`
-    // `resume` no lleva -s ni -C: el sandbox va por configuración y la carpeta es donde se lanza
-    // (Codex busca la sesión por carpeta). El modelo elegido (`-m`) se conserva.
+    const o = recetaDe('codex').orden
+    const b = sinQuitados('codex', base)
+    if (!sesion || !o.retomar) return llenarOrden(o.nueva, { base: b, cwd, permisos: segunSistema(o.permisos) })
+    // El modelo elegido (`-m`) se conserva: va en lo que sigue al «codex exec» del comando.
     const resto = b.replace(/^codex\s+exec\b/, '').trim()
-    return `codex exec resume ${resto ? `${resto} ` : ''}--json --skip-git-repo-check ${permisos ?? `-c sandbox_mode=workspace-write ${RED_CODEX}`} ${sesion} -`
+    return llenarOrden(o.retomar, { base: b, cwd, sesion, resto, permisos: segunSistema(o.permisosRetomar) })
   },
   leer(linea) {
     const ev = json(linea)
@@ -264,7 +282,10 @@ const CODEX: Adaptador = {
 const OPENCODE: Adaptador = {
   conSesion: true,
   stderrEsAvance: false,
-  orden: (base, cwd, sesion) => `${base.trim()} --format json --auto --dir "${cwd}"${sesion ? ` -s ${sesion}` : ''}`,
+  orden(base, cwd, sesion) {
+    const o = recetaDe('opencode').orden
+    return llenarOrden(sesion && o.retomar ? o.retomar : o.nueva, { base, cwd, sesion })
+  },
   leer(linea) {
     const ev = json(linea)
     if (!ev) return linea.trim() ? [{ t: 'linea', texto: corto(linea.replace(/\x1b\[[0-9;]*m/g, ''), 200) }] : []
@@ -303,10 +324,10 @@ const OPENCODE: Adaptador = {
 // cuando sale el proceso o cuando ya dejó su entrega y se calló.
 // ---------------------------------------------------------------------------
 
-const texto = (ajustar: (b: string, cwd: string) => string): Adaptador => ({
+const texto = (agente: AgenteId): Adaptador => ({
   conSesion: false,
   stderrEsAvance: true,
-  orden: (base, cwd) => ajustar(base.trim(), cwd),
+  orden: (base, cwd) => llenarOrden(recetaDe(agente).orden.nueva, { base: sinQuitados(agente, base), cwd }),
   leer(linea) {
     const ev = json(linea)
     // Algunos agentes imprimen JSON aunque no se les pida: el de Claude se entiende igual.
@@ -318,10 +339,10 @@ const texto = (ajustar: (b: string, cwd: string) => string): Adaptador => ({
 
 // Kimi Code 2.x ya no deja combinar `-p` con `--auto` ni con `--yolo` («Cannot combine --prompt with --auto»): con
 // `-p` trabaja solo, sin preguntar. Se quita el que traiga la orden de Ajustes (las de versiones anteriores lo llevaban).
-const KIMI = texto((b) => b.replace(/\s--(auto|yolo)\b|\s-y\b/g, ''))
+const KIMI = texto('kimi')
 // `-p` lleva valor: sin él, el siguiente flag (`-m`, `--yolo`) se toma como el prompt. El
 // pedido llega por stdin y `-p` se le suma al final (así lo documenta `gemini --help`).
 // `--skip-trust`: en una carpeta nueva, Gemini no la trata como «no confiable» (que le quita herramientas).
-const GEMINI = texto((b) => `${b.replace(/\s-p(?=\s|$)/, '')} --yolo --skip-trust -p "Sigue al pie de la letra las instrucciones de arriba."`)
+const GEMINI = texto('gemini')
 
 export const ADAPTADORES: Record<string, Adaptador> = { claude: CLAUDE, codex: CODEX, kimi: KIMI, opencode: OPENCODE, gemini: GEMINI }

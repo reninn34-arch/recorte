@@ -343,6 +343,23 @@ Pendiente: generar B-roll desde el editor (necesita varias fuentes en la timelin
 - El instalador no está firmado: Windows SmartScreen avisa la primera vez («Más información →
   Ejecutar de todas formas»). Firmarlo requiere un certificado de firma de código.
 
+## Recetas de los agentes (se actualizan sin versión nueva de la app)
+
+- Lo que cambia cuando un agente cambia por fuera (comando, flags de modelo y esfuerzo, niveles, cómo se lanza un turno
+  nuevo o retomado, archivo de sesión, nombres de las ventanas de uso, modelos de respaldo) vive en una **receta**
+  (`main/recetabase.ts` es la que trae la app; `recetas/agentes.json` es la publicada). Lo que SIGNIFICA un agente
+  (leer su salida, pantallas) sigue siendo código y sigue pidiendo versión.
+- `main/recetasred.ts` baja `recetas/agentes.json` y `recetas/agentes.json.firma` de `master` (raw.githubusercontent.com)
+  15 s después de abrir y cada 6 h, sin mandar datos de la persona. `main/recetas.ts` las comprueba: firma Ed25519 con la
+  clave pública que va dentro de la app, cada campo (sin `; & | < > $` ni marcas desconocidas, binario del mismo comando,
+  credenciales dentro de la carpeta personal, Antigravity con su marca fija), y la `serie` solo sube (`minApp` respeta la
+  versión de la app). Lo bajado se guarda en `userData/recetas` y se vuelve a comprobar en cada arranque. Si algo falla,
+  se usa la receta incluida.
+- Publicar una receta nueva: editar `recetas/agentes.json` (sube `serie`; solo hace falta lo que cambia por agente, el resto
+  sigue como venía en la app), `npm run recetas:firmar -- <clave-privada.pem>` y subir los dos archivos a `master`. La
+  clave privada NO va en el repositorio. Si hubiera que cambiar de clave, sale con una versión de la app (la pública va
+  dentro). `npm run prueba:recetas` comprueba que la publicada está firmada con la clave de la app.
+
 ## Novedades, iconos e imágenes con ChatGPT
 
 - `shared/novedades.ts`: lo nuevo de cada versión. La ventana `Novedades.tsx` se abre una vez tras

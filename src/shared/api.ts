@@ -195,6 +195,15 @@ export const PROVEEDORES_API: ProveedorApi[] = [
   }
 ]
 
+/** Qué receta de los agentes se usa: 0 es la que trae la app. */
+export interface EstadoRecetas {
+  serie: number
+  nota?: string
+  /** Cuándo se miró por última vez (ms). */
+  revisado?: number
+  aviso?: string
+}
+
 export interface ConexionResultado {
   ok: boolean
   error?: string
@@ -396,6 +405,10 @@ export interface RecorteApi {
   agentesDesactivar: () => Promise<AjustesIA>
   /** La versión instalada de cada agente (corre `--version`: tarda unos segundos). */
   agentesVersiones: () => Promise<Record<string, string | null>>
+  /** Las recetas de los agentes (comandos, flags, niveles) que se bajan solas, sin versión nueva de la app. */
+  recetasEstado: () => Promise<EstadoRecetas>
+  recetasBuscar: () => Promise<EstadoRecetas>
+  onRecetasCambiaron: (cb: (estado: EstadoRecetas) => void) => () => void
   /** Pagar con la suscripción o con una llave de API (`llave` vacía la borra). */
   agentesPago: (id: string, cambio: { pago?: 'suscripcion' | 'llave'; llave?: string }) => Promise<EstadoAgente[]>
   sistemaEstado: () => Promise<EstadoSistema>

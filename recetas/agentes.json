@@ -1,0 +1,211 @@
+{
+  "formato": 1,
+  "serie": 1,
+  "nota": "Receta inicial, igual a la que trae la app",
+  "agentes": {
+    "claude": {
+      "nombre": "Claude Code",
+      "binario": "claude",
+      "comando": "claude -p",
+      "paquete": "@anthropic-ai/claude-code",
+      "credenciales": [
+        ".claude",
+        ".credentials.json"
+      ],
+      "login": "ventana",
+      "argsLogin": [
+        "auth",
+        "login",
+        "--claudeai"
+      ],
+      "niveles": {
+        "rapido": "--model haiku",
+        "equilibrado": "--model sonnet",
+        "maximo": "--model opus"
+      },
+      "flagModelo": "--model {v}",
+      "flagEsfuerzo": "--effort {v}",
+      "orden": {
+        "nueva": "{base} --permission-mode acceptEdits --allowedTools \"{permitidas}\" --disallowedTools \"mcp__recorte\" --output-format stream-json --verbose",
+        "retomar": "{base} --permission-mode acceptEdits --allowedTools \"{permitidas}\" --disallowedTools \"mcp__recorte\" --output-format stream-json --verbose --resume {sesion}"
+      }
+    },
+    "codex": {
+      "nombre": "ChatGPT (Codex)",
+      "binario": "codex",
+      "comando": "codex exec",
+      "paquete": "@openai/codex",
+      "credenciales": [
+        ".codex",
+        "auth.json"
+      ],
+      "login": "navegador",
+      "argsLogin": [
+        "login"
+      ],
+      "niveles": {},
+      "flagModelo": "-m {v}",
+      "flagEsfuerzo": "-c model_reasoning_effort={v}",
+      "orden": {
+        "nueva": "{base} --json --skip-git-repo-check {permisos} -C \"{cwd}\" -",
+        "retomar": "codex exec resume {resto} --json --skip-git-repo-check {permisos} {sesion} -",
+        "permisos": {
+          "win32": "--dangerously-bypass-approvals-and-sandbox",
+          "otro": "-s workspace-write -c sandbox_workspace_write.network_access=true"
+        },
+        "permisosRetomar": {
+          "win32": "--dangerously-bypass-approvals-and-sandbox",
+          "otro": "-c sandbox_mode=workspace-write -c sandbox_workspace_write.network_access=true"
+        }
+      }
+    },
+    "gemini": {
+      "nombre": "Gemini CLI",
+      "binario": "gemini",
+      "comando": "gemini -p",
+      "paquete": "@google/gemini-cli",
+      "credenciales": [
+        ".gemini",
+        "oauth_creds.json"
+      ],
+      "login": "ventana",
+      "niveles": {
+        "rapido": "-m flash",
+        "maximo": "-m pro"
+      },
+      "flagModelo": "-m {v}",
+      "orden": {
+        "quitar": [
+          "\\s-p(?=\\s|$)"
+        ],
+        "nueva": "{base} --yolo --skip-trust -p \"Sigue al pie de la letra las instrucciones de arriba.\""
+      },
+      "modelosRespaldo": [
+        {
+          "id": "gemini-3.8-flash",
+          "nombre": "Gemini 3.8 Flash",
+          "esfuerzos": []
+        },
+        {
+          "id": "gemini-3.1-pro-preview",
+          "nombre": "Gemini 3.1 Pro (preview)",
+          "esfuerzos": [],
+          "anterior": false
+        },
+        {
+          "id": "gemini-3.1-flash-lite",
+          "nombre": "Gemini 3.1 Flash-Lite",
+          "esfuerzos": []
+        },
+        {
+          "id": "gemini-2.5-pro",
+          "nombre": "Gemini 2.5 Pro",
+          "esfuerzos": [],
+          "anterior": true
+        },
+        {
+          "id": "gemini-2.5-flash",
+          "nombre": "Gemini 2.5 Flash",
+          "esfuerzos": [],
+          "anterior": true
+        }
+      ]
+    },
+    "kimi": {
+      "nombre": "Kimi Code",
+      "binario": "kimi",
+      "comando": "kimi -p \"@{prompt}\"",
+      "paquete": "@moonshot-ai/kimi-code",
+      "credenciales": [
+        ".kimi-code",
+        "credentials"
+      ],
+      "login": "navegador",
+      "argsLogin": [
+        "login"
+      ],
+      "niveles": {
+        "rapido": "-m kimi-code/kimi-for-coding-highspeed",
+        "equilibrado": "-m kimi-code/kimi-for-coding",
+        "maximo": "-m kimi-code/k3.1-pro"
+      },
+      "flagModelo": "-m {v}",
+      "orden": {
+        "quitar": [
+          "\\s--(auto|yolo)\\b|\\s-y\\b"
+        ],
+        "nueva": "{base}"
+      },
+      "modelosRespaldo": [
+        {
+          "id": "kimi-code/kimi-for-coding-highspeed",
+          "nombre": "K2.7 Highspeed",
+          "esfuerzos": []
+        },
+        {
+          "id": "kimi-code/kimi-for-coding",
+          "nombre": "K2.8",
+          "esfuerzos": []
+        },
+        {
+          "id": "kimi-code/k3.1-pro",
+          "nombre": "K3.1 Pro",
+          "esfuerzos": []
+        }
+      ]
+    },
+    "opencode": {
+      "nombre": "OpenCode",
+      "binario": "opencode",
+      "comando": "opencode run",
+      "paquete": "opencode-ai",
+      "credenciales": [
+        ".local",
+        "share",
+        "opencode",
+        "auth.json"
+      ],
+      "login": "ventana",
+      "argsLogin": [
+        "auth",
+        "login"
+      ],
+      "niveles": {},
+      "flagModelo": "-m {v}",
+      "flagEsfuerzo": "--variant {v}",
+      "orden": {
+        "nueva": "{base} --format json --auto --dir \"{cwd}\"",
+        "retomar": "{base} --format json --auto --dir \"{cwd}\" -s {sesion}"
+      }
+    },
+    "antigravity": {
+      "nombre": "Antigravity · Google",
+      "binario": "agy_acp_server",
+      "comando": "antigravity:acp",
+      "paquete": "",
+      "credenciales": [],
+      "login": "navegador",
+      "niveles": {},
+      "flagModelo": "--model {v}",
+      "flagEsfuerzo": "--effort {v}",
+      "orden": {
+        "nueva": "{base}"
+      }
+    }
+  },
+  "uso": {
+    "consultaClaude": "claude -p \"Responde solo: ok\" --strict-mcp-config --model haiku --output-format stream-json --verbose",
+    "ventanasClaude": {
+      "five_hour": "5 horas",
+      "seven_day": "semana",
+      "seven_day_opus": "semana (Opus)",
+      "seven_day_sonnet": "semana (Sonnet)"
+    },
+    "plazos": {
+      "five hour": "5 horas",
+      "weekly": "semana",
+      "daily": "día",
+      "monthly": "mes"
+    }
+  }
+}

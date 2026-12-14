@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { EstadoActualizacion, Progreso, RecorteApi } from '../shared/api'
+import type { EstadoActualizacion, EstadoRecetas, Progreso, RecorteApi } from '../shared/api'
 import type { Project } from '../shared/types'
 import type { ModeloAgente } from '../shared/creacion'
 
@@ -42,10 +42,17 @@ const api: RecorteApi = {
     ipcRenderer.on('agentes:modelos-cambiaron', listener)
     return () => ipcRenderer.removeListener('agentes:modelos-cambiaron', listener)
   },
+  onRecetasCambiaron: (cb) => {
+    const listener = (_evento: Electron.IpcRendererEvent, estado: EstadoRecetas) => cb(estado)
+    ipcRenderer.on('recetas:cambiaron', listener)
+    return () => ipcRenderer.removeListener('recetas:cambiaron', listener)
+  },
   agentesConectar: (id) => ipcRenderer.invoke('agentes:conectar', id),
   agentesDesconectar: (id) => ipcRenderer.invoke('agentes:desconectar', id),
   agentesDesactivar: () => ipcRenderer.invoke('agentes:desactivar'),
   agentesVersiones: () => ipcRenderer.invoke('agentes:versiones'),
+  recetasEstado: () => ipcRenderer.invoke('recetas:estado'),
+  recetasBuscar: () => ipcRenderer.invoke('recetas:buscar'),
   agentesPago: (id, cambio) => ipcRenderer.invoke('agentes:pago', id, cambio),
   sistemaEstado: () => ipcRenderer.invoke('sistema:estado'),
   sistemaMedirRender: () => ipcRenderer.invoke('sistema:medir-render'),

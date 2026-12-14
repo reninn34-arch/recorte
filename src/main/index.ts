@@ -4,6 +4,7 @@ import { registrarCatalogo } from './estiloscatalogo'
 import { join } from 'node:path'
 import { carpetaDeDatos } from './migracion'
 import { prepararAgentes } from './agentes'
+import { iniciarRecetas } from './recetasred'
 import { activarHerramientas } from './herramientas'
 import { cerrarEdgesOciosos } from './edgeperfil'
 import { cerrarAntigravity } from './antigravity'
@@ -53,6 +54,8 @@ if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', carpeta
 app.whenReady().then(() => {
   // Lo que Obsicut bajó (FFmpeg, Python, Node.js) va primero en el PATH de todo lo que lanza.
   activarHerramientas()
+  // Primero las recetas guardadas (firmadas): todo lo que lanza un agente las usa.
+  iniciarRecetas()
   prepararAgentes()
   prepararActualizaciones()
   iniciarEstado()

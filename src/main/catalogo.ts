@@ -8,6 +8,7 @@ import { ID_SEGURO, type AgenteId, type ModeloAgente } from '../shared/creacion'
 import { alActualizarCatalogoAntigravity } from './antigravity'
 import { pathAmpliado, resolverBinario } from './binarios'
 import { matarArbol } from './ia'
+import { recetaDe } from './recetas'
 
 /**
  * Los modelos de cada agente con sus esfuerzos, tal como los dice el propio agente (así,
@@ -48,20 +49,7 @@ function guardarCache(): void {
 }
 
 /** Los conocidos de los agentes que no saben listarlos (los flags de modelos.ts). */
-const FIJOS: Partial<Record<AgenteId, ModeloAgente[]>> = {
-  kimi: [
-    { id: 'kimi-code/kimi-for-coding-highspeed', nombre: 'K2.7 Highspeed', esfuerzos: [] },
-    { id: 'kimi-code/kimi-for-coding', nombre: 'K2.8', esfuerzos: [] },
-    { id: 'kimi-code/k3.1-pro', nombre: 'K3.1 Pro', esfuerzos: [] }
-  ],
-  gemini: [
-    { id: 'gemini-3.8-flash', nombre: 'Gemini 3.8 Flash', esfuerzos: [] },
-    { id: 'gemini-3.1-pro-preview', nombre: 'Gemini 3.1 Pro (preview)', esfuerzos: [], anterior: false },
-    { id: 'gemini-3.1-flash-lite', nombre: 'Gemini 3.1 Flash-Lite', esfuerzos: [] },
-    { id: 'gemini-2.5-pro', nombre: 'Gemini 2.5 Pro', esfuerzos: [], anterior: true },
-    { id: 'gemini-2.5-flash', nombre: 'Gemini 2.5 Flash', esfuerzos: [], anterior: true }
-  ]
-}
+const FIJOS = (id: AgenteId): ModeloAgente[] | undefined => recetaDe(id).modelosRespaldo
 
 /** Corre un programa y devuelve su salida (o null si falla o tarda demasiado). */
 function salidaDe(orden: string, entrada: string | null, limite: number, hasta?: (s: string) => boolean): Promise<string | null> {
@@ -257,7 +245,7 @@ function modelosKimi(): ModeloAgente[] {
     // Todos a la vista (sus nombres no siguen una versión clara); el que Kimi usa por defecto, primero.
     if (modelos.length) return modelos.sort((a, b) => Number(Boolean(b.recomendado)) - Number(Boolean(a.recomendado)))
   }
-  return FIJOS.kimi ?? []
+  return FIJOS('kimi') ?? []
 }
 
 /** La carpeta del paquete de Gemini CLI, se haya instalado como se haya instalado (por Obsicut, global, en Mac o Windows). */
@@ -304,7 +292,7 @@ function modelosGemini(forzar = false): ModeloAgente[] {
 }
 function leerModelosGemini(): ModeloAgente[] {
   const raiz = raizGemini()
-  if (!raiz) return FIJOS.gemini ?? []
+  if (!raiz) return FIJOS('gemini') ?? []
   const textos: string[] = []
   const viejo = join(raiz, 'node_modules', '@google', 'gemini-cli-core', 'dist', 'src', 'config', 'models.js')
   try {
@@ -336,7 +324,7 @@ function leerModelosGemini(): ModeloAgente[] {
       }
     }
   }
-  if (!ids.size) return FIJOS.gemini ?? []
+  if (!ids.size) return FIJOS('gemini') ?? []
   const nombre = (id: string) =>
     id
       .replace(/^gemini-/, 'Gemini ')

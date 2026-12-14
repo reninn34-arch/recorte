@@ -6,6 +6,7 @@ import { app, shell } from 'electron'
 import type { ConexionResultado, EstadoAgente } from '../shared/api'
 import { anadirCarpetaBinarios, pathAmpliado, resolverBinario } from './binarios'
 import { guardar } from './disco'
+import { recetaDe } from './recetas'
 import { descargarHerramienta, PUEDE_BAJAR } from './herramientas'
 import { apartarConfigDanada, sanearConfigCodex } from './configcodex'
 import {
@@ -48,69 +49,23 @@ interface DefAgente {
   acp?: boolean
 }
 
-const AGENTES: DefAgente[] = [
-  {
-    id: 'claude',
-    nombre: 'Claude Code',
-    binario: 'claude',
-    comando: 'claude -p',
-    paquete: '@anthropic-ai/claude-code',
-    credenciales: join(homedir(), '.claude', '.credentials.json'),
-    login: 'ventana',
-    // El inicio de sesión oficial con la suscripción: abre la página de autorización.
-    argsLogin: ['auth', 'login', '--claudeai']
-  },
-  {
-    id: 'codex',
-    nombre: 'ChatGPT (Codex)',
-    binario: 'codex',
-    comando: 'codex exec',
-    paquete: '@openai/codex',
-    credenciales: join(homedir(), '.codex', 'auth.json'),
-    login: 'navegador',
-    argsLogin: ['login']
-  },
-  {
-    id: 'gemini',
-    nombre: 'Gemini CLI',
-    binario: 'gemini',
-    comando: 'gemini -p',
-    paquete: '@google/gemini-cli',
-    credenciales: join(homedir(), '.gemini', 'oauth_creds.json'),
-    login: 'ventana'
-  },
-  {
-    id: 'kimi',
-    nombre: 'Kimi Code',
-    binario: 'kimi',
-    comando: 'kimi -p "@{prompt}"',
-    paquete: '@moonshot-ai/kimi-code',
-    credenciales: join(homedir(), '.kimi-code', 'credentials'),
-    login: 'navegador',
-    argsLogin: ['login']
-  },
-  {
-    id: 'opencode',
-    nombre: 'OpenCode',
-    binario: 'opencode',
-    comando: 'opencode run',
-    paquete: 'opencode-ai',
-    credenciales: join(homedir(), '.local', 'share', 'opencode', 'auth.json'),
-    login: 'ventana',
-    argsLogin: ['auth', 'login']
-  },
-  {
-    id: 'antigravity',
-    nombre: 'Antigravity · Google',
-    binario: 'agy_acp_server',
-    // Marca interna: `preguntarAgente` la reconoce y habla ACP con el servidor de Google.
-    comando: 'antigravity:acp',
-    paquete: '',
-    credenciales: '', // se calcula con `conectadoAntigravity`
-    login: 'navegador',
-    acp: true
-  }
-]
+/** Los agentes, tal como los dice la receta vigente (la que trae la app o la que bajó): se arma cada vez, así una receta nueva vale al instante. */
+function agentesDef(): DefAgente[] {
+  return (['claude', 'codex', 'gemini', 'kimi', 'opencode', 'antigravity'] as const).map((id) => {
+    const r = recetaDe(id)
+    return {
+      id,
+      nombre: r.nombre,
+      binario: r.binario,
+      comando: r.comando,
+      paquete: r.paquete,
+      credenciales: r.credenciales.length ? join(homedir(), ...r.credenciales) : '', // Antigravity: se calcula con `conectadoAntigravity`
+      login: r.login,
+      ...(r.argsLogin ? { argsLogin: r.argsLogin } : {}),
+      ...(id === 'antigravity' ? { acp: true } : {})
+    }
+  })
+}
 
 /** Donde Obsicut instala los agentes que baja él mismo. */
 function carpetaAgentes(): string {
@@ -133,7 +88,7 @@ function versionResponde(binario: string): Promise<boolean> {
 /** La versión instalada de cada agente (para Ajustes; corre `--version`, tarda unos segundos). */
 export async function versionesAgentes(): Promise<Record<string, string | null>> {
   const pares = await Promise.all(
-    AGENTES.map(
+    agentesDef().map(
       (agente) =>
         new Promise<[string, string | null]>((resolver) => {
           if (agente.acp) return resolver([agente.id, versionAntigravity()])
@@ -155,7 +110,7 @@ export const VARIABLE_LLAVE: Partial<Record<EstadoAgente['id'], string>> = { cla
 /** Qué agente corre una orden (por su binario o su comando). */
 export function agenteDeOrden(orden: string): EstadoAgente['id'] | null {
   const limpia = orden.trim()
-  const a = AGENTES.find((x) => limpia === x.comando || limpia.startsWith(`${x.comando} `) || limpia.startsWith(`${x.binario} `) || limpia === x.binario)
+  const a = agentesDef().find((x) => limpia === x.comando || limpia.startsWith(`${x.comando} `) || limpia.startsWith(`${x.binario} `) || limpia === x.binario)
   return a?.id ?? null
 }
 
@@ -186,7 +141,7 @@ export function marcarSesionCaida(id: EstadoAgente['id']): void {
  * sesión de Claude Code, Codex o Gemini en todo el equipo.
  */
 export async function desconectarAgente(id: unknown): Promise<ConexionResultado> {
-  const agente = AGENTES.find((a) => a.id === id)
+  const agente = agentesDef().find((a) => a.id === id)
   if (!agente) return { ok: false, error: 'Agente desconocido.' }
   const lista = leerDesconectados()
   lista[agente.id] = Date.now()
@@ -260,7 +215,7 @@ function conectadoAhora(agente: DefAgente): boolean {
 
 export async function estadoAgentes(): Promise<EstadoAgente[]> {
   return Promise.all(
-    AGENTES.map(async (agente) => ({
+    agentesDef().map(async (agente) => ({
       id: agente.id,
       nombre: agente.nombre,
       // Buscar el ejecutable es instantáneo; correr `--version` de cuatro agentes tardaba segundos.
@@ -456,7 +411,7 @@ function loginNavegador(agente: DefAgente, reintento = false): Promise<ConexionR
 }
 
 export async function conectarAgente(id: unknown): Promise<ConexionResultado> {
-  const agente = AGENTES.find((a) => a.id === id)
+  const agente = agentesDef().find((a) => a.id === id)
   if (!agente) return { ok: false, error: 'Agente desconocido.' }
   if (enCurso.has(agente.id)) return { ok: false, pendiente: true, aviso: `Ya se está conectando ${agente.nombre}.` }
   // Lo desconectó a mano (o se le cayó la sesión): se abre su autorización aunque haya un

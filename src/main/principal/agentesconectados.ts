@@ -8,6 +8,8 @@ import { alCambiarCatalogo, catalogoAgente, eleccionVigente } from '../catalogo'
 import type { ConfigAgente } from '../creaciones'
 import { avisarSesionCaida, definirEntornoAgentes } from '../ia'
 import { comandoConEleccion } from '../modelos'
+import { alCambiarReceta, estadoRecetas } from '../recetas'
+import { buscarRecetas } from '../recetasred'
 import { ajustes } from './estado'
 
 /** Los agentes: cuál hace cada paso de una creación, cómo paga cada uno, sus modelos, y conectarlos o desconectarlos. */
@@ -156,6 +158,14 @@ export function registrarAgentesConectados(): void {
   setTimeout(() => void revisarModelos(), 20_000)
   setInterval(() => void revisarModelos(), 60 * 60_000)
   ipcMain.handle('agentes:versiones', () => versionesAgentes())
+  // Las recetas de los agentes (comandos, flags, niveles): se bajan solas, firmadas, sin versión nueva de la app.
+  ipcMain.handle('recetas:estado', () => estadoRecetas())
+  ipcMain.handle('recetas:buscar', () => buscarRecetas())
+  alCambiarReceta(() => {
+    // Una receta nueva puede traer modelos o flags nuevos: se vuelve a preguntar a los agentes y se avisa a la interfaz.
+    void revisarModelos()
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('recetas:cambiaron', estadoRecetas())
+  })
   ipcMain.handle('agentes:pago', async (_evento, id: unknown, cambio: unknown) => {
     if (typeof id !== 'string') return agentesConPago()
     const x = (cambio ?? {}) as { pago?: unknown; llave?: unknown }

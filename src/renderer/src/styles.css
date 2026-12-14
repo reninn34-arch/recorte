@@ -1851,6 +1851,8 @@ button { cursor: pointer; }
 .ag-ayuda a, .ag-llave a { color: var(--accent); }
 .ag-error { margin: 4px 0 0; font-size: 12px; color: var(--danger); }
 .ag-enlace { background: none; border: none; padding: 0; font-size: 12px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; align-self: flex-start; }
+.ag-recetas { margin: 0; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.5; }
+.ag-recetas .ag-enlace { display: inline; }
 .ag-separador { margin: 0; padding: 12px 16px 2px; border-top: 1px solid var(--line); font-size: 12px; text-transform: uppercase; letter-spacing: .7px; color: var(--dim); }
 .ag-lista.is-compacta .ag-fila { padding: 10px 2px; gap: 10px; }
 .ag-lista.is-compacta .ag-lado { padding-top: 4px; }
