@@ -89,11 +89,11 @@ export const generarFraseVoz = async (texto: string, voz: string, salida: string
   if (clave) {
     try {
       await generarVozGemini(texto, voz, clave, salida)
-      apuntarVoz('hecha')
+      apuntarVoz('hecha', Date.now(), undefined, 'llave')
       return
     } catch (e) {
       // La cuota del día de la clave: se recuerda hasta cuándo (para el panel de uso y el aviso antes de hacer).
-      if (/cuota de voz de tu clave por hoy/i.test(e instanceof Error ? e.message : String(e))) apuntarVoz('cuota-dia')
+      if (/cuota de voz de tu clave por hoy/i.test(e instanceof Error ? e.message : String(e))) apuntarVoz('cuota-dia', Date.now(), undefined, 'llave')
       throw e
     }
   }
@@ -103,11 +103,11 @@ export const generarFraseVoz = async (texto: string, voz: string, salida: string
   for (let intento = 0; ; intento++) {
     try {
       await generarVozGoogle(texto, voz, salida)
-      apuntarVoz('hecha')
+      apuntarVoz('hecha', Date.now(), undefined, estadoVozGoogle().correo ?? undefined)
       return
     } catch (e) {
       const es429 = /\(429\)/.test(e instanceof Error ? e.message : String(e))
-      if (es429 && intento >= 4) apuntarVoz('limite', Date.now(), e instanceof Error ? e.message : String(e))
+      if (es429 && intento >= 4) apuntarVoz('limite', Date.now(), e instanceof Error ? e.message : String(e), estadoVozGoogle().correo ?? undefined)
       if (intento >= 4 || !es429) throw e
       await new Promise((r) => setTimeout(r, 60_000))
     }

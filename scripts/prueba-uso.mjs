@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const { iniciarUso, apuntarClaude, apuntarClaudeDeSalida, leerCodex, apuntarVoz, apuntarAgotado, apuntarTurno, deUsoAntigravity, apuntarAntigravity, antigravityLeido, estadoUso, avisoAntesDeHacer, proximaMedianochePacifico } = await import('../src/main/uso.ts')
+const { iniciarUso, apuntarClaude, apuntarClaudeDeSalida, leerCodex, apuntarVoz, apuntarAgotado, apuntarTurno, deUsoAntigravity, deUsoJson, deSalidaUsoAntigravity, apuntarGemini, apuntarAntigravity, antigravityLeido, estadoUso, avisoAntesDeHacer, proximaMedianochePacifico } = await import('../src/main/uso.ts')
 const { leerLinea } = await import('../src/main/turnoagente.ts')
 const { textoUso } = await import('../src/main/mcprecorte.ts')
 
@@ -149,6 +149,37 @@ try {
   assert.equal(estadoUso({ agentes: ['antigravity'], firmaAntigravity: 'f2', voz: false }, t0 + 30).servicios[0].ventanas.length, 0)
   assert.equal(antigravityLeido('f2'), 0)
   console.log('uso de agentes, voz y Flow: se lee, se guarda y avisa antes de hacer ✓')
+
+  // Antigravity: la salida JSON de `antigravity usage` (cubetas con fracción que queda y hora de renovación), sin forma fija.
+  const j = deUsoJson({ quotaSummary: { groups: [{ displayName: 'Gemini 4 models', buckets: [{ window: 'WEEKLY', remainingFraction: 0.25, resetTime: '2026-12-19T18:42:00Z' }, { window: 'FIVE_HOUR', remaining_percent: 100 }] }] } })
+  assert.equal(j.length, 2)
+  assert.deepEqual(j.map((v) => v.usado), [0.75, 0])
+  assert.equal(j[0].renueva, Date.UTC(2026, 11, 19, 18, 42))
+  assert.equal(deSalidaUsoAntigravity('no es nada').length, 0)
+  assert.equal(deSalidaUsoAntigravity('Claude models: 60% remaining (resets Dec 19, 2026, 18:42 UTC)')[0].usado, 0.4)
+
+  // Gemini CLI: su cuota (la de su cuenta) sale como ventanas con barra y se invalida si cambia la cuenta.
+  assert.equal(apuntarGemini([{ nombre: 'Gemini 3.8 Flash · día', usado: 0.3 }], ahora, 'cuentaA'), true)
+  assert.equal(estadoUso({ agentes: ['gemini'], firmaGemini: 'cuentaA', voz: false }, ahora).servicios[0].ventanas.length, 1)
+  assert.equal(estadoUso({ agentes: ['gemini'], firmaGemini: 'cuentaB', voz: false }, ahora).servicios[0].ventanas.length, 0)
+
+  // La voz con cuenta tiene barra (de unas 10 frases al día) y Flow se mide contra el mayor saldo visto.
+  const vozEstado = estadoUso({ agentes: [], voz: true, vozConCuenta: true }, ahora).servicios[0]
+  assert.equal(vozEstado.ventanas.length, 1)
+  assert.equal(estadoUso({ agentes: [], voz: true, vozConCuenta: false }, ahora).servicios[0].ventanas.length, 0)
+  const flowEstado = estadoUso({ agentes: [], voz: false, flow: [{ correo: 'a@b.c', creditos: 250 }] }, ahora).servicios[0]
+  assert.equal(flowEstado.ventanas[0].usado, 0.75, '250 de 1000 (plan Pro): ha usado el 75 %')
+
+  // Dos grupos con el mismo plazo y la misma hora de renovación no se funden: el segundo (agotado) se ve.
+  const dos = deUsoJson({ groups: [{ displayName: 'Gemini', buckets: [{ window: 'WEEKLY', remainingFraction: 1, resetTime: '2026-12-19T18:42:00Z' }] }, { displayName: 'Claude', buckets: [{ window: 'WEEKLY', remainingFraction: 0, resetTime: '2026-12-19T18:42:00Z' }] }] })
+  assert.deepEqual(dos.map((v) => v.usado), [0, 1])
+  // Flow: el saldo baja de 1001 a 1000 y la referencia (25000) no cambia.
+  estadoUso({ agentes: [], voz: false, flow: [{ correo: 'u@x.y', creditos: 1001 }] }, ahora)
+  assert.ok(estadoUso({ agentes: [], voz: false, flow: [{ correo: 'u@x.y', creditos: 1000 }] }, ahora).servicios[0].ventanas[0].usado > 0.95)
+  // Voz: las frases de una cuenta no se le cuentan a otra.
+  for (let n = 0; n < 9; n++) apuntarVoz('hecha', ahora, undefined, 'a@x.y')
+  assert.equal(estadoUso({ agentes: [], voz: true, vozConCuenta: true, cuentaVoz: 'a@x.y' }, ahora).servicios[0].ventanas[0].usado, 0.9)
+  assert.equal(estadoUso({ agentes: [], voz: true, vozConCuenta: true, cuentaVoz: 'b@x.y' }, ahora).servicios[0].ventanas[0].usado, 0)
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }

@@ -42,6 +42,44 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.1',
+    fecha: '2026-12-14',
+    resumen: 'El panel Uso muestra cuánto queda de todo con barras: Antigravity, Gemini CLI, la voz y Flow, leídos en silencio.',
+    portada: {
+      etiqueta: 'Nuevo en Obsicut',
+      titulo: 'Prueba el Modo equipo, y edita tus imágenes con Nano Banana 3',
+      texto: 'El Modo equipo, en Beta, pone a un director, especialistas y un revisor a armar tu video de principio a fin. Y con Nano Banana 3 editas, recortas, separas en capas y sacas planos de cámara de tus imágenes.',
+      estilos: [],
+      piezas: [
+        { icono: 'users', texto: 'Director' },
+        { icono: 'film', texto: 'Escenas' },
+        { icono: 'type', texto: 'Textos' },
+        { icono: 'music', texto: 'Sonido' },
+        { icono: 'sparkles', texto: 'Nano Banana 3' },
+        { icono: 'check', texto: 'Revisor' }
+      ],
+      boton: 'Ir a Ajustes y activarlo',
+      destino: 'agentes'
+    },
+    novedades: [
+      {
+        icono: 'check',
+        titulo: 'Antigravity se lee sin abrir su app',
+        texto: 'El uso de Antigravity se pide con su propio comando, en silencio: ya no arranca su servidor ni abre su ventana. Se ve con barras por familia de modelos y cuándo se renueva.'
+      },
+      {
+        icono: 'sparkles',
+        titulo: 'Gemini CLI con su barra de uso',
+        texto: 'Si conectaste Gemini CLI con tu cuenta de Google, el panel Uso muestra cuánto te queda de cada modelo hoy. Y la lista de modelos sale de la que enseña el propio programa.'
+      },
+      {
+        icono: 'music',
+        titulo: 'Barras para la voz y para Flow',
+        texto: 'La voz de Google muestra cuántas de sus unas 10 frases gratis llevas hoy, y Flow cuánto de tus créditos has gastado. Son un cálculo: Google no dice el total.'
+      }
+    ]
+  },
+  {
     version: '0.9.0',
     fecha: '2026-12-14',
     resumen: 'Recorte ahora es Obsicut: nuevo nombre, nuevo ícono y una imagen más oscura, con acento lima.',
