@@ -250,7 +250,7 @@ export function edgePerfil(perfil: string, puertoFijo?: number): EdgePerfil {
       `--user-data-dir=${perfil}`,
       '--no-first-run',
       '--no-default-browser-check',
-      ...(ventana ? [url] : ['--headless=new', '--mute-audio', 'about:blank'])
+      ...(ventana ? [url] : ['--headless=new', '--mute-audio', '--disable-blink-features=AutomationControlled', '--window-size=1366,900', 'about:blank'])
     ]
     spawn(exe, args, { detached: true, stdio: 'ignore', windowsHide: !ventana }).unref()
     for (let i = 0; i < 40 && !(await responde()); i++) await espera(500)

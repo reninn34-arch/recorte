@@ -42,6 +42,34 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.8.17',
+    fecha: '2026-12-14',
+    resumen: 'La voz de Google vuelve a generar en equipos donde AI Studio la rechazaba con el error 403.',
+    portada: {
+      etiqueta: 'Nuevo en Recorte',
+      titulo: 'Prueba el Modo equipo, y edita tus imágenes con Nano Banana 3',
+      texto: 'El Modo equipo, en Beta, pone a un director, especialistas y un revisor a armar tu video de principio a fin. Y con Nano Banana 3 editas, recortas, separas en capas y sacas planos de cámara de tus imágenes.',
+      estilos: [],
+      piezas: [
+        { icono: 'users', texto: 'Director' },
+        { icono: 'film', texto: 'Escenas' },
+        { icono: 'type', texto: 'Textos' },
+        { icono: 'music', texto: 'Sonido' },
+        { icono: 'sparkles', texto: 'Nano Banana 3' },
+        { icono: 'check', texto: 'Revisor' }
+      ],
+      boton: 'Ir a Ajustes y activarlo',
+      destino: 'agentes'
+    },
+    novedades: [
+      {
+        icono: 'check',
+        titulo: 'La voz ya no se rechaza con el 403',
+        texto: 'El navegador que genera la voz ahora se presenta como un Chrome normal, y si AI Studio falla, el aviso muestra lo que Google respondió.'
+      }
+    ]
+  },
+  {
     version: '0.8.16',
     fecha: '2026-12-13',
     resumen: 'Salir de la cuenta de la voz ya no deja que la sesión regrese sola.',
