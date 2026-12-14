@@ -1,14 +1,30 @@
 import { app } from 'electron'
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { extname, join, resolve } from 'node:path'
+import { migrarCarpeta } from './migracion'
 
 /**
  * La carpeta donde quedan los videos terminados del usuario (exportaciones y videos creados
- * con IA), una subcarpeta por proyecto. Por defecto `Videos\Recorte`; se elige en Inicio la
+ * con IA), una subcarpeta por proyecto. Por defecto `Videos\Obsicut` (antes `Recorte`); se elige en Inicio la
  * primera vez o en Ajustes. Los datos internos (proxys, transcripciones) siguen en userData.
  */
 
-export const carpetaPorDefecto = () => join(app.getPath('videos'), 'Recorte')
+const carpetaVieja = () => join(app.getPath('videos'), 'Recorte')
+const carpetaNueva = () => join(app.getPath('videos'), 'Obsicut')
+
+/** Por defecto `Videos\Obsicut`; si la vieja `Videos\Recorte` no se pudo renombrar todavía, sigue siendo esa. */
+export const carpetaPorDefecto = () => (!existsSync(carpetaNueva()) && existsSync(carpetaVieja()) ? carpetaVieja() : carpetaNueva())
+
+/**
+ * Renombra `Videos\Recorte` a `Videos\Obsicut` (dejando un enlace con el nombre viejo: los videos ya exportados siguen
+ * abriéndose desde donde los proyectos los recuerdan). Solo si el usuario usa la carpeta por defecto; si eligió otra, no se toca.
+ * Devuelve la carpeta nueva si la ruta guardada hay que ponerla al día.
+ */
+export function migrarCarpetaVideos(elegida: string | null): string | null {
+  if (elegida && resolve(elegida) !== resolve(carpetaVieja())) return null
+  if (migrarCarpeta(carpetaVieja(), carpetaNueva()) !== 'hecha') return null
+  return elegida ? carpetaNueva() : null
+}
 
 /** Un nombre de carpeta o archivo válido en Windows, legible. */
 export function nombreArchivo(texto: string, respaldo = 'video'): string {

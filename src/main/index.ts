@@ -2,6 +2,7 @@ import { app, BrowserWindow, protocol } from 'electron'
 import { usarArchivoMcp } from './adaptadoresagente'
 import { registrarCatalogo } from './estiloscatalogo'
 import { join } from 'node:path'
+import { carpetaDeDatos } from './migracion'
 import { prepararAgentes } from './agentes'
 import { activarHerramientas } from './herramientas'
 import { cerrarEdgesOciosos } from './edgeperfil'
@@ -15,7 +16,7 @@ import { iniciarUso } from './uso'
 import { prepararActualizaciones } from './actualizar'
 import { registrarAgenteCreacion } from './principal/agentecreacion'
 import { registrarAgentesConectados } from './principal/agentesconectados'
-import { registrarAjustesApp } from './principal/ajustesapp'
+import { migrarVideos, registrarAjustesApp } from './principal/ajustesapp'
 import { registrarBibliotecaProyecto } from './principal/bibliotecaproyecto'
 import { registrarCatalogos } from './principal/catalogos'
 import { registrarChatCreacion } from './principal/chatcreacion'
@@ -43,10 +44,10 @@ protocol.registerSchemesAsPrivileged([
   }
 ])
 
-// El nombre de la app es Obsicut (antes Recorte), pero la carpeta de datos (proyectos, ajustes, sesiones) sigue siendo la
-// de siempre: así quien actualiza no pierde nada. No cambiar este nombre.
+// El nombre de la app es Obsicut (antes Recorte). La carpeta de datos (proyectos, ajustes, sesiones) se renombra sola y deja
+// un enlace con el nombre viejo, así que quien actualiza no pierde nada (ver migracion.ts).
 app.setName('Obsicut')
-app.setPath('userData', join(app.getPath('appData'), 'recorte'))
+app.setPath('userData', carpetaDeDatos(app.getPath('appData')))
 
 app.whenReady().then(() => {
   // Lo que Obsicut bajó (FFmpeg, Python, Node.js) va primero en el PATH de todo lo que lanza.
@@ -76,6 +77,7 @@ app.whenReady().then(() => {
   registrarBibliotecaProyecto()
   registrarHerramientasClip()
   registrarPiezasGraficos()
+  void migrarVideos()
   registrarAjustesApp()
   registrarExportacion()
   registrarChatEditor()

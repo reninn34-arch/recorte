@@ -4,7 +4,7 @@ import { basename, join, resolve } from 'node:path'
 import type { Creacion } from '../../shared/creacion'
 import type { PedidoFlow } from '../../shared/flow'
 import { buscarActualizacion, estadoActualizacion, instalarActualizacion } from '../actualizar'
-import { carpetaPorDefecto, copiarAVideos } from '../carpetas'
+import { carpetaPorDefecto, copiarAVideos, migrarCarpetaVideos } from '../carpetas'
 import { ejecutar } from '../crear'
 import { abrirFlow, agregarCuentaFlow, ajustesFlow, estadoFlow, leerSaldosFlow, pedirFlow, quitarCuentaFlow } from '../flow'
 import { estadoChatGPT } from '../imagenchatgpt'
@@ -15,6 +15,15 @@ import { ajustes, creaciones, proyectos } from './estado'
 /** Los ajustes: Flow, la carpeta de los videos, el sistema, las preferencias y las actualizaciones. */
 
 // ===== Dónde quedan los videos del usuario =====
+/** Al abrir: la carpeta de videos por defecto pasa de «Recorte» a «Obsicut» (y la ruta guardada se pone al día). */
+export async function migrarVideos(): Promise<void> {
+  try {
+    const nueva = migrarCarpetaVideos(await ajustes.carpetaVideos())
+    if (nueva) await ajustes.guardarCarpetaVideos(nueva)
+  } catch {
+    /* sin migrar: sigue la carpeta de antes */
+  }
+}
 export const carpetaVideos = async () => (await ajustes.carpetaVideos()) ?? carpetaPorDefecto()
 const estadoCarpeta = async () => ({ ruta: await carpetaVideos(), elegida: (await ajustes.carpetaVideos()) !== null })
 /** Copia el MP4 de una creación a la carpeta del usuario y lo dice en el mensaje. */
