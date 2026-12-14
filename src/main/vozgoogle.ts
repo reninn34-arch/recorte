@@ -96,7 +96,7 @@ async function lanzarEdge(ventana: boolean): Promise<void> {
     `--user-data-dir=${perfil()}`,
     '--no-first-run',
     '--no-default-browser-check',
-    ...(ventana ? [ENTRAR] : ['--headless=new', '--mute-audio', 'about:blank'])
+    ...(ventana ? [ENTRAR] : ['--headless=new', '--mute-audio', '--disable-blink-features=AutomationControlled', '--window-size=1366,900', 'about:blank'])
   ]
   spawn(exe, args, { detached: true, stdio: 'ignore', windowsHide: !ventana }).unref()
   for (let i = 0; i < 40 && !(await responde()); i++) await espera(500)
@@ -157,7 +157,26 @@ async function sinRastroDeSinVentana(page: Page): Promise<void> {
     const ua = await page.evaluate(() => navigator.userAgent)
     if (!/Headless/i.test(ua)) return
     const cdp = await page.context().newCDPSession(page)
-    await cdp.send('Emulation.setUserAgentOverride', { userAgent: ua.replace(/Headless/gi, '') })
+    const version = ua.match(/Chrome\/([\d.]+)/)?.[1] ?? ''
+    const mayor = version.split('.')[0]
+    const plataforma = /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'macOS' : 'Linux'
+    await cdp.send('Emulation.setUserAgentOverride', {
+      userAgent: ua.replace(/Headless/gi, ''),
+      // Las pistas «sec-ch-ua» también dicen «HeadlessChrome»: se ponen las normales.
+      ...(mayor
+        ? {
+            userAgentMetadata: {
+              brands: [{ brand: 'Chromium', version: mayor }, { brand: 'Google Chrome', version: mayor }, { brand: 'Not.A/Brand', version: '99' }],
+              fullVersion: version,
+              platform: plataforma,
+              platformVersion: '',
+              architecture: 'x86',
+              model: '',
+              mobile: false
+            }
+          }
+        : {})
+    })
   } catch {
     // Sin el ajuste se intenta igual.
   }
