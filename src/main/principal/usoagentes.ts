@@ -2,6 +2,7 @@ import { ipcMain } from 'electron'
 import type { EstadoUso } from '../../shared/api'
 import { correr, estadoAgentes } from '../agentes'
 import { resolverBinario } from '../binarios'
+import { recetaVigente } from '../recetas'
 import { estadoFlow, leerSaldosFlow, ultimaLecturaSinSaldo } from '../flow'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -34,7 +35,7 @@ const leerClaude = (): Promise<void> => {
     // «sin plan» anotado mientras tanto.
     const inicio = Date.now()
     const cuenta = cuentaClaude()
-    leyendoClaude = correr('claude -p "Responde solo: ok" --strict-mcp-config --model haiku --output-format stream-json --verbose', 90_000, 2_000_000)
+    leyendoClaude = correr(recetaVigente().uso.consultaClaude, 90_000, 2_000_000)
       .then((r) => {
         // Si cambió la cuenta de Claude Code mientras leía, esas ventanas son de la otra: se descartan.
         if (cuentaClaude() === cuenta) apuntarClaudeDeSalida(r.salida, inicio, cuenta)

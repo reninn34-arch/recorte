@@ -76,6 +76,11 @@ export const NOVEDADES: VersionNovedades[] = [
         icono: 'music',
         titulo: 'Barras para la voz y para Flow',
         texto: 'La voz de Google muestra cuántas de sus unas 10 frases gratis llevas hoy, y Flow cuánto de tus créditos has gastado. Son un cálculo: Google no dice el total.'
+      },
+      {
+        icono: 'download',
+        titulo: 'Los agentes se ponen al día solos',
+        texto: 'Cuando Claude Code, Codex, Gemini CLI, Kimi u OpenCode cambian un comando o un nombre de modelo, Obsicut baja el arreglo por su cuenta (firmado, sin mandar nada tuyo) y lo usa al instante, sin esperar una versión nueva. Lo ves en Ajustes, Agentes.'
       }
     ]
   },

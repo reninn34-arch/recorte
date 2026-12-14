@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { EstadoUso, ServicioUso, VentanaUso } from '../shared/api'
 import { guardar } from './disco'
+import { recetaVigente } from './recetas'
 
 /**
  * Cuánto le queda a cada cosa que tiene cuota: los agentes (Claude Code, Codex, los demás cuando se quedan sin plan),
@@ -57,7 +58,8 @@ const grabar = () => {
   }
 }
 
-const NOMBRE_VENTANA: Record<string, string> = { five_hour: '5 horas', seven_day: 'semana', seven_day_opus: 'semana (Opus)', seven_day_sonnet: 'semana (Sonnet)' }
+// Los nombres de las ventanas son de la receta de los agentes (recetas.ts): si un agente estrena una, se suma sin versión de la app.
+const NOMBRE_VENTANA = (): Record<string, string> => recetaVigente().uso.ventanasClaude
 
 /** Un `rate_limit_event` de Claude Code: el uso de cada ventana (0 a 1) y cuándo se renueva. */
 export function apuntarClaude(info: unknown, ahora = Date.now(), cuenta: string | undefined = cuentaClaude()): void {
@@ -67,12 +69,12 @@ export function apuntarClaude(info: unknown, ahora = Date.now(), cuenta: string 
   const unificadas = i.unifiedWindows && typeof i.unifiedWindows === 'object' ? (i.unifiedWindows as Record<string, Record<string, unknown>>) : {}
   for (const [clave, v] of Object.entries(unificadas)) {
     if (!v || typeof v.utilization !== 'number') continue
-    ventanas.push({ nombre: NOMBRE_VENTANA[clave] ?? clave, usado: Math.max(0, Math.min(1, v.utilization)), ...(typeof v.resetsAt === 'number' ? { renueva: v.resetsAt * 1000 } : {}) })
+    ventanas.push({ nombre: NOMBRE_VENTANA()[clave] ?? clave, usado: Math.max(0, Math.min(1, v.utilization)), ...(typeof v.resetsAt === 'number' ? { renueva: v.resetsAt * 1000 } : {}) })
   }
   // Sin las ventanas unificadas (versiones anteriores), la que viene suelta.
   if (!ventanas.length && typeof i.utilization === 'number') {
     ventanas.push({
-      nombre: NOMBRE_VENTANA[String(i.rateLimitType)] ?? String(i.rateLimitType ?? 'plan'),
+      nombre: NOMBRE_VENTANA()[String(i.rateLimitType)] ?? String(i.rateLimitType ?? 'plan'),
       usado: Math.max(0, Math.min(1, i.utilization)),
       ...(typeof i.resetsAt === 'number' ? { renueva: i.resetsAt * 1000 } : {})
     })
@@ -102,7 +104,7 @@ export function apuntarClaudeDeSalida(salida: string, ahora = Date.now(), cuenta
   return visto
 }
 
-const VENTANA_AGY: Record<string, string> = { 'five hour': '5 horas', weekly: 'semana', daily: 'día', monthly: 'mes' }
+const VENTANA_AGY = (): Record<string, string> => recetaVigente().uso.plazos
 
 /**
  * La respuesta de `/usage` de Antigravity (Markdown) → una ventana por familia de modelos y plazo. Dice cuánto «queda»
@@ -114,7 +116,7 @@ export function deUsoAntigravity(texto: string): VentanaUso[] {
   const nombreFamilia = (t: string) => t.replace(/\s+models?$/i, '').replace(/\s+and\s+/gi, ' y ').trim()
   const poner = (familia: string, plazo: string, quedan: number, reinicio?: string) => {
     const hora = reinicio ? Date.parse(reinicio.replace(/,\s*(\d{1,2}:\d{2})/, ' $1')) : NaN
-    ventanas.push({ nombre: `${familia} · ${VENTANA_AGY[plazo.toLowerCase()] ?? plazo}`, usado: (100 - Math.max(0, Math.min(100, quedan))) / 100, ...(Number.isFinite(hora) ? { renueva: hora } : {}) })
+    ventanas.push({ nombre: `${familia} · ${VENTANA_AGY()[plazo.toLowerCase()] ?? plazo}`, usado: (100 - Math.max(0, Math.min(100, quedan))) / 100, ...(Number.isFinite(hora) ? { renueva: hora } : {}) })
   }
   // Formato real del servidor: la familia en una línea y cada plazo en una línea hija («- Weekly Limit Remaining: 100% remaining (resets …)»), con negritas.
   let familiaActual = ''
@@ -135,7 +137,7 @@ export function deUsoAntigravity(texto: string): VentanaUso[] {
     for (const w of m[2].matchAll(/(weekly|five hour|daily|monthly)\s+(\d+(?:\.\d+)?)\s*%\s*remaining(?:\s*\(resets\s+([^)]+)\))?/gi)) {
       const quedan = Math.max(0, Math.min(100, Number(w[2])))
       const hora = w[3] ? Date.parse(w[3].replace(/,\s*(\d{1,2}:\d{2})/, ' $1')) : NaN
-      ventanas.push({ nombre: `${familia} · ${VENTANA_AGY[w[1].toLowerCase()] ?? w[1]}`, usado: (100 - quedan) / 100, ...(Number.isFinite(hora) ? { renueva: hora } : {}) })
+      ventanas.push({ nombre: `${familia} · ${VENTANA_AGY()[w[1].toLowerCase()] ?? w[1]}`, usado: (100 - quedan) / 100, ...(Number.isFinite(hora) ? { renueva: hora } : {}) })
     }
   }
   return ventanas
@@ -184,7 +186,7 @@ export function deUsoJson(valor: unknown): VentanaUso[] {
       const modelo = propio && grupo && propio !== grupo ? `${grupo} · ${propio}` : (propio ?? grupo)
       const plazo = texto(['window', 'period', 'interval', 'timeWindow', 'duration', 'bucketName', 'bucket', 'type', 'tokenType'])
       const ultimo = camino.filter((c) => !/^\d+$/.test(c) && !/^(buckets?|quotaBuckets?|quota_buckets?|groups?|models?|quotas?|summary|data|result)$/i.test(c)).pop()
-      const etiqueta = [modelo ?? ultimo ?? 'Cuota', plazo && plazo !== modelo && !/^requests?$/i.test(plazo) ? (VENTANA_AGY[plazo.toLowerCase().replace(/_/g, ' ')] ?? plazo.replace(/_/g, ' ').toLowerCase()) : undefined].filter(Boolean).join(' · ')
+      const etiqueta = [modelo ?? ultimo ?? 'Cuota', plazo && plazo !== modelo && !/^requests?$/i.test(plazo) ? (VENTANA_AGY()[plazo.toLowerCase().replace(/_/g, ' ')] ?? plazo.replace(/_/g, ' ').toLowerCase()) : undefined].filter(Boolean).join(' · ')
       const renueva = hora(o.resetTime ?? o.reset_time ?? o.resetsAt ?? o.resets_at ?? o.resetAt)
       const clave = `${etiqueta}|${renueva ?? ''}`
       if (!vistos.has(clave)) {

@@ -1,4 +1,5 @@
 import { ID_MODELO_ACP, ID_SEGURO, type AgenteId, type ModeloAgente, type NivelModelo } from '../shared/creacion'
+import { recetaDe } from './recetas'
 
 /**
  * Qué modelo usa cada agente cuando el usuario elige el nivel de una tarea
@@ -12,28 +13,7 @@ import { ID_MODELO_ACP, ID_SEGURO, type AgenteId, type ModeloAgente, type NivelM
  * - Codex: los nombres de modelo no están verificados en esta máquina, así que
  *   siempre usa el suyo por defecto (la interfaz no muestra niveles para él).
  */
-const NIVELES: Record<AgenteId, Partial<Record<NivelModelo, string>>> = {
-  kimi: {
-    rapido: '-m kimi-code/kimi-for-coding-highspeed',
-    equilibrado: '-m kimi-code/kimi-for-coding',
-    maximo: '-m kimi-code/k3.1-pro'
-  },
-  claude: {
-    rapido: '--model haiku',
-    equilibrado: '--model sonnet',
-    maximo: '--model opus'
-  },
-  // Los alias de Gemini CLI: `pro` y `flash` se convierten en el mejor de cada uno al que llega tu cuenta.
-  gemini: {
-    rapido: '-m flash',
-    maximo: '-m pro'
-  },
-  codex: {},
-  // OpenCode elige solo entre sus modelos gratis; sin flag.
-  opencode: {},
-  // Antigravity elige su modelo en la sesión; sin flag.
-  antigravity: {}
-}
+const niveles = (agente: AgenteId): Partial<Record<NivelModelo, string>> => recetaDe(agente).niveles
 
 /** Quien sabe la lista de modelos de cada agente (la app conecta aquí la de catalogo.ts al arrancar). */
 let listaDe: ((agente: AgenteId) => ModeloAgente[]) | null = null
@@ -66,7 +46,7 @@ export function modeloDeNivel(agente: AgenteId, nivel: NivelModelo, lista: Model
 /** El comando del agente con el flag de modelo del nivel pedido (si existe). */
 export function comandoConNivel(comandoBase: string, agente: AgenteId, nivel?: NivelModelo): string {
   const desdeLista = nivel && listaDe && agente === 'kimi' ? modeloDeNivel(agente, nivel, listaDe(agente)) : undefined
-  const extra = desdeLista ? `-m ${desdeLista}` : nivel ? NIVELES[agente]?.[nivel] : undefined
+  const extra = desdeLista ? `-m ${desdeLista}` : nivel ? niveles(agente)[nivel] : undefined
   return extra ? `${comandoBase.trim()} ${extra}` : comandoBase
 }
 
@@ -89,29 +69,13 @@ export function comandoConEleccion(
   const esfuerzo = seguro(e.esfuerzo)
   if (!modelo && !esfuerzo) return comandoConNivel(comandoBase, agente, e.nivel)
   const base = modelo ? comandoBase.trim() : comandoConNivel(comandoBase, agente, e.nivel).trim()
+  const r = recetaDe(agente)
   const extra: string[] = []
   const codificarAcp = (v: string) => (ID_SEGURO.test(v) ? v : encodeURIComponent(v))
-  switch (agente) {
-    case 'claude':
-      if (modelo) extra.push(`--model ${modelo}`)
-      if (esfuerzo) extra.push(`--effort ${esfuerzo}`)
-      break
-    case 'opencode':
-      if (modelo) extra.push(`-m ${modelo}`)
-      if (esfuerzo) extra.push(`--variant ${esfuerzo}`)
-      break
-    case 'antigravity':
-      if (modelo) extra.push(`--model ${codificarAcp(modelo)}`)
-      if (esfuerzo) extra.push(`--effort ${codificarAcp(esfuerzo)}`)
-      break
-    case 'codex':
-      // `codex exec -m <modelo> -c model_reasoning_effort=<nivel>` (verificado con Codex 0.167).
-      if (modelo) extra.push(`-m ${modelo}`)
-      if (esfuerzo) extra.push(`-c model_reasoning_effort=${esfuerzo}`)
-      break
-    default:
-      if (modelo) extra.push(`-m ${modelo}`)
-  }
+  const valor = (v: string) => (agente === 'antigravity' ? codificarAcp(v) : v)
+  // Los flags son de la receta («--model {v}»): si un agente cambia cómo se llaman, se actualiza sin versión de la app.
+  if (modelo && r.flagModelo) extra.push(r.flagModelo.replace('{v}', () => valor(modelo)))
+  if (esfuerzo && r.flagEsfuerzo) extra.push(r.flagEsfuerzo.replace('{v}', () => valor(esfuerzo)))
   return extra.length ? `${base} ${extra.join(' ')}` : base
 }
 
@@ -134,5 +98,5 @@ export const esAntigravity = (orden: string): boolean => orden.trim().startsWith
 
 /** Si el agente admite elegir nivel (Codex no, por ahora). */
 export function admiteNiveles(agente: AgenteId): boolean {
-  return Object.keys(NIVELES[agente] ?? {}).length > 0
+  return Object.keys(niveles(agente)).length > 0
 }
