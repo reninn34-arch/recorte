@@ -65,7 +65,7 @@ export function VistaEstilo({ estilo, viva = true, className = '' }: { estilo: E
   if (estilo.poster) {
     return (
       <span className={`te-vista ${className}`} style={{ background: fondo }}>
-        <img src={estilo.poster} alt="" loading="lazy" />
+        <img src={estilo.poster} alt="" loading="lazy" style={{ opacity: 0, transition: 'opacity .3s' }} onLoad={(e) => { e.currentTarget.style.opacity = '1' }} />
       </span>
     )
   }
