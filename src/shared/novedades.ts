@@ -3535,7 +3535,7 @@ function instalar(version: string): string[] {
     'Si Windows dice «Windows protegió tu PC»: *Más información* → *Ejecutar de todas formas*.',
     '',
     '**Mac:** ¿cuál es tu Mac? Menú Apple → *Acerca de esta Mac*: si dice «Chip Apple M…», baja el de chip Apple; si dice',
-    '«Procesador Intel», el de Intel. Abre el .dmg y arrastra Obsicut a *Aplicaciones*. La primera vez, macOS dice que no',
+    '«Procesador Intel», el de Intel. Abre el .dmg y arrastra Obsicut a *Aplicaciones* (si ya tenías Recorte, bórralo de *Aplicaciones* para no tener las dos abiertas a la vez). La primera vez, macOS dice que no',
     'puede comprobar la app (aún no está firmada por Apple): ve a *Ajustes del Sistema → Privacidad y seguridad* y da clic en',
     '*Abrir igualmente*. En Mac, las versiones nuevas se avisan en la app y se bajan desde aquí.'
   ]

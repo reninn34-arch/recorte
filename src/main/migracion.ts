@@ -38,7 +38,7 @@ const existe = (ruta: string): boolean => {
   }
 }
 
-const esCarpetaReal = (ruta: string): boolean => {
+export const esCarpetaReal = (ruta: string): boolean => {
   try {
     const e = lstatSync(ruta)
     return e.isDirectory() && !e.isSymbolicLink()
@@ -72,9 +72,11 @@ export function migrarCarpeta(vieja: string, nueva: string): ResultadoMigracion 
     }
     if (!existsSync(nueva) && existsSync(vieja)) {
       quitarMarca(marca) // el renombrado no llegó a hacerse: se parte de cero
-    } else {
-      quitarMarca(marca)
+    } else if (esEnlace(vieja)) {
+      quitarMarca(marca) // el enlace ya estaba: solo faltaba limpiar la marca
       return 'nada'
+    } else {
+      return 'nada' // la ruta vieja volvió a existir como carpeta real: la marca queda hasta poder enlazar sin pisar nada
     }
   }
   if (existsSync(nueva) || !existsSync(vieja) || esEnlace(vieja)) return 'nada'

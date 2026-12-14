@@ -53,6 +53,14 @@ try {
     assert.ok(!existsSync(join(d, 'Obsicut.migrando')))
     assert.equal(readFileSync(join(d, 'recorte', 'ajustes.json'), 'utf8'), '{"x":2}')
   })
+  ok('si la ruta vieja reaparece como carpeta real, la marca se conserva y no se pisa nada', () => {
+    const d = nuevoMundo()
+    mkdirSync(join(d, 'Obsicut'))
+    writeFileSync(join(d, 'Obsicut.migrando'), 'migrando')
+    assert.equal(migrarCarpeta(join(d, 'recorte'), join(d, 'Obsicut')), 'nada')
+    assert.ok(existsSync(join(d, 'Obsicut.migrando')))
+    assert.equal(readFileSync(join(d, 'recorte', 'ajustes.json'), 'utf8'), '{"x":2}')
+  })
   ok('instalación nueva: se usa Obsicut', () => {
     const d = mkdtempSync(join(raiz, 'caso-'))
     assert.equal(carpetaDeDatos(d), join(d, 'Obsicut'))
