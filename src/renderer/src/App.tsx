@@ -9,6 +9,7 @@ import { Novedades } from './components/Novedades'
 import { Inicio } from './components/Inicio'
 import { GuiaInicio } from './components/GuiaInicio'
 import { Recorrido } from './components/Recorrido'
+import { Marea } from './components/Marea'
 import { BarraChats, Escritorio } from './components/BarraChats'
 import { VentanaAjustes } from './components/VentanaAjustes'
 import { MisVideos } from './components/MisVideos'
@@ -104,8 +105,10 @@ export default function App() {
       if (!p.guiaVista && !p.novedadesVistas) setVerRecorrido(true)
     }).catch(() => {})
   }, [])
+  // Al terminar el recorrido entra la marea: tapa la pantalla, ahí se quita el recorrido, y se retira dejando ver la app.
+  const [verMarea, setVerMarea] = useState(false)
   function cerrarRecorrido() {
-    setVerRecorrido(false)
+    setVerMarea(true)
     void window.recorte.preferenciasGuardar({ guiaVista: true }).catch(() => {})
   }
   function cerrarGuia() {
@@ -766,11 +769,12 @@ export default function App() {
       {aviso && <Toast text={aviso} />}
       <AvisoActualizacion />
       {/* La guía de primer uso, en cualquier pantalla; las novedades, después de cerrarla (no una encima de otra). */}
+      {verMarea && <Marea onCubierta={() => setVerRecorrido(false)} onFin={() => { setVerRecorrido(false); setVerMarea(false) }} />}
       {verRecorrido ? (
         <Recorrido agentes={agentes} onCerrar={cerrarRecorrido} />
       ) : verGuia ? (
         <GuiaInicio agentes={agentes} tieneMarca={tieneMarca} onAjustes={() => setVista('ajustes')} onCerrar={cerrarGuia} />
-      ) : (
+      ) : verMarea ? null : (
         <Novedades forzar={verNovedades} onCerrar={() => setVerNovedades(false)} onEstilos={() => setVista('estilos')} onAgentes={() => { try { localStorage.setItem('recorte.ajustes.seccion', 'agentes'); localStorage.setItem('recorte.ajustes.ir', 'op-modo-equipo') } catch { /* sin guardar */ } setVista('ajustes'); window.dispatchEvent(new CustomEvent('recorte:ajustes-ir', { detail: { seccion: 'agentes', destino: 'op-modo-equipo' } })) }} />
       )}
     </>

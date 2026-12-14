@@ -3931,3 +3931,6 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .rec-pie-der { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .btn.rec-grande { height: 40px; padding: 0 22px; font-weight: 650; }
 @media (prefers-reduced-motion: reduce) { .rec-fondo, .rec-cuerpo, .rec-girando { animation: none; } .rec-barra > span { transition: none; } }
+
+/* La marea de entrada (Marea.tsx): por encima de todo, sin tocar nada de lo de abajo. */
+.marea { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 200; cursor: pointer; }
