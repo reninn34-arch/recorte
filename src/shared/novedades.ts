@@ -71,11 +71,6 @@ export const NOVEDADES: VersionNovedades[] = [
         icono: 'palette',
         titulo: 'Ícono y colores nuevos',
         texto: 'El rombo de Obsicut como ícono de la app y en la barra lateral, y una interfaz más oscura y neutra con el acento lima de la marca.'
-      },
-      {
-        icono: 'download',
-        titulo: 'En Mac, la primera actualización es a mano',
-        texto: 'Los Mac que aún tienen Recorte reciben el aviso y bajan Obsicut de la página de versiones una sola vez; desde ahí se actualiza como siempre.'
       }
     ]
   },

@@ -113,9 +113,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Las versiones hasta la 0.8.17 buscan «Recorte-Mac-….dmg»: se publica también con ese nombre (misma huella) para que
-          # avisen de la versión nueva y manden a la página de versiones (no pueden abrir un .app con otro nombre).
-          cp release/Obsicut-Mac-arm64.dmg release/Recorte-Mac-arm64.dmg
-          cp release/Obsicut-Mac-x64.dmg release/Recorte-Mac-x64.dmg
+          # Las versiones hasta la 0.8.17 buscan «Recorte-Mac-….dmg» con un «Recorte.app» dentro y lo cambian por la app
+          # instalada. Para que esas Mac se actualicen solas, se publica también con ese nombre: la misma app (ya como
+          # Obsicut por dentro: nombre, ícono y programa) dentro de una carpeta «Recorte.app». Quien actualiza así conserva
+          # su Recorte.app en Aplicaciones, pero ya abre Obsicut; la firma no depende del nombre de la carpeta.
+          for arq in arm64 x64; do
+            if [ "$arq" = "arm64" ]; then ORIGEN=release/mac-arm64/Obsicut.app; else ORIGEN=release/mac/Obsicut.app; fi
+            test -d "$ORIGEN"
+            RAIZ=$(mktemp -d)
+            ditto "$ORIGEN" "$RAIZ/Recorte.app"
+            codesign --verify --deep --strict "$RAIZ/Recorte.app"
+            hdiutil create -volname Obsicut -srcfolder "$RAIZ" -ov -format UDZO "release/Recorte-Mac-$arq.dmg"
+            rm -rf "$RAIZ"
+          done
           node scripts/latest-mac.mjs "${{ inputs.etiqueta }}" release/latest-mac.yml release/Obsicut-Mac-arm64.dmg release/Obsicut-Mac-x64.dmg release/Recorte-Mac-arm64.dmg release/Recorte-Mac-x64.dmg
           gh release upload "${{ inputs.etiqueta }}" release/Obsicut-Mac-arm64.dmg release/Obsicut-Mac-x64.dmg release/Recorte-Mac-arm64.dmg release/Recorte-Mac-x64.dmg release/latest-mac.yml --clobber
