@@ -93,7 +93,7 @@ export async function analizarVideo(
   const python = await buscarPython()
   if (!python) throw new Error('Hace falta Python para analizar videos (Ajustes → Herramientas de video).')
   const script = rutaScriptPython(join('kit', 'analizar.py'))
-  if (!existsSync(script)) throw new Error('Falta python/kit/analizar.py en esta instalación de Recorte.')
+  if (!existsSync(script)) throw new Error('Falta python/kit/analizar.py en esta instalación de Obsicut.')
   mkdirSync(salida, { recursive: true })
   const args = [...python.args, script, ruta, '--salida', salida, '--progreso']
   const ffmpeg = resolverBinario('ffmpeg')

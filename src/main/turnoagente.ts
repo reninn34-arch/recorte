@@ -15,7 +15,7 @@ import { apuntarClaude, apuntarTurno } from './uso'
  * eventos sea cual sea el agente. Cada agente habla a su manera (Claude Code: stream-json;
  * Codex: JSONL de `exec --json`; los demás: texto suelto), y su adaptador lo traduce a
  * `EventoAgente`. Lo importante es el FIN DE TURNO explícito: cuando el agente dice que
- * terminó, Recorte termina, aunque el proceso se quede abierto por algo que dejó de fondo.
+ * terminó, Obsicut termina, aunque el proceso se quede abierto por algo que dejó de fondo.
  *
  * Los agentes con sesión (Claude Code y Codex) devuelven su id: el turno siguiente la
  * retoma, así el agente recuerda lo que vio e hizo y no lo vuelve a leer ni a medir.
@@ -82,9 +82,9 @@ export interface PeticionTurno {
   timeoutMs: number
   /** Si el agente ya dejó su entrega: con eso y un rato callado, el turno terminó aunque no salga. */
   entregaLista?: () => boolean
-  /** Un retoque a la orden del agente (el chat del editor le añade el MCP de Recorte). */
+  /** Un retoque a la orden del agente (el chat del editor le añade el MCP de Obsicut). */
   ordenFinal?: (comando: string) => string
-  /** Variables de entorno de más para el agente (la contraseña del MCP de Recorte para Codex). */
+  /** Variables de entorno de más para el agente (la contraseña del MCP de Obsicut para Codex). */
   entorno?: Record<string, string>
 }
 
@@ -190,7 +190,7 @@ export async function turnoAgente(p: PeticionTurno): Promise<ResultadoTurno> {
         return fin(new Error(falloDeAgente(p.base, dijo)))
       }
       // Con fin de turno o con la entrega hecha, el código de salida no importa: pudo cerrarlo
-      // Recorte o morir al cerrar lo que el agente dejó de fondo.
+      // Obsicut o morir al cerrar lo que el agente dejó de fondo.
       if (final?.ok || codigo === 0 || p.entregaLista?.()) return fin()
       const dijo = colaUtil(error) || colaUtil(respuesta)
       // Codex no arrancó por su configuración dañada (cambió durante el turno): se aparta
@@ -227,7 +227,7 @@ export async function turnoAgente(p: PeticionTurno): Promise<ResultadoTurno> {
               if (!callado || deFondo) {
                 if (deFondo && !avisoFondo) {
                   avisoFondo = true
-                  p.onLinea('El agente espera a que termine su render: Recorte no lo corta')
+                  p.onLinea('El agente espera a que termine su render: Obsicut no lo corta')
                 }
                 graciaFinal = setTimeout(() => void revisar(), 10_000)
                 return
@@ -269,7 +269,7 @@ export async function turnoAgente(p: PeticionTurno): Promise<ResultadoTurno> {
     const vigia = setInterval(() => {
       if (cerrado || !p.entregaLista) return
       if (Date.now() - ultimaSalida > 90_000 && p.entregaLista()) {
-        p.onLinea('El agente entregó y quedó esperando: Recorte cierra su sesión')
+        p.onLinea('El agente entregó y quedó esperando: Obsicut cierra su sesión')
         matarArbol(hijo)
         terminar(0)
       }

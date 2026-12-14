@@ -1,7 +1,7 @@
 // La actualización propia de Mac (src/main/actualizarmac.ts), de punta a punta con el .dmg recién compilado: la huella
 // sale del latest-mac.yml, la descarga se comprueba (y una huella equivocada se rechaza), la app sale del .dmg con su
 // firma válida y, cuando el Recorte «viejo» se cierra, queda la nueva en su lugar.
-// En Mac: npm run prueba:actualizar-mac -- release/Recorte-Mac-arm64.dmg      (en Windows solo corre lo que no es de Mac)
+// En Mac: npm run prueba:actualizar-mac -- release/Obsicut-Mac-arm64.dmg      (en Windows solo corre lo que no es de Mac)
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -23,14 +23,14 @@ if (process.platform !== 'darwin') {
 }
 
 const dmg = process.argv[2]
-assert.ok(dmg && existsSync(dmg), 'falta el .dmg (npm run prueba:actualizar-mac -- release/Recorte-Mac-arm64.dmg)')
+assert.ok(dmg && existsSync(dmg), 'falta el .dmg (npm run prueba:actualizar-mac -- release/Obsicut-Mac-arm64.dmg)')
 const dir = mkdtempSync(join(tmpdir(), 'recorte-act-'))
 try {
   // latest-mac.yml de verdad, con la huella del .dmg.
   const yml = join(dir, 'latest-mac.yml')
   const r = spawn('node', ['scripts/latest-mac.mjs', '9.9.9', yml, dmg], { stdio: 'ignore' })
   assert.equal(await new Promise((ok) => r.on('close', ok)), 0)
-  const huella = huellaEnYml(readFileSync(yml, 'utf8'), 'Recorte-Mac-arm64.dmg') ?? huellaEnYml(readFileSync(yml, 'utf8'), 'Recorte-Mac-x64.dmg')
+  const huella = huellaEnYml(readFileSync(yml, 'utf8'), 'Obsicut-Mac-arm64.dmg') ?? huellaEnYml(readFileSync(yml, 'utf8'), 'Obsicut-Mac-x64.dmg')
   assert.ok(huella, 'la huella está en latest-mac.yml')
 
   // Se baja de un servidor local (como de GitHub) y se comprueba.

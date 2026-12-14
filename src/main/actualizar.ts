@@ -18,7 +18,7 @@ import type { EstadoActualizacion } from '../shared/api'
 const { autoUpdater } = electronUpdater
 const CADA = 4 * 60 * 60_000
 /**
- * En Mac, sin la firma de Apple el actualizador de siempre no puede: Recorte baja el .dmg él mismo y, al reiniciar, cambia
+ * En Mac, sin la firma de Apple el actualizador de siempre no puede: Obsicut baja el .dmg él mismo y, al reiniciar, cambia
  * la app (ver actualizarmac.ts). Si no se puede (una carpeta sin permiso), avisa y la versión nueva se baja a mano.
  */
 const A_MANO = process.platform === 'darwin'
@@ -158,8 +158,11 @@ async function revisarAMano(): Promise<void> {
   const nueva = (rel.tag_name ?? '').replace(/^v/, '')
   // El .dmg de esta Mac (chip Apple o Intel) y el latest-mac.yml con su huella: los de Mac se suben un rato después que
   // el de Windows, y hasta que estén no hay nada que ofrecer.
-  const nombre = `Recorte-Mac-${process.arch === 'arm64' ? 'arm64' : 'x64'}.dmg`
-  const dmg = (rel.assets ?? []).find((x) => x.name === nombre) as { name: string; browser_download_url?: string } | undefined
+  const arq = process.arch === 'arm64' ? 'arm64' : 'x64'
+  const assets = (rel.assets ?? []) as { name: string; browser_download_url?: string }[]
+  // Desde la 0.9.0 el .dmg se llama Obsicut-Mac-…; las versiones anteriores lo publicaban como Recorte-Mac-….
+  const dmg = assets.find((x) => x.name === `Obsicut-Mac-${arq}.dmg`) ?? assets.find((x) => x.name === `Recorte-Mac-${arq}.dmg`)
+  const nombre = dmg?.name ?? `Obsicut-Mac-${arq}.dmg`
   const yml = (rel.assets ?? []).find((x) => x.name === 'latest-mac.yml') as { name: string; browser_download_url?: string } | undefined
   if (!nueva || !dmg?.browser_download_url || !esMasNueva(nueva, app.getVersion())) {
     avisar({ fase: 'al-dia', revisado: Date.now() })
@@ -177,7 +180,7 @@ async function revisarAMano(): Promise<void> {
     const huella = huellaEnYml(textoYml, nombre)
     if (!huella) throw new Error('El release no trae la huella del .dmg.')
     mkdirSync(carpetaBajada(), { recursive: true })
-    const destino = join(carpetaBajada(), `Recorte-Mac-${nueva}.dmg`)
+    const destino = join(carpetaBajada(), `Obsicut-Mac-${nueva}.dmg`)
     if (dmgListo !== destino) {
       avisar({ fase: 'bajando', nueva, pct: 0, notas })
       let ultimo = 0
@@ -193,7 +196,7 @@ async function revisarAMano(): Promise<void> {
   }
 }
 
-/** Mac: saca la app del .dmg, deja el cambio preparado para cuando Recorte se cierre y se cierra. */
+/** Mac: saca la app del .dmg, deja el cambio preparado para cuando Obsicut se cierre y se cierra. */
 async function instalarEnMac(): Promise<void> {
   const paquete = paqueteDe(app.getPath('exe'))
   try {
@@ -212,7 +215,7 @@ async function instalarEnMac(): Promise<void> {
 function limpiarBajadas(): void {
   try {
     for (const f of readdirSync(carpetaBajada())) {
-      const v = /^Recorte-Mac-(.+).dmg$/.exec(f)?.[1]
+      const v = /^(?:Obsicut|Recorte)-Mac-(.+).dmg$/.exec(f)?.[1]
       if (!v || !esMasNueva(v, app.getVersion())) rmSync(join(carpetaBajada(), f), { force: true })
     }
   } catch {
@@ -226,7 +229,7 @@ export function instalarActualizacion(): void {
     void instalarEnMac()
     return
   }
-  // Cierra y abre el instalador en silencio; al terminar, vuelve a abrir Recorte.
+  // Cierra y abre el instalador en silencio; al terminar, vuelve a abrir Obsicut.
   setImmediate(() => autoUpdater.quitAndInstall(true, true))
 }
 

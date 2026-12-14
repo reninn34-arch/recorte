@@ -4,7 +4,7 @@
  * todo editable. La idea de un gráfico como capas de texto y forma con relleno, borde, fondo con margen y radio, y
  * sombra viene de FilmCraft (storytold/filmcraft, MIT/Apache-2.0); aquí no hay código suyo.
  *
- * Un gráfico va en una capa de «Encima» (`CapaTL.grafico`): Recorte lo dibuja con Chromium a un PNG con transparencia y
+ * Un gráfico va en una capa de «Encima» (`CapaTL.grafico`): Obsicut lo dibuja con Chromium a un PNG con transparencia y
  * esa imagen es la que se ve en el monitor y la que va al MP4, así que los dos son idénticos. Al editarlo se vuelve a
  * dibujar. Las medidas van en píxeles de un cuadro de 1080 de ancho (en un video de otro ancho se escala igual).
  */

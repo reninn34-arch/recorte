@@ -1,5 +1,5 @@
 appId: com.recorte.app
-productName: Recorte
+productName: Obsicut
 copyright: Copyright © 2026 reninn34-arch. Todos los derechos reservados.
 
 directories:
@@ -18,6 +18,8 @@ win:
   target:
     - nsis
   # Nombre fijo: el botón del README baja siempre la última (releases/latest/download/…).
+  # El appId no cambia (com.recorte.app): así la versión nueva se instala encima de la vieja y conserva sus datos.
+  icon: build/icon.ico
   artifactName: ${productName}-Setup.${ext}
 
 # Mac: un .dmg para Apple Silicon (M1 y siguientes) y otro para Intel. Sin firma de Apple (hace falta una cuenta de
@@ -25,6 +27,7 @@ win:
 # eso la app no se actualiza sola en Mac: avisa de la versión nueva y manda a la página de versiones (main/actualizar.ts).
 mac:
   category: public.app-category.video
+  icon: build/icon.icns
   target:
     - target: dmg
       arch:
@@ -38,12 +41,12 @@ mac:
 afterPack: scripts/firmar-mac.cjs
 
 dmg:
-  title: Recorte ${version}
+  title: Obsicut ${version}
 
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
-  shortcutName: Recorte
+  shortcutName: Obsicut
   language: "1034"
   # El instalador muestra la licencia y pide aceptarla.
   # Copia con marca UTF-8 (la genera scripts/licencia-instalador.mjs; sin ella salen mal las tildes).

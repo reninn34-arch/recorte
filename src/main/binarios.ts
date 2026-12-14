@@ -10,7 +10,7 @@ import { delimiter, join } from 'node:path'
 
 const extras: string[] = []
 
-/** Carpetas propias de Recorte (p. ej. los agentes que baja él mismo); van primero. */
+/** Carpetas propias de Obsicut (p. ej. los agentes que baja él mismo); van primero. */
 export function anadirCarpetaBinarios(dir: string): void {
   if (!extras.includes(dir)) extras.unshift(dir)
 }

@@ -65,7 +65,7 @@ export function VistaEstilo({ estilo, viva = true, className = '' }: { estilo: E
   if (estilo.poster) {
     return (
       <span className={`te-vista ${className}`} style={{ background: fondo }}>
-        <img src={estilo.poster} alt="" loading="lazy" />
+        <img src={estilo.poster} alt="" loading="lazy" style={{ opacity: 0, transition: 'opacity .3s' }} onLoad={(e) => { e.currentTarget.style.opacity = '1' }} />
       </span>
     )
   }
@@ -212,7 +212,7 @@ export function TiendaEstilos({ onAviso, onProbar }: { onAviso: (t: string) => v
             <div className="te-detalle-texto">
               <div className="te-detalle-fila">
                 <strong>{detalle.nombre}</strong>
-                <span className="te-sello">{esBasico(detalle) ? 'Básico' : `${detalle.etiqueta} · ${detalle.origen === 'recorte' ? 'Recorte' : 'Tuyo'}`}</span>
+                <span className="te-sello">{esBasico(detalle) ? 'Básico' : `${detalle.etiqueta} · ${detalle.origen === 'recorte' ? 'Obsicut' : 'Tuyo'}`}</span>
               </div>
               <p>{detalle.descripcion}</p>
               <ul>
@@ -313,7 +313,7 @@ function CrearEstilo({ onCerrar, onCreado }: { onCerrar: () => void; onCreado: (
         <label className="te-campo">
           <span>Tipo</span>
           <select value={grupo} onChange={(ev) => setGrupo(ev.target.value)}>
-            <option value="">Que lo decida Recorte</option>
+            <option value="">Que lo decida Obsicut</option>
             <option value="3d">3D</option>
             <option value="vender">Vender</option>
             <option value="ensenar">Enseñar</option>

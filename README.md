@@ -1,19 +1,19 @@
-<h1 align="center">Recorte</h1>
+<h1 align="center">Obsicut</h1>
 
 <p align="center"><b>El editor de video que maneja tu agente de IA.</b><br>
 Edita hablando, crea videos desde cero y aprende cómo te gusta editar.</p>
 
 <p align="center">
-  <a href="https://github.com/reninn34-arch/recorte/releases/latest/download/Recorte-Setup.exe"><img alt="Descargar para Windows (última versión)" src="https://img.shields.io/github/v/release/reninn34-arch/recorte?style=for-the-badge&amp;display_name=tag&amp;label=Descargar%20para%20Windows&amp;logo=windows&amp;logoColor=111511&amp;labelColor=c8f169&amp;color=1b2116"></a>
-  <a href="https://github.com/reninn34-arch/recorte/releases/latest/download/Recorte-Mac-arm64.dmg"><img alt="Descargar para Mac con chip Apple (última versión)" src="https://img.shields.io/github/v/release/reninn34-arch/recorte?style=for-the-badge&amp;display_name=tag&amp;label=Descargar%20para%20Mac%20%C2%B7%20chip%20Apple&amp;logo=apple&amp;logoColor=111511&amp;labelColor=c8f169&amp;color=1b2116"></a>
-  <a href="https://github.com/reninn34-arch/recorte/releases/latest/download/Recorte-Mac-x64.dmg"><img alt="Descargar para Mac con Intel (última versión)" src="https://img.shields.io/github/v/release/reninn34-arch/recorte?style=for-the-badge&amp;display_name=tag&amp;label=Mac%20%C2%B7%20Intel&amp;logo=apple&amp;logoColor=c8f169&amp;labelColor=1b2116&amp;color=3a4232"></a>
+  <a href="https://github.com/reninn34-arch/recorte/releases/latest/download/Obsicut-Setup.exe"><img alt="Descargar para Windows (última versión)" src="https://img.shields.io/github/v/release/reninn34-arch/recorte?style=for-the-badge&amp;display_name=tag&amp;label=Descargar%20para%20Windows&amp;logo=windows&amp;logoColor=111511&amp;labelColor=c9fa14&amp;color=1a1a1e"></a>
+  <a href="https://github.com/reninn34-arch/recorte/releases/latest/download/Obsicut-Mac-arm64.dmg"><img alt="Descargar para Mac con chip Apple (última versión)" src="https://img.shields.io/github/v/release/reninn34-arch/recorte?style=for-the-badge&amp;display_name=tag&amp;label=Descargar%20para%20Mac%20%C2%B7%20chip%20Apple&amp;logo=apple&amp;logoColor=111511&amp;labelColor=c9fa14&amp;color=1a1a1e"></a>
+  <a href="https://github.com/reninn34-arch/recorte/releases/latest/download/Obsicut-Mac-x64.dmg"><img alt="Descargar para Mac con Intel (última versión)" src="https://img.shields.io/github/v/release/reninn34-arch/recorte?style=for-the-badge&amp;display_name=tag&amp;label=Mac%20%C2%B7%20Intel&amp;logo=apple&amp;logoColor=c9fa14&amp;labelColor=1a1a1e&amp;color=3a3a42"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/reninn34-arch/recorte/releases/latest"><img alt="Versión" src="https://img.shields.io/github/v/release/reninn34-arch/recorte?label=versi%C3%B3n&color=c8f169&labelColor=1b2116"></a>
-  <img alt="Windows 10 y 11" src="https://img.shields.io/badge/Windows-10%20%C2%B7%2011-1b2116?logo=windows&logoColor=c8f169">
-  <img alt="macOS" src="https://img.shields.io/badge/macOS-chip%20Apple%20%C2%B7%20Intel-1b2116?logo=apple&logoColor=c8f169">
-  <a href="LICENSE"><img alt="Licencia" src="https://img.shields.io/badge/licencia-propietaria-1b2116?labelColor=1b2116&color=3a4232"></a>
+  <a href="https://github.com/reninn34-arch/recorte/releases/latest"><img alt="Versión" src="https://img.shields.io/github/v/release/reninn34-arch/recorte?label=versi%C3%B3n&color=c9fa14&labelColor=1a1a1e"></a>
+  <img alt="Windows 10 y 11" src="https://img.shields.io/badge/Windows-10%20%C2%B7%2011-1a1a1e?logo=windows&logoColor=c9fa14">
+  <img alt="macOS" src="https://img.shields.io/badge/macOS-chip%20Apple%20%C2%B7%20Intel-1a1a1e?logo=apple&logoColor=c9fa14">
+  <a href="LICENSE"><img alt="Licencia" src="https://img.shields.io/badge/licencia-propietaria-1a1a1e?labelColor=1a1a1e&color=3a3a42"></a>
 </p>
 
 <p align="center">
@@ -41,30 +41,30 @@ Edita hablando, crea videos desde cero y aprende cómo te gusta editar.</p>
 
 ### Windows
 
-1. [Descarga **Recorte-Setup.exe**](https://github.com/reninn34-arch/recorte/releases/latest/download/Recorte-Setup.exe) y ábrelo.
+1. [Descarga **Obsicut-Setup.exe**](https://github.com/reninn34-arch/recorte/releases/latest/download/Obsicut-Setup.exe) y ábrelo.
 2. Si Windows dice «Windows protegió tu PC», da clic en **Más información** y luego en
    **Ejecutar de todas formas** (el instalador todavía no está firmado).
-3. Al abrir Recorte, conecta tu agente. En **Ajustes → Herramientas de video**, el botón
+3. Al abrir Obsicut, conecta tu agente. En **Ajustes → Herramientas de video**, el botón
    **Instalar todo lo que falta** baja FFmpeg, Python con sus paquetes, Node.js y HyperFrames
-   a la carpeta de Recorte, sin instalar nada en Windows.
+   a la carpeta de Obsicut, sin instalar nada en Windows.
 
 ### Mac
 
-1. Descarga el de tu Mac: [**chip Apple** (M1, M2, M3…)](https://github.com/reninn34-arch/recorte/releases/latest/download/Recorte-Mac-arm64.dmg) o [**Intel**](https://github.com/reninn34-arch/recorte/releases/latest/download/Recorte-Mac-x64.dmg).
+1. Descarga el de tu Mac: [**chip Apple** (M1, M2, M3…)](https://github.com/reninn34-arch/recorte/releases/latest/download/Obsicut-Mac-arm64.dmg) o [**Intel**](https://github.com/reninn34-arch/recorte/releases/latest/download/Obsicut-Mac-x64.dmg).
    ¿No sabes cuál? Menú Apple (la manzana, arriba a la izquierda) → **Acerca de esta Mac**: si dice «Chip Apple M…», es el primero.
-2. Abre el .dmg y arrastra **Recorte** a **Aplicaciones**.
+2. Abre el .dmg y arrastra **Obsicut** a **Aplicaciones**.
 3. La primera vez, macOS dice que no puede comprobar la app (todavía no está firmada por Apple).
-   Ve a **Ajustes del Sistema → Privacidad y seguridad**, baja hasta el aviso de Recorte y da clic
+   Ve a **Ajustes del Sistema → Privacidad y seguridad**, baja hasta el aviso de Obsicut y da clic
    en **Abrir igualmente**. Solo se pide una vez.
 4. Igual que en Windows: conecta tu agente y en **Ajustes → Herramientas de video** pulsa
    **Instalar todo lo que falta**.
 
-En Mac, Recorte avisa cuando hay una versión nueva, pero se baja a mano (botón **Descargar**) y se
+En Mac, Obsicut avisa cuando hay una versión nueva, pero se baja a mano (botón **Descargar**) y se
 reemplaza en Aplicaciones: sin la firma de Apple no puede actualizarse solo.
 
 ### Actualizaciones
 
-Recorte busca versiones nuevas solo, al abrirse y cada cuatro horas. Cuando hay una, la
+Obsicut busca versiones nuevas solo, al abrirse y cada cuatro horas. Cuando hay una, la
 baja en segundo plano y te avisa: **Reiniciar y actualizar**. Si lo dejas para luego, se
 instala al cerrar la app. También puedes buscar a mano en **Ajustes → Versión**.
 

@@ -1,7 +1,7 @@
 import type { Creacion } from '../shared/creacion'
 
 /**
- * La tarjeta Explicativo 3D, como el explicativo de Sloth (traído con permiso de su creador y rehecho para Recorte en
+ * La tarjeta Explicativo 3D, como el explicativo de Sloth (traído con permiso de su creador y rehecho para Obsicut en
  * `python/motor3d/explicativo`): el agente escribe el guion, la voz, `subtitulos.txt` y `momentos.json`, hace la pieza
  * central si la biblioteca no la tiene, y `motor3d/explicativo/hacer.mjs` arma el mundo 3D, las tarjetas, el titular,
  * el contador, el personaje y el texto. Las reglas del guion son las de Sloth (SKILL.md, «Para que lo vean»), adaptadas.
@@ -61,7 +61,7 @@ ${dura ? `- **El usuario pidió unos ${dura} s: el guion tiene unas ${Math.round
    masa que se infla), y una que lo haga actuar solo mientras vale más de 0 (late, gotea, chispea: con \`t\` en
    \`animar\`), con el detalle de la vida real (lo que salta o se deshace), no solo subir y bajar.
    Míralo con \`node motor3d/explicativo/hacer.mjs explicativo --modelo <id>\` (\`previas/modelo-<id>.jpg\`: todo en 0 y
-   luego cada prop en 1) y corrígelo hasta que alguien que no sabe nada diga qué es y vea cada cambio. Recorte lo
+   luego cada prop en 1) y corrígelo hasta que alguien que no sabe nada diga qué es y vea cada cambio. Obsicut lo
    guarda en la biblioteca para los siguientes videos.
 3. \`subtitulos.txt\`: el guion, una frase por renglón (las mismas palabras, en el mismo orden), marcado como en Sloth.
    **Cada frase lleva sus marcas**: lo que no se marca sale fino y gris, así que sin marcas el texto entero se ve
@@ -89,7 +89,7 @@ ${dura ? `- **El usuario pidió unos ${dura} s: el guion tiene unas ${Math.round
 7. \`node motor3d/explicativo/hacer.mjs explicativo --salida salida/video.mp4\` (en primer plano). Entrega ese archivo.
    Dentro de Recorte lo arma su editor (dice «lo armó el editor de Recorte»): el mundo entra como una toma y el titular,
    el texto, la voz, la música, los sonidos y el cierre van en sus pistas, para que el usuario los cambie a mano. Si
-   Recorte no responde, el motor lo hace todo solo y lo dice. No uses \`--sin-editor\`.
+   Obsicut no responde, el motor lo hace todo solo y lo dice. No uses \`--sin-editor\`.
 
 ### Combinar (el mundo 3D no es lo único)
 Lo que pide el usuario manda: si quiere clips, música, sus fotos o su material, **úsalo dentro del explicativo**, no lo

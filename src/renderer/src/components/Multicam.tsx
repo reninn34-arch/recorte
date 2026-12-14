@@ -49,7 +49,7 @@ export function PanelMulticam({
       <>
         <span className="ed-seccion">Multicámara</span>
         <p className="tl-dim">
-          Si grabaste la misma escena con varias cámaras (o el celular y la cámara), elige las tomas: Recorte las sincroniza por el sonido
+          Si grabaste la misma escena con varias cámaras (o el celular y la cámara), elige las tomas: Obsicut las sincroniza por el sonido
           y las ves todas a la vez para cortar entre ellas mientras reproduces.
         </p>
         {nombres.length < 2 ? (

@@ -10,7 +10,7 @@ import { proyectos } from './estado'
 
 /**
  * Animaciones y gráficos libres por MCP: el agente que edita (Claude, Codex…) escribe él mismo la pieza —HTML, CSS, SVG y
- * GSAP, como las de la app— y Recorte la guarda en «Mis animaciones», la renderiza y le devuelve una hoja de cuadros para
+ * GSAP, como las de la app— y Obsicut la guarda en «Mis animaciones», la renderiza y le devuelve una hoja de cuadros para
  * que la mire y la corrija. No lanza otro agente (no gasta otra cuota): lo que el agente no encuentra hecho, lo diseña.
  * Después se pone con `anadir_pieza` como cualquier otra.
  */
@@ -21,7 +21,7 @@ export function guiaAnimacionLibre(): string {
   const fin = GUIA.indexOf('## Estilos de subtítulos')
   const reglas = ini >= 0 && fin > ini ? GUIA.slice(ini, fin).trim() : GUIA
   return `Crear una animación o un gráfico con código (HyperFrames: HTML + CSS + SVG + GSAP, con fondo transparente, que se pone encima del video como una capa).
-Lo haces tú: escribe "html" (el fragmento) y "ficha" (el JSON) y llama a crear_animacion; Recorte la dibuja y te devuelve una hoja de cuadros.
+Lo haces tú: escribe "html" (el fragmento) y "ficha" (el JSON) y llama a crear_animacion; Obsicut la dibuja y te devuelve una hoja de cuadros.
 ${reglas}
 
 ## Cómo trabajas

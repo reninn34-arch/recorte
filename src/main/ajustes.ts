@@ -41,7 +41,7 @@ interface AjustesEnDisco {
 }
 
 export interface Preferencias {
-  /** Notificación del sistema cuando termina un trabajo largo y Recorte no está a la vista. */
+  /** Notificación del sistema cuando termina un trabajo largo y Obsicut no está a la vista. */
   avisoNotificacion: boolean
   avisoSonido: boolean
   /** La última versión cuyas novedades vio (para mostrarlas una sola vez). */
@@ -113,7 +113,7 @@ export class Ajustes {
       comandoCli: datos.comandoCli?.trim() || POR_DEFECTO.comandoCli,
       baseUrl: datos.baseUrl || POR_DEFECTO.baseUrl,
       modelo: datos.modelo || POR_DEFECTO.modelo,
-      tieneClave: Boolean(datos.clave),
+      tieneClave: descifrar(datos.clave, datos.claveCifrada) !== null, // si no se puede leer (p. ej. cambió el llavero al renombrar la app), se pide de nuevo
       claveCifrada: datos.claveCifrada ?? false
     }
   }
@@ -162,8 +162,8 @@ export class Ajustes {
   async estadoVoz(): Promise<{ tieneClave: boolean; vozGemini?: string; delAgente?: boolean }> {
     const datos = await this.leer()
     const delAgente =
-      !datos.claveVoz && datos.proveedor === 'api' && Boolean(datos.clave) && (datos.baseUrl ?? '').includes('generativelanguage')
-    return { tieneClave: Boolean(datos.claveVoz) || delAgente, vozGemini: datos.vozGemini, ...(delAgente ? { delAgente: true } : {}) }
+      descifrar(datos.claveVoz, datos.claveVozCifrada) === null && datos.proveedor === 'api' && descifrar(datos.clave, datos.claveCifrada) !== null && (datos.baseUrl ?? '').includes('generativelanguage')
+    return { tieneClave: descifrar(datos.claveVoz, datos.claveVozCifrada) !== null || delAgente, vozGemini: datos.vozGemini, ...(delAgente ? { delAgente: true } : {}) }
   }
 
   /** `clave` vacía la borra; undefined la conserva. */

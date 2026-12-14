@@ -14,7 +14,7 @@ import { carpetaPerfil, edgeExe, navegadorGoogle, perfilDeLaVoz } from './edgepe
  * cuota gratis de la página.
  *
  * Google no deja iniciar sesión dentro de una app, así que la entrada es en el Edge
- * del sistema con un perfil propio de Recorte (`<userData>/voz/perfil`), y el trabajo
+ * del sistema con un perfil propio de Obsicut (`<userData>/voz/perfil`), y el trabajo
  * (leer la cuenta, generar) se hace en ese mismo Edge sin ventana, por CDP con
  * playwright-core. La sesión vive solo en ese perfil: ningún agente la ve.
  */
@@ -89,7 +89,7 @@ const enAIStudio = () =>
 async function lanzarEdge(ventana: boolean): Promise<void> {
   if (await responde()) return
   const exe = edgeExe()
-  if (!exe) throw new Error('No encuentro un navegador que Recorte pueda usar para entrar con Google (Chrome, Edge, Brave, Vivaldi u Opera).')
+  if (!exe) throw new Error('No encuentro un navegador que Obsicut pueda usar para entrar con Google (Chrome, Edge, Brave, Vivaldi u Opera).')
   mkdirSync(perfil(), { recursive: true })
   const args = [
     `--remote-debugging-port=${PUERTO}`,
@@ -219,7 +219,7 @@ class SesionPerdida extends Error {
 }
 
 /**
- * Borra la sesión de Google de la voz: cierra el navegador y quita el perfil entero de Recorte. Borrar solo las cookies
+ * Borra la sesión de Google de la voz: cierra el navegador y quita el perfil entero de Obsicut. Borrar solo las cookies
  * no bastaba: Chrome, con la cuenta guardada en el perfil, las vuelve a crear unos segundos después.
  */
 async function borrarSesion(): Promise<void> {
@@ -383,7 +383,7 @@ async function conectarVozGoogleYa(): Promise<EstadoVozGoogle> {
   if (conectando) return estadoVozGoogle()
   limpiarVozAgotada()
   if (!edgeExe()) {
-    error = 'No encuentro un navegador que Recorte pueda usar para entrar con Google (Chrome, Edge, Brave, Vivaldi u Opera).'
+    error = 'No encuentro un navegador que Obsicut pueda usar para entrar con Google (Chrome, Edge, Brave, Vivaldi u Opera).'
     return estadoVozGoogle()
   }
   conectando = true
@@ -483,7 +483,7 @@ export async function desconectarVozGoogle(): Promise<EstadoVozGoogle> {
   await perfilDeLaVoz()
     .enTurno(borrarSesion)
     .catch(() => {
-      error = 'No pude cerrar la sesión del todo. Cierra Recorte, vuelve a abrirlo y pulsa «Salir» otra vez.'
+      error = 'No pude cerrar la sesión del todo. Cierra Obsicut, vuelve a abrirlo y pulsa «Salir» otra vez.'
     })
   return estadoVozGoogle()
 }

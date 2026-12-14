@@ -50,7 +50,7 @@ ${dura ? `- **El usuario pidió unos ${dura} s: unas ${Math.round(dura * 3.4)} p
      que ver por dentro (\`corte\`), profundidad de campo en lo que se mira.
    - **Personajes e historias**: si hay personajes, hazlos con su forma (cuerpo, cara, ojos que miran) y que actúen lo que
      dice la voz; escenas tras escenas = lugares distintos (cambia el lugar, la luz y el fondo con la historia).
-   - **El texto lo pone Recorte arriba**: deja libre el tercio de arriba del cuadro (el titular y las frases van ahí); no
+   - **El texto lo pone Obsicut arriba**: deja libre el tercio de arriba del cuadro (el titular y las frases van ahí); no
      dibujes subtítulos propios.
 4. \`cine/cine.json\`: \`formato\`, \`voz\`, \`titular\`, \`luz\` (el color de la última palabra del titular), \`texto\` (\`tema\`:
    oscuro o claro según el fondo, o \`tramos\` si cambia), y solo si van: \`cierre\`, \`musica\`, \`sonidos\` (el LEEME).
@@ -59,7 +59,7 @@ ${fotos ? `   El usuario trajo ${fotos} foto${fotos > 1 ? 's' : ''}: úsalas en 
    que el texto no tape el objeto y que se entienda sin sonido. Corrige y repite, **dos vueltas como mucho**.
 7. \`node motor3d/cine/hacer.mjs cine --salida salida/video.mp4\` (en primer plano). Entrega ese archivo. Dentro de
    Recorte lo arma su editor (dice «lo armó el editor de Recorte»): la escena entra como una toma y el titular, el texto,
-   la voz, la música y el cierre van en sus pistas, para que el usuario los cambie a mano. Si Recorte no responde, el
+   la voz, la música y el cierre van en sus pistas, para que el usuario los cambie a mano. Si Obsicut no responde, el
    motor lo hace todo solo y lo dice. No uses \`--sin-editor\`.
 
 ### Sonido y lo que pide el usuario

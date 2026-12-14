@@ -135,7 +135,7 @@ export const TIPOS_SONIDO: { id: TipoSonido; nombre: string }[] = [
   { id: 'ambiente', nombre: 'Ambientes (de fondo)' }
 ]
 
-/** Los efectos que trae Recorte (python/sonidos/catalogo.json, con su origen y licencia: todos CC0). */
+/** Los efectos que trae Obsicut (python/sonidos/catalogo.json, con su origen y licencia: todos CC0). */
 export const SONIDOS_INCLUIDOS: { id: string; nombre: string; tipo: TipoSonido; para: string }[] = [
   { id: 'whoosh', nombre: 'Whoosh', tipo: 'transicion', para: 'un cambio rápido, algo que entra volando' },
   { id: 'swish', nombre: 'Swish', tipo: 'transicion', para: 'un movimiento corto y suave: una tarjeta que pasa, un dato que entra' },

@@ -1,6 +1,6 @@
 {
   "name": "recorte",
-  "version": "0.8.17",
+  "version": "0.9.0",
   "private": true,
   "description": "El editor de video que maneja tu agente de IA.",
   "author": "reninn34-arch",
@@ -72,6 +72,7 @@
     "prueba:mcp-ahorro": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-mcp-ahorro.mjs",
     "prueba:curvas": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-curvas.mjs",
     "prueba:filtros-clip": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-filtros-clip.mjs",
+    "prueba:migracion": "node --experimental-strip-types --no-warnings scripts/prueba-migracion.mjs",
     "prueba:marca": "node --experimental-strip-types --no-warnings scripts/prueba-marca.mjs",
     "prueba:atajos": "node --experimental-strip-types --no-warnings scripts/prueba-atajos.mjs",
     "prueba:proxys": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-proxys.mjs",

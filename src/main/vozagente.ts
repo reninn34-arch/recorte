@@ -5,7 +5,7 @@ import { duracionMedio } from './ffmpeg'
 
 /**
  * La voz para el agente. El agente no tiene la cuenta de voz del usuario: se la pide a
- * Recorte dejando un pedido en `trabajo/voz/` (lo hace `python kit/kit.py voz`), y Recorte,
+ * Obsicut dejando un pedido en `trabajo/voz/` (lo hace `python kit/kit.py voz`), y Obsicut,
  * mientras el agente trabaja, lo atiende con la voz que el usuario eligió en la caja.
  *
  * Es un buzón de archivos a propósito: sin puertos ni llaves, funciona igual con todos los
@@ -91,7 +91,7 @@ export function avisoVozFaltante(v: VozFaltante): string {
     return `${cuanto} Se acabó la cuota diaria de voz de tu cuenta de Google (AI Studio). Se renueva mañana: entonces pídeme «genera la voz que faltó» y hago solo esas frases. Si no quieres esperar, pon una clave de AI Studio en Ajustes → Voz.`
   if (v.motivo === 'cuota-clave')
     return `${cuanto} Se acabó la cuota diaria de voz de tu clave de AI Studio. Se renueva mañana: entonces pídeme «genera la voz que faltó» y hago solo esas frases.`
-  const detalle = v.error.replace(/^Recorte no pudo generar la voz: /, '').replace(/\. Sigue sin esa narración y dilo en el resumen\.$/, '')
+  const detalle = v.error.replace(/^Obsicut no pudo generar la voz: /, '').replace(/\. Sigue sin esa narración y dilo en el resumen\.$/, '')
   return `${cuanto} La voz falló: ${detalle.slice(0, 240)}. Cuando lo resuelvas, pídeme «genera la voz que faltó».`
 }
 
@@ -151,7 +151,7 @@ export function atenderVoz(
         voz: vozElegida,
         // Lo que sí salió se conserva: el agente puede usarlo y avisar de lo que faltó.
         ...(hechas.length ? { frases: hechas } : {}),
-        error: `Recorte no pudo generar la voz: ${e instanceof Error ? e.message : String(e)}. Sigue sin esa narración y dilo en el resumen.`
+        error: `Obsicut no pudo generar la voz: ${e instanceof Error ? e.message : String(e)}. Sigue sin esa narración y dilo en el resumen.`
       })
     }
   }

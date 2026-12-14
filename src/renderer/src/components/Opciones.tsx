@@ -15,7 +15,7 @@ import { FilaVersion } from './AvisoActualizacion'
 import { CarpetaVideos } from './CarpetaVideos'
 
 /**
- * Ajustes: todo lo que conecta Recorte con el mundo, en una columna. Los agentes (con
+ * Ajustes: todo lo que conecta Obsicut con el mundo, en una columna. Los agentes (con
  * su forma de pago), la voz, los avisos, lo que da el equipo, el disco y las herramientas
  * de video con su versión. Al final, una API propia para quien la necesite.
  */
@@ -502,7 +502,7 @@ export function Opciones({
               <span className="op-icono"><Icon name="sparkles" size={16} /></span>
               <div className="op-fila-texto">
                 <strong>Modo equipo <span className="ag-beta">Beta</span></strong>
-                <span>Apagado, Recorte trabaja como siempre. Cada paso queda apuntado (tiempo y costo) en la carpeta del video, para comparar.</span>
+                <span>Apagado, Obsicut trabaja como siempre. Cada paso queda apuntado (tiempo y costo) en la carpeta del video, para comparar.</span>
               </div>
               <div className="op-fila-lado">
                 {prefs && <Interruptor etiqueta="Activado" activo={Boolean(prefs.modoEquipo)} onCambiar={(v) => void prefsCambio({ modoEquipo: v })} />}
@@ -584,11 +584,9 @@ export function Opciones({
               )}
             </div>
             <div className="op-fila-lado">
-              {!voz?.delAgente && (
-                <button className="btn small" onClick={() => setPidiendoClave((v) => !v)}>
-                  {voz?.tieneClave ? 'Cambiar' : 'Añadir llave'}
-                </button>
-              )}
+              <button className="btn small" onClick={() => setPidiendoClave((v) => !v)}>
+                {voz?.tieneClave && !voz.delAgente ? 'Cambiar' : 'Añadir llave'}
+              </button>
               {voz?.tieneClave && !voz.delAgente && (
                 <button
                   className="btn small ghost"
@@ -608,9 +606,9 @@ export function Opciones({
           {voz?.google?.navegador && voz.google.nombreNavegador && (
             <p className="op-nota op-dentro">
               {voz.google.predeterminado
-                ? `Se entra con tu navegador predeterminado, ${voz.google.nombreNavegador}, en una ventana aparte solo para Recorte.`
+                ? `Se entra con tu navegador predeterminado, ${voz.google.nombreNavegador}, en una ventana aparte solo para Obsicut.`
                 : voz.google.noCompatible
-                  ? `Tu navegador predeterminado (${voz.google.noCompatible}) no deja que Recorte lo maneje: se entra con ${voz.google.nombreNavegador}.`
+                  ? `Tu navegador predeterminado (${voz.google.noCompatible}) no deja que Obsicut lo maneje: se entra con ${voz.google.nombreNavegador}.`
                   : `Se entra con ${voz.google.nombreNavegador}.`}
             </p>
           )}
@@ -769,7 +767,7 @@ export function Opciones({
               <strong>{sistema?.disco ? `${gb(sistema.disco.libre)} libres de ${gb(sistema.disco.total)}` : 'Midiendo…'}</strong>
               <span>
                 {sistema
-                  ? `Recorte ocupa ${gb(uso)}: proyectos ${gb(sistema.uso.proyectos)}, creaciones ${gb(sistema.uso.creaciones)}, agentes ${gb(sistema.uso.agentes)}. Tus videos originales no se copian.`
+                  ? `Obsicut ocupa ${gb(uso)}: proyectos ${gb(sistema.uso.proyectos)}, creaciones ${gb(sistema.uso.creaciones)}, agentes ${gb(sistema.uso.agentes)}. Tus videos originales no se copian.`
                   : ' '}
               </span>
             </div>
@@ -794,7 +792,7 @@ export function Opciones({
               </button>
             ) : undefined
           }
-          nota="Se bajan de su página oficial a la carpeta de Recorte y se comprueban antes de usarlas. No se instala nada en Windows ni se tocan las que ya tengas."
+          nota="Se bajan de su página oficial a la carpeta de Obsicut y se comprueban antes de usarlas. No se instala nada en Windows ni se tocan las que ya tengas."
         >
           {sistema ? (
             sistema.herramientas.map((h) => (
@@ -855,9 +853,9 @@ const SECCIONES: { id: IdSeccion; nombre: string; icono: IconName; nota: string 
   { id: 'voz', nombre: 'Voz', icono: 'music', nota: 'La voz que narra tus videos.' },
   { id: 'flow', nombre: 'Imágenes y clips', icono: 'image', nota: 'Google Flow y ChatGPT para generar lo que falte en un video.' },
   { id: 'aprende', nombre: 'Aprendizaje', icono: 'key', nota: 'Lo que el agente sabe de ti y las formas de trabajar que usa.' },
-  { id: 'conexiones', nombre: 'Conexiones', icono: 'paperclip', nota: 'Usar Recorte desde Claude Code, Codex u otro agente (MCP).' },
+  { id: 'conexiones', nombre: 'Conexiones', icono: 'paperclip', nota: 'Usar Obsicut desde Claude Code, Codex u otro agente (MCP).' },
   { id: 'equipo', nombre: 'Equipo y herramientas', icono: 'sliders', nota: 'Tu equipo, las herramientas de video y el espacio en disco.' },
-  { id: 'acerca', nombre: 'Acerca de', icono: 'gift', nota: 'La versión de Recorte y sus novedades.' }
+  { id: 'acerca', nombre: 'Acerca de', icono: 'gift', nota: 'La versión de Obsicut y sus novedades.' }
 ]
 
 /** Si lo buscado está en esas palabras: todas las palabras, sin tildes ni mayúsculas. */

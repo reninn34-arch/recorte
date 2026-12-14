@@ -11,7 +11,7 @@ import { rutaScriptPython } from './transcribir'
 /**
  * El taller de animaciones: el agente conectado (Claude Code, Codex, Kimi, OpenCode…) crea una animación NUEVA a medida
  * —o cambia una que ya existe— trabajando como un diseñador de motion con HyperFrames: escribe la pieza, la renderiza
- * con `node taller/probar.mjs`, MIRA los cuadros que salen, corrige y repite. Recorte le prepara la carpeta (la guía,
+ * con `node taller/probar.mjs`, MIRA los cuadros que salen, corrige y repite. Obsicut le prepara la carpeta (la guía,
  * dos piezas de ejemplo, el logo, los colores de la marca y las referencias del usuario), y al terminar comprueba que
  * se anima, le hace su muestra y la guarda en «Mis animaciones» (fuera de la app: no se pierde al actualizar).
  */
@@ -39,10 +39,10 @@ const limpio = (s: string) =>
     .replace(/^-+|-+$/g, '')
     .slice(0, 32) || 'animacion'
 
-export const GUIA = `# Cómo se hace una animación de Recorte
+export const GUIA = `# Cómo se hace una animación de Obsicut
 
 Eres un diseñador de motion graphics. Haces UNA pieza animada (un título, un rótulo, un contador, una transición, un
-cierre, unos subtítulos con estilo…) que Recorte pone encima de un video como una capa con fondo TRANSPARENTE. Se dibuja
+cierre, unos subtítulos con estilo…) que Obsicut pone encima de un video como una capa con fondo TRANSPARENTE. Se dibuja
 con HyperFrames (HTML + CSS + GSAP renderizado cuadro a cuadro). Tiene que verse hecha por un profesional.
 
 ## Los dos archivos que entregas (en esta carpeta)
@@ -63,7 +63,7 @@ con HyperFrames (HTML + CSS + GSAP renderizado cuadro a cuadro). Tiene que verse
   tl.to('#p-titulo', { opacity: 0, duration: 0.3 }, DUR - 0.3)
 </script>
 \`\`\`
-- Recorte lo envuelve en la composición al tamaño del video del usuario (vertical u horizontal) y con la duración que
+- Obsicut lo envuelve en la composición al tamaño del video del usuario (vertical u horizontal) y con la duración que
   él elija: usa SIEMPRE medidas relativas (vmin, %, W, H, DUR), nunca píxeles fijos ni tiempos que pasen de DUR.
 - El fondo es transparente: no pongas un fondo de pantalla completa salvo que la pieza lo pida (un cierre, una
   transición); si lo pones, que se pueda quitar con un valor «si» (como conFondo en el ejemplo del cierre).
@@ -102,7 +102,7 @@ con HyperFrames (HTML + CSS + GSAP renderizado cuadro a cuadro). Tiene que verse
 
 ## Estilos de subtítulos (si te piden un estilo de subtítulos)
 - En pieza.json: \`"subtitulos": true\`, \`"duracion": { "defecto": 8, "min": 0.5, "max": 900 }\` y como variables solo
-  colores, tamaño, altura (\`y\` en %) y opciones; NO pongas variables de texto (el texto lo pone Recorte).
+  colores, tamaño, altura (\`y\` en %) y opciones; NO pongas variables de texto (el texto lo pone Obsicut).
 - La pieza dura todo el video con voz y dibuja las frases de \`v.frases\`, un JSON (léelo con try/catch):
   \`[{ "t": "Todo en un *solo* lugar", "a": 0.2, "b": 2.2, "p": [{ "w": "Todo", "k": false, "a": 0.2 }, …] }]\`:
   cada frase está de \`a\` a \`b\` (segundos desde el inicio de la capa) y \`p\` son sus palabras con \`k\` (va
@@ -122,8 +122,8 @@ con HyperFrames (HTML + CSS + GSAP renderizado cuadro a cuadro). Tiene que verse
 5. Cuando esté bien, termina con una frase de lo que hiciste. No dejes renders en segundo plano.
 `
 
-/** El script que prueba la pieza: la envuelve como Recorte, la renderiza y deja cuadros para mirarla. */
-export const PROBAR = `// Prueba la pieza como la animará Recorte: node taller/probar.mjs [segundos]
+/** El script que prueba la pieza: la envuelve como Obsicut, la renderiza y deja cuadros para mirarla. */
+export const PROBAR = `// Prueba la pieza como la animará Obsicut: node taller/probar.mjs [segundos]
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -288,7 +288,7 @@ corrige y repite hasta que se vea como hecha por un buen diseñador de motion.`
   writeFileSync(join(dir, 'pieza.json'), JSON.stringify(ficha, null, 2), 'utf8')
   const pieza = listarPiezas().find((x) => x.id === id)
   if (!pieza) throw new Error('La animación del agente no se pudo leer.')
-  onLinea('Recorte comprueba que se anima y le hace su muestra')
+  onLinea('Obsicut comprueba que se anima y le hace su muestra')
   await hacerMuestra(pieza, p.marca, ancho, alto)
   return listarPiezas().find((x) => x.id === id) ?? pieza
 }

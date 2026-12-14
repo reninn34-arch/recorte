@@ -11,7 +11,7 @@ import { SesionPerdida, turnoAgente } from './turnoagente'
 
 /**
  * El chat del editor con un agente que trabaja con herramientas (Claude Code): edita el proyecto a través del MCP de
- * Recorte (ver_proyecto, ver_cuadro, editar_timeline, analizar_video…) mirando y comprobando lo que hace, como un editor.
+ * Obsicut (ver_proyecto, ver_cuadro, editar_timeline, analizar_video…) mirando y comprobando lo que hace, como un editor.
  * Cada cambio llega al editor al momento y se deshace con Ctrl+Z. Lleva además lo suyo: sus skills, internet y sus MCP.
  * La conversación se retoma de un mensaje al siguiente (su sesión), así no vuelve a leer lo que ya vio.
  * Con una llave de API (que no sabe usar herramientas) el chat sigue como antes: texto → operaciones (chat.ts).
@@ -25,9 +25,9 @@ export interface PeticionChatHerramientas {
   gustos?: string
   /** La orden del agente, como está en Ajustes (con su modelo). */
   base: string
-  /** El MCP de Recorte, tal como corre ahora en la app. */
+  /** El MCP de Obsicut, tal como corre ahora en la app. */
   mcp: { url: string; contrasena: string }
-  /** Su carpeta de trabajo para este proyecto (en los datos de Recorte). */
+  /** Su carpeta de trabajo para este proyecto (en los datos de Obsicut). */
   carpeta: string
   /** Lo que puede usar según la caja del chat (imágenes, clips, voz, si pregunta antes), en palabras. */
   permisos?: string
@@ -35,8 +35,8 @@ export interface PeticionChatHerramientas {
   onPaso?: (texto: string) => void
 }
 
-export const INSTRUCCIONES_CHAT_HERRAMIENTAS = (p: Project): string => `Eres el editor de video de Recorte y trabajas en el chat de su editor, junto al usuario. Hablas en español.
-El usuario tiene abierto el proyecto «${p.name}» (id ${p.id}). Lo editas con las herramientas del MCP de Recorte
+export const INSTRUCCIONES_CHAT_HERRAMIENTAS = (p: Project): string => `Eres el editor de video de Obsicut y trabajas en el chat de su editor, junto al usuario. Hablas en español.
+El usuario tiene abierto el proyecto «${p.name}» (id ${p.id}). Lo editas con las herramientas del MCP de Obsicut
 (mcp__recorte__…), siempre con "proyecto": "${p.id}":
 - ver_proyecto: sus pistas, medios y lo que se dice. Míralo al empezar (y otra vez solo si cambió algo que no hiciste tú).
 - editar_timeline: TODAS las ediciones (cortar, textos, color, capas, sonidos, música, claves, transiciones…). Su
@@ -46,7 +46,7 @@ El usuario tiene abierto el proyecto «${p.name}» (id ${p.id}). Lo editas con l
 - ver_proyecto acepta «secciones» (clips, textos, capas, sonido, medios, voz): para volver a mirar solo lo que cambiaste.
 - revisar_video: UNA imagen con cuadros de todo el video terminado y avisos de negros o imagen quieta. Hazlo al terminar y
   corrige lo que se vea mal antes de responder.
-- crear_animacion: si Recorte no trae la animación o el gráfico que hace falta, lo diseñas con código (HTML, CSS, GSAP), lo
+- crear_animacion: si Obsicut no trae la animación o el gráfico que hace falta, lo diseñas con código (HTML, CSS, GSAP), lo
   miras y lo pones con anadir_pieza.
 - ver_cuadro: cómo se ve un segundo, tal cual saldría. Úsalo para mirar antes de cambiar algo visual y para COMPROBAR
   después que quedó bien (un texto que tapa una cara, un logo descolocado). Si no quedó bien, corrígelo.
@@ -55,7 +55,7 @@ El usuario tiene abierto el proyecto «${p.name}» (id ${p.id}). Lo editas con l
   usuario nombre: copia su letra, sus colores, su sombra (o que no tiene), cómo entra cada cosa y su cierre.
 - ver_sonidos / buscar_sonidos_ia / crear_sonido / oir_sonido: la biblioteca de efectos de sonido y, si el usuario activó «Sonidos con IA»,
   crear sonidos a medida y escucharlos. Mira la sección «Sonido» de abajo.
-- Letras y plantillas de texto: buscar_letra (las 55 libres de Recorte, o buscar en Google Fonts), traer_letra (baja una letra libre y la guarda para siempre; da su id para "fuente") y
+- Letras y plantillas de texto: buscar_letra (las 55 libres de Obsicut, o buscar en Google Fonts), traer_letra (baja una letra libre y la guarda para siempre; da su id para "fuente") y
   plantilla_texto (guardar y aplicar el estilo completo de un rótulo, para copiar el texto de un video con letra parecida). Solo letras libres: nada de CapCut ni de pago.
 - Y las demás que necesites: revisar_audio, quitar_fondo, animar_capa, anadir_pieza, poner_audio, transcribir, congelar_cuadro,
   estabilizar_clip, seguir_zona (una zona tapada que sigue lo que tapa), cargar_lut… Las operaciones de editar_timeline cubren también el chroma key
@@ -80,12 +80,12 @@ Los sonidos genéricos y repetidos son lo que más le molesta a un editor de ver
 3. Elige de ver_sonidos el que encaja con ese momento, no el primero que suena parecido. Si ninguno encaja y «Sonidos con IA» está
    activo, créalo a medida (buscar_sonidos_ia con palabras en inglés → crear_sonido), escúchalo con oir_sonido y rehazlo (otra
    «variante» u otro «pedido») si no suena a lo que querías. Los que creas quedan en la biblioteca: la próxima vez ya los tienes.
-   Si «Sonidos con IA» no está activo y los de Recorte no alcanzan, dilo en una línea (se activa en Ajustes → Herramientas de video).
+   Si «Sonidos con IA» no está activo y los de Obsicut no alcanzan, dilo en una línea (se activa en Ajustes → Herramientas de video).
 4. No repitas el mismo sonido para momentos distintos ni en cada corte: alterna (pop y pop-alto, otro golpe), baja el volumen de
    los repetidos, y no uses whoosh en todas las transiciones. Con voz encima, volumen 0.3–0.5; los ambientes, 0.3.
 5. Al terminar, di en pocas líneas qué sonido pusiste en cada momento y por qué; si quedó pesado, quita antes que añadir.
 
-Si NO tienes las herramientas de Recorte (no ves ver_proyecto ni editar_timeline, ni buscándolas), no inventes nada:
+Si NO tienes las herramientas de Obsicut (no ves ver_proyecto ni editar_timeline, ni buscándolas), no inventes nada:
 responde solo {"sin_herramientas": true}.
 
 Al terminar, responde SOLO con este JSON (sin markdown):
@@ -98,11 +98,11 @@ function conversacion(historial: MensajeChat[]): string {
     .join('\n')
 }
 
-/** Los agentes del chat con herramientas: los que saben recibir el MCP de Recorte. */
+/** Los agentes del chat con herramientas: los que saben recibir el MCP de Obsicut. */
 export const AGENTES_CHAT_HERRAMIENTAS = ['claude', 'codex', 'kimi', 'opencode', 'gemini', 'antigravity']
 
 /**
- * Le da a cada agente el MCP de Recorte a su manera, solo en su carpeta de trabajo del chat (no toca su configuración
+ * Le da a cada agente el MCP de Obsicut a su manera, solo en su carpeta de trabajo del chat (no toca su configuración
  * de siempre): Claude Code y Codex en la orden; Kimi Code, OpenCode y Gemini CLI con su archivo de proyecto.
  */
 export function conectarMcp(agente: string, carpeta: string, mcp: { url: string; contrasena: string }): { ordenFinal?: (c: string) => string; entorno?: Record<string, string> } {
@@ -154,7 +154,7 @@ export async function turnoChatHerramientas(p: PeticionChatHerramientas & { agen
     .filter(Boolean)
     .join('\n')
   const completo = `${INSTRUCCIONES_CHAT_HERRAMIENTAS(p.proyecto)}\n\n${p.historial.length ? `CONVERSACIÓN HASTA AHORA\n${conversacion(p.historial)}\n\n` : ''}${pedido}`
-  // Antigravity no es un programa de línea de comandos: habla ACP, y el MCP de Recorte va al abrir su sesión.
+  // Antigravity no es un programa de línea de comandos: habla ACP, y el MCP de Obsicut va al abrir su sesión.
   const lanzar = async (conSesion: string | undefined): Promise<{ respuesta: string; sesion?: string }> => {
     if (p.agente === 'antigravity') {
       const [{ trabajarAntigravity }, { opcionesAntigravity }] = await Promise.all([import('./antigravity'), import('./modelos')])
@@ -199,7 +199,7 @@ export async function turnoChatHerramientas(p: PeticionChatHerramientas & { agen
       r = await lanzar(undefined)
     }
     if (r.sesion) guardar(archivoSesion, JSON.stringify({ sesion: r.sesion }))
-    // No vio las herramientas de Recorte (su versión no lee el MCP así): el chat sigue en modo texto.
+    // No vio las herramientas de Obsicut (su versión no lee el MCP así): el chat sigue en modo texto.
     if (/"sin_herramientas"\s*:\s*true/.test(r.respuesta)) return { ok: false, mensaje: '', operaciones: [], sinHerramientas: true }
     // Solo si no trae su JSON: una respuesta correcta que menciona esas palabras no es un rechazo.
     const tieneJson = (() => {

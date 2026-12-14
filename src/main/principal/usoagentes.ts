@@ -82,7 +82,7 @@ const usoActualizar = async (id: string): Promise<EstadoUso> => {
   return usoAhora()
 }
 // Claude y Antigravity no dicen su uso hasta que se les pregunta, y preguntarles cuesta arrancarlos (cientos de MB):
-// se hace al abrir el panel de uso (la interfaz pide `uso:actualizar` si lo que hay es viejo), no al abrir Recorte.
+// se hace al abrir el panel de uso (la interfaz pide `uso:actualizar` si lo que hay es viejo), no al abrir Obsicut.
 
 /** Sus canales de la interfaz: una vez, al abrir la app. */
 export function registrarUsoAgentes(): void {

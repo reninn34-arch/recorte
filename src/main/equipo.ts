@@ -25,7 +25,7 @@ import {
 
 /**
  * Modo equipo (Beta). Un director reparte el trabajo, los especialistas hacen su parte en `receta.json` (uno tras otro) y
- * un revisor arma, mira y entrega. Recorte coordina con código: los agentes solo se pasan archivos en `trabajo/equipo/`.
+ * un revisor arma, mira y entrega. Obsicut coordina con código: los agentes solo se pasan archivos en `trabajo/equipo/`.
  * Solo Claude Code (tiene niveles de modelo, sesión y lista de herramientas). Si algo falla, quien llama sigue con el
  * agente único de siempre. Todo el modo vive aquí, en shared/equipo.ts y en una línea de `pasoHacer`.
  */
@@ -170,14 +170,14 @@ const EL_EDITOR_ENTERO = `EL EDITOR LO SABE TODO, Y EL EQUIPO TAMBIÉN: sois un 
 
 /**
  * Lo que de verdad pueden hacer los especialistas, para que el director pida lo que existe y diga por qué camino.
- * Los especialistas trabajan con el kit de la carpeta; las herramientas de Recorte por MCP no les llegan: lo equivalente
+ * Los especialistas trabajan con el kit de la carpeta; las herramientas de Obsicut por MCP no les llegan: lo equivalente
  * (tomas, editar imagen, cámara, efecto) es de «escenas», con los comandos del kit.
  */
 const HERRAMIENTAS_DEL_EQUIPO = `LO QUE PUEDE HACER CADA ESPECIALISTA (pide solo esto; tú no lo ejecutas, lo encargas con el camino concreto):
 - Escenas y animación: reutilizar lo ya generado en \`medios/\` (clips e imágenes) y montarlo en otro orden o con otros tiempos; pedir una IMAGEN nueva (\`kit.py imagen\`, con \`--ref\` de las fotos del usuario) para otra posición, ángulo o plano de lo mismo; pedir CLIPS a Flow (\`kit.py medios\`: cuestan créditos); dar movimiento de cámara a una foto (zoom, desplazamiento, temblor), capas con profundidad y animar piezas recortadas sin créditos.
 - Textos: rótulos, subtítulos, gráficos editables (\`kit.py grafico\`) y letras.
 - Guion y voz; sonido y música.
-- Lo generativo de Recorte lo tiene el especialista de escenas por el kit (el MCP de Recorte no llega al equipo, pero esto es lo mismo): TOMAS (\`kit.py tomas <imagen> --planos …\`: otros planos de la misma escena con Nano Banana 3), EDITAR UNA IMAGEN (\`kit.py editar-imagen <imagen> "<cambio>"\`: solo lo pedido, lo demás igual), CÁMARA sobre una imagen (\`kit.py clip "<escena>" --ref <imagen> --camara orbita|acercar|alejar|paneo-izquierda|paneo-derecha|subir|bajar|dron|fija\`), EFECTO sobre un video que ya existe (\`kit.py clip "<cambio>" --efecto --video <clip>\`: Omni, cuesta créditos), PIEZAS SIN FONDO (\`--recorte\`) y capas (\`kit.py separar\`).
+- Lo generativo de Obsicut lo tiene el especialista de escenas por el kit (el MCP de Obsicut no llega al equipo, pero esto es lo mismo): TOMAS (\`kit.py tomas <imagen> --planos …\`: otros planos de la misma escena con Nano Banana 3), EDITAR UNA IMAGEN (\`kit.py editar-imagen <imagen> "<cambio>"\`: solo lo pedido, lo demás igual), CÁMARA sobre una imagen (\`kit.py clip "<escena>" --ref <imagen> --camara orbita|acercar|alejar|paneo-izquierda|paneo-derecha|subir|bajar|dron|fija\`), EFECTO sobre un video que ya existe (\`kit.py clip "<cambio>" --efecto --video <clip>\`: Omni, cuesta créditos), PIEZAS SIN FONDO (\`--recorte\`) y capas (\`kit.py separar\`).
 - En el encargo de «escenas», di para cada escena por qué camino va: reutilizar, mover la cámara, imagen nueva o clip nuevo. Si un cambio exige un clip nuevo, dilo, y nunca pidas más clips ni gastes más de lo que el usuario aprobó (lo que aprobó manda).
 `
 
@@ -219,7 +219,7 @@ CÓMO TRABAJAS
 - Tu parte vive en \`receta.json\`. Cambia SOLO estas claves: ${rol.claves.join(', ')}. Lo de los demás se queda tal cual (los otros especialistas lo completan; si ya hay algo suyo, léelo y ajústate).
 - Si \`receta.json\` no existe, créala con lo mínimo (ancho, alto, fps, duracion, salida «salida/final.mp4») y tus claves.
 - NO armes el video final ni lances renders: lo arma el revisor. Para comprobar tu parte puedes sacar fotogramas con \`python kit/kit.py armar receta.json --prueba 1,3,5\`.
-${rol.id === 'escenas' ? `- OTRO PLANO DE CÁMARA DE UNA IMAGEN (si el usuario permitió generar imágenes): \`python kit/kit.py imagen "<texto>" --ref <la imagen>\` con un texto como este, cambiando solo el plano. Planos que ya conoce Recorte: ${PLANOS_TOMA.map((x) => x.nombre).join(', ')}. Texto de ejemplo: «${pedidoDeToma('un plano cenital', '')}»\n` : ''}- Ya hay trabajo de: ${hechas.length ? hechas.join(', ') : 'nadie todavía'} (mira \`equipo/*.md\` si te sirve).
+${rol.id === 'escenas' ? `- OTRO PLANO DE CÁMARA DE UNA IMAGEN (si el usuario permitió generar imágenes): \`python kit/kit.py imagen "<texto>" --ref <la imagen>\` con un texto como este, cambiando solo el plano. Planos que ya conoce Obsicut: ${PLANOS_TOMA.map((x) => x.nombre).join(', ')}. Texto de ejemplo: «${pedidoDeToma('un plano cenital', '')}»\n` : ''}- Ya hay trabajo de: ${hechas.length ? hechas.join(', ') : 'nadie todavía'} (mira \`equipo/*.md\` si te sirve).
 - TODO EL EDITOR ES TUYO: además de las piezas de la receta puedes usar la clave \`editor\` (operaciones del editor: claves con curva, animaciones de texto, cámara y zoom, rampas…). Mira \`kit/EDITOR.md\` y lee solo los temas que uses; \`revision/inventario.txt\` (lo deja \`armar --prueba\`) te dice la numeración de clips, textos y capas: léela DESPUÉS de tu último cambio a la receta y vuelve a leerla si algo cambió. Si falta algo que el video necesita, créalo (código propio, editable) en vez de cambiarlo por algo más simple, y dilo en tu nota.
 ${rol.id === 'escenas' || rol.id === 'textos' ? '- Con una referencia, copiar es ser fiel: usa los números de la referencia (zoom, forma del movimiento, tiempos, tamaño y animación de cada texto) y comprueba con \`python kit/kit.py armar receta.json --prueba …\` que tu parte se ve como ella.\n' : ''}- Al terminar escribe \`equipo/${rol.id}.md\` con 2 o 3 líneas: qué dejaste y qué necesita saber el siguiente. Archivos de texto en UTF-8 SIN BOM.
 - \`AGENTS.md\` es el manual completo; léelo solo si te falta algo. Lo tuyo del kit, aquí:

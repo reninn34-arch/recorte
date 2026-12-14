@@ -5,8 +5,8 @@ import { ANCHO_DISENO, normalizarGrafico, type Grafico } from '../shared/grafico
 
 /**
  * El kit del agente (Python) no tiene Chromium: para sus gráficos editables (`python kit/kit.py grafico …`) le pide el
- * dibujo a Recorte por aquí. Y para su video (`kit.py armar`), que lo arme el editor (`POST /armar`, armareditor.ts).
- * Escucha solo en 127.0.0.1, con una contraseña propia (no la del servidor MCP) que Recorte deja en `kit/rutas.json` de
+ * dibujo a Obsicut por aquí. Y para su video (`kit.py armar`), que lo arme el editor (`POST /armar`, armareditor.ts).
+ * Escucha solo en 127.0.0.1, con una contraseña propia (no la del servidor MCP) que Obsicut deja en `kit/rutas.json` de
  * cada creación, y solo lee y escribe dentro de la carpeta de creaciones. No hace nada más.
  */
 

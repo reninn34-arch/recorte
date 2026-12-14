@@ -23,7 +23,7 @@ interface Datos {
   antigravity?: { ventanas: VentanaUso[]; leido: number; firma?: string }
   agotados: Record<string, { hasta?: number; leido: number }>
   voz?: { dia: string; frases: number; agotadaHasta?: number; ultimoError?: string }
-  /** Cuántas veces trabajó cada agente desde Recorte, por día local (los últimos 14): lo único que se sabe de los que no informan su uso. */
+  /** Cuántas veces trabajó cada agente desde Obsicut, por día local (los últimos 14): lo único que se sabe de los que no informan su uso. */
   turnos?: Record<string, Record<string, number>>
 }
 
@@ -216,7 +216,7 @@ export function leerCodex(carpeta = join(homedir(), '.codex', 'sessions')): { ve
 
 const diaLocal = (t: number) => new Date(t).toLocaleDateString('en-CA')
 
-/** Un agente trabajó un turno desde Recorte (se cuenta, para los que no dicen cuánto llevan). */
+/** Un agente trabajó un turno desde Obsicut (se cuenta, para los que no dicen cuánto llevan). */
 export function apuntarTurno(agente: string, ahora = Date.now(), inicio?: number): void {
   const turnos = (datos.turnos ??= {})
   const dias = (turnos[agente] ??= {})
@@ -395,13 +395,13 @@ export function estadoUso(op: { agentes: string[]; firmaAntigravity?: string; fl
       servicios.push({ id, nombre: NOMBRES[id], ventanas, leido: c.leido, ...(hasta ? { agotadoHasta: hasta } : {}), nivel: nivelDe(ventanas, hasta, ahora), actividad: actividadDe(id, ahora), actualizable: true })
       continue
     }
-    // Los demás no dicen cuánto llevan: Recorte cuenta lo que trabajan desde aquí y avisa si se quedan sin plan.
+    // Los demás no dicen cuánto llevan: Obsicut cuenta lo que trabajan desde aquí y avisa si se quedan sin plan.
     servicios.push({
       id,
       nombre: NOMBRES[id] ?? id,
       ventanas: [],
       ...(hasta ? { agotadoHasta: hasta } : {}),
-      nota: hasta ? undefined : id === 'antigravity' ? 'Su uso se lee con «Actualizar» (no gasta cuota).' : 'Su plan no informa cuánto queda: Recorte cuenta lo que trabaja desde aquí y avisa si se queda sin plan.',
+      nota: hasta ? undefined : id === 'antigravity' ? 'Su uso se lee con «Actualizar» (no gasta cuota).' : 'Su plan no informa cuánto queda: Obsicut cuenta lo que trabaja desde aquí y avisa si se queda sin plan.',
       actividad: actividadDe(id, ahora),
       ...(id === 'antigravity' ? { actualizable: true } : {}),
       nivel: hasta ? 'agotado' : 'sin-datos'
@@ -433,7 +433,7 @@ export function estadoUso(op: { agentes: string[]; firmaAntigravity?: string; fl
       actualizable: true
     })
   }
-  return { servicios, ...(falloGuardado ? { aviso: 'No pude guardar el uso en el disco: se ve bien ahora, pero puede perderse si cierras Recorte.' } : {}) }
+  return { servicios, ...(falloGuardado ? { aviso: 'No pude guardar el uso en el disco: se ve bien ahora, pero puede perderse si cierras Obsicut.' } : {}) }
 }
 
 const fecha = (ms: number) =>

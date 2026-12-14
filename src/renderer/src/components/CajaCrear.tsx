@@ -171,7 +171,7 @@ function BotonUso({ agenteId }: { agenteId?: string }) {
           ))}
           {error && <p className="cc-nota crear-error" role="status">{error}</p>}
           {uso?.aviso && <p className="cc-nota crear-error" role="status">{uso.aviso}</p>}
-          <p className="cc-nota">Lo que informa cada uno, sin gastar. Los que no lo informan muestran lo que trabajan desde Recorte.</p>
+          <p className="cc-nota">Lo que informa cada uno, sin gastar. Los que no lo informan muestran lo que trabajan desde Obsicut.</p>
         </div>
       )}
     </Menu>
@@ -290,7 +290,7 @@ export function CajaCrear({
   // Google Flow
   const [conFlow, setConFlow] = useState(false)
   const [conChatGPT, setConChatGPT] = useState(false)
-  // Los modelos de imagen que Flow tiene (los lee Recorte de su menú; ver shared/flow.ts).
+  // Los modelos de imagen que Flow tiene (los lee Obsicut de su menú; ver shared/flow.ts).
   const [modelosImg, setModelosImg] = useState<string[]>(() => modelosImagenActuales())
   const [derechos, setDerechos] = useState(false)
   const [modeloImagen, setModeloImagen] = useState<string | null>(c0?.flow?.imagenes ? (c0.flow.modeloImagen ?? modeloImagenBase() ?? null) : null)
@@ -724,7 +724,7 @@ export function CajaCrear({
                             ))}
                             {errorMuestra && <p className="cc-nota crear-error">{errorMuestra}</p>}
                           </div>
-                          <p className="cc-nota">El agente escribe lo que dice y Recorte lo narra con esta voz, frase por frase.</p>
+                          <p className="cc-nota">El agente escribe lo que dice y Obsicut lo narra con esta voz, frase por frase.</p>
                         </>
                       ) : (
                         <p className="cc-nota">Para narrar con voz, conecta tu cuenta de Google o tu clave de AI Studio en Ajustes → Voz. Después eliges aquí la voz.</p>

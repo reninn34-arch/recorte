@@ -5,10 +5,10 @@ import type { Historial } from '../hooks/timeline'
 import { Icon } from '../Icons'
 import { AvisoTrabajo } from './AvisoTrabajo'
 
-/** Lo que devuelve Recorte al generar una frase: su audio ya está en la carpeta del proyecto. */
+/** Lo que devuelve Obsicut al generar una frase: su audio ya está en la carpeta del proyecto. */
 export type FraseGenerada = { archivo: string; duracion: number; texto: string; voz: string }
 export type GenerarVoz = (texto: string, voz?: string) => Promise<FraseGenerada | null>
-/** Una frase grabada con el micrófono: Recorte la deja en el proyecto (sin gastar nada). */
+/** Una frase grabada con el micrófono: Obsicut la deja en el proyecto (sin gastar nada). */
 export type GrabarVoz = (datos: Uint8Array, texto: string) => Promise<{ archivo: string; duracion: number; texto: string } | null>
 
 /** Las frases grabadas con tu voz (no se regeneran con «Toda la voz con…»). */
@@ -323,7 +323,7 @@ function useGrabadora() {
       setSegundos(0)
       setEstado('grabando')
     } catch {
-      setError('No pude usar el micrófono: revisa que esté conectado y que Windows le dé permiso a Recorte.')
+      setError('No pude usar el micrófono: revisa que esté conectado y que Windows le dé permiso a Obsicut.')
     }
   }
 

@@ -5,7 +5,7 @@ import { ID_MODELO_ACP, ID_SEGURO, type AgenteId, type ModeloAgente, type NivelM
  * (guion o video). Los flags se añaden al final del comando base del agente.
  *
  * Solo hay flags verificados:
- * - Kimi: el nivel sale de la lista de modelos que Recorte lee de su `config.toml` (modeloDeNivel): así, cuando sale o
+ * - Kimi: el nivel sale de la lista de modelos que Obsicut lee de su `config.toml` (modeloDeNivel): así, cuando sale o
  *   se retira un modelo, el nivel lo sigue solo. Los nombres de abajo solo se usan si esa lista no se pudo leer.
  * - Gemini CLI: sus alias `flash` y `pro` (Google los mantiene al día y respetan a qué llega tu cuenta).
  * - Claude Code: alias oficiales `haiku` / `sonnet` / `opus` (Anthropic los mantiene al día).

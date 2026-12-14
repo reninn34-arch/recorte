@@ -133,7 +133,7 @@ export function registrarChatEditor(): void {
       const senal = empezarTrabajo(`chat:${id}`)
       try {
         const tlActual = normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios))
-        // Con un agente que trabaja con herramientas (Claude Code) y el MCP de Recorte activo, el chat edita mirando y
+        // Con un agente que trabaja con herramientas (Claude Code) y el MCP de Obsicut activo, el chat edita mirando y
         // comprobando, a través del MCP. Con una llave de API (sin herramientas), como siempre: texto → operaciones.
         const agentico = config.proveedor === 'cli' ? comandoAgentico(config.comandoCli) : null
         const estadoMcp = mcp.estado()
@@ -159,7 +159,7 @@ export function registrarChatEditor(): void {
             permisos: permisosDelChat(opciones),
             onPaso: (texto) => _evento.sender.send('agente:chat-paso', { id, texto })
           })
-          // Si su versión no vio las herramientas de Recorte, sigue como chat de texto (abajo).
+          // Si su versión no vio las herramientas de Obsicut, sigue como chat de texto (abajo).
           if (!conHerramientas.sinHerramientas) return conHerramientas
         }
         const turno = await turnoAgente(

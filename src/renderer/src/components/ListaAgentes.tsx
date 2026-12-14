@@ -31,7 +31,7 @@ const INFO: Record<EstadoAgente['id'], { marca: string; texto: string; beta?: bo
   },
   antigravity: {
     marca: 'Antigravity',
-    texto: 'El agente de Google con tu cuenta y sus modelos de Gemini. Recorte lo descarga (unos 230 MB) y lo autoriza en el navegador.',
+    texto: 'El agente de Google con tu cuenta y sus modelos de Gemini. Obsicut lo descarga (unos 230 MB) y lo autoriza en el navegador.',
     beta: true
   }
 }
@@ -239,7 +239,7 @@ export function ListaAgentes({ agentes, compacta = false }: { agentes: Agentes; 
                   className="ag-enlace"
                   disabled={ocupado}
                   onClick={() => void agentes.desconectar(a)}
-                  title={`Dejar de mostrar ${a.nombre} como conectado en Recorte (tu sesión del agente no se cierra)`}
+                  title={`Dejar de mostrar ${a.nombre} como conectado en Obsicut (tu sesión del agente no se cierra)`}
                 >
                   Desconectar
                 </button>

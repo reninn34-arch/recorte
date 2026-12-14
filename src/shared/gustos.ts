@@ -1,5 +1,5 @@
 /**
- * El criterio que Recorte va formando con cada usuario. Tres fuentes:
+ * El criterio que Obsicut va formando con cada usuario. Tres fuentes:
  * - «dicho»: lo que el usuario escribe en Ajustes («me gustan los títulos cortos»).
  * - «aprendido»: lo que el agente saca de la conversación (una preferencia que dura,
  *   no un pedido puntual) y lo devuelve en `aprendido`.

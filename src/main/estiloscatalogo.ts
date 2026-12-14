@@ -7,8 +7,8 @@ import { rutaScriptPython } from './transcribir'
 
 /**
  * La sección «Estilos»: un catálogo de estilos que el usuario añade y le salen como tarjetas debajo de la caja.
- * - Los de Recorte, en `python/estilos/<id>/` (se actualizan con la app).
- * - Los que crea el usuario, en `<datos de Recorte>/estilos-catalogo/<id>/` (uno con el mismo id reemplaza al de Recorte).
+ * - Los de Obsicut, en `python/estilos/<id>/` (se actualizan con la app).
+ * - Los que crea el usuario, en `<datos de Obsicut>/estilos-catalogo/<id>/` (uno con el mismo id reemplaza al de Obsicut).
  * Cada uno es una carpeta con `ESTILO.md` (ficha arriba entre `---`, la guía del agente debajo) y, si la tiene, su vista
  * previa `vista.mp4` / `vista.jpg`. Los añadidos se guardan en orden en `estilos-anadidos.json`.
  * Cada estilo es también una habilidad del agente (`estilo-<id>`): así la usa si el usuario lo nombra, y aprende de lo
@@ -56,7 +56,7 @@ function enCarpeta(base: string, origen: Ficha['origen']): Ficha[] {
     .filter((f): f is Ficha => Boolean(f))
 }
 
-/** Todos los estilos del catálogo: los de Recorte y los del usuario (los suyos mandan si se llaman igual). */
+/** Todos los estilos del catálogo: los de Obsicut y los del usuario (los suyos mandan si se llaman igual). */
 export function fichasEstilos(): Ficha[] {
   const porId = new Map<string, Ficha>()
   for (const f of enCarpeta(carpetaRecorte(), 'recorte')) porId.set(f.id, f)
@@ -135,7 +135,7 @@ export function catalogoEstilos(lecciones: (id: string) => number): EstiloCatalo
       lecciones: lecciones(habilidadDeEstilo(f.id))
     }
   })
-  // lo añadido primero (en el orden en que se añadió), después los del usuario y después los de Recorte en el orden
+  // lo añadido primero (en el orden en que se añadió), después los del usuario y después los de Obsicut en el orden
   // de vitrina de su ficha (`orden:`), y por nombre si no tienen
   const vitrina = new Map(fichasEstilos().map((f) => [f.id, Number(f.campos.orden) || 999]))
   const orden = (e: EstiloCatalogo): number => (e.anadido ? anadidos.indexOf(e.id) : e.origen === 'usuario' ? 1000 : 2000 + (vitrina.get(e.id) ?? 999))
@@ -175,7 +175,7 @@ export function crearEstilo(datos: { nombre: string; descripcion: string; grupo?
   return { id }
 }
 
-/** Borra un estilo que creó el usuario (los de Recorte no se borran: se quitan). */
+/** Borra un estilo que creó el usuario (los de Obsicut no se borran: se quitan). */
 export function borrarEstilo(id: string): void {
   if (!ID.test(id)) return
   const carpeta = join(carpetaEstilosUsuario(), id)

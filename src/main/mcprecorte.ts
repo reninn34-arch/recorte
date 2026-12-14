@@ -80,7 +80,7 @@ import type { HerramientaMcp, ResultadoHerramienta, SesionMcp } from './mcp'
 import type { Proyectos } from './proyectos'
 
 /**
- * Las herramientas MCP de Recorte (fase 6.2): ver y editar proyectos desde un agente de fuera.
+ * Las herramientas MCP de Obsicut (fase 6.2): ver y editar proyectos desde un agente de fuera.
  * Lo que el agente cambia queda en la timeline, editable a mano y con Ctrl+Z en el editor.
  * Lo que gasta créditos (voz nueva, Flow) no está aquí todavía (6.3, con confirmación).
  */
@@ -100,7 +100,7 @@ export interface ContextoMcp {
   avisarCambio: (proyecto: Project, quien: string, conTimeline?: boolean) => void
   /** Dónde está el usuario en el editor de ese proyecto (el cabezal y lo elegido), si lo tiene abierto. */
   donde?: (id: string) => string | undefined
-  /** Trae la ventana de Recorte al frente con el proyecto abierto en el editor. */
+  /** Trae la ventana de Obsicut al frente con el proyecto abierto en el editor. */
   abrirEnApp: (id: string) => void
   /** Dibuja un gráfico editable a un PNG de la biblioteca: su medio y el ancho de capa a su tamaño de diseño. */
   dibujarGrafico?: (id: string, grafico: Grafico, letras?: LetraTL[]) => Promise<{ project: Project; medio: string; ancho: number; grafico: Grafico }>
@@ -132,7 +132,7 @@ export interface ContextoMcp {
     listar: () => PiezaAnimada[]
     animar: (id: string, pieza: string, valores: ValoresPieza, duracion: number) => Promise<{ project: Project; medio: string; duracion: number }>
   }
-  /** Animaciones y gráficos libres: el agente escribe la pieza (HTML/CSS/SVG/GSAP) y Recorte la dibuja y se la muestra. */
+  /** Animaciones y gráficos libres: el agente escribe la pieza (HTML/CSS/SVG/GSAP) y Obsicut la dibuja y se la muestra. */
   taller?: {
     guia: () => string
     crear: (id: string, entrada: { id?: string; html: string; ficha: unknown }) => Promise<{ id: string; nombre: string; hoja: Buffer }>
@@ -175,20 +175,20 @@ export interface ContextoMcp {
   }
 }
 
-export const INSTRUCCIONES_MCP = `Recorte es un editor de video de escritorio que está abierto en el equipo del usuario.
+export const INSTRUCCIONES_MCP = `Obsicut es un editor de video de escritorio que está abierto en el equipo del usuario.
 Con estas herramientas ves y editas sus proyectos: lo que cambias aparece al momento en su editor,
 y el usuario lo puede retocar a mano o deshacerlo con Ctrl+Z. Empieza con listar_proyectos y
 ver_proyecto; usa ver_cuadro para mirar cómo queda un momento antes y después de cambiarlo.
 Para editar con editar_timeline, lee antes los temas que vas a usar con ayuda_operaciones (una vez; sin leerlos no cambia nada).
 Con ver_proyecto pide solo la parte que necesitas volver a mirar («secciones»). Antes de entregar, revisa el resultado con revisar_video
-y corrige lo que se vea mal. Si Recorte no trae lo que hace falta (una animación o un gráfico propio), créalo con crear_animacion.
+y corrige lo que se vea mal. Si Obsicut no trae lo que hace falta (una animación o un gráfico propio), créalo con crear_animacion.
 Textos bonitos: 55 letras libres incluidas (buscar_letra), cualquier letra libre de Google Fonts con traer_letra (queda en su biblioteca) y plantillas de estilo completo con plantilla_texto.
 Lo que el usuario pida manda siempre sobre cualquier consejo de estilo (ayuda_operaciones, tema «estilo»).
 Exportar escribe un MP4 (o solo el audio) en su carpeta de Videos, con las opciones del panel de exportar. Habla con el usuario en español.
 Antes de editar material del usuario, o si pide «edítalo como este video», usa analizar_video: separa
 el video en tomas y dice cómo es cada una (cámara, encuadre, origen, fallos, ritmo de la música).
 
-Para un video nuevo hecho por el agente de Recorte: crear_video, luego ver_creacion hasta que deje de
+Para un video nuevo hecho por el agente de Obsicut: crear_video, luego ver_creacion hasta que deje de
 trabajar (tarda minutos; espera entre consultas), contesta lo que pregunte con hablar_con_agente y,
 cuando el plan esté bien, hacer_video. Al terminar, pasar_al_editor da el proyecto para retocarlo.
 Lo que gasta créditos o cuota (voz nueva, clips de Flow) devuelve primero cuánto cuesta y un código:
@@ -283,7 +283,7 @@ const ponerNombre = (origen: string, destino: string): void => {
 }
 
 /**
- * `interna`: las pide la propia ventana de Recorte (el usuario ya vio el costo y apretó el botón), no un agente de fuera:
+ * `interna`: las pide la propia ventana de Obsicut (el usuario ya vio el costo y apretó el botón), no un agente de fuera:
  * no hace falta el código de confirmación. El servidor MCP nunca la usa.
  */
 export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: boolean } = {}): HerramientaMcp[] {
@@ -427,7 +427,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
   return [
     {
       nombre: 'listar_proyectos',
-      descripcion: 'Los proyectos del editor (id, nombre, duración, si está transcrito, último MP4) y las creaciones del agente de Recorte.',
+      descripcion: 'Los proyectos del editor (id, nombre, duración, si está transcrito, último MP4) y las creaciones del agente de Obsicut.',
       esquema: { type: 'object', properties: {} },
       soloLee: true,
       correr: async () => {
@@ -441,7 +441,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         }
         const creaciones = ctx.listarCreaciones().slice(0, 30)
         if (creaciones.length) {
-          lineas.push('', 'Creaciones del agente de Recorte (míralas con ver_creacion; para retocarlas a mano, pasar_al_editor da su proyecto):')
+          lineas.push('', 'Creaciones del agente de Obsicut (míralas con ver_creacion; para retocarlas a mano, pasar_al_editor da su proyecto):')
           for (const c of creaciones) {
             lineas.push(`- ${c.nombre} · id ${c.id} · ${ctx.trabajando(c.id) ? 'trabajando' : c.fase}${c.salida ? ' · con video' : ''}${c.proyectoEditor ? ` · proyecto ${c.proyectoEditor}` : ''}`)
           }
@@ -457,7 +457,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       esquema: { type: 'object', properties: {} },
       soloLee: true,
       correr: async () => {
-        if (!ctx.uso) return fallo('Esta versión de Recorte no lee el uso.')
+        if (!ctx.uso) return fallo('Esta versión de Obsicut no lee el uso.')
         return ok(textoUso(await ctx.uso()))
       }
     },
@@ -905,7 +905,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     {
       nombre: 'poner_audio',
       descripcion:
-        'Pone audio en un proyecto: la MÚSICA de fondo (un archivo del equipo o una pista libre de la biblioteca de Recorte por su nombre, ' +
+        'Pone audio en un proyecto: la MÚSICA de fondo (un archivo del equipo o una pista libre de la biblioteca de Obsicut por su nombre, ' +
         'p. ej. "calma-lofi-relajado") o una VOZ GRABADA por el usuario (un audio suyo, no generado) en la pista de voz, desde el segundo ' +
         '"inicio". Con "limpiar": true la voz sale sin ruido de fondo, con la voz más clara y a volumen de redes (no cambia cómo suena la ' +
         'persona) y sin los silencios del principio y del final. Sin "ruta" ni "pista" y con tipo "musica", lista la biblioteca.',
@@ -915,7 +915,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           proyecto: proyectoArg,
           tipo: { type: 'string', enum: ['musica', 'voz'], description: 'musica (de fondo) o voz (una grabación del usuario).' },
           ruta: { type: 'string', description: 'Ruta completa del audio (mp3, wav, m4a, aac, ogg, opus, flac).' },
-          pista: { type: 'string', description: 'Solo música: el nombre de una pista de la biblioteca de Recorte (sin «.mp3»).' },
+          pista: { type: 'string', description: 'Solo música: el nombre de una pista de la biblioteca de Obsicut (sin «.mp3»).' },
           inicio: { type: 'number', description: 'Solo voz: segundo de la timeline donde empieza (por defecto 0).' },
           texto: { type: 'string', description: 'Solo voz: lo que dice (para verlo en la pista).' },
           limpiar: { type: 'boolean', description: 'Solo voz: quitar ruido, aclarar y nivelar (por defecto true).' },
@@ -943,8 +943,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           if (!nombre)
             return ok(
               lista.length
-                ? `Música libre de Recorte (usa "pista" con el nombre):\n${lista.map((x) => `- ${x.archivo.replace(/\.mp3$/, '')}: ${x.titulo ?? ''} (${x.animo ?? ''}, ${x.estilo ?? ''}, ${Math.round(x.duracion ?? 0)} s)`).join('\n')}`
-                : 'No encuentro la biblioteca de música de Recorte.'
+                ? `Música libre de Obsicut (usa "pista" con el nombre):\n${lista.map((x) => `- ${x.archivo.replace(/\.mp3$/, '')}: ${x.titulo ?? ''} (${x.animo ?? ''}, ${x.estilo ?? ''}, ${Math.round(x.duracion ?? 0)} s)`).join('\n')}`
+                : 'No encuentro la biblioteca de música de Obsicut.'
             )
           const x = lista.find((m) => m.archivo.replace(/\.mp3$/, '') === nombre)
           if (!x) return fallo(`No hay una pista «${nombre}». Llama sin "pista" para ver la lista.`)
@@ -1071,7 +1071,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     {
       nombre: 'crear_animacion',
       descripcion:
-        'Diseña con código una animación o un gráfico que Recorte no trae (HTML + CSS + SVG + GSAP, fondo transparente) y la guarda en «Mis animaciones» ' +
+        'Diseña con código una animación o un gráfico que Obsicut no trae (HTML + CSS + SVG + GSAP, fondo transparente) y la guarda en «Mis animaciones» ' +
         'para ponerla con anadir_pieza. La escribes tú: no gasta créditos ni otra cuota. Sin "html", devuelve la guía (las reglas para que salga bien). ' +
         'Con "html" y "ficha", la dibuja y devuelve 8 cuadros para que la mires y corrijas (vuelve a llamar con el mismo "id"). ' +
         'Úsala cuando ninguna pieza de anadir_pieza ni gráfico editable sirve, o cuando el usuario pide algo distinto o propio.',
@@ -1152,7 +1152,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     {
       nombre: 'ver_sonidos',
       descripcion:
-        'Los efectos de sonido que puedes poner con editar_timeline (anadir_sonido, por su id): los que trae Recorte y los que se crearon con IA, ' +
+        'Los efectos de sonido que puedes poner con editar_timeline (anadir_sonido, por su id): los que trae Obsicut y los que se crearon con IA, ' +
         'agrupados por uso, con para qué sirve cada uno. Mírala antes de decidir los sonidos de un video. Dice también si «Sonidos con IA» está activo ' +
         '(para crear sonidos a medida con crear_sonido y escucharlos con oir_sonido).',
       esquema: { type: 'object', properties: {} },
@@ -1170,7 +1170,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     {
       nombre: 'buscar_sonidos',
       descripcion:
-        'Busca en el Paquete de sonidos de Recorte (miles de efectos: botones, notificaciones, pitidos, golpes, puertas, whooshes, animales, vehículos, ' +
+        'Busca en el Paquete de sonidos de Obsicut (miles de efectos: botones, notificaciones, pitidos, golpes, puertas, whooshes, animales, vehículos, ' +
         'gráficos animados…). Por palabras en español o inglés ("explosión", "door") y/o por una categoría de las que dice ver_sonidos. Devuelve ids ' +
         'para editar_timeline (anadir_sonido). Antes de crear un sonido nuevo con IA, mira si aquí hay uno que sirva.',
       esquema: {
@@ -1233,7 +1233,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     {
       nombre: 'oir_sonido',
       descripcion:
-        '«Escucha» un sonido de la biblioteca (uno de Recorte o uno creado con IA) y te dice cómo es: duración, volumen, ataque, brillo y ruido; y, si el ' +
+        '«Escucha» un sonido de la biblioteca (uno de Obsicut o uno creado con IA) y te dice cómo es: duración, volumen, ataque, brillo y ruido; y, si el ' +
         'usuario activó «Oír con IA», a qué suena y qué tanto encaja con la descripción que le des. Úsalo para comprobar un sonido recién creado y para ' +
         'elegir entre varios antes de ponerlo. Con «Oír con IA», la primera vez baja los modelos y tarda; se hace de uno en uno. Necesita «Sonidos con IA» activo.',
       esquema: {
@@ -1401,7 +1401,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         required: ['proyecto', 'segundo']
       },
       correr: async (args, sesion) => {
-        if (!ctx.clip) return fallo('Esta versión de Recorte no congela cuadros.')
+        if (!ctx.clip) return fallo('Esta versión de Obsicut no congela cuadros.')
         const p = buscar(args.proyecto)
         const segundo = typeof args.segundo === 'number' && Number.isFinite(args.segundo) ? args.segundo : null
         if (segundo === null) return fallo('Falta «segundo».')
@@ -1427,7 +1427,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         required: ['proyecto', 'clip']
       },
       correr: async (args, sesion) => {
-        if (!ctx.clip) return fallo('Esta versión de Recorte no estabiliza.')
+        if (!ctx.clip) return fallo('Esta versión de Obsicut no estabiliza.')
         const p = buscar(args.proyecto)
         const n = typeof args.clip === 'number' ? Math.round(args.clip) : 0
         const c = timelineDe(p).clips[n - 1]
@@ -1480,7 +1480,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         required: ['proyecto', 'clip']
       },
       correr: async (args, sesion) => {
-        if (!ctx.clip) return fallo('Esta versión de Recorte no sigue zonas.')
+        if (!ctx.clip) return fallo('Esta versión de Obsicut no sigue zonas.')
         const p = buscar(args.proyecto)
         const n = typeof args.clip === 'number' ? Math.round(args.clip) : 0
         const k = (typeof args.zona === 'number' ? Math.round(args.zona) : 1) - 1
@@ -1513,7 +1513,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       nombre: 'buscar_letra',
       soloLee: true,
       descripcion:
-        'Letras para los textos. Sin «consulta»: las que ya hay (las 55 libres que trae Recorte con su id, y las de la biblioteca del usuario). ' +
+        'Letras para los textos. Sin «consulta»: las que ya hay (las 55 libres que trae Obsicut con su id, y las de la biblioteca del usuario). ' +
         'Con «consulta» (palabras como «handwritten», «bold», «script», «playful», «vintage», «techno», «elegant», o parte del nombre): busca en Google Fonts (solo letras libres) ' +
         'y devuelve familias para bajar con traer_letra. Para copiar la letra de un video: compárala con lo que ves y busca por su carácter (grosor, remates, manuscrita o recta).',
       esquema: { type: 'object', properties: { consulta: { type: 'string' } } },
@@ -1524,7 +1524,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           for (const l of LETRAS_LIBRES) porCategoria.set(l.categoria, [...(porCategoria.get(l.categoria) ?? []), l.id])
           const propias = listarBiblioteca()
           return ok(
-            `Letras de Recorte (usa el id en "fuente"; las de siempre: normal, fina, ligera, gruesa, negra, impacto, elegante, cursiva, titular, maquina):\n` +
+            `Letras de Obsicut (usa el id en "fuente"; las de siempre: normal, fina, ligera, gruesa, negra, impacto, elegante, cursiva, titular, maquina):\n` +
               [...porCategoria].map(([c, ids]) => `${c}: ${ids.join(', ')}`).join('\n') +
               (propias.length ? `\nBiblioteca del usuario: ${propias.map((l) => `${l.id} = ${l.nombre}`).join(', ')}` : '')
           )
@@ -1705,7 +1705,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         required: ['proyecto', 'ruta']
       },
       correr: async (args, sesion) => {
-        if (!ctx.clip) return fallo('Esta versión de Recorte no carga LUTs.')
+        if (!ctx.clip) return fallo('Esta versión de Obsicut no carga LUTs.')
         const p = buscar(args.proyecto)
         const ruta = texto(args.ruta)
         if (!ruta || !/\.cube$/i.test(ruta) || !existsSync(ruta)) return fallo('No encuentro ese LUT (tiene que ser un archivo .cube).')
@@ -1729,23 +1729,23 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     },
     {
       nombre: 'abrir_en_recorte',
-      descripcion: 'Trae Recorte al frente con un proyecto abierto en el editor, o con una creación y su chat, para que el usuario lo vea.',
+      descripcion: 'Trae Obsicut al frente con un proyecto abierto en el editor, o con una creación y su chat, para que el usuario lo vea.',
       esquema: { type: 'object', properties: { proyecto: proyectoArg, creacion: creacionArg } },
       correr: async (args) => {
         if (texto(args.creacion)) {
           const c = buscarCreacion(args.creacion)
           ctx.abrirCreacionEnApp(c.id)
-          return ok(`La creación «${c.nombre}» está abierta en Recorte.`)
+          return ok(`La creación «${c.nombre}» está abierta en Obsicut.`)
         }
         const p = buscar(args.proyecto)
         ctx.abrirEnApp(p.id)
-        return ok(`«${p.name}» está abierto en Recorte.`)
+        return ok(`«${p.name}» está abierto en Obsicut.`)
       }
     },
     ...herramientasDeCrear()
   ]
 
-  /** Fase 6.3: crear un video con el agente de Recorte, la voz y Flow (con confirmación del gasto). */
+  /** Fase 6.3: crear un video con el agente de Obsicut, la voz y Flow (con confirmación del gasto). */
   function herramientasDeCrear(): HerramientaMcp[] {
     return [
       {
@@ -1756,7 +1756,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         correr: async () => {
           const muestras = existsSync(ctx.voz.carpetaMuestras) ? readdirSync(ctx.voz.carpetaMuestras) : []
           const lineas = [
-            (await ctx.voz.conectada()) ? 'La voz está conectada.' : 'La voz NO está conectada (Ajustes → Voz en Recorte): no se puede generar narración.',
+            (await ctx.voz.conectada()) ? 'La voz está conectada.' : 'La voz NO está conectada (Ajustes → Voz en Obsicut): no se puede generar narración.',
             `Por defecto: ${await ctx.voz.porDefecto()}.`,
             '',
             ...VOCES_GEMINI.map((v) => {
@@ -1785,7 +1785,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           if (!voz) return fallo(`No conozco la voz «${texto(args.voz)}». Mira ver_voces.`)
           const ruta = join(ctx.voz.carpetaMuestras, `${voz.id}.wav`)
           if (existsSync(ruta)) return ok(`Muestra de ${voz.id} (${voz.descripcion}): ${ruta}`)
-          if (!(await ctx.voz.conectada())) return fallo('No hay voz conectada: el usuario tiene que conectarla en Recorte, Ajustes → Voz.')
+          if (!(await ctx.voz.conectada())) return fallo('No hay voz conectada: el usuario tiene que conectarla en Obsicut, Ajustes → Voz.')
           const clave = `muestra:${voz.id}`
           if (!confirmado(clave, args)) return pedirPermiso(clave, `una muestra de unos 8 segundos con la voz ${voz.id} (poca cuota de tu cuenta de voz de Gemini).`)
           mkdirSync(ctx.voz.carpetaMuestras, { recursive: true })
@@ -1801,7 +1801,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       {
         nombre: 'crear_video',
         descripcion:
-          'Empieza un video nuevo con el agente de Recorte (el mismo de la caja de crear de la app): mira el material, conversa el plan ' +
+          'Empieza un video nuevo con el agente de Obsicut (el mismo de la caja de crear de la app): mira el material, conversa el plan ' +
           'y, con «Hazlo», arma el video y lo entrega editable en el editor. Vuelve al momento: el agente trabaja solo y tarda minutos; ' +
           'sigue con ver_creacion. Con "directo": true empieza el video sin esperar el «Hazlo». La voz y los clips de Flow gastan: ' +
           'la primera llamada devuelve el costo y un código de confirmación.',
@@ -1835,10 +1835,10 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           if (texto(args.voz)) {
             vozElegida = VOCES_GEMINI.find((v) => v.id.toLowerCase() === texto(args.voz).toLowerCase())?.id
             if (!vozElegida) return fallo(`No conozco la voz «${texto(args.voz)}». Mira ver_voces.`)
-            if (!(await ctx.voz.conectada())) return fallo('No hay voz conectada en Recorte (Ajustes → Voz): crea el video sin "voz" o pide al usuario que la conecte.')
+            if (!(await ctx.voz.conectada())) return fallo('No hay voz conectada en Obsicut (Ajustes → Voz): crea el video sin "voz" o pide al usuario que la conecte.')
           }
           const quiereFlow = args.imagenes === true || args.clips === true
-          if (quiereFlow && !ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas (Ajustes → Google Flow en Recorte): créalo sin imágenes ni clips o pide al usuario que la conecte.')
+          if (quiereFlow && !ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas (Ajustes → Google Flow en Obsicut): créalo sin imágenes ni clips o pide al usuario que la conecte.')
           const modeloVideo = texto(args.modelo_clips)
           if (modeloVideo && !modelosVideoVigentes().includes(modeloVideo)) return fallo(`Modelo de clips desconocido. Usa uno de: ${modelosVideoVigentes().join(', ')}.`)
           const flow = quiereFlow ? { imagenes: args.imagenes === true, videos: args.clips === true, ...(modeloVideo ? { modeloVideo } : {}) } : undefined
@@ -1872,8 +1872,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           if (gasto) recordarGasto(c, gasto)
           ctx.charlar(c.id)
           return ok(
-            `Creación «${c.nombre}» empezada (id ${c.id})${eleccion ? `, con ${eleccion.agente}${eleccion.modelo ? ` · ${eleccion.modelo}` : ''}${eleccion.esfuerzo ? ` · esfuerzo ${eleccion.esfuerzo}` : ''} (si ese agente no está conectado, lo hace el activo)` : ''}. El agente de Recorte está mirando el material y preparando ${args.directo === true ? 'el plan y luego el video' : 'el plan'}: ` +
-              'tarda unos minutos. Mira cómo va con ver_creacion (espera un par de minutos entre consultas). El usuario también lo ve en Recorte (abrir_en_recorte).'
+            `Creación «${c.nombre}» empezada (id ${c.id})${eleccion ? `, con ${eleccion.agente}${eleccion.modelo ? ` · ${eleccion.modelo}` : ''}${eleccion.esfuerzo ? ` · esfuerzo ${eleccion.esfuerzo}` : ''} (si ese agente no está conectado, lo hace el activo)` : ''}. El agente de Obsicut está mirando el material y preparando ${args.directo === true ? 'el plan y luego el video' : 'el plan'}: ` +
+              'tarda unos minutos. Mira cómo va con ver_creacion (espera un par de minutos entre consultas). El usuario también lo ve en Obsicut (abrir_en_recorte).'
           )
         }
       },
@@ -2002,7 +2002,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const tipo = args.tipo === 'video' ? 'video' : args.tipo === 'imagen' ? 'imagen' : null
           const prompt = texto(args.prompt).slice(0, 2000)
           if (!tipo || !prompt) return fallo('Faltan «tipo» (imagen o video) y «prompt».')
-          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Recorte, Ajustes → Google Flow.')
+          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Obsicut, Ajustes → Google Flow.')
           const lista = tipo === 'video' ? modelosVideoVigentes() : modelosImagenActuales()
           const modelo = texto(args.modelo) || lista[0]
           if (!lista.includes(modelo)) return fallo(`Modelo desconocido. Para ${tipo}: ${lista.join(', ')}.`)
@@ -2103,7 +2103,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           // Con zonas, la orden junta las instrucciones de cada una: cabe más texto.
           const cambio = texto(args.cambio).slice(0, Array.isArray(args.zonas) && args.zonas.length ? 4000 : 1500)
           if (!cambio) return fallo('Falta «cambio»: qué hay que cambiar en la imagen.')
-          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Recorte, Ajustes → Google Flow.')
+          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Obsicut, Ajustes → Google Flow.')
           if (!ctx.flow.derechos()) return fallo('Para mandarle una imagen a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
           const lista = modelosImagenActuales()
           const modelo = texto(args.modelo) || modeloImagenPrecision()
@@ -2177,7 +2177,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const m = p.medios?.find((x) => x.id === texto(args.medio))
           if (!m || m.tipo !== 'imagen') return fallo('Ese medio no es una imagen de la biblioteca (ver_proyecto).')
           if (!existsSync(m.ruta)) return fallo('No encuentro el archivo de esa imagen.')
-          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Recorte, Ajustes → Google Flow.')
+          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Obsicut, Ajustes → Google Flow.')
           if (!ctx.flow.derechos()) return fallo('Para mandarle una imagen a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
           const modelo = modeloImagenPrecision()
           if (!esNanoBanana3(modelo)) return fallo('Separar en capas necesita Nano Banana 3: actualiza los saldos en Ajustes → Google Flow.')
@@ -2264,7 +2264,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const m = p.medios?.find((x) => x.id === texto(args.medio))
           if (!m || m.tipo !== 'imagen') return fallo('Ese medio no es una imagen de la biblioteca (ver_proyecto).')
           if (!existsSync(m.ruta)) return fallo('No encuentro el archivo de esa imagen.')
-          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Recorte, Ajustes → Google Flow.')
+          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Obsicut, Ajustes → Google Flow.')
           if (!ctx.flow.derechos()) return fallo('Para mandarle una imagen a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
           const modelo = modeloImagenPrecision()
           if (!esNanoBanana3(modelo)) return fallo('Las tomas necesitan Nano Banana 3: actualiza los saldos en Ajustes → Google Flow.')
@@ -2325,7 +2325,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             hasta: { type: 'number', description: `Hasta qué segundo (como mucho ${MAX_EDITAR_VIDEO_S} s después de «desde»).` },
             cambio: { type: 'string', description: 'Qué cambiar, en palabras del usuario y con detalle: «la doctora por un hombre joven de bata azul», «el fondo por una playa al atardecer». No hace falta si usas «efecto».' },
             efecto: { type: 'string', description: 'El id de un efecto de ver_efectos (listo o propio): pone su «cambio» y su «conservar». Con «cambio» además, se suman.' },
-            clip_id: { type: 'string', description: 'El id interno del clip de la timeline (lo usa la ventana de Recorte); en su lugar, «clip» con su número.' },
+            clip_id: { type: 'string', description: 'El id interno del clip de la timeline (lo usa la ventana de Obsicut); en su lugar, «clip» con su número.' },
             conservar: { type: 'string', description: 'Qué no tocar (opcional): «la cara del paciente, los movimientos de las manos».' },
             confirmacion: confirmacionArg
           },
@@ -2343,7 +2343,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             if (n < 0) return fallo('Ese clip ya no está en la timeline.')
             args = { ...args, clip: n + 1 }
           }
-          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Recorte, Ajustes → Google Flow.')
+          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Obsicut, Ajustes → Google Flow.')
           if (!ctx.flow.derechos()) return fallo('Para mandarle un video a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
           const tl = timelineDe(p)
           const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
@@ -2447,7 +2447,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         nombre: 'ver_efectos',
         soloLee: true,
         descripcion:
-          'Lista los efectos para aplicar a un clip con editar_video_con_flow («efecto»): los que trae Recorte (explosión, humo, lluvia, neón…) y los que creó el usuario, ' +
+          'Lista los efectos para aplicar a un clip con editar_video_con_flow («efecto»): los que trae Obsicut (explosión, humo, lluvia, neón…) y los que creó el usuario, ' +
           'con su id, categoría y qué hacen. También los movimientos de cámara de animar_con_camara.',
         esquema: { type: 'object', properties: {} },
         correr: async () => {
@@ -2485,7 +2485,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       },
       {
         nombre: 'borrar_efecto',
-        descripcion: 'Borra un efecto propio del usuario (los que trae Recorte no se borran).',
+        descripcion: 'Borra un efecto propio del usuario (los que trae Obsicut no se borran).',
         esquema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
         correr: async (args) => {
           const id = texto(args.id)
@@ -2517,7 +2517,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const m = p.medios?.find((x) => x.id === texto(args.medio))
           if (!m || m.tipo !== 'imagen') return fallo('Ese medio no es una imagen de la biblioteca (ver_proyecto).')
           if (!existsSync(m.ruta)) return fallo('No encuentro el archivo de esa imagen.')
-          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Recorte, Ajustes → Google Flow.')
+          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Obsicut, Ajustes → Google Flow.')
           if (!ctx.flow.derechos()) return fallo('Para mandarle una imagen a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
           const movimiento = texto(args.movimiento) || 'acercar'
           if (!MOVIMIENTOS_CAMARA.some((x) => x.id === movimiento)) return fallo(`Movimiento desconocido. Usa uno de: ${MOVIMIENTOS_CAMARA.map((x) => x.id).join(', ')}.`)
@@ -2559,7 +2559,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
 
   /**
    * Antes de un turno del agente de una creación que gasta (voz, clips): permiso UNA vez por creación. Queda guardado
-   * con ella (sobrevive a reiniciar Recorte); solo se vuelve a pedir si el gasto cambia (p. ej. si luego se eligen clips).
+   * con ella (sobrevive a reiniciar Obsicut); solo se vuelve a pedir si el gasto cambia (p. ej. si luego se eligen clips).
    */
   function permisoDeCreacion(c: Creacion, que: string, args: Record<string, unknown>): ResultadoHerramienta | null {
     const gasto = gastoDeCreacion(c)

@@ -131,7 +131,7 @@ export function SeccionFlow({ onAviso }: { onAviso: (t: string) => void }) {
             <strong>Ayudar a mejorar Flow</strong>
             <span>
               Encendido, Google usa lo que generes para mejorar sus productos y su IA, y sus revisores pueden verlo. Se aplica en tu
-              siguiente pedido. {e.aportar === undefined ? 'Mientras no lo toques, Recorte deja lo que tenga tu cuenta.' : ''}
+              siguiente pedido. {e.aportar === undefined ? 'Mientras no lo toques, Obsicut deja lo que tenga tu cuenta.' : ''}
             </span>
           </div>
           <div className="op-fila-lado">
@@ -151,7 +151,7 @@ export function SeccionFlow({ onAviso }: { onAviso: (t: string) => void }) {
       {e.error && <p className="ag-error">{e.error}</p>}
       <p className="op-nota">
         El agente genera imágenes y videos con tus cuentas de Google: la de la voz y las que agregues aquí, hasta 50. Las imágenes son
-        gratis; los videos gastan créditos de Flow, y si una cuenta se queda sin ellos Recorte sigue con otra. Agrega solo cuentas tuyas:
+        gratis; los videos gastan créditos de Flow, y si una cuenta se queda sin ellos Obsicut sigue con otra. Agrega solo cuentas tuyas:
         Google puede limitar o bloquear las que usa de más.
       </p>
     </section>

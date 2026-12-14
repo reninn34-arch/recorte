@@ -42,6 +42,39 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.0',
+    fecha: '2026-12-14',
+    resumen: 'Recorte ahora es Obsicut: nuevo nombre, nuevo ícono y una imagen más oscura, con acento lima.',
+    portada: {
+      etiqueta: 'Nuevo en Obsicut',
+      titulo: 'Prueba el Modo equipo, y edita tus imágenes con Nano Banana 3',
+      texto: 'El Modo equipo, en Beta, pone a un director, especialistas y un revisor a armar tu video de principio a fin. Y con Nano Banana 3 editas, recortas, separas en capas y sacas planos de cámara de tus imágenes.',
+      estilos: [],
+      piezas: [
+        { icono: 'users', texto: 'Director' },
+        { icono: 'film', texto: 'Escenas' },
+        { icono: 'type', texto: 'Textos' },
+        { icono: 'music', texto: 'Sonido' },
+        { icono: 'sparkles', texto: 'Nano Banana 3' },
+        { icono: 'check', texto: 'Revisor' }
+      ],
+      boton: 'Ir a Ajustes y activarlo',
+      destino: 'agentes'
+    },
+    novedades: [
+      {
+        icono: 'sparkles',
+        titulo: 'Recorte ahora se llama Obsicut',
+        texto: 'Nombre, ventanas, instalador y avisos con la marca nueva. Tus proyectos, ajustes y cuentas conectadas siguen donde estaban: nada se pierde al actualizar.'
+      },
+      {
+        icono: 'palette',
+        titulo: 'Ícono y colores nuevos',
+        texto: 'El rombo de Obsicut como ícono de la app y en la barra lateral, y una interfaz más oscura y neutra con el acento lima de la marca.'
+      }
+    ]
+  },
+  {
     version: '0.8.17',
     fecha: '2026-12-14',
     resumen: 'La voz de Google vuelve a generar en equipos donde AI Studio la rechazaba con el error 403.',
@@ -3465,7 +3498,7 @@ export function novedadesPendientes(actual: string, vista?: string): VersionNove
 /** Las notas del release en GitHub (Markdown). */
 export function notasMarkdown(version: string): string {
   const v = NOVEDADES.find((x) => x.version === version)
-  if (!v) return `Recorte ${version}.`
+  if (!v) return `${nombreDe(version)} ${version}.`
   // La app instalada muestra la primera frase de estas notas en el aviso de versión nueva. Si una de las últimas
   // versiones trajo algo grande (con portada), esa frase va primero: quien viene de antes se entera aunque esta
   // versión traiga un cambio chico.
@@ -3480,23 +3513,29 @@ export function notasMarkdown(version: string): string {
   ].join('\n')
 }
 
+/** Recorte hasta la 0.8.x; Obsicut desde la 0.9.0. */
+function nombreDe(version: string): string {
+  return compararVersion(version, '0.9.0') < 0 ? 'Recorte' : 'Obsicut'
+}
+
 /** Qué archivo bajar en cada equipo, con su enlace a esta versión, y cómo abrirlo la primera vez. */
 function instalar(version: string): string[] {
+  const antes = compararVersion(version, '0.9.0') < 0, app = antes ? 'Recorte' : 'Obsicut'
   const base = `https://github.com/reninn34-arch/recorte/releases/download/v${version}`
   return [
-    `## Descargar Recorte ${version}`,
+    `## Descargar ${app} ${version}`,
     '',
     '| Tu equipo | Archivo |',
     '| --- | --- |',
-    `| Windows 10 u 11 | [Recorte-Setup.exe](${base}/Recorte-Setup.exe) |`,
-    `| Mac con chip Apple (M1, M2, M3, M4…) | [Recorte-Mac-arm64.dmg](${base}/Recorte-Mac-arm64.dmg) |`,
-    `| Mac con procesador Intel | [Recorte-Mac-x64.dmg](${base}/Recorte-Mac-x64.dmg) |`,
+    `| Windows 10 u 11 | [${app}-Setup.exe](${base}/${app}-Setup.exe) |`,
+    `| Mac con chip Apple (M1, M2, M3, M4…) | [${app}-Mac-arm64.dmg](${base}/${app}-Mac-arm64.dmg) |`,
+    `| Mac con procesador Intel | [${app}-Mac-x64.dmg](${base}/${app}-Mac-x64.dmg) |`,
     '',
-    '**Windows:** abre el instalador. Si ya tienes Recorte, se actualiza solo y te avisa para reiniciar.',
+    '**Windows:** abre el instalador. Si ya tienes Recorte (así se llamaba antes), se actualiza solo y te avisa para reiniciar.',
     'Si Windows dice «Windows protegió tu PC»: *Más información* → *Ejecutar de todas formas*.',
     '',
     '**Mac:** ¿cuál es tu Mac? Menú Apple → *Acerca de esta Mac*: si dice «Chip Apple M…», baja el de chip Apple; si dice',
-    '«Procesador Intel», el de Intel. Abre el .dmg y arrastra Recorte a *Aplicaciones*. La primera vez, macOS dice que no',
+    '«Procesador Intel», el de Intel. Abre el .dmg y arrastra Obsicut a *Aplicaciones* (si ya tenías Recorte, bórralo de *Aplicaciones* para no tener las dos abiertas a la vez). La primera vez, macOS dice que no',
     'puede comprobar la app (aún no está firmada por Apple): ve a *Ajustes del Sistema → Privacidad y seguridad* y da clic en',
     '*Abrir igualmente*. En Mac, las versiones nuevas se avisan en la app y se bajan desde aquí.'
   ]

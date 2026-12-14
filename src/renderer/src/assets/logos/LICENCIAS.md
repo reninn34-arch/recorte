@@ -1,8 +1,8 @@
 # Logos de terceros
 
-Los logos de esta carpeta identifican servicios con los que Recorte se conecta. Las marcas pertenecen
+Los logos de esta carpeta identifican servicios con los que Obsicut se conecta. Las marcas pertenecen
 a sus dueños (Anthropic, OpenAI, Google, DeepSeek, xAI, Moonshot AI, OpenCode, FFmpeg, Python Software
-Foundation, OpenJS Foundation); Recorte los usa solo para que reconozcas cada conexión.
+Foundation, OpenJS Foundation); Obsicut los usa solo para que reconozcas cada conexión.
 
 ## Lobe Icons — MIT
 

@@ -1,10 +1,10 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { existsSync, mkdirSync, statSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import type { Creacion } from '../../shared/creacion'
 import type { PedidoFlow } from '../../shared/flow'
 import { buscarActualizacion, estadoActualizacion, instalarActualizacion } from '../actualizar'
-import { carpetaPorDefecto, copiarAVideos } from '../carpetas'
+import { carpetaPorDefecto, copiarAVideos, migrarCarpetaVideos } from '../carpetas'
 import { ejecutar } from '../crear'
 import { abrirFlow, agregarCuentaFlow, ajustesFlow, estadoFlow, leerSaldosFlow, pedirFlow, quitarCuentaFlow } from '../flow'
 import { estadoChatGPT } from '../imagenchatgpt'
@@ -15,6 +15,16 @@ import { ajustes, creaciones, proyectos } from './estado'
 /** Los ajustes: Flow, la carpeta de los videos, el sistema, las preferencias y las actualizaciones. */
 
 // ===== Dónde quedan los videos del usuario =====
+/** Al abrir: la carpeta de videos por defecto pasa de «Recorte» a «Obsicut» (y la ruta guardada se pone al día). */
+export async function migrarVideos(): Promise<void> {
+  if (app.commandLine.hasSwitch('user-data-dir')) return
+  try {
+    const nueva = migrarCarpetaVideos(await ajustes.carpetaVideos())
+    if (nueva) await ajustes.guardarCarpetaVideos(nueva)
+  } catch {
+    /* sin migrar: sigue la carpeta de antes */
+  }
+}
 export const carpetaVideos = async () => (await ajustes.carpetaVideos()) ?? carpetaPorDefecto()
 const estadoCarpeta = async () => ({ ruta: await carpetaVideos(), elegida: (await ajustes.carpetaVideos()) !== null })
 /** Copia el MP4 de una creación a la carpeta del usuario y lo dice en el mensaje. */
@@ -81,7 +91,8 @@ export function registrarAjustesApp(): void {
     const base = await carpetaVideos()
     mkdirSync(base, { recursive: true })
     // Solo abre la carpeta de videos o algo dentro de ella.
-    const objetivo = typeof ruta === 'string' && resolve(ruta).startsWith(resolve(base)) ? ruta : base
+    const dentro = typeof ruta === 'string' && (() => { const r = relative(resolve(base), resolve(ruta)); return r === '' || (!r.startsWith('..') && !isAbsolute(r)) })()
+    const objetivo = dentro ? (ruta as string) : base
     if (existsSync(objetivo) && !statSync(objetivo).isDirectory()) shell.showItemInFolder(objetivo)
     else await shell.openPath(objetivo)
   })

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { rutaScriptPython } from './transcribir'
 
 /**
- * El «Paquete de sonidos»: miles de efectos que trae Recorte en `python/sonidos-paquetes/` (MP3 mono + `catalogo.json`, hecho
+ * El «Paquete de sonidos»: miles de efectos que trae Obsicut en `python/sonidos-paquetes/` (MP3 mono + `catalogo.json`, hecho
  * con scripts/biblioteca-paquetes.py). Son demasiados para listarlos enteros (menú o prompt del agente): se buscan por
  * categoría o por palabras, en español o en inglés.
  */

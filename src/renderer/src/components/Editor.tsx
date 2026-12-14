@@ -539,7 +539,7 @@ export function Editor({
   }
 
   // Dónde está el usuario (el cabezal y lo elegido), para que el agente lo sepa sin que se lo digan: lo lee el chat y
-  // el MCP de Recorte (ver_proyecto). Se manda al cambiar, con el cabezal redondeado a la décima.
+  // el MCP de Obsicut (ver_proyecto). Se manda al cambiar, con el cabezal redondeado a la décima.
   const donde = describirDonde(timeline, Math.round(reproductor.tiempo * 10) / 10, elegido, nombreDe)
   useEffect(() => {
     const t = setTimeout(() => void window.recorte.editorDonde(proyecto.id, donde).catch(() => {}), 300)

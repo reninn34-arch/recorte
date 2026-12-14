@@ -132,7 +132,7 @@ export function Inicio({
         {sinAgente && (
           <section className="ini-agente" aria-label="Conecta tu agente">
             <h2>Conecta tu agente</h2>
-            <p>Elige con qué cuenta trabaja la IA. Recorte lo instala y abre el inicio de sesión: sin comandos ni claves.</p>
+            <p>Elige con qué cuenta trabaja la IA. Obsicut lo instala y abre el inicio de sesión: sin comandos ni claves.</p>
             <ListaAgentes agentes={agentes} compacta />
           </section>
         )}

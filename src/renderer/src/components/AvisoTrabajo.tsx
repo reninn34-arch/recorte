@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 /**
- * El aviso de que Recorte está haciendo algo que tarda (generar una voz, por ejemplo), como el de CapCut: una ventana
+ * El aviso de que Obsicut está haciendo algo que tarda (generar una voz, por ejemplo), como el de CapCut: una ventana
  * en el centro que oscurece lo de atrás, con una animación, qué está haciendo, los segundos que lleva y Cancelar.
  * Cancelar deja de esperar: lo que llegue después se descarta.
  */

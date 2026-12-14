@@ -51,7 +51,7 @@ export function Fila({ s, actualizando, onActualizar }: { s: ServicioUso; actual
         {s.agotadoHasta && <span className="uso-agotado">Sin cuota hasta {cuando(s.agotadoHasta)}.</span>}
         {s.actividad && !s.ventanas.length && (
           <span>
-            Desde Recorte: {s.actividad.hoy} {s.actividad.hoy === 1 ? 'turno' : 'turnos'} hoy · {s.actividad.semana} en 7 días
+            Desde Obsicut: {s.actividad.hoy} {s.actividad.hoy === 1 ? 'turno' : 'turnos'} hoy · {s.actividad.semana} en 7 días
           </span>
         )}
         {(s.nota || s.leido) && <span>{[s.nota, hace(s.leido)].filter(Boolean).join(' · ')}</span>}
@@ -148,8 +148,8 @@ export function SeccionUso({ onAviso }: { onAviso: (texto: string) => void }) {
       </div>
       {uso.aviso && <p className="op-nota uso-agotado">{uso.aviso}</p>}
       <p className="op-nota">
-        Lo que informa cada uno, sin gastar: Claude lo cuenta en cada turno y Codex lo guarda en sus sesiones. Los que no informan (Gemini CLI, Kimi, OpenCode, Antigravity) muestran lo que trabajan desde Recorte. Si a un agente
-        le queda poco o la voz se acabó por hoy, Recorte te avisa en el plan antes de hacer el video.
+        Lo que informa cada uno, sin gastar: Claude lo cuenta en cada turno y Codex lo guarda en sus sesiones. Los que no informan (Gemini CLI, Kimi, OpenCode, Antigravity) muestran lo que trabajan desde Obsicut. Si a un agente
+        le queda poco o la voz se acabó por hoy, Obsicut te avisa en el plan antes de hacer el video.
       </p>
     </section>
   )

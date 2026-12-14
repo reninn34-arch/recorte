@@ -22,7 +22,7 @@ import {
  * Detección y conexión de agentes CLI (los "planes" del usuario).
  *
  * Conectar un plan es un botón, sin comandos ni terminales a mano:
- * 1. Si el programa del agente no está, Recorte lo baja de npm a su propia carpeta
+ * 1. Si el programa del agente no está, Obsicut lo baja de npm a su propia carpeta
  *    (`<userData>/agentes`), sin tocar las instalaciones globales del usuario.
  * 2. Si ya hay sesión iniciada (su archivo de credenciales existe), está listo.
  * 3. Si no, lanza el inicio de sesión del propio agente: Kimi y Codex abren el
@@ -112,12 +112,12 @@ const AGENTES: DefAgente[] = [
   }
 ]
 
-/** Donde Recorte instala los agentes que baja él mismo. */
+/** Donde Obsicut instala los agentes que baja él mismo. */
 function carpetaAgentes(): string {
   return join(app.getPath('userData'), 'agentes')
 }
 
-/** Lo llama el arranque: los agentes que bajó Recorte se encuentran como los globales. */
+/** Lo llama el arranque: los agentes que bajó Obsicut se encuentran como los globales. */
 export function prepararAgentes(): void {
   anadirCarpetaBinarios(join(carpetaAgentes(), 'node_modules', '.bin'))
 }
@@ -180,9 +180,9 @@ export function marcarSesionCaida(id: EstadoAgente['id']): void {
 }
 
 /**
- * Desconecta el agente de Recorte: deja de contar como conectado (hasta que se vuelva a
+ * Desconecta el agente de Obsicut: deja de contar como conectado (hasta que se vuelva a
  * conectar desde Inicio) sin tocar sus archivos de sesión. Esas credenciales son del
- * usuario y las usa fuera de Recorte (su terminal, su editor): borrarlas le cerraría la
+ * usuario y las usa fuera de Obsicut (su terminal, su editor): borrarlas le cerraría la
  * sesión de Claude Code, Codex o Gemini en todo el equipo.
  */
 export async function desconectarAgente(id: unknown): Promise<ConexionResultado> {
@@ -196,7 +196,7 @@ export async function desconectarAgente(id: unknown): Promise<ConexionResultado>
 
 /**
  * Los que el usuario desconectó a mano, con cuándo. Se guarda en disco: sigue desconectado
- * aunque se cierre Recorte, hasta que vuelva a autorizarlo (sus credenciales se reescriben
+ * aunque se cierre Obsicut, hasta que vuelva a autorizarlo (sus credenciales se reescriben
  * después de esa hora). Volver a «Conectar» abre siempre la autorización del agente.
  */
 const rutaDesconectados = () => join(app.getPath('userData'), 'desconectados.json')
@@ -300,7 +300,7 @@ export function correr(orden: string, limite: number, guardar = 2000): Promise<{
 }
 
 async function instalar(agente: DefAgente): Promise<ConexionResultado> {
-  // Sin npm, Recorte baja Node.js por su cuenta (como en Ajustes → Herramientas), sin instalar nada en el sistema.
+  // Sin npm, Obsicut baja Node.js por su cuenta (como en Ajustes → Herramientas), sin instalar nada en el sistema.
   if (!(await versionResponde('npm')) && PUEDE_BAJAR) {
     try {
       await descargarHerramienta('node', () => {})
@@ -328,7 +328,7 @@ function abrirVentana(agente: DefAgente): boolean {
   const orden = `${agente.binario} ${(agente.argsLogin ?? []).join(' ')}`.trim()
   try {
     if (process.platform === 'win32') {
-      spawn(`start "Recorte - conectar ${agente.nombre}" cmd /k ${orden}`, {
+      spawn(`start "Obsicut - conectar ${agente.nombre}" cmd /k ${orden}`, {
         shell: true,
         detached: true,
         windowsHide: false,
@@ -338,7 +338,7 @@ function abrirVentana(agente: DefAgente): boolean {
       return true
     }
     if (process.platform === 'darwin') {
-      // La Terminal abre su propio shell, sin el PATH de Recorte: se le pasa (Node y los agentes que bajó Recorte están ahí).
+      // La Terminal abre su propio shell, sin el PATH de Obsicut: se le pasa (Node y los agentes que bajó Obsicut están ahí).
       const conPath = `export PATH='${pathAmpliado().replace(/'/g, "'\\''")}'; ${orden}`
       // Dentro del texto de AppleScript, las barras invertidas y las comillas van escapadas.
       const applescript = conPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
@@ -516,7 +516,7 @@ export async function conectarAgente(id: unknown): Promise<ConexionResultado> {
     return {
       ok: false,
       pendiente: true,
-      aviso: `Se abrió una ventana para autorizar ${agente.nombre} con tu plan: sigue los pasos en tu navegador. Recorte lo detecta solo.`
+      aviso: `Se abrió una ventana para autorizar ${agente.nombre} con tu plan: sigue los pasos en tu navegador. Obsicut lo detecta solo.`
     }
   } finally {
     enCurso.delete(agente.id)

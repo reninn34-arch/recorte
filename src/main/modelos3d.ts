@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { rutaScriptPython } from './transcribir'
 
 /**
- * La biblioteca de modelos 3D de los videos hechos con código (como «Explicativo 3D»): los que trae Recorte y los que
+ * La biblioteca de modelos 3D de los videos hechos con código (como «Explicativo 3D»): los que trae Obsicut y los que
  * el agente hizo o mejoró en videos anteriores, para no modelar dos veces la misma boca, muela o frasco.
  */
 
@@ -19,7 +19,7 @@ const esModelo = (dir: string): boolean => existsSync(join(dir, 'modelo.js')) &&
 
 const LEEME = `# Modelos 3D
 
-Cada carpeta es un modelo 3D listo para Three.js, de videos anteriores o de los que trae Recorte.
+Cada carpeta es un modelo 3D listo para Three.js, de videos anteriores o de los que trae Obsicut.
 \`python kit/kit.py modelos [--buscar diente]\` los lista; mira su \`vista.jpg\` antes de usarlo.
 
 ## Usarlo
@@ -41,11 +41,11 @@ Deja en \`modelos-3d/<id>/\` (id en minúsculas, con guiones):
   "props": {"abierto": 0, …}}. \`opciones\` van a \`crear\` (colores, tamaños); \`props\` son lo que cambia en la historia,
   de 0 a 1 con su valor de reposo, y llegan a \`animar\` en cada cuadro (el explicativo las mueve con \`anima\`).
 - \`vista.jpg\`: un fotograma del modelo (sácalo de tu render), para elegirlo de un vistazo.
-Cuando el video sale bien, Recorte lo guarda y los siguientes videos lo encuentran aquí.
+Cuando el video sale bien, Obsicut lo guarda y los siguientes videos lo encuentran aquí.
 `
 
 /**
- * Lleva a `trabajo/modelos-3d/` los modelos guardados y los que trae Recorte (si hay uno con el mismo nombre, manda
+ * Lleva a `trabajo/modelos-3d/` los modelos guardados y los que trae Obsicut (si hay uno con el mismo nombre, manda
  * el guardado, que es el mejorado). Lo que ya está en la carpeta de trabajo (de una ronda anterior) no se pisa.
  */
 export function traerModelos(trabajo: string, guardados: string = carpetaModelos()): string[] {

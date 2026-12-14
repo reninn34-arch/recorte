@@ -1,5 +1,5 @@
 /**
- * Las letras libres que trae Recorte (Google Fonts, licencia SIL Open Font License 1.1; cada licencia está en python/fuentes/OFL-*.txt).
+ * Las letras libres que trae Obsicut (Google Fonts, licencia SIL Open Font License 1.1; cada licencia está en python/fuentes/OFL-*.txt).
  * Son archivos estáticos (un solo grosor), así el monitor (CSS)
  * y el MP4 (libass) dibujan la misma letra.
  */

@@ -13,11 +13,11 @@ import { SesionPerdida, SIN_AVANCE, ultimoArchivo } from './turnoagente'
  * Antigravity, el agente de Google, con la cuenta de Google del usuario.
  *
  * Usa el CLI nativo oficial (`antigravity acp --process-per-session`, publicado en el
- * ACP Registry y alojado en Google Cloud Storage) con verificación SHA-256. Recorte lo
+ * ACP Registry y alojado en Google Cloud Storage) con verificación SHA-256. Obsicut lo
  * descarga en su propia carpeta y habla JSON-RPC 2.0 (ACP):
  *   initialize → authenticate (oauth-personal) → session/new (o session/load) → session/prompt.
  * Al autenticar, el servidor abre el navegador con la página de Google y espera; si no se
- * abre, Recorte captura el enlace que imprime y lo abre.
+ * abre, Obsicut captura el enlace que imprime y lo abre.
  *
  * La sesión de Google vive aislada en `<userData>/antigravity` (`GEMINI_HOME` +
  * `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`), sin tocar el Antigravity o Gemini CLI del usuario.
@@ -97,7 +97,7 @@ const datos = () => join(app.getPath('userData'), 'antigravity')
 const rutaMetaBin = () => join(carpeta(), 'recorte-bin.json')
 const rutaCatalogo = () => join(datos(), 'recorte-modelos.json')
 
-/** Lo que escribe el CLI nuevo (o Recorte tras entrar con él): prueba de que no va a pedir iniciar sesión. */
+/** Lo que escribe el CLI nuevo (o Obsicut tras entrar con él): prueba de que no va a pedir iniciar sesión. */
 function candidatosCli(): string[] {
   const d = datos()
   return [
@@ -145,7 +145,7 @@ export const conectadoAntigravity = () => candidatosToken().some((r) => tokenVal
 const sesionProbada = () => (infoBinario()?.legado ? candidatosToken() : candidatosCli()).some((r) => tokenValido(r) > 0)
 
 /**
- * Para lo que Recorte hace por su cuenta (calentar, leer el uso, pedir los modelos): solo con una sesión probada,
+ * Para lo que Obsicut hace por su cuenta (calentar, leer el uso, pedir los modelos): solo con una sesión probada,
  * así nunca se abre la página de Google sin que el usuario haya pedido algo.
  */
 export async function sesionProbadaAntigravity(): Promise<boolean> {
@@ -153,7 +153,7 @@ export async function sesionProbadaAntigravity(): Promise<boolean> {
   return sesionProbada()
 }
 
-/** Borra solo las credenciales guardadas dentro del perfil privado de Recorte (nunca `~/.gemini`). */
+/** Borra solo las credenciales guardadas dentro del perfil privado de Obsicut (nunca `~/.gemini`). */
 export function limpiarCredencialesAntigravity(): void {
   cerrarAntigravity()
   // Otra cuenta puede traer otro modelo por defecto.
@@ -390,7 +390,7 @@ function lanzar(): ChildProcess {
 
 /**
  * Las «manos» de Antigravity en el modo agente: por ACP, el agente le pide al cliente que lea
- * y escriba archivos y que ejecute comandos (terminal/*). Recorte lo hace SOLO dentro de la
+ * y escriba archivos y que ejecute comandos (terminal/*). Obsicut lo hace SOLO dentro de la
  * carpeta de trabajo de la creación (`raiz`): cualquier ruta fuera se rechaza.
  * Métodos según https://agentclientprotocol.com/protocol/file-system y /terminals.
  */
@@ -421,7 +421,7 @@ export class Manos {
     const a = process.platform === 'win32' ? r.toLowerCase() : r
     const b = process.platform === 'win32' ? this.raiz.toLowerCase() : this.raiz
     if (a !== b && !a.startsWith(b.endsWith('\\') || b.endsWith('/') ? b : b + (process.platform === 'win32' ? '\\' : '/'))) {
-      throw new Error(`Recorte solo deja trabajar dentro de la carpeta del video: ${ruta}`)
+      throw new Error(`Obsicut solo deja trabajar dentro de la carpeta del video: ${ruta}`)
     }
     return r
   }
@@ -452,10 +452,10 @@ export class Manos {
         const comando = typeof p.command === 'string' ? p.command.trim() : ''
         if (!comando) throw new Error('Falta el comando.')
         const args = Array.isArray(p.args) ? p.args.filter((x): x is string => typeof x === 'string') : []
-        // Recorte es quien trabaja: el agente no debe abrir aplicaciones de escritorio (el IDE de
+        // Obsicut es quien trabaja: el agente no debe abrir aplicaciones de escritorio (el IDE de
         // Antigravity, el explorador, el reproductor...): se rechazan los programas más comunes de esa clase. Se rechaza con un aviso que el agente lee.
         if (abreAplicacion(comando, args)) {
-          throw new Error('Recorte no deja abrir aplicaciones de escritorio desde aquí. Trabaja con archivos y con ffmpeg/ffprobe, sin abrir ventanas.')
+          throw new Error('Obsicut no deja abrir aplicaciones de escritorio desde aquí. Trabaja con archivos y con ffmpeg/ffprobe, sin abrir ventanas.')
         }
         const extra = Array.isArray(p.env)
           ? Object.fromEntries(
@@ -523,7 +523,7 @@ export class Manos {
         return {}
       }
       default:
-        throw new Error('Recorte no admite esta petición del agente.')
+        throw new Error('Obsicut no admite esta petición del agente.')
     }
   }
 
@@ -631,7 +631,7 @@ class Rpc {
           ? { outcome: { outcome: 'selected', optionId: elegida.optionId } }
           : { outcome: { outcome: 'cancelled' } }
       } else {
-        throw new Error('Recorte no admite esta petición del agente.')
+        throw new Error('Obsicut no admite esta petición del agente.')
       }
     } catch (e) {
       error = { code: -32603, message: e instanceof Error ? e.message : String(e) }
@@ -731,7 +731,7 @@ async function arrancarProceso(alTexto?: (linea: string) => void): Promise<Proce
 /**
  * Antigravity en reserva: al acabar un turno su servidor no se cierra y el siguiente turno
  * reutiliza el mismo proceso (y sus sesiones vivas). Se cierra tras `RESERVA_MS` sin usarse,
- * si falla o se para un turno, y al salir de Recorte.
+ * si falla o se para un turno, y al salir de Obsicut.
  */
 const RESERVA_MS = 15 * 60_000
 let reserva: Promise<ProcesoAcp | null> | null = null
@@ -753,7 +753,7 @@ export function calentarAntigravity(): void {
   )
 }
 
-/** Cierra el Antigravity que espera en reserva (al salir de Recorte o al pasar su tiempo). */
+/** Cierra el Antigravity que espera en reserva (al salir de Obsicut o al pasar su tiempo). */
 export function cerrarAntigravity(): void {
   if (relojReserva) clearTimeout(relojReserva)
   relojReserva = undefined

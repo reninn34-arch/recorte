@@ -4,10 +4,10 @@ Un JSON que describe el video; `python kit/kit.py armar receta.json` lo hace en 
 y deja `revision/hoja-final.jpg`. Con `--prueba 0.5,3,8` saca solo esos fotogramas a `revision/` en segundos:
 úsalo para ajustar antes del render. Las rutas son relativas a la receta (p. ej. `entrada/01-foto.jpg`).
 
-Dentro de Recorte, `armar` se la pasa al editor: la convierte en su proyecto (cada foto, texto, capa y sonido en su
+Dentro de Obsicut, `armar` se la pasa al editor: la convierte en su proyecto (cada foto, texto, capa y sonido en su
 pista) y la exporta con su motor, así que lo que revisas es lo que el usuario abre y retoca. La salida lo dice con
 `"motor": "editor de Recorte"`. Si el editor no sabe armar un tramo, el kit pinta solo esos segundos (sin textos)
-y lo cuenta en `tramos_del_kit`. Si Recorte no responde, el kit pinta el video entero él mismo y lo avisa.
+y lo cuenta en `tramos_del_kit`. Si Obsicut no responde, el kit pinta el video entero él mismo y lo avisa.
 
 ```json
 {
@@ -87,7 +87,7 @@ rótulos sueltos que el usuario mueve y cambia.
   las pasa a blanco y negro, como fotos de archivo. Pon encima un `titulo` con una palabra roja.
 - Las letras: `cursiva` (Playfair Display cursiva, la serif de revista de los títulos elegantes: «Fear», «Marte?»),
   `serif` (Playfair Display recta: años, nombres), `titular` (Anton, condensada muy gruesa: «THE SCREAM», «PLAN»),
-  `gruesa`, `impacto`, `normal`, `fina`. Vienen con Recorte y el editor las tiene igual.
+  `gruesa`, `impacto`, `normal`, `fina`. Vienen con Obsicut y el editor las tiene igual.
 
 ## Transiciones con movimiento
 Cada momento puede entrar con `"transicion"`: `fundido` (por defecto), `barrido-izquierda`, `barrido-derecha`, `barrido-arriba`,
@@ -148,14 +148,14 @@ NUNCA los pegues con un script aparte: así quedan en las pistas «Encima» y «
   Solo imágenes (un PNG con transparencia queda mejor). Que no tape caras ni subtítulos.
 - **Tarjetas, palabras clave, rótulos con caja, botones: GRÁFICOS EDITABLES, nunca una imagen con el texto dentro.**
   Escribe el diseño en un .json y `python kit/kit.py grafico graficos/tarjeta-1.json --salida graficos/tarjeta-1.png
-  --ancho-video 1080` (Recorte lo dibuja). Devuelve `"capa"`: ponla en `"capas"` con su `desde`, `hasta`, `x`, `y`
+  --ancho-video 1080` (Obsicut lo dibuja). Devuelve `"capa"`: ponla en `"capas"` con su `desde`, `hasta`, `x`, `y`
   (lleva `archivo`, `grafico` y `ancho`). Así en el editor el usuario cambia sus textos, letra y colores. El diseño (px de
   un cuadro de 1080 de ancho): `{"disposicion":"columna|fila","alinear":"centro","separacion":10,"margenX":48,"margenY":30,
   "fondo":{"color":"#0a6cf0","color2":"#00c2a8","angulo":90,"radio":32},"acento":{"lado":"izquierda","color":"#ffd60a","grosor":12},
   "sombra":0.5,"elementos":[{"tipo":"texto","texto":"PALABRA","tamano":88,"peso":900,"color":"#ffffff","fuente":"fuentes/Marca.ttf",
   "mayusculas":true},{"tipo":"texto","texto":"la frase","tamano":40,"peso":400,"color":"#ffffff","caja":{"color":"#ffd60a","radio":12,"margenX":18,"margenY":4}},
   {"tipo":"imagen","medio":"entrada/logo.png","alto":120}]}`. `fuente`: `normal`, `gruesa`, `titular`… o un .ttf de tu carpeta.
-- `sonido`: uno de los 34 que trae Recorte (`python kit/kit.py sonidos` da la lista con para qué sirve cada uno y lo que
+- `sonido`: uno de los 34 que trae Obsicut (`python kit/kit.py sonidos` da la lista con para qué sirve cada uno y lo que
   dura; `--tipo` filtra). O `archivo` con uno propio. `volumen` por defecto 0.6. Los hay de seis tipos:
   - **transiciones**: `whoosh` (un cambio rápido), `swish` (algo corto que pasa), `reversa` (el aire que se recoge antes de
     un corte), `glitch` (tecnología, un fallo, un salto brusco).
@@ -205,7 +205,7 @@ Como un editor con sus recursos sueltos: no pidas escenas enteras con la persona
 `python kit/kit.py escena medios/img-x.jpg [--gesto peso] [--planos 2] [--zoom 1.15]` hace en una orden lo que un editor
 haría a mano en After Effects:
 1. recorta a la persona (o al sujeto principal) de la imagen,
-2. consigue el escenario SIN ella: lo pide a Recorte editando la misma imagen (no gasta créditos; tarda un minuto) o, si
+2. consigue el escenario SIN ella: lo pide a Obsicut editando la misma imagen (no gasta créditos; tarda un minuto) o, si
    no se puede, rellena el hueco (`--limpio otra.png` si ya tienes el escenario vacío; `--sin-flow` para no pedirlo),
 3. parte el escenario en planos por distancia,
 4. mira su esqueleto (marioneta),
@@ -291,7 +291,7 @@ que cada toma se ve en 3D. Elige la toma por lo que cuenta la frase:
   la lista de dónde NO se parecen (`revision/comparar-tomas.md`). Úsalo siempre que la tarea sea copiar o rehacer un video.
 - `python kit/kit.py donde "la bandera"` → las piezas de la receta que nombra el usuario, con sus segundos y su cuadro
   del último render en `revision/donde-N.jpg`. Úsalo en cada cambio para ubicar de qué habla.
-- Lo que sigue (render en paralelo y quirúrgico) vale cuando el kit pinta el video él mismo (Recorte no responde).
+- Lo que sigue (render en paralelo y quirúrgico) vale cuando el kit pinta el video él mismo (Obsicut no responde).
 - **Render en paralelo**: `armar` dibuja varios cuadros a la vez (uno por núcleo libre, sin pasarse de la memoria) y va
   diciendo cuánto falta; al final dice cuánto tardó. No lances dos `armar` a la vez: se quitan los núcleos el uno al otro.
 - **Render quirúrgico**: `armar` recuerda lo último que renderizó; si armas la receta cambiada a OTRO archivo de
@@ -309,7 +309,7 @@ subtítulos; en el editor quedan como sus «Filtros» y el usuario los sube, los
 grano 0.3, polvo 0.25, viñeta 0.5; un aire de revista: trama 0.4. NUNCA los quemes con un script aparte.
 
 ## La música (solo si el usuario la pidió)
-**Sin pedido, el video va sin música.** Si la pidió y no trajo la suya, Recorte trae una biblioteca de música libre (CC0:
+**Sin pedido, el video va sin música.** Si la pidió y no trajo la suya, Obsicut trae una biblioteca de música libre (CC0:
 sirve para cualquier video, sin dar crédito ni pagar). Nunca sintetices música propia:
 - `python kit/kit.py musica [--animo tensa|epica|emotiva|alegre|calma|misterio] [--duracion 50]` → las pistas con su
   estilo (clásica o moderna) y su duración.
@@ -318,7 +318,7 @@ sirve para cualquier video, sin dar crédito ni pagar). Nunca sintetices música
   en un golpe de la música (`kit.py golpes <la pista>`).
 
 ## La voz (narración)
-Recorte genera la narración con la voz que eligió el usuario; tú solo escribes qué dice.
+Obsicut genera la narración con la voz que eligió el usuario; tú solo escribes qué dice.
 1. Escribe `voz/narracion.txt` con UNA frase por línea (una por momento, natural y hablada, ~2,5 palabras por segundo).
 2. `python kit/kit.py voz voz/narracion.txt` → devuelve cada frase con su `archivo` y su `duracion` (tarda unos segundos por frase).
 3. Haz que cada momento dure lo que su frase (más un respiro de 0,2–0,4 s) y ponlas en la receta:
@@ -329,7 +329,7 @@ Recorte genera la narración con la voz que eligió el usuario; tú solo escribe
 - Si `kit.py voz` responde que el usuario eligió sin voz, o falla, sigue sin narración y dilo en el resumen. No uses otra voz ni otro TTS.
 
 ## Imágenes y clips generados
-Si el usuario eligió generar imágenes o clips (lo dice AGENTS.md), Recorte los hace con SUS cuentas (Google Flow o ChatGPT):
+Si el usuario eligió generar imágenes o clips (lo dice AGENTS.md), Obsicut los hace con SUS cuentas (Google Flow o ChatGPT):
 - `python kit/kit.py imagen "descripción" [--ref entrada/01-foto.jpg]` → `{"archivo": "medios/img-….png"}` (unos segundos o un minuto).
 - **Tomas** (otros planos de UNA imagen, la misma escena, Nano Banana 3, gratis): `python kit/kit.py tomas medios/img-….png
   [--planos "cenital, primer, contrapicado"]` → una imagen nueva por plano en `medios/` (sin `--planos`, 4: general, primer
@@ -435,7 +435,7 @@ Si el usuario eligió generar imágenes o clips (lo dice AGENTS.md), Recorte los
 - Describe bien: sujeto, acción, encuadre (vertical u horizontal ya va solo), luz y estilo. Sin texto escrito dentro de la imagen:
   los rótulos los pones tú en la receta (así el usuario los edita).
 - `--ref` usa fotos del usuario como referencia (que se parezca a su producto, su local, su cara); hasta 3.
-- Pide varias a la vez con `&` o en paralelo si las necesitas todas: Recorte las reparte entre sus cuentas.
+- Pide varias a la vez con `&` o en paralelo si las necesitas todas: Obsicut las reparte entre sus cuentas.
 - Úsalas en la receta como cualquier archivo: `{"tipo": "foto", "archivo": "medios/img-….png", …}` o `{"tipo": "video", "archivo": "medios/clip-….mp4", …}`.
 - Si responde que el usuario no eligió generar, o falla, sigue con lo que tienes y dilo en el resumen.
 

@@ -191,7 +191,7 @@ const DESCRIPCION_CODEX: [RegExp, string][] = [
 
 /**
  * Los modelos de Codex: los que Codex ofrece en su selector (`visibility: list`), con sus
- * niveles de razonamiento. Los baja Codex mismo; Recorte solo los lee (no gasta nada).
+ * niveles de razonamiento. Los baja Codex mismo; Obsicut solo los lee (no gasta nada).
  */
 function modelosCodex(): ModeloAgente[] {
   try {
@@ -230,7 +230,7 @@ export function deCatalogoCodex(texto: string): ModeloAgente[] {
 
 /**
  * Los modelos de Kimi: los que Kimi Code bajó de tu cuenta a su `config.toml` (`[models."…"]`,
- * con su `display_name`). Kimi los pone al día solo; Recorte solo los lee.
+ * con su `display_name`). Kimi los pone al día solo; Obsicut solo los lee.
  */
 function modelosKimi(): ModeloAgente[] {
   const dirs = [process.env.KIMI_SHARE_DIR, join(homedir(), '.kimi-code'), join(homedir(), '.kimi')].filter((d): d is string => !!d)
@@ -257,7 +257,7 @@ function modelosKimi(): ModeloAgente[] {
   return FIJOS.kimi ?? []
 }
 
-/** La carpeta del paquete de Gemini CLI, se haya instalado como se haya instalado (por Recorte, global, en Mac o Windows). */
+/** La carpeta del paquete de Gemini CLI, se haya instalado como se haya instalado (por Obsicut, global, en Mac o Windows). */
 function raizGemini(): string | null {
   const bin = resolverBinario('gemini')
   if (!bin) return null
@@ -270,7 +270,7 @@ function raizGemini(): string | null {
     // Sin enlace: quedan los sitios de siempre.
   }
   candidatos.push(
-    join(bin, '..', '..', '@google', 'gemini-cli'), // instalado por Recorte (node_modules/.bin)
+    join(bin, '..', '..', '@google', 'gemini-cli'), // instalado por Obsicut (node_modules/.bin)
     join(bin, '..', 'node_modules', '@google', 'gemini-cli'), // npm global en Windows
     join(bin, '..', '..', 'lib', 'node_modules', '@google', 'gemini-cli') // npm global en Mac y Linux
   )

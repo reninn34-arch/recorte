@@ -1,4 +1,4 @@
-# Recorte para Mac: compila el .dmg en una Mac de GitHub y lo prueba de verdad (baja FFmpeg, Python y Node como lo hace la
+# Obsicut para Mac: compila el .dmg en una Mac de GitHub y lo prueba de verdad (baja FFmpeg, Python y Node como lo hace la
 # app, exporta con ese FFmpeg y abre la app compilada). No toca el instalador de Windows ni los releases: el .dmg queda
 # como archivo de la ejecución (Actions → la ejecución → «Artifacts») hasta que se decida publicarlo.
 #
@@ -68,12 +68,12 @@ jobs:
 
       # La actualización propia de Mac con el .dmg recién hecho: bajar, comprobar, sacar la app y cambiarla.
       - name: Probar la actualización en Mac
-        run: npm run prueba:actualizar-mac -- release/Recorte-Mac-arm64.dmg
+        run: npm run prueba:actualizar-mac -- release/Obsicut-Mac-arm64.dmg
 
       - name: Mirar lo que salió
         run: |
           ls -la release
-          APP=$(ls -d release/mac-arm64/Recorte.app)
+          APP=$(ls -d release/mac-arm64/Obsicut.app)
           echo "--- firma"
           codesign -dv "$APP" 2>&1 | head -10 || true
           codesign --verify --deep --strict "$APP"
@@ -85,12 +85,12 @@ jobs:
       # Abre la app compilada con una carpeta de datos nueva y espera a que muestre su ventana.
       - name: Abrir la app compilada
         run: |
-          APP=$(ls -d release/mac-arm64/Recorte.app)
-          "$APP/Contents/MacOS/Recorte" --user-data-dir="$RUNNER_TEMP/datos" --remote-debugging-port=9333 > "$RUNNER_TEMP/app.log" 2>&1 &
+          APP=$(ls -d release/mac-arm64/Obsicut.app)
+          "$APP/Contents/MacOS/Obsicut" --user-data-dir="$RUNNER_TEMP/datos" --remote-debugging-port=9333 > "$RUNNER_TEMP/app.log" 2>&1 &
           PID=$!
           OK=0
           for i in $(seq 1 60); do
-            if curl -s http://127.0.0.1:9333/json | grep -q '"title": "Recorte"'; then OK=1; break; fi
+            if curl -s http://127.0.0.1:9333/json | grep -q '"title": "Obsicut"'; then OK=1; break; fi
             sleep 1
           done
           kill $PID 2>/dev/null || true
@@ -103,7 +103,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: Recorte-Mac
+          name: Obsicut-Mac
           path: release/*.dmg
           retention-days: 7
 
@@ -113,5 +113,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          node scripts/latest-mac.mjs "${{ inputs.etiqueta }}" release/latest-mac.yml release/Recorte-Mac-arm64.dmg release/Recorte-Mac-x64.dmg
-          gh release upload "${{ inputs.etiqueta }}" release/Recorte-Mac-arm64.dmg release/Recorte-Mac-x64.dmg release/latest-mac.yml --clobber
+          # Las versiones hasta la 0.8.17 buscan «Recorte-Mac-….dmg» con un «Recorte.app» dentro y lo cambian por la app
+          # instalada. Para que esas Mac se actualicen solas, se publica también con ese nombre: la misma app (ya como
+          # Obsicut por dentro: nombre, ícono y programa) dentro de una carpeta «Recorte.app». Quien actualiza así conserva
+          # su Recorte.app en Aplicaciones, pero ya abre Obsicut; la firma no depende del nombre de la carpeta.
+          for arq in arm64 x64; do
+            if [ "$arq" = "arm64" ]; then ORIGEN=release/mac-arm64/Obsicut.app; else ORIGEN=release/mac/Obsicut.app; fi
+            test -d "$ORIGEN"
+            RAIZ=$(mktemp -d)
+            ditto "$ORIGEN" "$RAIZ/Recorte.app"
+            codesign --verify --deep --strict "$RAIZ/Recorte.app"
+            hdiutil create -volname Obsicut -srcfolder "$RAIZ" -ov -format UDZO "release/Recorte-Mac-$arq.dmg"
+            rm -rf "$RAIZ"
+          done
+          node scripts/latest-mac.mjs "${{ inputs.etiqueta }}" release/latest-mac.yml release/Obsicut-Mac-arm64.dmg release/Obsicut-Mac-x64.dmg release/Recorte-Mac-arm64.dmg release/Recorte-Mac-x64.dmg
+          gh release upload "${{ inputs.etiqueta }}" release/Obsicut-Mac-arm64.dmg release/Obsicut-Mac-x64.dmg release/Recorte-Mac-arm64.dmg release/Recorte-Mac-x64.dmg release/latest-mac.yml --clobber

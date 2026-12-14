@@ -55,7 +55,7 @@ export function SeccionHabilidades({ onAviso }: { onAviso: (t: string) => void }
           {lista.map((h) => (
             <li key={h.id} className="habilidad">
               <button className="habilidad-cabeza" aria-expanded={abierta === h.id} onClick={() => setAbierta(abierta === h.id ? null : h.id)}>
-                <span className={`criterio-origen ${h.origen === 'usuario' ? 'dicho' : 'aprendido'}`}>{h.origen === 'usuario' ? 'Tuya' : 'Recorte'}</span>
+                <span className={`criterio-origen ${h.origen === 'usuario' ? 'dicho' : 'aprendido'}`}>{h.origen === 'usuario' ? 'Tuya' : 'Obsicut'}</span>
                 <span className="criterio-texto">
                   <strong>{h.nombre}</strong> <span className="tl-dim">— {h.cuando}</span>
                 </span>

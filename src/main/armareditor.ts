@@ -14,10 +14,10 @@ import { PIEZAS_ENCIMA, proyectoDesdeReceta } from './recetaeditor'
 import { buscarPython } from './transcribir'
 
 /**
- * El video del agente lo dibuja el editor. El agente escribe su receta y `python kit/kit.py armar` se la pasa a Recorte
- * (servidorgraficos.ts, POST /armar): Recorte la convierte en el proyecto del editor (recetaeditor.ts) y la exporta con
+ * El video del agente lo dibuja el editor. El agente escribe su receta y `python kit/kit.py armar` se la pasa a Obsicut
+ * (servidorgraficos.ts, POST /armar): Obsicut la convierte en el proyecto del editor (recetaeditor.ts) y la exporta con
  * su motor (exportar.ts). Así lo que revisa el agente es lo mismo que el usuario abre y exporta, y cada efecto se
- * programa una sola vez. Solo lo que el editor no sabe armar (un tramo fijo) lo sigue pintando el kit: Recorte le pide
+ * programa una sola vez. Solo lo que el editor no sabe armar (un tramo fijo) lo sigue pintando el kit: Obsicut le pide
  * esos segundos, sin textos, y los pone como el video principal del proyecto.
  */
 
@@ -47,7 +47,7 @@ export type ResultadoArmar =
     }
   | { ok: false; error: string }
 
-/** Lo que deja Recorte junto al MP4 que armó: con él, la entrega sabe que ya es el video del editor. */
+/** Lo que deja Obsicut junto al MP4 que armó: con él, la entrega sabe que ya es el video del editor. */
 export interface MarcaArmado {
   /** El tamaño del MP4 que armó (si cambió, lo pintó otro). */
   tamano: number

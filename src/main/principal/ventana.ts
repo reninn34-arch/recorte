@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { prepararEscala } from '../escala'
 import { cerrarPaginasLibres, reservarPaginas } from '../motor/rotulosRapidos'
 
-/** La ventana de Recorte. */
+/** La ventana de Obsicut. */
 
 export function crearVentana(): void {
   const ventana = new BrowserWindow({
@@ -12,9 +12,9 @@ export function crearVentana(): void {
     minWidth: 1080,
     minHeight: 700,
     show: false,
-    backgroundColor: '#0b0c0a',
+    backgroundColor: '#0c0c0e',
     autoHideMenuBar: true,
-    title: 'Recorte',
+    title: 'Obsicut',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,

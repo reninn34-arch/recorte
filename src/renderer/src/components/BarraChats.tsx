@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Creacion } from '../../../shared/creacion'
 import type { Project } from '../../../shared/types'
 import { Icon, type IconName } from '../Icons'
+import { MarcaObsicut } from './Marca'
 
 /**
  * La barra de la izquierda, la misma en toda la app: empezar una conversación nueva, editar un video a mano y,
@@ -141,7 +142,7 @@ export function BarraChats({
     return (
       <nav className="bc is-angosta" aria-label="Menú">
         <button className="bc-marca bc-marca-boton" onClick={onNueva} title="Inicio" aria-label="Inicio">
-          <span className="brand-mark"><Icon name="scissors" size={16} /></span>
+          <MarcaObsicut tam={30} />
         </button>
         <button className="bc-icono bc-icono-nueva" onClick={onNueva} title="Nueva conversación" aria-label="Nueva conversación">
           <Icon name="plus" size={17} />
@@ -208,8 +209,8 @@ export function BarraChats({
       )}
 
       <div className="bc-marca">
-        <span className="brand-mark"><Icon name="scissors" size={16} /></span>
-        <span className="brand-name">recorte</span>
+        <MarcaObsicut tam={30} />
+        <span className="brand-name">Obsicut</span>
         {onAngosta && (
           <button className="bc-cerrar" onClick={onAngosta} title="Dejar solo los íconos: más sitio para editar" aria-label="Achicar la barra">
             <Icon name="chevron" size={15} />

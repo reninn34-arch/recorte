@@ -7,7 +7,7 @@ import type { Creacion } from '../shared/creacion'
  *
  * Un audio subido puede ser una NARRACIÓN (alguien habla casi todo el rato: el video se arma sobre ella y lleva
  * subtítulos) o MÚSICA (una canción, una base con unas palabras sueltas como «You ready? Yes!»: es la banda sonora y no
- * lleva subtítulos salvo que el usuario los pida). Se distingue con la transcripción que hace Recorte al prepararlo
+ * lleva subtítulos salvo que el usuario los pida). Se distingue con la transcripción que hace Obsicut al prepararlo
  * (`vistazo/narracion-NN.json`): cuánto del audio es habla.
  */
 

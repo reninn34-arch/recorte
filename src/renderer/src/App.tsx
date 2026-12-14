@@ -8,6 +8,8 @@ import { AvisoActualizacion } from './components/AvisoActualizacion'
 import { Novedades } from './components/Novedades'
 import { Inicio } from './components/Inicio'
 import { GuiaInicio } from './components/GuiaInicio'
+import { Recorrido } from './components/Recorrido'
+import { Marea } from './components/Marea'
 import { BarraChats, Escritorio } from './components/BarraChats'
 import { VentanaAjustes } from './components/VentanaAjustes'
 import { MisVideos } from './components/MisVideos'
@@ -23,6 +25,7 @@ import { Opciones } from './components/Opciones'
 import { Toast } from './components/Toast'
 import { TopBar } from './components/TopBar'
 import { Icon } from './Icons'
+import { MarcaObsicut } from './components/Marca'
 import { timelineInicial, type Timeline } from '../../shared/timeline'
 
 /** La transcripción no entra en la huella: es grande y el guardado la omite. */
@@ -92,14 +95,22 @@ export default function App() {
   const [verNovedades, setVerNovedades] = useState(false)
   // La guía de primer uso: sale sola una vez (hasta que se cierra) y se puede volver a ver desde Ajustes.
   const [verGuia, setVerGuia] = useState(false)
+  // El recorrido de bienvenida (pantalla completa) lo ve solo quien abre Obsicut por primera vez.
+  const [verRecorrido, setVerRecorrido] = useState(false)
   const [tieneMarca, setTieneMarca] = useState(false)
   useEffect(() => {
     void window.recorte.preferenciasCargar().then((p) => {
       setTieneMarca(Boolean(p.marca))
       // Solo en el primer uso de verdad: quien ya vio novedades de una versión no la necesita.
-      if (!p.guiaVista && !p.novedadesVistas) setVerGuia(true)
+      if (!p.guiaVista && !p.novedadesVistas) setVerRecorrido(true)
     }).catch(() => {})
   }, [])
+  // Al terminar el recorrido entra la marea: tapa la pantalla, ahí se quita el recorrido, y se retira dejando ver la app.
+  const [verMarea, setVerMarea] = useState(false)
+  function cerrarRecorrido() {
+    setVerMarea(true)
+    void window.recorte.preferenciasGuardar({ guiaVista: true }).catch(() => {})
+  }
   function cerrarGuia() {
     setVerGuia(false)
     void window.recorte.preferenciasGuardar({ guiaVista: true }).catch(() => {})
@@ -148,11 +159,11 @@ export default function App() {
     void window.recorte.preferenciasCargar().then((p) => (preferencias.current = p)).catch(() => {})
   }, [vistaReal])
 
-  /** Un trabajo largo terminó: si Recorte no está a la vista, avisa (según Ajustes → Avisos). */
+  /** Un trabajo largo terminó: si Obsicut no está a la vista, avisa (según Ajustes → Avisos). */
   function avisarFin(texto: string) {
     if (document.hasFocus()) return
     const p = preferencias.current
-    if (p.avisoNotificacion && 'Notification' in window) new Notification('Recorte', { body: texto, silent: true })
+    if (p.avisoNotificacion && 'Notification' in window) new Notification('Obsicut', { body: texto, silent: true })
     if (p.avisoSonido) campana()
   }
   // El editor comparte con el chat su timeline, el cabezal y su deshacer.
@@ -684,8 +695,8 @@ export default function App() {
   if (cargando) {
     return (
       <div className="cargando">
-        <span className="brand-mark"><Icon name="scissors" size={18} /></span>
-        <strong>recorte</strong>
+        <MarcaObsicut tam={44} />
+        <strong>Obsicut</strong>
         <p>Abriendo tus proyectos…</p>
       </div>
     )
@@ -758,7 +769,10 @@ export default function App() {
       {aviso && <Toast text={aviso} />}
       <AvisoActualizacion />
       {/* La guía de primer uso, en cualquier pantalla; las novedades, después de cerrarla (no una encima de otra). */}
-      {verGuia ? (
+      {verMarea && <Marea onCubierta={() => setVerRecorrido(false)} onFin={() => { setVerRecorrido(false); setVerMarea(false) }} />}
+      {verRecorrido ? (
+        <Recorrido agentes={agentes} onCerrar={cerrarRecorrido} />
+      ) : verGuia ? (
         <GuiaInicio agentes={agentes} tieneMarca={tieneMarca} onAjustes={() => setVista('ajustes')} onCerrar={cerrarGuia} />
       ) : (
         <Novedades forzar={verNovedades} onCerrar={() => setVerNovedades(false)} onEstilos={() => setVista('estilos')} onAgentes={() => { try { localStorage.setItem('recorte.ajustes.seccion', 'agentes'); localStorage.setItem('recorte.ajustes.ir', 'op-modo-equipo') } catch { /* sin guardar */ } setVista('ajustes'); window.dispatchEvent(new CustomEvent('recorte:ajustes-ir', { detail: { seccion: 'agentes', destino: 'op-modo-equipo' } })) }} />

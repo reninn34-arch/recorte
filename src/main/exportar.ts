@@ -331,7 +331,7 @@ function escribirAss(
         ...(t.opacidad !== undefined || trazo ? [`\\1a&H${alfas.letra}&\\3a&H${alfas.borde}&\\4a&H${alfas.sombra}&`] : []),
         // La letra: una fuente de Windows, la misma que dibuja el monitor.
         ...(() => {
-          // La letra: una de la lista (de Windows o de las que trae Recorte) o una propia del proyecto, por su nombre.
+          // La letra: una de la lista (de Windows o de las que trae Obsicut) o una propia del proyecto, por su nombre.
           const f = letraDe(t.fuente, timeline.letras)
           return f ? [`\\fn${f.familia}`, f.negrita ? '\\b1' : '\\b0', f.cursiva ? '\\i1' : '\\i0'] : []
         })()

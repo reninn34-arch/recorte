@@ -16,7 +16,7 @@ export type FaseCreacion = 'plan' | 'estilo' | 'guion' | 'voz' | 'video' | 'list
 /** agente: el agente trabaja con herramientas (ver modoagente.ts). guiado: el guion → voz → video de antes (solo creaciones viejas). */
 export type ModoCreacion = 'guiado' | 'agente'
 
-/** Los agentes que Recorte sabe conectar. */
+/** Los agentes que Obsicut sabe conectar. */
 export type AgenteId = 'kimi' | 'claude' | 'codex' | 'gemini' | 'opencode' | 'antigravity'
 /** Cuánto modelo poner en una tarea: rápido cuesta menos, máximo piensa más. */
 export type NivelModelo = 'rapido' | 'equilibrado' | 'maximo'

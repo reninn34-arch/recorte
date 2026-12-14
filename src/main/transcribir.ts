@@ -23,7 +23,7 @@ export interface ResultadoTranscripcion {
 export async function buscarPython(): Promise<{ cmd: string; args: string[] } | null> {
   const candidatos: { cmd: string; args: string[] }[] = []
   if (process.env.RECORTE_PYTHON) candidatos.push({ cmd: process.env.RECORTE_PYTHON, args: [] })
-  // El Python que bajó Recorte (Ajustes → Herramientas de video) va antes que el del sistema.
+  // El Python que bajó Obsicut (Ajustes → Herramientas de video) va antes que el del sistema.
   const propio = pythonPropio()
   if (propio) candidatos.push({ cmd: propio, args: [] })
   candidatos.push({ cmd: 'python', args: [] }, { cmd: 'python3', args: [] }, { cmd: 'py', args: ['-3'] })
