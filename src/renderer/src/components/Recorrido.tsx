@@ -79,8 +79,26 @@ export function Recorrido({ agentes, onCerrar }: { agentes: Agentes; onCerrar: (
   const atras = () => setPaso(PASOS[Math.max(indice - 1, 0)].id)
   const ocupadoAgente = agentes.ocupado !== null
 
+  // El foco entra al diálogo al abrirlo y en cada paso, y Tab no sale de él (el inicio de atrás sigue montado).
+  const fondo = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const f = fondo.current
+    if (!f) return
+    const boton = f.querySelector<HTMLElement>('.rec-pie-der .btn.primary:not(:disabled)') ?? f.querySelector<HTMLElement>('.rec-pie-der .btn:not(:disabled)')
+    ;(boton ?? f).focus({ preventScroll: true })
+  }, [paso])
+  function contenerTab(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'Tab') return
+    const dentro = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'))
+    if (!dentro.length) return
+    const primero = dentro[0], ultimo = dentro[dentro.length - 1]
+    if (e.shiftKey && document.activeElement === primero) { e.preventDefault(); ultimo.focus() }
+    else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primero.focus() }
+    else if (!e.currentTarget.contains(document.activeElement)) { e.preventDefault(); primero.focus() }
+  }
+
   return (
-    <div className="rec-fondo" role="dialog" aria-modal="true" aria-labelledby="rec-titulo">
+    <div ref={fondo} tabIndex={-1} onKeyDown={contenerTab} className="rec-fondo" role="dialog" aria-modal="true" aria-labelledby="rec-titulo">
       <div className="rec-rejilla" aria-hidden="true" />
       <div className="rec-marco">
         <header className="rec-cabeza">
@@ -116,7 +134,7 @@ export function Recorrido({ agentes, onCerrar }: { agentes: Agentes; onCerrar: (
                   <Icon name="download" size={16} />
                   <span>
                     <strong>Herramientas de video</strong>
-                    <small>FFmpeg, Python, Node.js y HyperFrames. Se guardan en la carpeta de Obsicut y no se instala nada en tu sistema.</small>
+                    <small>FFmpeg, Python, Node.js y HyperFrames. Se guardan en la carpeta de Obsicut, sin tocar tu sistema. Si ya tienes Python, solo se le añaden los paquetes que faltan.</small>
                   </span>
                 </li>
                 <li>

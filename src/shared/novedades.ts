@@ -3498,7 +3498,7 @@ export function novedadesPendientes(actual: string, vista?: string): VersionNove
 /** Las notas del release en GitHub (Markdown). */
 export function notasMarkdown(version: string): string {
   const v = NOVEDADES.find((x) => x.version === version)
-  if (!v) return `Recorte ${version}.`
+  if (!v) return `${nombreDe(version)} ${version}.`
   // La app instalada muestra la primera frase de estas notas en el aviso de versión nueva. Si una de las últimas
   // versiones trajo algo grande (con portada), esa frase va primero: quien viene de antes se entera aunque esta
   // versión traiga un cambio chico.
@@ -3513,17 +3513,23 @@ export function notasMarkdown(version: string): string {
   ].join('\n')
 }
 
+/** Recorte hasta la 0.8.x; Obsicut desde la 0.9.0. */
+function nombreDe(version: string): string {
+  return compararVersion(version, '0.9.0') < 0 ? 'Recorte' : 'Obsicut'
+}
+
 /** Qué archivo bajar en cada equipo, con su enlace a esta versión, y cómo abrirlo la primera vez. */
 function instalar(version: string): string[] {
+  const antes = compararVersion(version, '0.9.0') < 0, app = antes ? 'Recorte' : 'Obsicut'
   const base = `https://github.com/reninn34-arch/recorte/releases/download/v${version}`
   return [
-    `## Descargar Obsicut ${version}`,
+    `## Descargar ${app} ${version}`,
     '',
     '| Tu equipo | Archivo |',
     '| --- | --- |',
-    `| Windows 10 u 11 | [Obsicut-Setup.exe](${base}/Obsicut-Setup.exe) |`,
-    `| Mac con chip Apple (M1, M2, M3, M4…) | [Obsicut-Mac-arm64.dmg](${base}/Obsicut-Mac-arm64.dmg) |`,
-    `| Mac con procesador Intel | [Obsicut-Mac-x64.dmg](${base}/Obsicut-Mac-x64.dmg) |`,
+    `| Windows 10 u 11 | [${app}-Setup.exe](${base}/${app}-Setup.exe) |`,
+    `| Mac con chip Apple (M1, M2, M3, M4…) | [${app}-Mac-arm64.dmg](${base}/${app}-Mac-arm64.dmg) |`,
+    `| Mac con procesador Intel | [${app}-Mac-x64.dmg](${base}/${app}-Mac-x64.dmg) |`,
     '',
     '**Windows:** abre el instalador. Si ya tienes Recorte (así se llamaba antes), se actualiza solo y te avisa para reiniciar.',
     'Si Windows dice «Windows protegió tu PC»: *Más información* → *Ejecutar de todas formas*.',

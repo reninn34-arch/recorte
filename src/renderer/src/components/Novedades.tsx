@@ -76,7 +76,7 @@ export function Novedades({ forzar, onCerrar, onEstilos, onAgentes }: { forzar?:
     const otras = mostrar.filter((v) => compararVersion(v.version, conPortada.version) > 0)
     return (
       <div className="novedades-fondo" role="dialog" aria-modal="true" aria-labelledby="novedades-titulo" onMouseDown={(e) => e.target === e.currentTarget && cerrar()}>
-        <div className="novedades is-portada" onKeyDown={(e) => e.key === 'Escape' && cerrar()}>
+        <div className="novedades is-portada" tabIndex={-1} autoFocus onKeyDown={(e) => e.key === 'Escape' && cerrar()}>
           <div className={`nov-mosaico ${!videos.length && portada.piezas?.length ? 'is-collage' : ''}`}>
             {videos.map((e, i) => (
               <figure key={e.id} className={`nov-cuadro ${i === 0 ? 'is-grande' : ''}`}>
@@ -154,7 +154,6 @@ export function Novedades({ forzar, onCerrar, onEstilos, onAgentes }: { forzar?:
             </button>
             <button
               className="btn primary nov-boton"
-              autoFocus
               onClick={() => {
                 cerrar()
                 if (portada.destino === 'estilos') onEstilos?.()

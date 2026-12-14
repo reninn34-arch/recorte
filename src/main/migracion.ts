@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, renameSync, symlinkSync } from 'node:fs'
+import { existsSync, lstatSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /**
@@ -20,32 +20,87 @@ const esEnlace = (ruta: string): boolean => {
   }
 }
 
-/** Renombra `vieja` a `nueva` y deja un enlace `vieja` → `nueva`. Nunca toca nada si `nueva` ya existe. */
-export function migrarCarpeta(vieja: string, nueva: string): ResultadoMigracion {
-  if (existsSync(nueva) || !existsSync(vieja) || esEnlace(vieja)) return 'nada'
+const existe = (ruta: string): boolean => {
   try {
-    renameSync(vieja, nueva)
+    lstatSync(ruta)
+    return true
   } catch {
-    return 'fallo' // en uso o sin permiso: queda como estaba
-  }
-  try {
-    // En Windows es una «unión» (no pide ser administrador); en Mac, un enlace simbólico.
-    symlinkSync(nueva, vieja, 'junction')
-    return 'hecha'
-  } catch {
-    try {
-      renameSync(nueva, vieja)
-    } catch {
-      /* si tampoco vuelve, la carpeta sigue entera con el nombre nuevo */
-    }
-    return 'fallo'
+    return false
   }
 }
 
-/** La carpeta de datos de la app (`<appData>/Obsicut`), pasando la vieja (`<appData>/recorte`) si hace falta. */
+const esCarpetaReal = (ruta: string): boolean => {
+  try {
+    const e = lstatSync(ruta)
+    return e.isDirectory() && !e.isSymbolicLink()
+  } catch {
+    return false
+  }
+}
+
+/** En Windows es una «unión» (no pide ser administrador); en Mac, un enlace simbólico. */
+const enlazar = (vieja: string, nueva: string): boolean => {
+  try {
+    symlinkSync(nueva, vieja, 'junction')
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Renombra `vieja` a `nueva` y deja un enlace `vieja` → `nueva`. Nunca toca nada si `nueva` ya existe por su cuenta.
+ * Antes de renombrar deja una marca junto a `nueva`: si el proceso se corta entre el renombrado y el enlace, el siguiente
+ * arranque ve la marca, sabe que esa carpeta es la suya y completa el enlace.
+ */
+export function migrarCarpeta(vieja: string, nueva: string): ResultadoMigracion {
+  const marca = `${nueva}.migrando`
+  if (existsSync(marca)) {
+    if (existsSync(nueva) && !existe(vieja)) {
+      if (!enlazar(vieja, nueva)) return 'fallo'
+      rmSync(marca, { force: true })
+      return 'hecha'
+    }
+    if (!existsSync(nueva) && existsSync(vieja)) {
+      rmSync(marca, { force: true }) // el renombrado no llegó a hacerse: se parte de cero
+    } else {
+      rmSync(marca, { force: true })
+      return 'nada'
+    }
+  }
+  if (existsSync(nueva) || !existsSync(vieja) || esEnlace(vieja)) return 'nada'
+  try {
+    writeFileSync(marca, 'migrando')
+  } catch {
+    return 'fallo' // sin poder dejar la marca no se arriesga nada
+  }
+  try {
+    renameSync(vieja, nueva)
+  } catch {
+    rmSync(marca, { force: true })
+    return 'fallo' // en uso o sin permiso: queda como estaba
+  }
+  if (enlazar(vieja, nueva)) {
+    rmSync(marca, { force: true })
+    return 'hecha'
+  }
+  try {
+    renameSync(nueva, vieja)
+    rmSync(marca, { force: true })
+  } catch {
+    /* si tampoco vuelve, la marca sigue: el próximo arranque completa el enlace */
+  }
+  return 'fallo'
+}
+
+/**
+ * La carpeta de datos de la app (`<appData>/Obsicut`), pasando la vieja (`<appData>/recorte`) si hace falta.
+ * Si hay DOS carpetas reales (la vieja con sus datos y una nueva que no salió de ella), se sigue con la vieja y no se toca la otra.
+ */
 export function carpetaDeDatos(appData: string): string {
   const vieja = join(appData, 'recorte')
   const nueva = join(appData, 'Obsicut')
   migrarCarpeta(vieja, nueva)
+  if (esCarpetaReal(vieja) && existsSync(nueva)) return vieja
   return !existsSync(nueva) && existsSync(vieja) ? vieja : nueva
 }
