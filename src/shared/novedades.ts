@@ -42,6 +42,39 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.8.15',
+    fecha: '2026-12-13',
+    resumen: 'La voz de Google ya no se queda «agotada» de más, y «Salir» cierra de verdad la sesión.',
+    portada: {
+      etiqueta: 'Nuevo en Recorte',
+      titulo: 'Prueba el Modo equipo, y edita tus imágenes con Nano Banana 3',
+      texto: 'El Modo equipo, en Beta, pone a un director, especialistas y un revisor a armar tu video de principio a fin. Y con Nano Banana 3 editas, recortas, separas en capas y sacas planos de cámara de tus imágenes.',
+      estilos: [],
+      piezas: [
+        { icono: 'users', texto: 'Director' },
+        { icono: 'film', texto: 'Escenas' },
+        { icono: 'type', texto: 'Textos' },
+        { icono: 'music', texto: 'Sonido' },
+        { icono: 'sparkles', texto: 'Nano Banana 3' },
+        { icono: 'check', texto: 'Revisor' }
+      ],
+      boton: 'Ir a Ajustes y activarlo',
+      destino: 'agentes'
+    },
+    novedades: [
+      {
+        icono: 'check',
+        titulo: 'La voz se reintenta antes',
+        texto: 'Si Google rechaza una voz, Recorte la da por agotada solo una hora (antes, hasta la madrugada) y muestra el último error en el panel de Uso.'
+      },
+      {
+        icono: 'check',
+        titulo: '«Salir» de la voz funciona',
+        texto: 'Al salir de la cuenta de Google de la voz se cierra la sesión de verdad, y se quita el aviso de «agotada».'
+      }
+    ]
+  },
+  {
     version: '0.8.14',
     fecha: '2026-12-13',
     resumen: 'Antigravity sigue conectado al actualizar, con su modelo y su uso a la vista.',

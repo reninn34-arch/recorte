@@ -107,7 +107,7 @@ export const generarFraseVoz = async (texto: string, voz: string, salida: string
       return
     } catch (e) {
       const es429 = /\(429\)/.test(e instanceof Error ? e.message : String(e))
-      if (es429 && intento >= 4) apuntarVoz('cuota-dia')
+      if (es429 && intento >= 4) apuntarVoz('limite', Date.now(), e instanceof Error ? e.message : String(e))
       if (intento >= 4 || !es429) throw e
       await new Promise((r) => setTimeout(r, 60_000))
     }

@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { app } from 'electron'
 import { chromium, type Browser, type Page } from 'playwright-core'
+import { limpiarVozAgotada } from './uso'
 import { carpetaPerfil, edgeExe, navegadorGoogle, perfilDeLaVoz } from './edgeperfil'
 
 /**
@@ -353,6 +354,7 @@ export async function conectarVozGoogle(): Promise<EstadoVozGoogle> {
 
 async function conectarVozGoogleYa(): Promise<EstadoVozGoogle> {
   if (conectando) return estadoVozGoogle()
+  limpiarVozAgotada()
   if (!edgeExe()) {
     error = 'No encuentro un navegador que Recorte pueda usar para entrar con Google (Chrome, Edge, Brave, Vivaldi u Opera).'
     return estadoVozGoogle()
@@ -449,12 +451,17 @@ export async function desconectarVozGoogle(): Promise<EstadoVozGoogle> {
   correo = null
   error = undefined
   guardarCuenta()
+  limpiarVozAgotada()
   if (!edgeExe()) return estadoVozGoogle()
   await perfilDeLaVoz()
     .enTurno(async () => {
       await lanzarEdge(false)
       await borrarSesion()
+      // El navegador puede volver a crear la sesión: si sigue ahí, se borra el perfil entero (Flow tendrá que entrar de nuevo).
+      await lanzarEdge(false)
+      const sigue = await sesionEnEdge().catch(() => false)
       await cerrarEdge()
+      if (sigue) rmSync(perfil(), { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
     })
     .catch(() => {})
   return estadoVozGoogle()
