@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, copyFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, copyFileSync, writeFileSync, renameSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { app } from 'electron'
@@ -185,30 +185,17 @@ class SesionPerdida extends Error {
 }
 
 /**
- * Borra la sesión de Google del perfil (sus cookies) y deja Edge cerrado: la próxima entrada empieza de cero. Las
- * borra en el Edge abierto y, ya cerrado, también su archivo (Edge tarda en guardar el cambio y, al cerrarlo enseguida,
- * la sesión vieja volvía).
+ * Borra la sesión de Google de la voz: cierra el navegador y quita el perfil entero de Recorte. Borrar solo las cookies
+ * no bastaba: Chrome, con la cuenta guardada en el perfil, las vuelve a crear unos segundos después.
  */
 async function borrarSesion(): Promise<void> {
-  try {
-    const b = await chromium.connectOverCDP(`http://127.0.0.1:${PUERTO}`, { timeout: 15_000 })
-    try {
-      await (await b.newBrowserCDPSession()).send('Storage.clearCookies')
-    } finally {
-      await b.close()
-    }
-  } catch {
-    // Sin Edge abierto: basta con el archivo.
-  }
   await cerrarEdge()
-  for (const ruta of [join(perfil(), 'Default', 'Network'), join(perfil(), 'Default')]) {
-    for (const nombre of ['Cookies', 'Cookies-journal']) {
-      try {
-        rmSync(join(ruta, nombre), { force: true, maxRetries: 10, retryDelay: 300 })
-      } catch {
-        // Si Edge aún lo tiene abierto, se queda: al menos se borró en el navegador.
-      }
-    }
+  const ruta = perfil()
+  try {
+    rmSync(ruta, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 })
+  } catch {
+    // Algún archivo sigue en uso: se aparta la carpeta, y el próximo ingreso empieza con una nueva.
+    renameSync(ruta, `${ruta}-viejo-${Date.now()}`)
   }
 }
 
@@ -458,16 +445,10 @@ export async function desconectarVozGoogle(): Promise<EstadoVozGoogle> {
   limpiarVozAgotada()
   if (!edgeExe()) return estadoVozGoogle()
   await perfilDeLaVoz()
-    .enTurno(async () => {
-      await lanzarEdge(false)
-      await borrarSesion()
-      // El navegador puede volver a crear la sesión: si sigue ahí, se borra el perfil entero (Flow tendrá que entrar de nuevo).
-      await lanzarEdge(false)
-      const sigue = await sesionEnEdge().catch(() => false)
-      await cerrarEdge()
-      if (sigue) rmSync(perfil(), { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+    .enTurno(borrarSesion)
+    .catch(() => {
+      error = 'No pude cerrar la sesión del todo. Cierra Recorte, vuelve a abrirlo y pulsa «Salir» otra vez.'
     })
-    .catch(() => {})
   return estadoVozGoogle()
 }
 
