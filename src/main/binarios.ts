@@ -54,14 +54,14 @@ export function pathAmpliado(): string {
 }
 
 /** Ruta completa del ejecutable si está en PATH o en las candidatas; null si no. */
-export function resolverBinario(nombre: string): string | null {
+export function resolverBinario(nombre: string, pathPedido?: string): string | null {
   const exe = process.platform === 'win32' ? `${nombre}.cmd` : nombre
   for (const dir of candidatos()) {
     const ruta = join(dir, exe)
     if (existsSync(ruta)) return ruta
   }
   // Puede estar en el PATH heredado (sesiones de terminal, desarrollo).
-  const path = process.env.PATH ?? ''
+  const path = pathPedido ?? process.env.PATH ?? ''
   for (const dir of path.split(delimiter)) {
     if (!dir) continue
     for (const candidato of process.platform === 'win32' ? [exe, `${nombre}.exe`, nombre] : [nombre]) {

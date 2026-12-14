@@ -1,5 +1,5 @@
 import { BrowserWindow, ipcMain } from 'electron'
-import { type AgenteId, type Creacion, type EleccionTarea, ID_SEGURO, type NivelModelo, type TareasCreacion } from '../../shared/creacion'
+import { type AgenteId, type Creacion, type EleccionTarea, ID_MODELO_ACP, ID_SEGURO, type NivelModelo, type TareasCreacion } from '../../shared/creacion'
 import { MODELO_CHATGPT, modelosImagenActuales, modelosVideoVigentes } from '../../shared/flow'
 import type { AjustesIA } from '../../shared/types'
 import { agenteDeOrden, conectarAgente, desconectarAgente, estadoAgentes, marcarSesionCaida, VARIABLE_LLAVE, versionesAgentes } from '../agentes'
@@ -56,10 +56,11 @@ export const limpiarTareas = (x: unknown): TareasCreacion | undefined => {
     if (!e || typeof e !== 'object') return undefined
     const { agente, nivel, modelo, esfuerzo } = e as Record<string, unknown>
     if (typeof agente !== 'string' || !(AGENTE_IDS as readonly string[]).includes(agente)) return undefined
+    const regla = agente === 'antigravity' ? ID_MODELO_ACP : ID_SEGURO
     return {
       agente: agente as EleccionTarea['agente'],
-      ...(typeof modelo === 'string' && ID_SEGURO.test(modelo) ? { modelo } : {}),
-      ...(typeof esfuerzo === 'string' && ID_SEGURO.test(esfuerzo) ? { esfuerzo } : {}),
+      ...(typeof modelo === 'string' && regla.test(modelo) ? { modelo } : {}),
+      ...(typeof esfuerzo === 'string' && regla.test(esfuerzo) ? { esfuerzo } : {}),
       ...(typeof nivel === 'string' && (NIVELES_MODELO as readonly string[]).includes(nivel)
         ? { nivel: nivel as NivelModelo }
         : {})

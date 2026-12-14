@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { app } from 'electron'
 import { chromium, type Browser, type Page } from 'playwright-core'
+import { limpiarVozAgotada } from './uso'
 import { carpetaPerfil, edgeExe, navegadorGoogle, perfilDeLaVoz } from './edgeperfil'
 
 /**
@@ -263,7 +264,11 @@ async function generarVozGoogleYa(
     const respuesta = page.waitForResponse((r) => r.url().includes('MakerSuiteService/GenerateContent'), { timeout: 15 * 60_000 })
     await page.locator('button:has-text("Run")').last().click()
     const r = await respuesta
-    if (r.status() !== 200) throw new Error(`AI Studio no generó la voz (${r.status()}). Si es la cuota del día, prueba mañana o usa la llave de AI Studio.`)
+    if (r.status() !== 200) {
+      // Solo el 429 es de cuota: con otro número, decirlo confundía («se acabó» sin haberla usado).
+      const consejo = r.status() === 429 ? 'Si es la cuota del día, prueba mañana o usa la llave de AI Studio.' : 'No es la cuota: prueba otra vez y, si sigue, sal y vuelve a conectar la cuenta en Ajustes → Voz.'
+      throw new Error(`AI Studio no generó la voz (${r.status()}). ${consejo}`)
+    }
     const corte = await r.finished()
     if (corte) throw new Error('AI Studio cortó la voz a medias. Inténtalo una vez más.')
 
@@ -353,6 +358,7 @@ export async function conectarVozGoogle(): Promise<EstadoVozGoogle> {
 
 async function conectarVozGoogleYa(): Promise<EstadoVozGoogle> {
   if (conectando) return estadoVozGoogle()
+  limpiarVozAgotada()
   if (!edgeExe()) {
     error = 'No encuentro un navegador que Recorte pueda usar para entrar con Google (Chrome, Edge, Brave, Vivaldi u Opera).'
     return estadoVozGoogle()
@@ -449,12 +455,17 @@ export async function desconectarVozGoogle(): Promise<EstadoVozGoogle> {
   correo = null
   error = undefined
   guardarCuenta()
+  limpiarVozAgotada()
   if (!edgeExe()) return estadoVozGoogle()
   await perfilDeLaVoz()
     .enTurno(async () => {
       await lanzarEdge(false)
       await borrarSesion()
+      // El navegador puede volver a crear la sesión: si sigue ahí, se borra el perfil entero (Flow tendrá que entrar de nuevo).
+      await lanzarEdge(false)
+      const sigue = await sesionEnEdge().catch(() => false)
       await cerrarEdge()
+      if (sigue) rmSync(perfil(), { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
     })
     .catch(() => {})
   return estadoVozGoogle()

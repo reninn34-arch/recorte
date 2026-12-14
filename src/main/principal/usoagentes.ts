@@ -5,7 +5,7 @@ import { resolverBinario } from '../binarios'
 import { estadoFlow, leerSaldosFlow, ultimaLecturaSinSaldo } from '../flow'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { preguntarAntigravity, rutaTokenAntigravity } from '../antigravity'
+import { preguntarAntigravity, rutaTokenAntigravity, sesionProbadaAntigravity } from '../antigravity'
 import { apuntarAntigravity, apuntarClaudeDeSalida, cuentaClaude, estadoUso } from '../uso'
 import { estadoVozGoogle } from '../vozgoogle'
 import { ajustes } from './estado'
@@ -58,7 +58,8 @@ const leerAntigravity = (): Promise<boolean> => {
   if (!leyendoAgy) {
     const inicio = Date.now()
     const firma = firmaAgy()
-    leyendoAgy = preguntarAntigravity('/usage', 3 * 60_000)
+    leyendoAgy = sesionProbadaAntigravity()
+      .then((probada) => (probada ? preguntarAntigravity('/usage', 3 * 60_000) : Promise.reject(new Error('sin sesión'))))
       // Si se autorizó otra cuenta mientras leía, esa lectura es de la anterior: no se guarda.
       .then((texto) => firmaAgy() === firma && apuntarAntigravity(texto, inicio, firma))
       .catch(() => false)

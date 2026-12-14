@@ -22,7 +22,7 @@ interface Datos {
   /** `firma`: la autorización con la que se leyó (si se autoriza otra cuenta, la lectura ya no vale). */
   antigravity?: { ventanas: VentanaUso[]; leido: number; firma?: string }
   agotados: Record<string, { hasta?: number; leido: number }>
-  voz?: { dia: string; frases: number; agotadaHasta?: number }
+  voz?: { dia: string; frases: number; agotadaHasta?: number; ultimoError?: string }
   /** Cuántas veces trabajó cada agente desde Recorte, por día local (los últimos 14): lo único que se sabe de los que no informan su uso. */
   turnos?: Record<string, Record<string, number>>
 }
@@ -262,14 +262,27 @@ export function proximaMedianochePacifico(t: number): number {
 }
 
 /** Una frase de voz con la cuenta o la clave de Google: hecha, o la cuota del día se acabó. */
-export function apuntarVoz(r: 'hecha' | 'cuota-dia', ahora = Date.now()): void {
+export function apuntarVoz(r: 'hecha' | 'cuota-dia' | 'limite', ahora = Date.now(), detalle?: string): void {
   const dia = diaPacifico(ahora)
   const v = datos.voz?.dia === dia ? datos.voz : { dia, frases: 0 }
   if (r === 'hecha') {
     v.frases += 1
     delete v.agotadaHasta
-  } else v.agotadaHasta = proximaMedianochePacifico(ahora)
+    delete v.ultimoError
+  } else {
+    // Con la cuenta, Google responde igual al límite por minuto que al del día: solo se da por agotada una hora y se reintenta.
+    v.agotadaHasta = r === 'limite' ? ahora + 60 * 60_000 : proximaMedianochePacifico(ahora)
+    if (detalle) v.ultimoError = detalle.slice(0, 300)
+  }
   datos.voz = v
+  grabar()
+}
+
+/** Borra la marca de «agotada» (al conectar o salir de la cuenta de la voz). */
+export function limpiarVozAgotada(): void {
+  if (!datos.voz) return
+  delete datos.voz.agotadaHasta
+  delete datos.voz.ultimoError
   grabar()
 }
 
@@ -401,7 +414,7 @@ export function estadoUso(op: { agentes: string[]; firmaAntigravity?: string; fl
       id: 'voz',
       nombre: 'Voz de Google',
       ventanas: [],
-      nota: `${v?.frases ?? 0} frases hoy. Google no dice cuánto queda: avisa cuando se acaba la del día.`,
+      nota: `${v?.frases ?? 0} frases hoy. Google no dice cuánto queda: avisa cuando se acaba la del día.${datos.voz?.ultimoError ? ` Último error: ${datos.voz.ultimoError}` : ''}`,
       ...(hasta ? { agotadoHasta: hasta } : {}),
       nivel: hasta ? 'agotado' : 'sin-datos'
     })
