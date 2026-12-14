@@ -87,19 +87,23 @@ export function Recorrido({ agentes, onCerrar }: { agentes: Agentes; onCerrar: (
             <span className="brand-name">Obsicut</span>
           </div>
           <ol className="rec-pasos" aria-label="Pasos">
-            {PASOS.map((p, i) => (
-              <li key={p.id} className={i === indice ? 'is-actual' : i < indice ? 'is-hecho' : ''} aria-current={i === indice ? 'step' : undefined}>
-                <span className="rec-num">{i < indice ? <Icon name="check" size={11} /> : String(i + 1).padStart(2, '0')}</span>
-                <span className="rec-etq">{p.etiqueta}</span>
-              </li>
-            ))}
+            {/* La bienvenida es la entrada, no un paso: la lista empieza en las herramientas. */}
+            {PASOS.slice(1).map((p, j) => {
+              const i = j + 1
+              return (
+                <li key={p.id} className={i === indice ? 'is-actual' : i < indice ? 'is-hecho' : ''} aria-current={i === indice ? 'step' : undefined}>
+                  <span className="rec-num">{i < indice ? <Icon name="check" size={11} /> : String(j + 1).padStart(2, '0')}</span>
+                  <span className="rec-etq">{p.etiqueta}</span>
+                </li>
+              )
+            })}
           </ol>
         </header>
 
         <main className="rec-cuerpo" key={paso}>
           {paso === 'bienvenida' && (
             <>
-              <p className="rec-sobre">Bienvenido</p>
+              <p className="rec-sobre">Obsicut</p>
               <h1 id="rec-titulo">Edición de video con agentes</h1>
               <p className="rec-texto">
                 Antes de empezar, dejamos Obsicut listo en tu computadora. Son dos cosas y tardan unos minutos: bajar las herramientas de video y conectar el
