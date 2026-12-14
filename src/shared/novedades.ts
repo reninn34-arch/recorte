@@ -64,6 +64,11 @@ export const NOVEDADES: VersionNovedades[] = [
     novedades: [
       {
         icono: 'check',
+        titulo: 'El uso de Antigravity vuelve a consultarse',
+        texto: 'Si entraste con la versión anterior, «Actualizar» vuelve a preguntarle cuánto te queda.'
+      },
+      {
+        icono: 'check',
         titulo: 'La voz se reintenta antes',
         texto: 'Si Google rechaza una voz, Recorte la da por agotada solo una hora (antes, hasta la madrugada) y muestra el último error en el panel de Uso.'
       },

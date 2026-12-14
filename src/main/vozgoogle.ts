@@ -264,7 +264,11 @@ async function generarVozGoogleYa(
     const respuesta = page.waitForResponse((r) => r.url().includes('MakerSuiteService/GenerateContent'), { timeout: 15 * 60_000 })
     await page.locator('button:has-text("Run")').last().click()
     const r = await respuesta
-    if (r.status() !== 200) throw new Error(`AI Studio no generó la voz (${r.status()}). Si es la cuota del día, prueba mañana o usa la llave de AI Studio.`)
+    if (r.status() !== 200) {
+      // Solo el 429 es de cuota: con otro número, decirlo confundía («se acabó» sin haberla usado).
+      const consejo = r.status() === 429 ? 'Si es la cuota del día, prueba mañana o usa la llave de AI Studio.' : 'No es la cuota: prueba otra vez y, si sigue, sal y vuelve a conectar la cuenta en Ajustes → Voz.'
+      throw new Error(`AI Studio no generó la voz (${r.status()}). ${consejo}`)
+    }
     const corte = await r.finished()
     if (corte) throw new Error('AI Studio cortó la voz a medias. Inténtalo una vez más.')
 

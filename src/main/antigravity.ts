@@ -105,14 +105,16 @@ function candidatosCli(): string[] {
     join(d, 'antigravity-oauth-token'),
     join(d, 'antigravity-cli', 'acp_token.json'),
     join(d, 'oauth_creds.json'),
-    join(d, 'sesion-cli.json')
+    join(d, 'sesion-cli.json'),
+    // La marca que dejaban la 0.8.12 y la 0.8.13 al entrar con el programa nuevo.
+    join(d, 'sesion-activa.json')
   ]
 }
 
 // La sesión de antes de actualizar sigue contando: actualizar el programa no desconecta a nadie.
 function candidatosToken(): string[] {
   const d = datos()
-  return [...candidatosCli(), join(d, 'antigravity-acp', 'acp_token.json'), join(d, 'sesion-activa.json')]
+  return [...candidatosCli(), join(d, 'antigravity-acp', 'acp_token.json')]
 }
 
 function tokenValido(ruta: string): number {
