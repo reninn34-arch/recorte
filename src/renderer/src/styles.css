@@ -2062,6 +2062,7 @@ button { cursor: pointer; }
 @keyframes nov-barrido { 0% { transform: translateX(-130%) skewX(-18deg); } 45%, 100% { transform: translateX(380%) skewX(-18deg); } }
 @media (prefers-reduced-motion: reduce) { .nov-boton::after, .nov-equipo::after, .nov-etiqueta::after { animation: none; display: none; } }
 .nov-boton { display: inline-flex; align-items: center; gap: 6px; padding-left: 18px; padding-right: 14px; }
+.nov-boton:focus, .nov-boton:focus-visible { outline: none; }
 @media (max-width: 760px) { .nov-mosaico { grid-template-columns: 1fr 1fr; height: 260px; } .nov-cuadro:nth-child(n + 4) { display: none; } .nov-tarjetas { grid-template-columns: 1fr; } }
 
 /* Ajustes → Herramientas de video: progreso de una descarga */
