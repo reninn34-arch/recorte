@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { existsSync, mkdirSync, statSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import type { Creacion } from '../../shared/creacion'
 import type { PedidoFlow } from '../../shared/flow'
 import { buscarActualizacion, estadoActualizacion, instalarActualizacion } from '../actualizar'
@@ -91,7 +91,8 @@ export function registrarAjustesApp(): void {
     const base = await carpetaVideos()
     mkdirSync(base, { recursive: true })
     // Solo abre la carpeta de videos o algo dentro de ella.
-    const objetivo = typeof ruta === 'string' && resolve(ruta).startsWith(resolve(base)) ? ruta : base
+    const dentro = typeof ruta === 'string' && (() => { const r = relative(resolve(base), resolve(ruta)); return r === '' || (!r.startsWith('..') && !isAbsolute(r)) })()
+    const objetivo = dentro ? (ruta as string) : base
     if (existsSync(objetivo) && !statSync(objetivo).isDirectory()) shell.showItemInFolder(objetivo)
     else await shell.openPath(objetivo)
   })

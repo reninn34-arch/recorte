@@ -195,8 +195,8 @@ export function Recorrido({ agentes, onCerrar }: { agentes: Agentes; onCerrar: (
 
           {paso === 'listo' && (
             <>
-              <p className="rec-sobre">{agentes.listo ? 'Todo en orden' : 'Casi listo'}</p>
-              <h1 id="rec-titulo">{agentes.listo ? 'Obsicut está listo' : 'Obsicut casi está listo'}</h1>
+              <p className="rec-sobre">{herramientasListas && agentes.listo ? 'Todo en orden' : 'Casi listo'}</p>
+              <h1 id="rec-titulo">{herramientasListas && agentes.listo ? 'Obsicut está listo' : 'Obsicut casi está listo'}</h1>
               <ul className="rec-resumen">
                 <li className={herramientasListas ? 'is-ok' : 'is-pend'}>
                   <Icon name={herramientasListas ? 'check' : 'alerta'} size={15} />

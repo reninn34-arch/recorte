@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { extname, join, resolve } from 'node:path'
-import { esCarpetaReal, migrarCarpeta } from './migracion'
+import { enlaceAjeno, esCarpetaReal, migrarCarpeta } from './migracion'
 
 /**
  * La carpeta donde quedan los videos terminados del usuario (exportaciones y videos creados
@@ -15,7 +15,7 @@ const carpetaNueva = () => join(app.getPath('videos'), 'Obsicut')
 /** Por defecto `Videos\Obsicut`; si la vieja `Videos\Recorte` no se pudo renombrar todavía, sigue siendo esa. */
 export const carpetaPorDefecto = () => {
   // Si hay dos carpetas reales e independientes, la vieja era la que se usaba: se sigue con ella y no se decide por el usuario.
-  const vieja = existsSync(carpetaVieja()) && (!existsSync(carpetaNueva()) || (esCarpetaReal(carpetaVieja()) && esCarpetaReal(carpetaNueva())))
+  const vieja = existsSync(carpetaVieja()) && (!existsSync(carpetaNueva()) || ((esCarpetaReal(carpetaVieja()) && esCarpetaReal(carpetaNueva())) || enlaceAjeno(carpetaVieja(), carpetaNueva())))
   return vieja ? carpetaVieja() : carpetaNueva()
 }
 

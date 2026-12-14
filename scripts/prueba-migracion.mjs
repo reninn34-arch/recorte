@@ -1,6 +1,6 @@
 // El cambio de nombre de las carpetas (Recorte → Obsicut) sin perder nada: se renombra, queda un enlace con el nombre viejo.
 import assert from 'node:assert/strict'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync, readlinkSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync, readlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { carpetaDeDatos, migrarCarpeta } from '../src/main/migracion.ts'
@@ -60,6 +60,13 @@ try {
     assert.equal(migrarCarpeta(join(d, 'recorte'), join(d, 'Obsicut')), 'nada')
     assert.ok(existsSync(join(d, 'Obsicut.migrando')))
     assert.equal(readFileSync(join(d, 'recorte', 'ajustes.json'), 'utf8'), '{"x":2}')
+  })
+  ok('si el nombre viejo es un enlace a otro sitio y Obsicut existe aparte, se sigue con el viejo', () => {
+    const d = mkdtempSync(join(raiz, 'caso-'))
+    mkdirSync(join(d, 'otro'))
+    mkdirSync(join(d, 'Obsicut'))
+    symlinkSync(join(d, 'otro'), join(d, 'recorte'), 'junction')
+    assert.equal(carpetaDeDatos(d), join(d, 'recorte'))
   })
   ok('instalación nueva: se usa Obsicut', () => {
     const d = mkdtempSync(join(raiz, 'caso-'))

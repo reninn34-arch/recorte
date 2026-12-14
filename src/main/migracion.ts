@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /**
@@ -42,6 +42,15 @@ export const esCarpetaReal = (ruta: string): boolean => {
   try {
     const e = lstatSync(ruta)
     return e.isDirectory() && !e.isSymbolicLink()
+  } catch {
+    return false
+  }
+}
+
+/** El nombre viejo es un enlace que apunta a OTRO sitio que el nuevo (no es el nuestro): no hay que adoptar la carpeta nueva. */
+export const enlaceAjeno = (vieja: string, nueva: string): boolean => {
+  try {
+    return esEnlace(vieja) && existsSync(nueva) && realpathSync(vieja) !== realpathSync(nueva)
   } catch {
     return false
   }
@@ -112,6 +121,6 @@ export function carpetaDeDatos(appData: string): string {
   const vieja = join(appData, 'recorte')
   const nueva = join(appData, 'Obsicut')
   migrarCarpeta(vieja, nueva)
-  if (esCarpetaReal(vieja) && existsSync(nueva)) return vieja
+  if ((esCarpetaReal(vieja) || enlaceAjeno(vieja, nueva)) && existsSync(nueva)) return vieja
   return !existsSync(nueva) && existsSync(vieja) ? vieja : nueva
 }

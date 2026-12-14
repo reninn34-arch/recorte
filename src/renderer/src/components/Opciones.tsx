@@ -584,11 +584,9 @@ export function Opciones({
               )}
             </div>
             <div className="op-fila-lado">
-              {!voz?.delAgente && (
-                <button className="btn small" onClick={() => setPidiendoClave((v) => !v)}>
-                  {voz?.tieneClave ? 'Cambiar' : 'Añadir llave'}
-                </button>
-              )}
+              <button className="btn small" onClick={() => setPidiendoClave((v) => !v)}>
+                {voz?.tieneClave && !voz.delAgente ? 'Cambiar' : 'Añadir llave'}
+              </button>
               {voz?.tieneClave && !voz.delAgente && (
                 <button
                   className="btn small ghost"
