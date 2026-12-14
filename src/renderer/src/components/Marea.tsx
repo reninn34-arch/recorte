@@ -68,10 +68,11 @@ export function Marea({ onCubierta, onFin }: { onCubierta: () => void; onFin: ()
     /** Un borde ondulado: de izquierda a derecha, con dos ondas que se desplazan. */
     function borde(y: number, amp: number, fase: number, g2: CanvasRenderingContext2D) {
       const paso = 14
-      for (let x = 0; x <= W + paso; x += paso) {
+      for (let x = -paso; x <= W + paso; x += paso) {
         const k = x / W
         const o = Math.sin(k * Math.PI * 2.2 + fase) * amp + Math.sin(k * Math.PI * 5.1 - fase * 1.4) * amp * 0.35
-        g2.lineTo(x, y + o)
+        if (x === -paso) g2.moveTo(x, y + o)
+        else g2.lineTo(x, y + o)
       }
     }
 
@@ -92,7 +93,6 @@ export function Marea({ onCubierta, onFin }: { onCubierta: () => void; onFin: ()
         const suelo = H + margen - baja * (H + margen * 2) // el borde de abajo: sube y deja ver la app
         if (sube <= 0 || baja >= 1) return
         g!.beginPath()
-        g!.moveTo(0, techo)
         borde(techo, amp * (1 - i * 0.12), fase, g!)
         g!.lineTo(W + 14, suelo)
         for (let x = W + 14; x >= -14; x -= 14) {
@@ -106,7 +106,6 @@ export function Marea({ onCubierta, onFin }: { onCubierta: () => void; onFin: ()
         // La espuma: una línea clara en la cresta de cada capa, más viva en la de adelante.
         if (sube < 1) {
           g!.beginPath()
-          g!.moveTo(0, techo)
           borde(techo, amp * (1 - i * 0.12), fase, g!)
           g!.strokeStyle = `rgba(240, 255, 150, ${0.1 + (i / (CAPAS.length - 1)) * 0.4})`
           g!.lineWidth = 1.5 + i * 0.4
