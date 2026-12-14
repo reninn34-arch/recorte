@@ -3934,3 +3934,7 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 
 /* La marea de entrada (Marea.tsx): por encima de todo, sin tocar nada de lo de abajo. */
 .marea { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 200; cursor: pointer; }
+/* Cuando la marea se retira, la app llega con un zoom suave. */
+@keyframes marea-revela { from { transform: scale(1.035); opacity: .55; filter: blur(4px); } to { transform: none; opacity: 1; filter: none; } }
+#root.marea-revela { animation: marea-revela 1.1s var(--ease-suave) both; transform-origin: 50% 45%; }
+@media (prefers-reduced-motion: reduce) { #root.marea-revela { animation: none; } }

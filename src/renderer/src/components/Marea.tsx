@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { DIBUJO } from './Marca'
 
 /**
@@ -10,11 +11,11 @@ import { DIBUJO } from './Marca'
  * cuando termina.
  */
 
-const DURACION = 3400
-const CUBRE = [0, 0.4] // la marea sube (fracción del total)
-const SUELTA = [0.62, 1] // y se retira
+const DURACION = 4200
+const CUBRE = [0, 0.36] // la marea sube (fracción del total)
+const SUELTA = [0.66, 1] // y se retira
 // De la capa del fondo (oscura) a la de adelante (la lima de la marca).
-const CAPAS = ['#1d2600', '#4a6100', '#86ad06', '#c9fa14']
+const CAPAS = ['#10160a', '#1d2600', '#33440a', '#4a6100', '#6d8f04', '#9fd10a', '#c9fa14']
 
 const suave = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 const tramo = (t: number, a: number, b: number): number => Math.min(1, Math.max(0, (t - a) / (b - a)))
@@ -54,6 +55,7 @@ export function Marea({ onCubierta, onFin }: { onCubierta: () => void; onFin: ()
     let inicio = 0
     let cubierta = false
     let fin = false
+    let revela = false
     let raf = 0
     const terminar = () => {
       if (fin) return
@@ -83,8 +85,8 @@ export function Marea({ onCubierta, onFin }: { onCubierta: () => void; onFin: ()
 
       CAPAS.forEach((color, i) => {
         // Cada capa sale un poco después de la anterior; al retirarse, las de adelante se van primero.
-        const sube = suave(tramo(t, CUBRE[0] + i * 0.045, CUBRE[1] + i * 0.03 - (CAPAS.length - 1) * 0.0))
-        const baja = suave(tramo(t, SUELTA[0] + (CAPAS.length - 1 - i) * 0.04, SUELTA[1] - i * 0.03))
+        const sube = suave(tramo(t, CUBRE[0] + i * 0.04, CUBRE[1] + i * 0.035))
+        const baja = suave(tramo(t, SUELTA[0] + (CAPAS.length - 1 - i) * 0.035, SUELTA[1] - i * 0.02))
         const fase = t * 9 + i * 1.1
         const techo = H + margen - sube * (H + margen * 2) // el borde de arriba: sube desde abajo
         const suelo = H + margen - baja * (H + margen * 2) // el borde de abajo: sube y deja ver la app
@@ -101,27 +103,82 @@ export function Marea({ onCubierta, onFin }: { onCubierta: () => void; onFin: ()
         g!.closePath()
         g!.fillStyle = color
         g!.fill()
+        // La espuma: una línea clara en la cresta de cada capa, más viva en la de adelante.
+        if (sube < 1) {
+          g!.beginPath()
+          g!.moveTo(0, techo)
+          borde(techo, amp * (1 - i * 0.12), fase, g!)
+          g!.strokeStyle = `rgba(240, 255, 150, ${0.1 + (i / (CAPAS.length - 1)) * 0.4})`
+          g!.lineWidth = 1.5 + i * 0.4
+          g!.stroke()
+        }
       })
 
-      // La marca: aparece cuando todo está cubierto y se va con la marea.
-      const entra = suave(tramo(t, 0.3, 0.5))
-      const sale = suave(tramo(t, 0.58, 0.72))
-      const a = entra * (1 - sale)
-      if (a > 0.01) {
-        const ancho = Math.min(W * 0.34, 300)
+      // La marca: se revela de izquierda a derecha cuando todo está cubierto, y se va con la marea.
+      const entra = suave(tramo(t, 0.3, 0.46))
+      const sale = suave(tramo(t, 0.62, 0.74))
+      const a = 1 - sale
+      if (entra > 0.01 && a > 0.01) {
+        const ancho = Math.min(W * 0.3, 280)
         const esc = ancho / 1474
+        const alto = 1041 * esc
+        const x0 = W / 2 - ancho / 2
+        const y0 = H / 2 - alto / 2 - 34 - sale * 16
         g!.save()
         g!.globalAlpha = a
-        g!.translate(W / 2 - (1474 * esc) / 2, H / 2 - (1041 * esc) / 2 + (1 - entra) * 18 - sale * 14)
-        g!.scale(esc * (0.94 + entra * 0.06), esc * (0.94 + entra * 0.06))
+        g!.beginPath()
+        g!.rect(x0 - 4, y0 - 4, (ancho + 8) * entra, alto + 8)
+        g!.clip()
+        g!.translate(x0, y0 + (1 - entra) * 10)
+        g!.scale(esc, esc)
         g!.fillStyle = '#0d0d0f'
         g!.fill(marca)
+        g!.restore()
+
+        // El nombre, letra por letra, y debajo la frase en letra pequeña.
+        const nombre = 'OBSICUT'
+        const tam = Math.max(22, Math.min(40, W * 0.03))
+        g!.save()
+        g!.font = `700 ${tam}px ui-sans-serif, "Segoe UI", Inter, system-ui, sans-serif`
+        g!.textBaseline = 'alphabetic'
+        const sep = tam * 0.34
+        const anchos = [...nombre].map((ch) => g!.measureText(ch).width)
+        const total = anchos.reduce((u, v) => u + v, 0) + sep * (nombre.length - 1)
+        let x = W / 2 - total / 2
+        const yBase = y0 + alto + tam * 1.35
+        ;[...nombre].forEach((ch, k) => {
+          const e = suave(tramo(t, 0.38 + k * 0.012, 0.46 + k * 0.012))
+          g!.globalAlpha = a * e
+          g!.fillStyle = '#0d0d0f'
+          g!.fillText(ch, x, yBase + (1 - e) * 14)
+          x += anchos[k] + sep
+        })
+        const frase = 'EDICIÓN DE VIDEO CON AGENTES'
+        const tf = Math.max(10, Math.min(13, W * 0.0095))
+        g!.font = `500 ${tf}px ui-monospace, "SFMono-Regular", Consolas, monospace`
+        const ef = suave(tramo(t, 0.46, 0.54))
+        g!.globalAlpha = a * ef * 0.72
+        const sepf = tf * 0.32
+        const anf = [...frase].map((ch) => g!.measureText(ch).width)
+        const totf = anf.reduce((u, v) => u + v, 0) + sepf * (frase.length - 1)
+        let xf = W / 2 - totf / 2
+        ;[...frase].forEach((ch, k) => {
+          g!.fillText(ch, xf, yBase + tam * 1.15 + (1 - ef) * 8)
+          xf += anf[k] + sepf
+        })
         g!.restore()
       }
 
       if (!cubierta && t >= 0.5) {
         cubierta = true
         cb.current.onCubierta()
+      }
+      // La app aparece con un zoom suave cuando la marea empieza a retirarse.
+      if (!revela && t >= SUELTA[0]) {
+        revela = true
+        const raiz = document.getElementById('root')
+        raiz?.classList.add('marea-revela')
+        window.setTimeout(() => raiz?.classList.remove('marea-revela'), 1400)
       }
       if (t >= 1) return terminar()
       raf = requestAnimationFrame(dibujar)
@@ -137,5 +194,6 @@ export function Marea({ onCubierta, onFin }: { onCubierta: () => void; onFin: ()
     }
   }, [])
 
-  return <canvas ref={lienzo} className="marea" aria-hidden="true" onClick={() => cb.current.onFin()} />
+  // Fuera de #root: el zoom de la app al aparecer no debe tocar la marea.
+  return createPortal(<canvas ref={lienzo} className="marea" aria-hidden="true" onClick={() => cb.current.onFin()} />, document.body)
 }
