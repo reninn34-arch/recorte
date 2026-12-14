@@ -26,7 +26,7 @@ interface Datos {
   /** El mayor saldo de créditos visto de cada cuenta de Flow: la barra se mide contra él (Flow no dice el total del plan). */
   flowMax?: Record<string, number>
   agotados: Record<string, { hasta?: number; leido: number }>
-  voz?: { dia: string; frases: number; agotadaHasta?: number; ultimoError?: string }
+  voz?: { dia: string; frases: number; /** De qué cuenta de Google (o «llave») son las frases de hoy. */ cuenta?: string; agotadaHasta?: number; ultimoError?: string }
   /** Cuántas veces trabajó cada agente desde Obsicut, por día local (los últimos 14): lo único que se sabe de los que no informan su uso. */
   turnos?: Record<string, Record<string, number>>
 }
@@ -166,10 +166,10 @@ const hora = (x: unknown): number | undefined => {
 export function deUsoJson(valor: unknown): VentanaUso[] {
   const ventanas: VentanaUso[] = []
   const vistos = new Set<string>()
-  const visitar = (v: unknown, camino: string[], nivel: number) => {
+  const visitar = (v: unknown, camino: string[], nivel: number, grupo?: string) => {
     if (!v || typeof v !== 'object' || nivel > 8) return
     if (Array.isArray(v)) {
-      v.forEach((x, i) => visitar(x, [...camino, String(i)], nivel + 1))
+      v.forEach((x, i) => visitar(x, [...camino, String(i)], nivel + 1, grupo))
       return
     }
     const o = v as Record<string, unknown>
@@ -179,7 +179,9 @@ export function deUsoJson(valor: unknown): VentanaUso[] {
     const quedan = fraccion !== undefined ? fraccion : porcentaje !== undefined ? porcentaje / 100 : usadoDicho !== undefined ? 1 - usadoDicho : undefined
     if (quedan !== undefined) {
       const texto = (k: string[]) => k.map((c) => o[c]).find((x): x is string => typeof x === 'string' && x.trim() !== '')
-      const modelo = texto(['displayName', 'display_name', 'modelDisplayName', 'name', 'label', 'modelId', 'model_id', 'model', 'groupName', 'group'])
+      const propio = texto(['displayName', 'display_name', 'modelDisplayName', 'name', 'label', 'modelId', 'model_id', 'model', 'groupName', 'group'])
+      // El nombre del grupo padre acompaña al de la cubeta: dos grupos con el mismo plazo y hora de renovación no se funden en una.
+      const modelo = propio && grupo && propio !== grupo ? `${grupo} · ${propio}` : (propio ?? grupo)
       const plazo = texto(['window', 'period', 'interval', 'timeWindow', 'duration', 'bucketName', 'bucket', 'type', 'tokenType'])
       const ultimo = camino.filter((c) => !/^\d+$/.test(c) && !/^(buckets?|quotaBuckets?|quota_buckets?|groups?|models?|quotas?|summary|data|result)$/i.test(c)).pop()
       const etiqueta = [modelo ?? ultimo ?? 'Cuota', plazo && plazo !== modelo && !/^requests?$/i.test(plazo) ? (VENTANA_AGY[plazo.toLowerCase().replace(/_/g, ' ')] ?? plazo.replace(/_/g, ' ').toLowerCase()) : undefined].filter(Boolean).join(' · ')
@@ -191,7 +193,9 @@ export function deUsoJson(valor: unknown): VentanaUso[] {
       }
       return
     }
-    for (const [k, x] of Object.entries(o)) visitar(x, [...camino, k], nivel + 1)
+    // Un objeto que trae su propio nombre y cubetas dentro es un grupo: su nombre baja a ellas.
+    const nombreGrupo = ['displayName', 'display_name', 'name', 'label', 'modelId', 'model_id', 'groupName'].map((k) => o[k]).find((x): x is string => typeof x === 'string' && x.trim() !== '')
+    for (const [k, x] of Object.entries(o)) visitar(x, [...camino, k], nivel + 1, nombreGrupo ?? grupo)
   }
   visitar(valor, [], 0)
   return ventanas
@@ -358,9 +362,12 @@ export function proximaMedianochePacifico(t: number): number {
 }
 
 /** Una frase de voz con la cuenta o la clave de Google: hecha, o la cuota del día se acabó. */
-export function apuntarVoz(r: 'hecha' | 'cuota-dia' | 'limite', ahora = Date.now(), detalle?: string): void {
+export function apuntarVoz(r: 'hecha' | 'cuota-dia' | 'limite', ahora = Date.now(), detalle?: string, cuenta?: string): void {
   const dia = diaPacifico(ahora)
-  const v = datos.voz?.dia === dia ? datos.voz : { dia, frases: 0 }
+  // Las frases se cuentan por cuenta (o por llave): al entrar con otra cuenta el contador empieza de cero.
+  let v = datos.voz?.dia === dia ? datos.voz : { dia, frases: 0 }
+  if (cuenta && v.cuenta !== cuenta) v = { dia, frases: 0, cuenta }
+  if (cuenta) v.cuenta = cuenta
   if (r === 'hecha') {
     v.frases += 1
     delete v.agotadaHasta
@@ -443,7 +450,7 @@ const NOMBRES: Record<string, string> = { claude: 'Claude Code', codex: 'ChatGPT
  * El uso de todo, para el panel y el MCP. `agentes`: los agentes instalados (sus ids); `flow`: los créditos de cada
  * cuenta de Flow (null si no se han leído); `voz`: si hay cuenta o clave de voz conectada.
  */
-export function estadoUso(op: { agentes: string[]; firmaAntigravity?: string; firmaGemini?: string; flow?: { correo: string; creditos: number | null; leido?: number }[]; voz: boolean; vozConCuenta?: boolean }, ahora = Date.now()): EstadoUso {
+export function estadoUso(op: { agentes: string[]; firmaAntigravity?: string; firmaGemini?: string; cuentaVoz?: string; flow?: { correo: string; creditos: number | null; leido?: number }[]; voz: boolean; vozConCuenta?: boolean }, ahora = Date.now()): EstadoUso {
   const servicios: ServicioUso[] = []
   for (const id of op.agentes) {
     const agotado = datos.agotados[id]
@@ -515,7 +522,9 @@ export function estadoUso(op: { agentes: string[]; firmaAntigravity?: string; fi
     })
   }
   if (op.voz) {
-    const v = datos.voz?.dia === diaPacifico(ahora) ? datos.voz : undefined
+    // Solo cuentan las frases de la cuenta que está conectada ahora (o de la llave si no hay cuenta).
+    const delDia = datos.voz?.dia === diaPacifico(ahora) ? datos.voz : undefined
+    const v = delDia && (delDia.cuenta === undefined || delDia.cuenta === (op.cuentaVoz ?? 'llave')) ? delDia : undefined
     const hasta = vozAgotadaHasta(ahora) ?? undefined
     // Con la cuenta de Google gratis son unas 10 frases al día: eso da la barra. Con una clave de AI Studio no hay tope que medir.
     const ventanas: VentanaUso[] = op.vozConCuenta !== false
@@ -544,7 +553,8 @@ export function estadoUso(op: { agentes: string[]; firmaAntigravity?: string; fi
       }
     }
     if (hayCambio) grabar()
-    const total = leidas.reduce((s, c) => s + Math.max(maximos[c.correo] ?? 0, PLANES_FLOW.find((p) => p >= (c.creditos ?? 0)) ?? c.creditos ?? 0), 0)
+    // La referencia sale del mayor saldo visto (nunca del saldo que queda), así no baja de plan al gastar créditos.
+    const total = leidas.reduce((s, c) => s + (PLANES_FLOW.find((p) => p >= (maximos[c.correo] ?? 0)) ?? maximos[c.correo] ?? 0), 0)
     const ventanas: VentanaUso[] = leidas.length && total > 0 ? [{ nombre: 'créditos', usado: Math.max(0, Math.min(1, 1 - creditos / total)) }] : []
     servicios.push({
       id: 'flow',

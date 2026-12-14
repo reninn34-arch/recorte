@@ -17,9 +17,11 @@ import { ajustes } from './estado'
 export const usoAhora = async (): Promise<EstadoUso> => {
   const agentes = (await estadoAgentes()).filter((a) => a.instalado && a.conectado).map((a) => a.id)
   const firma = firmaAgy()
+  // Gemini CLI pagando con llave no tiene cuota de cuenta que mostrar (aunque el archivo de su sesión siga ahí).
+  const geminiConCuenta = (await ajustes.pagosAgentes()).gemini?.pago !== 'llave'
   const cuentaVoz = Boolean(estadoVozGoogle().correo)
   const voz = Boolean(cuentaVoz || (await ajustes.claveVoz()))
-  const estado = estadoUso({ agentes, firmaAntigravity: firma, firmaGemini: firmaGemini(), voz, vozConCuenta: cuentaVoz, flow: estadoFlow().cuentas.map((c) => ({ correo: c.correo, creditos: c.creditos, leido: c.leido })) })
+  const estado = estadoUso({ agentes, firmaAntigravity: firma, firmaGemini: geminiConCuenta ? firmaGemini() : undefined, cuentaVoz: estadoVozGoogle().correo ?? undefined, voz, vozConCuenta: cuentaVoz, flow: estadoFlow().cuentas.map((c) => ({ correo: c.correo, creditos: c.creditos, leido: c.leido })) })
   // Se ve al instante lo último guardado; si algo se está leyendo de fondo, el panel lo indica.
   const leyendo = [...(leyendoClaude ? ['claude'] : []), ...(leyendoAgy ? ['antigravity'] : []), ...(leyendoGemini ? ['gemini'] : [])]
   return leyendo.length ? { ...estado, leyendo } : estado
@@ -95,6 +97,9 @@ const usoActualizar = async (id: string): Promise<EstadoUso> => {
     if (!(await leerAntigravity())) throw new Error('No pude leer el uso de Antigravity ahora.')
   }
   else if (id === 'gemini') {
+    // Desconectado en Obsicut, o pagando con llave: no se lee nada (la sesión de su terminal no es de Obsicut).
+    const conectado = (await estadoAgentes()).some((a) => a.id === 'gemini' && a.instalado && a.conectado)
+    if (!conectado || (await ajustes.pagosAgentes()).gemini?.pago === 'llave') throw new Error('Gemini CLI no está conectado con una cuenta de Google en Obsicut: su cuota solo se lee así, no con una llave.')
     if (!(await leerGemini())) throw new Error('No pude leer el uso de Gemini CLI ahora (su cuota solo se lee si entraste con tu cuenta de Google, no con una llave).')
   } else if (id === 'flow') {
     await leerSaldosFlow()

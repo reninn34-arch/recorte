@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { VentanaUso } from '../shared/api'
@@ -69,7 +69,7 @@ function clienteOAuth(): { id: string; secreto: string } | null {
   return null
 }
 
-/** Un token que sirva ahora: el guardado si no ha vencido; si no, se renueva con el refresh_token (y se guarda como lo haría el programa). */
+/** Un token que sirva ahora: el guardado si no ha vencido; si no, se renueva con el refresh_token (solo en memoria). */
 async function tokenVigente(): Promise<string> {
   const c = leerCredenciales()
   if (!c) throw new Error('Gemini CLI no está conectado con una cuenta de Google.')
@@ -86,11 +86,7 @@ async function tokenVigente(): Promise<string> {
   if (!r.ok) throw new Error('La sesión de Gemini CLI venció: vuelve a conectarla.')
   const j = (await r.json()) as { access_token?: string; expires_in?: number }
   if (!j.access_token) throw new Error('Google no renovó la sesión de Gemini CLI.')
-  try {
-    writeFileSync(rutaCredenciales(), JSON.stringify({ ...c, access_token: j.access_token, expiry_date: Date.now() + (j.expires_in ?? 3000) * 1000 }, null, 2))
-  } catch {
-    // Si no se puede guardar, sirve igual para esta lectura.
-  }
+  // No se escribe en el archivo de Gemini CLI (es suyo: tocarlo podría pisar un inicio de sesión nuevo o reactivar una desconexión): el token renovado sirve solo para esta lectura.
   return j.access_token
 }
 

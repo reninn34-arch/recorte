@@ -169,6 +169,17 @@ try {
   assert.equal(estadoUso({ agentes: [], voz: true, vozConCuenta: false }, ahora).servicios[0].ventanas.length, 0)
   const flowEstado = estadoUso({ agentes: [], voz: false, flow: [{ correo: 'a@b.c', creditos: 250 }] }, ahora).servicios[0]
   assert.equal(flowEstado.ventanas[0].usado, 0.75, '250 de 1000 (plan Pro): ha usado el 75 %')
+
+  // Dos grupos con el mismo plazo y la misma hora de renovación no se funden: el segundo (agotado) se ve.
+  const dos = deUsoJson({ groups: [{ displayName: 'Gemini', buckets: [{ window: 'WEEKLY', remainingFraction: 1, resetTime: '2026-12-19T18:42:00Z' }] }, { displayName: 'Claude', buckets: [{ window: 'WEEKLY', remainingFraction: 0, resetTime: '2026-12-19T18:42:00Z' }] }] })
+  assert.deepEqual(dos.map((v) => v.usado), [0, 1])
+  // Flow: el saldo baja de 1001 a 1000 y la referencia (25000) no cambia.
+  estadoUso({ agentes: [], voz: false, flow: [{ correo: 'u@x.y', creditos: 1001 }] }, ahora)
+  assert.ok(estadoUso({ agentes: [], voz: false, flow: [{ correo: 'u@x.y', creditos: 1000 }] }, ahora).servicios[0].ventanas[0].usado > 0.95)
+  // Voz: las frases de una cuenta no se le cuentan a otra.
+  for (let n = 0; n < 9; n++) apuntarVoz('hecha', ahora, undefined, 'a@x.y')
+  assert.equal(estadoUso({ agentes: [], voz: true, vozConCuenta: true, cuentaVoz: 'a@x.y' }, ahora).servicios[0].ventanas[0].usado, 0.9)
+  assert.equal(estadoUso({ agentes: [], voz: true, vozConCuenta: true, cuentaVoz: 'b@x.y' }, ahora).servicios[0].ventanas[0].usado, 0)
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }

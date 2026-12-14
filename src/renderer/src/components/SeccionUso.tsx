@@ -102,6 +102,8 @@ export function useUso(onAviso?: (texto: string) => void, cadaTanto = false) {
     if (!enSilencio) setError(null)
     try {
       setUso(await window.recorte.usoActualizar(id))
+      // Si la lectura salió bien, un fallo anterior ya no vale (también tras una lectura automática).
+      setError(null)
     } catch {
       // La lectura automática al abrir no avisa si falla (p. ej. Gemini CLI conectado con una llave, sin cuota que leer).
       if (!enSilencio) {
