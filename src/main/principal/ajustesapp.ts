@@ -17,6 +17,7 @@ import { ajustes, creaciones, proyectos } from './estado'
 // ===== Dónde quedan los videos del usuario =====
 /** Al abrir: la carpeta de videos por defecto pasa de «Recorte» a «Obsicut» (y la ruta guardada se pone al día). */
 export async function migrarVideos(): Promise<void> {
+  if (app.commandLine.hasSwitch('user-data-dir')) return
   try {
     const nueva = migrarCarpetaVideos(await ajustes.carpetaVideos())
     if (nueva) await ajustes.guardarCarpetaVideos(nueva)

@@ -47,7 +47,8 @@ protocol.registerSchemesAsPrivileged([
 // El nombre de la app es Obsicut (antes Recorte). La carpeta de datos (proyectos, ajustes, sesiones) se renombra sola y deja
 // un enlace con el nombre viejo, así que quien actualiza no pierde nada (ver migracion.ts).
 app.setName('Obsicut')
-app.setPath('userData', carpetaDeDatos(app.getPath('appData')))
+// Una copia abierta con su propia carpeta de datos (--user-data-dir: pruebas) no toca las carpetas reales.
+if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', carpetaDeDatos(app.getPath('appData')))
 
 app.whenReady().then(() => {
   // Lo que Obsicut bajó (FFmpeg, Python, Node.js) va primero en el PATH de todo lo que lanza.
