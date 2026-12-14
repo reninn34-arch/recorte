@@ -148,6 +148,21 @@ async function correoDe(page: Page): Promise<string | null> {
   return etiqueta?.match(/\(([^()\s]+@[^()\s]+)\)/)?.[1] ?? null
 }
 
+/**
+ * El navegador sin ventana se presenta como «HeadlessChrome», y Google puede responder 403 a ese nombre aunque la cuenta
+ * esté bien: se le pone el nombre normal del navegador.
+ */
+async function sinRastroDeSinVentana(page: Page): Promise<void> {
+  try {
+    const ua = await page.evaluate(() => navigator.userAgent)
+    if (!/Headless/i.test(ua)) return
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setUserAgentOverride', { userAgent: ua.replace(/Headless/gi, '') })
+  } catch {
+    // Sin el ajuste se intenta igual.
+  }
+}
+
 /** Deja una página de AI Studio con diálogo nuevo y devuelve su caja de texto. */
 async function abrirDialogo(page: Page) {
   await page.goto(URL_VOZ, { waitUntil: 'domcontentloaded', timeout: 60_000 })
@@ -243,6 +258,7 @@ async function generarVozGoogleYa(
   const bajada = join(descargas, randomUUID().slice(0, 8))
   const page = await b.contexts()[0].newPage()
   try {
+    await sinRastroDeSinVentana(page)
     const caja = await abrirDialogo(page)
     await ponerVoz(page, voz)
     await caja.fill(texto)
@@ -253,8 +269,9 @@ async function generarVozGoogleYa(
     const r = await respuesta
     if (r.status() !== 200) {
       // Solo el 429 es de cuota: con otro número, decirlo confundía («se acabó» sin haberla usado).
-      const consejo = r.status() === 429 ? 'Si es la cuota del día, prueba mañana o usa la llave de AI Studio.' : 'No es la cuota: prueba otra vez y, si sigue, sal y vuelve a conectar la cuenta en Ajustes → Voz.'
-      throw new Error(`AI Studio no generó la voz (${r.status()}). ${consejo}`)
+      const cuerpo = r.status() === 429 ? '' : await r.text().then((t) => t.replace(/\s+/g, ' ').slice(0, 200), () => '')
+      const consejo = r.status() === 429 ? 'Si es la cuota del día, prueba mañana o usa la llave de AI Studio.' : 'No es la cuota: prueba otra vez y, si sigue, sal y vuelve a conectar la cuenta en Ajustes → Voz, o pega una llave de AI Studio.'
+      throw new Error(`AI Studio no generó la voz (${r.status()}). ${consejo}${cuerpo ? ` Google dijo: ${cuerpo}` : ''}`)
     }
     const corte = await r.finished()
     if (corte) throw new Error('AI Studio cortó la voz a medias. Inténtalo una vez más.')
