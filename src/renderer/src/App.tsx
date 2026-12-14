@@ -774,7 +774,7 @@ export default function App() {
         <Recorrido agentes={agentes} onCerrar={cerrarRecorrido} />
       ) : verGuia ? (
         <GuiaInicio agentes={agentes} tieneMarca={tieneMarca} onAjustes={() => setVista('ajustes')} onCerrar={cerrarGuia} />
-      ) : verMarea ? null : (
+      ) : (
         <Novedades forzar={verNovedades} onCerrar={() => setVerNovedades(false)} onEstilos={() => setVista('estilos')} onAgentes={() => { try { localStorage.setItem('recorte.ajustes.seccion', 'agentes'); localStorage.setItem('recorte.ajustes.ir', 'op-modo-equipo') } catch { /* sin guardar */ } setVista('ajustes'); window.dispatchEvent(new CustomEvent('recorte:ajustes-ir', { detail: { seccion: 'agentes', destino: 'op-modo-equipo' } })) }} />
       )}
     </>
