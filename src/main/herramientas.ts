@@ -6,12 +6,12 @@ import { delimiter, join } from 'node:path'
 import { anadirCarpetaBinarios } from './binarios'
 
 /**
- * Las herramientas que Recorte baja con un botón (como Sloth): FFmpeg, Python y Node.js,
+ * Las herramientas que Obsicut baja con un botón (como Sloth): FFmpeg, Python y Node.js,
  * cada una en `<userData>/herramientas/`, sin instalar nada en Windows ni en el Mac ni tocar las que
  * el usuario ya tenga. Se bajan de su fuente oficial y se comprueba su huella SHA-256:
  *
  * - FFmpeg: en Windows, la compilación GPL de BtbN; en Mac, la estática de Martin Riedl (las dos traen x264 y
- *   libass, que usa toda la exportación). Recorte no la reparte: el usuario la baja de su página y la app la llama
+ *   libass, que usa toda la exportación). Obsicut no la reparte: el usuario la baja de su página y la app la llama
  *   como programa aparte.
  * - Python: python-build-standalone (astral-sh), un Python completo y portátil, con pip.
  * - Node.js: el zip oficial de nodejs.org (la LTS), para instalar agentes y HyperFrames.
@@ -53,7 +53,7 @@ export function tieneHerramienta(id: IdDescargable): boolean {
   return existsSync(programa(id))
 }
 
-/** El Python propio de Recorte, si ya se bajó. */
+/** El Python propio de Obsicut, si ya se bajó. */
 export function pythonPropio(): string | null {
   const exe = programa('python')
   return existsSync(exe) ? exe : null
@@ -61,7 +61,7 @@ export function pythonPropio(): string | null {
 
 /**
  * Pone las carpetas de lo ya bajado al frente del PATH del proceso: así cada `ffmpeg`,
- * `python`, `npm` que lance Recorte (y los agentes) usa la suya.
+ * `python`, `npm` que lance Obsicut (y los agentes) usa la suya.
  */
 export function activarHerramientas(): void {
   const partes = (process.env.PATH ?? '').split(delimiter)
@@ -164,7 +164,7 @@ const TRIPLETE_PYTHON = { 'win-x64': 'x86_64-pc-windows-msvc', 'mac-arm64': 'aar
 
 async function paquetePython(): Promise<Paquete> {
   const rel = await json<ReleaseGitHub>('https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest')
-  // 3.12: todos los paquetes de Recorte (faster-whisper, OpenCV) tienen ruedas para ella.
+  // 3.12: todos los paquetes de Obsicut (faster-whisper, OpenCV) tienen ruedas para ella.
   const elegido = rel.assets
     .filter((a) => new RegExp(`^cpython-3\\.12\\.\\d+\\+\\d+-${TRIPLETE_PYTHON[OBJETIVO]}-install_only\\.tar\\.gz$`).test(a.name))
     .sort((a, b) => b.name.localeCompare(a.name, 'en', { numeric: true }))[0]

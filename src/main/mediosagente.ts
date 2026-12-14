@@ -8,7 +8,7 @@ import { duracionMedio, ffmpegAsync } from './ffmpeg'
 
 /**
  * Imágenes y clips para el agente. El agente no tiene las cuentas del usuario: deja un pedido
- * en `trabajo/medios/` (lo hace `python kit/kit.py imagen|clip`) y Recorte lo atiende con
+ * en `trabajo/medios/` (lo hace `python kit/kit.py imagen|clip`) y Obsicut lo atiende con
  * lo que el usuario eligió en la caja: Google Flow (Nano Banana para imágenes, Veo u Omni para
  * clips) o ChatGPT (imágenes con su plan). El archivo queda en `trabajo/medios/` para usarlo.
  *

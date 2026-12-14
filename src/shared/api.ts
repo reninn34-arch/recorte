@@ -93,7 +93,7 @@ export interface Herramienta {
   detalle?: string
   /** Se instala con un botón desde Ajustes. */
   instalable?: boolean
-  /** Se baja con un botón a la carpeta de Recorte (FFmpeg, Python, Node.js). */
+  /** Se baja con un botón a la carpeta de Obsicut (FFmpeg, Python, Node.js). */
   descargable?: boolean
   /** Si no, la página donde se descarga. */
   ayuda?: string
@@ -308,7 +308,7 @@ export interface ServicioUso {
   /** Se quedó sin cuota hasta entonces (ms). */
   agotadoHasta?: number
   nivel: 'ok' | 'alto' | 'agotado' | 'sin-datos'
-  /** Cuántos turnos trabajó desde Recorte (hoy y en 7 días): para los que no informan su uso. */
+  /** Cuántos turnos trabajó desde Obsicut (hoy y en 7 días): para los que no informan su uso. */
   actividad?: { hoy: number; semana: number }
   /** Se puede volver a leer con «Actualizar» (Claude: una consulta mínima; Flow: abre sus páginas). */
   actualizable?: boolean
@@ -322,7 +322,7 @@ export interface EstadoUso {
   aviso?: string
 }
 
-/** El servidor MCP de Recorte (para que un agente de fuera maneje la app). */
+/** El servidor MCP de Obsicut (para que un agente de fuera maneje la app). */
 export interface EstadoMcp {
   activo: boolean
   url: string
@@ -531,7 +531,7 @@ export interface RecorteApi {
   agregarRutasProyecto: (id: string, rutas: string[]) => Promise<{ agregados: string[]; fallos: string[] } | null>
   /** Dónde está el usuario en el editor de ese proyecto (el cabezal y lo elegido), para el agente. */
   editorDonde: (id: string, texto: string) => Promise<void>
-  /** Las habilidades del agente (las de Recorte y las del usuario) con lo que aprendió cada una. */
+  /** Las habilidades del agente (las de Obsicut y las del usuario) con lo que aprendió cada una. */
   habilidades: () => Promise<HabilidadVista[]>
   /** Añade una habilidad desde un .md o una carpeta (abre el diálogo); null si se canceló. */
   habilidadAnadir: (carpeta: boolean) => Promise<{ ok: boolean; id?: string; error?: string } | null>
@@ -572,7 +572,7 @@ export interface RecorteApi {
   /** Actualizaciones desde GitHub Releases (solo en la app instalada). */
   actualizacionEstado: () => Promise<EstadoActualizacion>
   actualizacionBuscar: () => Promise<EstadoActualizacion>
-  /** Cierra, instala la versión ya bajada y vuelve a abrir Recorte. */
+  /** Cierra, instala la versión ya bajada y vuelve a abrir Obsicut. */
   actualizacionInstalar: () => Promise<void>
   onActualizacion: (cb: (e: EstadoActualizacion) => void) => () => void
   /** La vista previa renderizada del monitor: cuáles de estos tramos ya tienen su video. */

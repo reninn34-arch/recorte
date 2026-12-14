@@ -76,7 +76,7 @@ export function useAgentes(onAviso: (texto: string) => void): Agentes {
     }
   }, [refrescar])
 
-  // Al volver a la ventana se mira otra vez (pudo cerrar o iniciar sesión fuera de Recorte).
+  // Al volver a la ventana se mira otra vez (pudo cerrar o iniciar sesión fuera de Obsicut).
   useEffect(() => {
     const alVolver = () => void refrescar().catch(() => {})
     window.addEventListener('focus', alVolver)

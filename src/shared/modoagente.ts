@@ -2,7 +2,7 @@
  * Modo agente de Crear con IA: en vez de pedirle al agente un HTML de una vez, se le deja
  * trabajar como un editor de verdad dentro de la carpeta de la creación, con herramientas
  * (FFmpeg, Python, HyperFrames). Primero propone un plan corto (o pregunta); cuando el
- * usuario dice «Hazlo», trabaja, se comprueba a sí mismo y entrega. Recorte revisa el
+ * usuario dice «Hazlo», trabaja, se comprueba a sí mismo y entrega. Obsicut revisa el
  * resultado por su cuenta (archivo, fotogramas) antes de mostrarlo.
  *
  * Aquí van los tipos y lo que se valida de lo que devuelve el agente.
@@ -57,12 +57,12 @@ export interface EscenaPlan {
 /** Lo más que se generan de clips por video, aunque el guion gráfico pida más. */
 export const MAX_CLIPS_GUION = 12
 
-// Videos largos (YouTube): más de UMBRAL_LARGO_S segundos se hacen por capítulos, uno tras otro, y Recorte los junta.
+// Videos largos (YouTube): más de UMBRAL_LARGO_S segundos se hacen por capítulos, uno tras otro, y Obsicut los junta.
 /** Desde cuántos segundos un video se hace por capítulos (4 min). */
 export const UMBRAL_LARGO_S = 240
 /** Lo que dura cada capítulo (1,5 min): cada uno es como un video completo, con sus 12 clips como mucho. */
 export const CAPITULO_S = 90
-/** La duración más larga que acepta Recorte (1 hora). */
+/** La duración más larga que acepta Obsicut (1 hora). */
 export const MAX_DURACION_S = 3600
 /** Palabras por minuto de una narración, para estimar cuánto dura un guion. */
 export const PALABRAS_POR_MINUTO = 150
@@ -138,7 +138,7 @@ export interface ResultadoAgente {
   resumen: string
   /** Lo que el agente comprobó (y cómo). */
   comprobaciones: string[]
-  /** Fotogramas que sacó Recorte del resultado, para que el usuario lo vea (`salidas/…`). */
+  /** Fotogramas que sacó Obsicut del resultado, para que el usuario lo vea (`salidas/…`). */
   revision: string[]
   duracion?: number
   ancho?: number

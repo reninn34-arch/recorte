@@ -9,9 +9,9 @@ import { rutaScriptPython } from './transcribir'
  * Las habilidades del agente, como las skills de Claude Code: cada una es una carpeta con `HABILIDAD.md` (arriba,
  * entre `---`, su `nombre` y `cuando`: en qué pedidos usarla; debajo, cómo hacerlo). El agente ve la lista en su
  * manual y lee entera la que encaja con la tarea. Hay dos sitios:
- * - las que trae Recorte (`python/habilidades/`), que se actualizan con la app;
- * - las del usuario (`<datos de Recorte>/habilidades/`): las que él pone y las que el agente crea. Una con el mismo
- *   nombre que una de Recorte la reemplaza.
+ * - las que trae Obsicut (`python/habilidades/`), que se actualizan con la app;
+ * - las del usuario (`<datos de Obsicut>/habilidades/`): las que él pone y las que el agente crea. Una con el mismo
+ *   nombre que una de Obsicut la reemplaza.
  * Y aprende: al entregar, el agente deja en `resultado.json` lo que funcionó, lo que falló y lo que el usuario le
  * corrigió (`lecciones`); se guarda en `aprendido.md` de esa habilidad, en la carpeta del usuario, y la próxima vez
  * lo lee con ella. Si descubre una forma de hacer algo que se repite, la guarda como habilidad nueva.
@@ -21,7 +21,7 @@ export interface Habilidad {
   id: string
   nombre: string
   cuando: string
-  /** De dónde sale: de Recorte o del usuario (puesta por él o creada por el agente). */
+  /** De dónde sale: de Obsicut o del usuario (puesta por él o creada por el agente). */
   origen: 'recorte' | 'usuario'
   carpeta: string
   /** Cuántas lecciones lleva aprendidas. */
@@ -86,7 +86,7 @@ function enCarpeta(base: string, origen: Habilidad['origen']): Habilidad[] {
     .filter((h): h is Habilidad => Boolean(h))
 }
 
-/** Todas las habilidades: las de Recorte y las del usuario (las suyas mandan si se llaman igual). */
+/** Todas las habilidades: las de Obsicut y las del usuario (las suyas mandan si se llaman igual). */
 export function listarHabilidades(): Habilidad[] {
   const porId = new Map<string, Habilidad>()
   for (const h of enCarpeta(carpetaHabilidadesRecorte(), 'recorte')) porId.set(h.id, h)

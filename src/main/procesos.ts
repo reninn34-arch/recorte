@@ -5,7 +5,7 @@ const TRABAJO_PESADO = /ffmpeg|kit\.py|hyperframes|remotion|blender|render/i
 
 /**
  * Si el agente tiene de fondo un render o un armado todavía en marcha (un proceso suyo, descendiente del que lanzó
- * Recorte). Los servidores que traiga (MCP y demás) no cuentan.
+ * Obsicut). Los servidores que traiga (MCP y demás) no cuentan.
  */
 export function trabajoDeFondo(pid: number | undefined): Promise<boolean> {
   if (!pid) return Promise.resolve(false)

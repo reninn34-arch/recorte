@@ -380,7 +380,7 @@ export const FUENTES_TEXTO: Record<string, { nombre: string; familia: string; ne
   cursiva: { nombre: 'Cursiva', familia: 'Playfair Display', negrita: true, cursiva: true, linea: 1.41 },
   titular: { nombre: 'Titular', familia: 'Anton', negrita: false, linea: 1.733 },
   maquina: { nombre: 'Máquina', familia: 'Courier New', negrita: true, linea: 1.133 },
-  // Las letras libres que trae Recorte (Google Fonts, OFL), a la altura de las de CapCut: titulares, manuscritas, divertidas, elegantes.
+  // Las letras libres que trae Obsicut (Google Fonts, OFL), a la altura de las de CapCut: titulares, manuscritas, divertidas, elegantes.
   ...Object.fromEntries(LETRAS_LIBRES.map((l) => [l.id, { nombre: l.nombre, familia: l.familia, negrita: l.negrita, linea: l.linea, categoria: l.categoria }]))
 }
 
@@ -501,7 +501,7 @@ export const ESTILOS_TEXTO_LISTOS: { id: string; nombre: string; pinta: PintaTex
   { id: 'maquina', nombre: 'Máquina', pinta: { sinCaja: true, fuente: 'maquina', contorno: 0.05 } },
   { id: 'neon', nombre: 'Neón', pinta: { sinCaja: true, fuente: 'gruesa', color: '#ffffff', brillo: 0.18, colorBrillo: '#28c8ff' } },
   { id: 'dorado', nombre: 'Brillo cálido', pinta: { sinCaja: true, fuente: 'negra', color: '#fff6d8', brillo: 0.15, colorBrillo: '#ffb020' } },
-  // Con las letras libres de Recorte (como las plantillas de texto de CapCut).
+  // Con las letras libres de Obsicut (como las plantillas de texto de CapCut).
   { id: 'bebas-sombra', nombre: 'Bebas con sombra', pinta: { sinCaja: true, fuente: 'bebas-neue', mayusculas: true, espaciado: 0.04, sombra: 0.05 } },
   { id: 'comic', nombre: 'Cómic', pinta: { sinCaja: true, fuente: 'bangers', color: '#ffe11a', contorno: 0.08, colorContorno: '#000000', sombra: 0.05 } },
   { id: 'pacifico-rosa', nombre: 'Rosa manuscrito', pinta: { sinCaja: true, fuente: 'pacifico', color: '#ff8fd1', sombra: 0.04, colorSombra: '#7a1d5c' } },

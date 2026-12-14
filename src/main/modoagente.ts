@@ -126,8 +126,8 @@ function copiarKit(trabajo: string): boolean {
   if (existsSync(join(musica, 'catalogo.json'))) biblioteca.musica = musica
   if (existsSync(join(sonidos, 'catalogo.json'))) biblioteca.sonidos = sonidos
   writeFileSync(join(destino, 'biblioteca.json'), JSON.stringify(biblioteca), 'utf8')
-  // El FFmpeg de Recorte, aunque no esté en el PATH del agente.
-  // Y dónde pedirle a Recorte el dibujo de un gráfico editable (`kit.py grafico`): el kit no tiene Chromium.
+  // El FFmpeg de Obsicut, aunque no esté en el PATH del agente.
+  // Y dónde pedirle a Obsicut el dibujo de un gráfico editable (`kit.py grafico`): el kit no tiene Chromium.
   const grafico = datosServidorGraficos()
   const armar = datosServidorArmar()
   writeFileSync(
@@ -191,7 +191,7 @@ export function reglasVoz(c: Creacion, conKit: boolean): string {
   return (
     c.vozElegida && conKit
       ? `El usuario eligió la voz «${c.vozElegida}». Si el video lleva narración (casi siempre que explica o cuenta algo), la
-genera Recorte con esa voz: escribe \`voz/narracion.txt\` (una frase por línea) y corre \`python kit/kit.py voz voz/narracion.txt\`.
+genera Obsicut con esa voz: escribe \`voz/narracion.txt\` (una frase por línea) y corre \`python kit/kit.py voz voz/narracion.txt\`.
 Te devuelve cada frase con su archivo y su duración: ajusta cada momento a su frase y ponlas en \`"voz"\` de la receta
 (lee «La voz» en \`kit/RECETA.md\`). No uses otra voz ni otro programa de voz. Si el video es solo música e imagen, no hace falta.`
       : 'El usuario eligió hacer este video SIN voz: no pongas narración ni generes voz por tu cuenta.'
@@ -224,24 +224,24 @@ export async function escribirManual(carpeta: string, c: Creacion, agente?: stri
   mkdirSync(join(trabajo, 'revision'), { recursive: true })
   const conKit = copiarKit(trabajo)
   const { ancho, alto } = c.formato === 'horizontal' ? { ancho: 1920, alto: 1080 } : { ancho: 1080, alto: 1920 }
-  const manual = `# Manual de trabajo de Recorte
+  const manual = `# Manual de trabajo de Obsicut
 
-Eres el editor de video de Recorte. Trabajas en ESTA carpeta y en ninguna otra. Hablas en español.
+Eres el editor de video de Obsicut. Trabajas en ESTA carpeta y en ninguna otra. Hablas en español.
 
 ## Lo que tienes
 - \`entrada/\`: los archivos originales del usuario (no los modifiques ni los borres).
 - \`salida/\`: donde dejas el resultado final.
 - \`revision/\`: donde sacas fotogramas de tu resultado para comprobarlo.
-- \`vistazo/\`: lo que preparó Recorte para mirar rápido (miniaturas, fotogramas, audio y LEEME.txt).
+- \`vistazo/\`: lo que preparó Obsicut para mirar rápido (miniaturas, fotogramas, audio y LEEME.txt).
 - \`notas.md\`: tus apuntes del plan (lo que ya viste y mediste).
-${conKit ? '- `kit/`: piezas probadas de Recorte para hacer el video sin programarlo (lee `kit/RECETA.md`; todo lo que sabe el editor —claves con curva, animaciones de texto, cámara— está en `kit/EDITOR.md`, desde la clave `editor` de la receta).\n' : ''}- Cualquier otro archivo de trabajo (scripts, composiciones, temporales) va aquí mismo, en esta carpeta.
+${conKit ? '- `kit/`: piezas probadas de Obsicut para hacer el video sin programarlo (lee `kit/RECETA.md`; todo lo que sabe el editor —claves con curva, animaciones de texto, cámara— está en `kit/EDITOR.md`, desde la clave `editor` de la receta).\n' : ''}- Cualquier otro archivo de trabajo (scripts, composiciones, temporales) va aquí mismo, en esta carpeta.
 
 Herramientas:
 ${(await herramientasDisponibles()).join('\n')}
-- **Lo tuyo también vale aquí.** Recorte no te quita nada: si tienes skills (de video, 3D, motion graphics, diseño),
+- **Lo tuyo también vale aquí.** Obsicut no te quita nada: si tienes skills (de video, 3D, motion graphics, diseño),
   búsqueda en internet o servidores MCP (Blender, Figma…), úsalos cuando ayuden al video: buscar cómo se ven los
   anuncios de un nicho, leer la web de la marca para sacar sus colores y su tono, modelar en Blender, una skill que ya
-  sabe hacer ese tipo de video. Recorte te da el taller (este manual, el kit, el material, Flow, la voz y tus
+  sabe hacer ese tipo de video. Obsicut te da el taller (este manual, el kit, el material, Flow, la voz y tus
   habilidades de edición); tu oficio lo pones tú.
 
 ## Trabaja rápido (como un editor con oficio)
@@ -252,7 +252,7 @@ ${(await herramientasDisponibles()).join('\n')}
   una zona). No recorras videos fotograma a fotograma ni repitas lo que ya mediste.
 - Antes del render completo, genera unos pocos fotogramas clave, míralos y corrige. Renderiza entero solo al final.
 - **Los renders, en primer plano y esperando a que terminen.** Nunca los lances en segundo plano (\`&\`, \`nohup\`,
-  \`Start-Process\`, «run in background») ni termines tu turno «mientras se renderiza»: al acabar tu turno Recorte
+  \`Start-Process\`, «run in background») ni termines tu turno «mientras se renderiza»: al acabar tu turno Obsicut
   cierra tus procesos y el render se corta sin dejar el video. Si tarda, espera (tienes hasta 30 min por comando).
 - Si hay \`notas.md\`, léelo: es lo que ya miraste en el plan. Apunta ahí lo que midas (tiempos, colores, zonas).
 
@@ -298,7 +298,7 @@ de museo bajo un foco que entra girando en 3D y fotos de archivo que caen apilad
   plantas, una estantería), cada una en su capa con su \`profundidad\`; el personaje queda entre ellas y la cámara 3D
   separa los planos. Así se siente el espacio.
 - **Música: solo si el usuario la pidió o la trajo** (sin pedido, el video va sin música). Si la pidió y no trajo, elige de
-  la biblioteca libre de Recorte (\`python kit/kit.py musica --animo tensa\`, luego \`--usar <archivo>\`). No la sintetices tú.
+  la biblioteca libre de Obsicut (\`python kit/kit.py musica --animo tensa\`, luego \`--usar <archivo>\`). No la sintetices tú.
 - \`python kit/kit.py golpes <audio-o-video>\`: los golpes de la música y el tempo, para poner cada momento en su golpe.
 - \`python kit/kit.py encuadre <foto> --zoom 1.3 --cx .5 --cy .5\`: cómo queda una foto a pantalla completa.
 - \`python kit/kit.py armar receta.json --prueba 0.5,3,8\`: solo esos fotogramas, en segundos, para corregir antes
@@ -353,7 +353,7 @@ No hay duración por defecto: NO recortes a 30 s (ni a ninguna cifra) si el usua
   completo va solo donde lo pida el usuario (normalmente, al cierre).
 - **Efectos de sonido: por defecto, ninguno.** Solo si el usuario los pide o si lo que se ve hace ese ruido en la vida
   real y no se oye en su material (una puerta, una foto que cae, monedas, pasos, lluvia de fondo). Y siempre los
-  grabados de Recorte (\`kit.py sonidos\`) o los suyos: **nunca sintetices ni inventes un efecto** con código (sonaban
+  grabados de Obsicut (\`kit.py sonidos\`) o los suyos: **nunca sintetices ni inventes un efecto** con código (sonaban
   falsos), ni pongas un «pop» o un «whoosh» por costumbre en cada rótulo o corte. Los íconos que hagan falta, hazlos tú.
 
 ## Formato por defecto (salvo que el pedido diga otra cosa)
@@ -373,7 +373,7 @@ ${reglasGenerados(c, conKit)}
 - No escribas fuera de esta carpeta, no borres nada de \`entrada/\` y no toques archivos del sistema (leer y consultar,
   sí: tus skills, internet, tus MCP).
 - Buscar y leer en internet para informarte, sí; meter en el video material de internet con derechos de terceros
-  (fotos, música, clips ajenos), no. Y no uses servicios de pago por tu cuenta: lo generado se pide a Recorte (arriba),
+  (fotos, música, clips ajenos), no. Y no uses servicios de pago por tu cuenta: lo generado se pide a Obsicut (arriba),
   que le enseña el costo al usuario.
 - Si algo del pedido es ambiguo, elige lo más sensato para el objetivo y dilo en el resumen.
 - Guarda los archivos de texto (receta.json, resultado.json, notas.md) en UTF-8 SIN BOM, con sus tildes y «comillas»:
@@ -391,7 +391,7 @@ ${reglasGenerados(c, conKit)}
 
 /**
  * El agente que trabajará con herramientas en la carpeta, o null si ese no puede (una API).
- * Antigravity va por ACP (Recorte le hace de «manos» solo dentro de su carpeta); los demás,
+ * Antigravity va por ACP (Obsicut le hace de «manos» solo dentro de su carpeta); los demás,
  * por su CLI con su adaptador (`turnoagente.ts`).
  */
 export function comandoAgentico(base: string): { orden: string; agente: string; conSesion: boolean } | null {
@@ -422,7 +422,7 @@ export class LimiteUso extends Error {
 
 /**
  * Qué es cada audio que subió el usuario, según su transcripción: una narración (el video se arma sobre ella y lleva
- * subtítulos) o música (la banda sonora: sin subtítulos salvo que los pida). Lo decide Recorte, no el agente, para que
+ * subtítulos) o música (la banda sonora: sin subtítulos salvo que los pida). Lo decide Obsicut, no el agente, para que
  * no le ponga subtítulos a una canción ni trate como música lo que es una voz.
  */
 function seccionAudioSubido(c: Creacion, carpeta: string): string {
@@ -465,7 +465,7 @@ function hayNarracion(c: Creacion, trabajo: string): boolean {
 
 /**
  * La plantilla del tipo de video (las tarjetas con estilo propio, como «Explicativo 3D»): si ya hay una
- * de videos anteriores, se parte de ella; si no, el agente la arma reutilizable y Recorte la guarda.
+ * de videos anteriores, se parte de ella; si no, el agente la arma reutilizable y Obsicut la guarda.
  */
 function seccionPlantilla(c: Creacion, trabajo: string, agente?: string): string {
   const estilo = estiloPorId(c.estilo)
@@ -517,7 +517,7 @@ cámara, las luces y las animaciones. No la rehagas desde cero: así sale igual 
       : `Es la primera vez: arma \`plantilla/\` para que sirva a los siguientes videos. Separa los DATOS del video (qué pasa
 en cada frase: texto, palabra clave, tiempos, qué hace el personaje, qué ícono o tarjetita aparece) en
 \`plantilla/momentos.json\` del DISEÑO (escenas, personaje 3D, íconos, luces, cámara, colores) en el código, para que el
-próximo video solo cambie los datos. Cuando el video salga bien, Recorte la guarda.`
+próximo video solo cambie los datos. Cuando el video salga bien, Obsicut la guarda.`
   }
 Aquí no hay receta del kit: los textos van dentro de la animación (en \`plantilla/momentos.json\`, para cambiarlos fácil).
 Renderiza a \`salida/\` en primer plano (nada de renders en segundo plano) y comprueba fotogramas antes de entregar.
@@ -525,7 +525,7 @@ Renderiza a \`salida/\` en primer plano (nada de renders en segundo plano) y com
 ### Las piezas afinadas para este video (úsalas: no las rehagas)
 - **Modelos 3D** (\`modelos-3d/\`${modelos.length ? `: ${modelos.join(', ')}` : ''}): antes de modelar un objeto, \`python kit/kit.py modelos --buscar <tema>\`
   y mira su \`vista.jpg\`. Si está, úsalo (cámbiale los colores con sus opciones); si no está o le falta algo, hazlo o
-  mejóralo en \`modelos-3d/<id>/\` con el formato de \`modelos-3d/LEEME.md\` y Recorte lo guarda para los siguientes.
+  mejóralo en \`modelos-3d/<id>/\` con el formato de \`modelos-3d/LEEME.md\` y Obsicut lo guarda para los siguientes.
 ${
     narracion
       ? `- **El ritmo de la voz**: \`python kit/kit.py ritmo vistazo/narracion-01.wav --palabras vistazo/narracion-01.json\` deja
@@ -540,7 +540,7 @@ ${
   palabras, \`python kit/kit.py palabras <json> --guion <guion.txt>\` deja \`plantilla/palabras.json\` para la plantilla.`
   }
 - **El sonido**: renderiza la animación SIN audio y luego \`python kit/kit.py mezclar mezcla.json\` le pone la voz, la
-  música (baja sola cuando hay voz) y los efectos de sonido de Recorte (\`kit.py sonidos\`) solo si el usuario los quiere o lo que se ve hace ese ruido (nada de
+  música (baja sola cuando hay voz) y los efectos de sonido de Obsicut (\`kit.py sonidos\`) solo si el usuario los quiere o lo que se ve hace ese ruido (nada de
   «pop» o «whoosh» por costumbre en cada ícono o cambio), pocos y siempre por debajo de la voz. El formato está en
   «Videos hechos con código» de \`kit/RECETA.md\`.
 
@@ -688,7 +688,7 @@ async function turnoConSesion(
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// El vistazo: lo que Recorte prepara para que el agente no tenga que abrir los originales
+// El vistazo: lo que Obsicut prepara para que el agente no tenga que abrir los originales
 // ---------------------------------------------------------------------------
 
 const mmss = (s: number): string => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
@@ -710,7 +710,7 @@ export async function prepararVistazo(c: Creacion, carpeta: string): Promise<str
   }
   mkdirSync(join(dir, 'tmp'), { recursive: true })
   const ffmpeg = resolverBinario('ffmpeg') ?? 'ffmpeg'
-  const lineas: string[] = ['Vistazo que preparó Recorte (míralo antes que los originales de entrada/):', '']
+  const lineas: string[] = ['Vistazo que preparó Obsicut (míralo antes que los originales de entrada/):', '']
 
   const fotos = c.adjuntos.filter((a) => a.tipo === 'imagen')
   if (fotos.length) {
@@ -864,7 +864,7 @@ ESTE VIDEO PARTE DE ${de.toUpperCase()}: el usuario quiere OTRO VIDEO ASÍ. En b
 Lo que cambia es el CONTENIDO: el de este pedido. En el plan di en una línea qué conservas de aquel video y qué es nuevo.`
 }
 
-const FORMATO_PLAN = `{"sugiere": {"voz": "Kore (solo si no eligió voz)", "imagenes": true, "clips": 3, "porque": "para qué, en una frase (solo lo conectado y NO elegido que mejoraría el video; si nada, omite sugiere)"}, "mensaje": "lo que le dices al usuario en el chat", "propuestas": ["respuestas cortas que puede tocar"], "entendi": "qué vas a hacer, en 1-2 frases, con los datos que mediste", "pasos": ["paso corto", "…"], "preguntas": ["lo que aún necesitas saber (vacío si nada)"], "herramienta": "Kit de Recorte | FFmpeg | Python + FFmpeg | HyperFrames | …", "escenas": [{"texto": "lo que se dice en esta escena", "desde": 0.0, "hasta": 3.2, "medio": "clip | imagen | material | diseno", "visual": "qué se ve, en palabras del usuario", "prompt": "el prompt para el generador (si es clip o imagen)"}]}`
+const FORMATO_PLAN = `{"sugiere": {"voz": "Kore (solo si no eligió voz)", "imagenes": true, "clips": 3, "porque": "para qué, en una frase (solo lo conectado y NO elegido que mejoraría el video; si nada, omite sugiere)"}, "mensaje": "lo que le dices al usuario en el chat", "propuestas": ["respuestas cortas que puede tocar"], "entendi": "qué vas a hacer, en 1-2 frases, con los datos que mediste", "pasos": ["paso corto", "…"], "preguntas": ["lo que aún necesitas saber (vacío si nada)"], "herramienta": "Kit de Obsicut | FFmpeg | Python + FFmpeg | HyperFrames | …", "escenas": [{"texto": "lo que se dice en esta escena", "desde": 0.0, "hasta": 3.2, "medio": "clip | imagen | material | diseno", "visual": "qué se ve, en palabras del usuario", "prompt": "el prompt para el generador (si es clip o imagen)"}]}`
 
 /** Cuándo y cómo arma el guion gráfico (las escenas) en el plan. */
 function comoGuionGrafico(c: Creacion): string {
@@ -905,7 +905,7 @@ function costoClips(c: Creacion): string {
   return costo ? `${costo} créditos` : 'unos créditos'
 }
 
-/** Lo que el usuario tiene conectado en Recorte (lo pone index.ts: voz, Flow, ChatGPT). */
+/** Lo que el usuario tiene conectado en Obsicut (lo pone index.ts: voz, Flow, ChatGPT). */
 export interface Conectadas {
   voz: boolean
   flow: boolean
@@ -936,7 +936,7 @@ ${linea('Voz que narra', c.vozElegida ?? null, k.voz, `voces de Gemini: ${VOCES_
 ${linea('Imágenes generadas', m.imagenes ?? null, k.flow || k.chatgpt, [k.flow && `Google Flow: ${modelosImagenActuales().join(', ')} (gratis)`, k.chatgpt && `ChatGPT: ${MODELO_CHATGPT}`].filter(Boolean).join('; '))}
 ${linea('Clips generados', m.clips ?? null, k.flow, `Google Flow: ${costos}`)}
 - Su material: ${fotos} ${fotos === 1 ? 'foto' : 'fotos'}, ${videos} ${videos === 1 ? 'video' : 'videos'}${narracion ? ' y su narración grabada' : ''}.
-Lo ELEGIDO lo usas. Lo conectado pero NO elegido todavía no lo puedes usar (Recorte no atiende el pedido), pero si
+Lo ELEGIDO lo usas. Lo conectado pero NO elegido todavía no lo puedes usar (Obsicut no atiende el pedido), pero si
 mejoraría el video, PROPÓNSELO: en la charla, en "mensaje" (para qué y cuánto cuesta) y en "sugiere" del plan; el usuario
 lo activa con un botón y vale desde el siguiente turno. Si no hay voz, ni narración, ni material, y la voz está conectada,
 propón narrar. Si estás haciendo el video sin charla («Hazlo directo»), no lo uses: al final del resumen di qué habría
@@ -948,7 +948,7 @@ mejorado con lo que tiene conectado.
 /** Cómo conversa el agente antes de hacer el video, según lo que eligió el usuario en la caja. */
 function comoConversar(c: Creacion): string {
   if (c.directo === true) {
-    return `El usuario eligió «Hazlo directo»: NO le preguntes nada. Decide tú lo más sensato en lo que dudes, deja "preguntas" vacío y en "mensaje" cuéntale en 1-2 frases qué vas a hacer (y lo que decidiste por él). Recorte empieza el video en cuanto respondas.`
+    return `El usuario eligió «Hazlo directo»: NO le preguntes nada. Decide tú lo más sensato en lo que dudes, deja "preguntas" vacío y en "mensaje" cuéntale en 1-2 frases qué vas a hacer (y lo que decidiste por él). Obsicut empieza el video en cuanto respondas.`
   }
   return `El usuario eligió «Pregúntame antes»: quiere CONVERSAR contigo hasta llegar al mejor video, como con un editor de verdad.
 En "mensaje" háblale con naturalidad y en tono cercano (tutéalo): lo que viste en sus archivos que importa, tu idea (gancho del
@@ -991,7 +991,7 @@ export async function pasoPlan(
   const trabajo = carpetaTrabajo(carpeta)
   const cmd = config.activa && config.proveedor === 'cli' ? comandoAgentico(config.comandoCli) : null
   if (!cmd) throw new Error('Crear con IA necesita un agente que trabaje con herramientas (Claude Code, Codex, Gemini CLI, Kimi, OpenCode o Antigravity). Conéctalo en Inicio.')
-  onLinea('Recorte prepara un vistazo de tus archivos')
+  onLinea('Obsicut prepara un vistazo de tus archivos')
   // Antes que el manual: el manual dice qué es cada audio subido (narración o música) según su transcripción.
   await prepararVistazo(c, carpeta)
   await escribirManual(carpeta, c, cmd.agente)
@@ -1034,7 +1034,7 @@ export async function pasoHacer(
   pedido: string | undefined,
   onLinea: (t: string) => void,
   senal?: AbortSignal,
-  /** Lo pide la revisión de Recorte, no el usuario: corregir la entrega de esta ronda. */
+  /** Lo pide la revisión de Obsicut, no el usuario: corregir la entrega de esta ronda. */
   esCorreccion = false,
   /** Se había quedado sin uso a mitad: sigue desde lo que dejó (este agente u otro). */
   seguir = false
@@ -1148,7 +1148,7 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
       onLinea(`El equipo no pudo terminar (${e instanceof Error ? e.message.slice(0, 120) : 'error'}): sigue el agente de siempre`)
     }
   }
-  // Un video largo se hace por capítulos y Recorte los junta (también al corregir una entrega o al seguir tras el límite).
+  // Un video largo se hace por capítulos y Obsicut los junta (también al corregir una entrega o al seguir tras el límite).
   if (esLargo(c.duracion) && !(hay && pedido)) {
     return pasoHacerLargo(c, carpeta, cmd, plan, anunciar, onLinea, senal, await imagenesDeEntrada(c, carpeta), esCorreccion ? pedido : undefined)
   }
@@ -1177,7 +1177,7 @@ ${comoSeguir}`
 }
 
 // ---------------------------------------------------------------------------
-// Los videos largos (YouTube): por capítulos y Recorte los junta
+// Los videos largos (YouTube): por capítulos y Obsicut los junta
 // ---------------------------------------------------------------------------
 
 /** Para el plan: un video largo se piensa por capítulos. */
@@ -1186,7 +1186,7 @@ function avisoLargo(c: Creacion): string {
   const n = capitulosDe(c.duracion)
   return `
 
-ES UN VIDEO LARGO (unos ${Math.round(c.duracion / 60)} min). Recorte lo hace solo por ${n} capítulos de unos 90 s, uno tras otro, y los junta en un solo video:
+ES UN VIDEO LARGO (unos ${Math.round(c.duracion / 60)} min). Obsicut lo hace solo por ${n} capítulos de unos 90 s, uno tras otro, y los junta en un solo video:
 - En "pasos" pon un paso por capítulo (o por grupo de capítulos), con lo que cuenta cada uno.
 - En "escenas" pon todas las del guion, en orden y con sus segundos; hasta ${maxClipsDe(c.duracion)} clips en total (12 por capítulo).
 - Si hay personajes, defínelos una sola vez (la misma imagen de referencia) para que se vean igual en todos los capítulos.`
@@ -1224,7 +1224,7 @@ async function juntarCapitulos(trabajo: string, rutas: string[], salida: string,
 
 /**
  * Hace un video largo: un turno del agente por capítulo (cada uno es un video corto completo, con sus piezas, voz y
- * clips) y al final Recorte los junta en salida/video-completo.mp4 y escribe resultado.json. Lo ya hecho se conserva:
+ * clips) y al final Obsicut los junta en salida/video-completo.mp4 y escribe resultado.json. Lo ya hecho se conserva:
  * si se corta por el límite de uso o se para, al seguir salta los capítulos que ya están.
  */
 async function pasoHacerLargo(
@@ -1236,7 +1236,7 @@ async function pasoHacerLargo(
   onLinea: (t: string) => void,
   senal: AbortSignal | undefined,
   imagenes: string[],
-  /** Lo que encontró la revisión de Recorte en la entrega anterior (si es una corrección). */
+  /** Lo que encontró la revisión de Obsicut en la entrega anterior (si es una corrección). */
   correccion?: string
 ): Promise<TurnoModoAgente> {
   const trabajo = carpetaTrabajo(carpeta)
@@ -1246,12 +1246,12 @@ async function pasoHacerLargo(
   const medidas = c.formato === 'horizontal' ? '1920x1080 (16:9)' : '1080x1920 (9:16)'
   let sesion = c.agente?.sesion
   let ultimo: TurnoModoAgente = { respuesta: '' }
-  onLinea(`Video largo: ${total} capítulos de unos 90 s, uno tras otro; al final Recorte los junta`)
+  onLinea(`Video largo: ${total} capítulos de unos 90 s, uno tras otro; al final Obsicut los junta`)
   if (correccion) {
     // La revisión halló algo en la entrega: el agente lo corrige en los capítulos afectados antes de volver a juntarlos.
     onLinea('El agente corrige lo que encontró la revisión')
-    const arreglo = `La revisión de Recorte encontró problemas en el video largo ya juntado: ${correccion}
-Corrígelo en los capítulos afectados (capitulos/cap-NN.mp4: rehaz solo esos, conservando el mismo nombre y el mismo formato) y termina. NO escribas resultado.json ni dejes nada en salida/: Recorte vuelve a juntar los capítulos.`
+    const arreglo = `La revisión de Obsicut encontró problemas en el video largo ya juntado: ${correccion}
+Corrígelo en los capítulos afectados (capitulos/cap-NN.mp4: rehaz solo esos, conservando el mismo nombre y el mismo formato) y termina. NO escribas resultado.json ni dejes nada en salida/: Obsicut vuelve a juntar los capítulos.`
     const turno = await trabajarAgente(cmd.orden, trabajo, arreglo, onLinea, senal, 40 * 60_000, imagenes, undefined, sesion, `Lee AGENTS.md (tu manual). Esto es un video largo hecho por capítulos en capitulos/ (notas en capitulos/notas-largo.md).\n\n${contexto(c)}\n\n${arreglo}`)
     if (turno.sesion) {
       sesion = turno.sesion
@@ -1268,7 +1268,7 @@ Corrígelo en los capítulos afectados (capitulos/cap-NN.mp4: rehaz solo esos, c
     onLinea(`PASO ${Math.min(t.n, plan?.pasos.length || t.n)}: Capítulo ${t.n} de ${total} (del segundo ${t.desde} al ${t.hasta})`)
     const inicio = Date.now()
     const cuerpo = `CAPÍTULO ${t.n} DE ${total}: del segundo ${t.desde} al ${t.hasta} del video de ${c.duracion} s.
-Este es un video LARGO: Recorte lo hace por capítulos, uno por turno, y los junta él mismo. Haz SOLO este tramo del guion
+Este es un video LARGO: Obsicut lo hace por capítulos, uno por turno, y los junta él mismo. Haz SOLO este tramo del guion
 (lo que se dice entre esos segundos; si el guion no trae tiempos, reparte lo que falta en ${total - t.n + 1} partes parejas y haz la primera).
 - Sigue tu método de AGENTS.md para este tramo como si fuera un video completo, con sus piezas, voz, sonidos y clips (solo los de este tramo).
 - Continuidad: ${t.n === 1 ? 'es el primero: abre con el gancho. Crea capitulos/notas-largo.md con el reparto (personajes con su imagen de referencia), la voz, los colores, las letras y el estilo, para que los demás capítulos lo repitan.' : `lee capitulos/notas-largo.md y mira lo que ya hay (imágenes, personajes, voz): reutilízalos y no inventes otros. ${t.n === total ? 'Es el último: ciérralo con el cierre.' : 'No cierres con despedida: la historia sigue en el siguiente capítulo.'}`}
@@ -1276,7 +1276,7 @@ Este es un video LARGO: Recorte lo hace por capítulos, uno por turno, y los jun
 - Si armas el capítulo con una receta del kit, guarda una copia en capitulos/receta-${String(t.n).padStart(2, '0')}.json: con ella el editor abre este capítulo con cada foto, rótulo y frase de voz suelta en su pista.
 - Al terminar, anota en capitulos/notas-largo.md qué contó este capítulo y cómo acaba (dos líneas).
 - Formato fijo para que se junten: ${medidas}, 30 fps, audio estéreo AAC con pista de audio siempre (aunque sea sin voz).
-- ENTREGA un solo archivo: capitulos/cap-${String(t.n).padStart(2, '0')}.mp4 (el tramo completo y armado; escríbelo primero con otro nombre, p. ej. cap-${String(t.n).padStart(2, '0')}-parcial.mp4, y al terminar renómbralo: así un corte a medias no deja un capítulo roto). NO escribas resultado.json ni dejes nada en salida/: Recorte junta los capítulos y entrega el video.
+- ENTREGA un solo archivo: capitulos/cap-${String(t.n).padStart(2, '0')}.mp4 (el tramo completo y armado; escríbelo primero con otro nombre, p. ej. cap-${String(t.n).padStart(2, '0')}-parcial.mp4, y al terminar renómbralo: así un corte a medias no deja un capítulo roto). NO escribas resultado.json ni dejes nada en salida/: Obsicut junta los capítulos y entrega el video.
 - Cuando el capítulo esté hecho y comprobado mirando fotogramas, termina el turno (no dejes procesos abiertos).`
     const completo = `Lee AGENTS.md (tu manual) y sigue su método. Esto es un video largo hecho por capítulos.
 
@@ -1306,7 +1306,7 @@ Hazlo completo ahora, con lo que ya tengas en capitulos/ y trabajo/. Si el guion
     }
     if (!(await capituloHecho(ruta))) throw new Error(`El agente no dejó el capítulo ${t.n} (capitulos/cap-${String(t.n).padStart(2, '0')}.mp4). Pulsa «Seguir donde iba» para que lo retome.`)
   }
-  onLinea('Recorte junta los capítulos en un solo video')
+  onLinea('Obsicut junta los capítulos en un solo video')
   const salida = join(trabajo, 'salida', 'video-completo.mp4')
   // La receta que dejó el último capítulo es de ese tramo: si se quedara, la revisión la tomaría por la del video entero.
   const recetaSuelta = join(trabajo, 'receta.json')
@@ -1325,7 +1325,7 @@ Hazlo completo ahora, con lo que ya tengas en capitulos/ y trabajo/. Si el guion
 }
 
 // ---------------------------------------------------------------------------
-// La revisión de Recorte (independiente del agente)
+// La revisión de Obsicut (independiente del agente)
 // ---------------------------------------------------------------------------
 
 /** Dentro de la carpeta de trabajo (el agente no puede entregar archivos de fuera). */
@@ -1549,8 +1549,8 @@ export async function revisarYPublicar(
           }
         }
       } else {
-        // Lo pintó el kit (Recorte no respondió): la versión sin textos, para los tramos que el editor no separa.
-        onLinea('Recorte prepara la versión editable (sin textos pegados al video)')
+        // Lo pintó el kit (Obsicut no respondió): la versión sin textos, para los tramos que el editor no separa.
+        onLinea('Obsicut prepara la versión editable (sin textos pegados al video)')
         limpio = (await renderLimpio(rutaReceta, carpeta, version)) ?? undefined
       }
     }

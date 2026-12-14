@@ -27,13 +27,13 @@ import { transcribirProyecto } from './proyectoseditor'
 import { crearAnimacionLibre, guiaAnimacionLibre } from './tallermcp'
 import { usoAhora } from './usoagentes'
 
-/** Lo que atiende a los agentes de fuera: Recorte por MCP y el servidor de los gráficos (y del armado) del kit. */
+/** Lo que atiende a los agentes de fuera: Obsicut por MCP y el servidor de los gráficos (y del armado) del kit. */
 
 export let mcp!: ReturnType<typeof iniciarMcpRecorte>
-/** Las mismas herramientas para la ventana de Recorte (sin el código de confirmación: el usuario aprieta el botón). */
+/** Las mismas herramientas para la ventana de Obsicut (sin el código de confirmación: el usuario aprieta el botón). */
 let herramientasInternas: HerramientaMcp[] = []
 
-// ===== Recorte por MCP: que un agente de fuera vea y edite los proyectos =====
+// ===== Obsicut por MCP: que un agente de fuera vea y edite los proyectos =====
 /** Trae la ventana al frente y le pide a la interfaz que abra algo (un proyecto o una creación). */
 const alFrente = (canal: string, id: string) => {
   const w = BrowserWindow.getAllWindows()[0]

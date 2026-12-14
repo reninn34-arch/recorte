@@ -1,7 +1,7 @@
 /**
  * Modo equipo (Beta): un director reparte el trabajo entre especialistas y un revisor cierra.
  * Todo lo del modo equipo vive en este archivo, en `main/equipo.ts` y en un interruptor de Opciones:
- * quitarlos deja Recorte como antes (ver el gancho de una línea en `pasoHacer`).
+ * quitarlos deja Obsicut como antes (ver el gancho de una línea en `pasoHacer`).
  */
 
 export type RolEquipo = 'guion' | 'escenas' | 'textos' | 'sonido'

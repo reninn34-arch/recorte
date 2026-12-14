@@ -102,7 +102,7 @@ export function recortarClip(
 type DuracionDe = (fuente: FuenteId) => number
 
 /**
- * Recorte rodado (N en Premiere): corre el corte entre el clip `indice` y el siguiente `dt` segundos de la timeline.
+ * Obsicut rodado (N en Premiere): corre el corte entre el clip `indice` y el siguiente `dt` segundos de la timeline.
  * Uno se alarga lo que el otro se acorta: la duración total y todo lo demás no se mueven.
  */
 export function rodarCorte(tl: Timeline, indice: number, dt: number, duracionDe: DuracionDe): Timeline {

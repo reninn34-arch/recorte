@@ -6,7 +6,7 @@ const PAGINA_VERSIONES = 'https://github.com/reninn34-arch/recorte/releases/late
 
 /**
  * El aviso de versión nueva, abajo a la izquierda. Mientras se baja, discreto; cuando
- * está lista, pide reiniciar (o se instala sola al cerrar Recorte).
+ * está lista, pide reiniciar (o se instala sola al cerrar Obsicut).
  */
 export function AvisoActualizacion() {
   const [e, setE] = useState<EstadoActualizacion | null>(null)
@@ -23,7 +23,7 @@ export function AvisoActualizacion() {
       <div className="actualizacion is-bajando" role="status">
         <Icon name="download" size={14} />
         <span>
-          Bajando Recorte {e.nueva}… {e.pct ?? 0}%
+          Bajando Obsicut {e.nueva}… {e.pct ?? 0}%
         </span>
       </div>
     )
@@ -33,7 +33,7 @@ export function AvisoActualizacion() {
       <div className="actualizacion" role="alert">
         <Icon name="sparkles" size={16} />
         <div className="actualizacion-texto">
-          <strong>Hay una Recorte nueva: {e.nueva}</strong>
+          <strong>Hay una versión nueva de Obsicut: {e.nueva}</strong>
           {e.notas && <span className="actualizacion-notas">{e.notas}</span>}
           <span>Bájala de la página de versiones y reemplaza la app. Tus proyectos no se tocan.</span>
         </div>
@@ -51,11 +51,11 @@ export function AvisoActualizacion() {
     <div className="actualizacion" role="alert">
       <Icon name="sparkles" size={16} />
       <div className="actualizacion-texto">
-        <strong>Recorte {e.nueva} está lista</strong>
+        <strong>La versión {e.nueva} está lista</strong>
         {e.notas && <span className="actualizacion-notas">{e.notas}</span>}
         <span>Reinicia para instalarla. Tus proyectos no se tocan.</span>
       </div>
-      <button className="btn small ghost" onClick={() => setLuego(true)} title="Se instalará sola cuando cierres Recorte">
+      <button className="btn small ghost" onClick={() => setLuego(true)} title="Se instalará sola cuando cierres Obsicut">
         Luego
       </button>
       <button className="btn small primary" onClick={() => void window.recorte.actualizacionInstalar()}>
@@ -81,12 +81,12 @@ export function FilaVersion({ onNovedades }: { onNovedades?: () => void }) {
     : e.fase === 'lista' ? `La versión ${e.nueva} está lista para instalar.`
     : e.fase === 'manual' ? `Hay una versión nueva (${e.nueva}): bájala de la página de versiones.`
     : e.fase === 'error' ? `No pude revisar: ${e.error ?? 'sin conexión'}`
-    : 'Se revisa sola al abrir Recorte y cada cuatro horas.'
+    : 'Se revisa sola al abrir Obsicut y cada cuatro horas.'
   return (
     <div className="op-fila">
       <span className="op-icono"><Icon name="download" size={16} /></span>
       <div className="op-fila-texto">
-        <strong>Recorte {e.version}</strong>
+        <strong>Obsicut {e.version}</strong>
         <span>{texto}</span>
       </div>
       <div className="op-fila-lado">

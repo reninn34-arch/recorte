@@ -4,7 +4,7 @@ import { ESTILOS } from '../../../shared/estilos'
 import { Icon } from '../Icons'
 
 /**
- * Ajustes → «Tu criterio»: lo que Recorte aprendió de cómo editas (y lo que tú le
+ * Ajustes → «Tu criterio»: lo que Obsicut aprendió de cómo editas (y lo que tú le
  * dices). Todo se ve, se borra uno a uno o entero, y el aprendizaje se puede apagar.
  */
 export function SeccionCriterio({ onAviso }: { onAviso: (t: string) => void }) {

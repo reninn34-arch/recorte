@@ -92,13 +92,13 @@ function lineaDeClaude(ev: Record<string, unknown>): string | null {
 }
 
 /**
- * Las herramientas de Claude Code en Recorte: TODAS las suyas, no un recorte. Recorte es una extensión: el agente llega
+ * Las herramientas de Claude Code en Obsicut: TODAS las suyas, no un recorte. Obsicut es una extensión: el agente llega
  * con sus skills, internet y los MCP que el usuario tenga conectados (Blender…); el manual solo lo enfoca en el video.
- * Fuera queda el MCP de Recorte, para que no lance otro video desde dentro de un video.
+ * Fuera queda el MCP de Obsicut, para que no lance otro video desde dentro de un video.
  */
 export const HERRAMIENTAS_CLAUDE = ['Bash', 'Read', 'Write', 'Edit', 'MultiEdit', 'Glob', 'Grep', 'Task', 'Agent', 'Skill', 'WebSearch', 'WebFetch', 'TodoWrite', 'NotebookEdit', 'ToolSearch']
 
-/** Los MCP que el usuario tiene en Claude Code (`~/.claude.json`, los de su usuario), sin el de Recorte. */
+/** Los MCP que el usuario tiene en Claude Code (`~/.claude.json`, los de su usuario), sin el de Obsicut. */
 export function mcpDeClaude(config = join(process.env.CLAUDE_CONFIG_DIR || homedir(), '.claude.json')): string[] {
   try {
     const datos = JSON.parse(readFileSync(config, 'utf8')) as { mcpServers?: Record<string, unknown> }
@@ -113,7 +113,7 @@ export const prefijoMcp = (servidor: string): string => `mcp__${servidor.replace
 const esRecorte = (servidor: string): boolean => /^recorte$/i.test(servidor.trim())
 
 /**
- * Los MCP de los plugins de Claude Code no están en su configuración: solo se saben cuando arranca y los anuncia. Recorte
+ * Los MCP de los plugins de Claude Code no están en su configuración: solo se saben cuando arranca y los anuncia. Obsicut
  * los apunta (en sus datos) y desde la vez siguiente también los permite.
  */
 let archivoMcpVistos: string | null = null
@@ -140,13 +140,13 @@ export function recordarMcpClaude(servidores: string[]): void {
   }
 }
 
-/** Lo que se le permite a Claude Code: sus herramientas y TODOS sus MCP (los de su configuración y los vistos), menos Recorte. */
+/** Lo que se le permite a Claude Code: sus herramientas y TODOS sus MCP (los de su configuración y los vistos), menos Obsicut. */
 export function permitidasClaude(): string[] {
   const mcp = [...new Set([...mcpDeClaude(), ...mcpVistos].filter((n) => !esRecorte(n)).map(prefijoMcp))]
   return [...HERRAMIENTAS_CLAUDE, ...mcp]
 }
 
-/** La orden de Claude Code para el chat del editor: con el MCP de Recorte (que el modo agente deja fuera) por su archivo. */
+/** La orden de Claude Code para el chat del editor: con el MCP de Obsicut (que el modo agente deja fuera) por su archivo. */
 export function ordenConRecorte(comando: string, archivoMcp: string): string {
   return comando
     .replace(/ --disallowedTools "mcp__recorte"/, '')
@@ -154,7 +154,7 @@ export function ordenConRecorte(comando: string, archivoMcp: string): string {
 }
 
 /**
- * La orden de Codex para el chat del editor: el MCP de Recorte por configuración (`-c`), con la contraseña en la variable
+ * La orden de Codex para el chat del editor: el MCP de Obsicut por configuración (`-c`), con la contraseña en la variable
  * RECORTE_MCP_TOKEN. Los valores van sin comillas: Codex toma como texto lo que no es TOML (así no hay que escaparlos).
  */
 export function ordenCodexConRecorte(comando: string, url: string): string {
@@ -206,7 +206,7 @@ const CLAUDE: Adaptador = {
 // ---------------------------------------------------------------------------
 
 export const SIN_SANDBOX_CODEX = process.platform === 'win32'
-/** Con sandbox (Mac): que pueda usar internet (buscar, sus MCP), como fuera de Recorte. Solo escribe en su carpeta. */
+/** Con sandbox (Mac): que pueda usar internet (buscar, sus MCP), como fuera de Obsicut. Solo escribe en su carpeta. */
 const RED_CODEX = '-c sandbox_workspace_write.network_access=true'
 
 const CODEX: Adaptador = {
@@ -235,7 +235,7 @@ const CODEX: Adaptador = {
     }
     if (tipo === 'error') return [{ t: 'linea', texto: `Aviso de Codex: ${corto(String(ev.message ?? ''))}` }]
     if (tipo === 'item.started' && deItem === 'command_execution') return [{ t: 'linea', texto: `Bash: ${corto(String(item.command ?? ''))}` }]
-    // Una herramienta de un MCP (las de Recorte en el chat del editor): «mcp__recorte__ver_cuadro: …», como Claude.
+    // Una herramienta de un MCP (las de Obsicut en el chat del editor): «mcp__recorte__ver_cuadro: …», como Claude.
     if (tipo === 'item.started' && deItem === 'mcp_tool_call') return [{ t: 'linea', texto: `mcp__${String(item.server ?? '')}__${String(item.tool ?? '')}: ` }]
     if (tipo === 'item.started' && deItem === 'web_search') return [{ t: 'linea', texto: `WebSearch: ${corto(String(item.query ?? ''))}` }]
     if (tipo === 'item.completed') {

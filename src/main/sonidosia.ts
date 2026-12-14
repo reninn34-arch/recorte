@@ -15,7 +15,7 @@ import { buscarPython, rutaScriptPython } from './transcribir'
  * grabaciones ni modelos, y puede medir y (con sus modelos) describir lo que suena. No va dentro del instalador: se baja
  * la primera vez que el usuario lo activa en Ajustes (ver `instalarSonidosIA` en sistema.ts) a `<userData>/sonidos-ia/`.
  * Lo que el agente crea se guarda en `sonidos-ia/biblioteca/` (con su catálogo) y sale en el menú «Sonido» y para el agente,
- * en cualquier proyecto, igual que los que trae Recorte.
+ * en cualquier proyecto, igual que los que trae Obsicut.
  */
 
 const exec = promisify(execFile)
@@ -114,7 +114,7 @@ export function torchEsSoloCpu(): boolean {
   }
 }
 
-/** Solo lo que earshot necesita del entorno: no recibe las llaves ni las cuentas que Recorte pueda tener ahí. */
+/** Solo lo que earshot necesita del entorno: no recibe las llaves ni las cuentas que Obsicut pueda tener ahí. */
 function entornoEarshot(): NodeJS.ProcessEnv {
   const permitidas = ['PATH', 'Path', 'PATHEXT', 'SystemRoot', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'LANG', 'LC_ALL']
   const env: NodeJS.ProcessEnv = {}
@@ -152,7 +152,7 @@ export function rutaSonidoPropio(id: string): string {
   return join(carpetaSonidosPropios(), `${id.replace(/[^a-z0-9-]/g, '')}.wav`)
 }
 
-/** Dónde está el audio de un sonido por su id: uno de los que trae Recorte o uno propio. Si no existe, null. */
+/** Dónde está el audio de un sonido por su id: uno de los que trae Obsicut o uno propio. Si no existe, null. */
 export function rutaSonidoPorId(id: string): { ruta: string; nombre: string } | null {
   const incluido = SONIDOS_INCLUIDOS.find((s) => s.id === id)
   if (incluido) {
@@ -164,7 +164,7 @@ export function rutaSonidoPorId(id: string): { ruta: string; nombre: string } | 
   return rutaSonidoPaquete(id)
 }
 
-/** Todos los sonidos que el agente puede poner, en palabras: los de Recorte y los propios, con para qué sirve cada uno. */
+/** Todos los sonidos que el agente puede poner, en palabras: los de Obsicut y los propios, con para qué sirve cada uno. */
 export function textoSonidosDisponibles(): string {
   const propios = listarSonidosPropios()
   const grupos = TIPOS_SONIDO.map((g) => {
@@ -285,7 +285,7 @@ async function crearUno(p: PeticionSonidoIA): Promise<{ ok: boolean; texto: stri
   if (p.sonido && !/^[a-z0-9_]+\/[a-z0-9_]+$/.test(p.sonido)) return { ok: false, texto: '"sonido" es un nombre del catálogo, como «door/shut» (búscalo con buscar_sonidos_ia).' }
   const catalogo = leerCatalogoCrudo()
   if (!catalogo) return { ok: false, texto: 'El catálogo de sonidos propios no se puede leer; no lo toco para no perder los sonidos guardados. Revisa los permisos o restaura ' + rutaCatalogo() + ' (guarda una copia antes de tocarlo).' }
-  if (!paqueteComprobable()) return { ok: false, texto: 'No se pudo leer el catálogo del paquete de sonidos, así que no puedo reservar los ids que usa; reinstala Recorte e inténtalo de nuevo.' }
+  if (!paqueteComprobable()) return { ok: false, texto: 'No se pudo leer el catálogo del paquete de sonidos, así que no puedo reservar los ids que usa; reinstala Obsicut e inténtalo de nuevo.' }
   const existentes = new Set([...SONIDOS_INCLUIDOS.map((s) => s.id), ...catalogo.map((s) => s.id)])
   let id = limpiarId(p.nombre)
   for (let n = 2; existentes.has(id) || esIdPaquete(id) || existsSync(rutaSonidoPropio(id)); n++) id = `${limpiarId(p.nombre).slice(0, 36)}-${n}`
@@ -307,7 +307,7 @@ async function crearUno(p: PeticionSonidoIA): Promise<{ ok: boolean; texto: stri
   }
   const destino = rutaSonidoPropio(id)
   try {
-    // A WAV mono de 44,1 kHz, como los que trae Recorte.
+    // A WAV mono de 44,1 kHz, como los que trae Obsicut.
     await exec(rutaFfmpeg(), ['-v', 'error', '-y', '-i', crudo, '-ac', '1', '-ar', '44100', '-c:a', 'pcm_s16le', destino], { windowsHide: true, timeout: 60_000 })
   } catch (e) {
     rmSync(destino, { force: true }) // ffmpeg pudo dejar medio archivo
@@ -339,7 +339,7 @@ function guardarCatalogo(lista: SonidoPropio[]): void {
   renameSync(tmp, rutaCatalogo())
 }
 
-/** Quita un sonido propio de la biblioteca (los que trae Recorte no se tocan). */
+/** Quita un sonido propio de la biblioteca (los que trae Obsicut no se tocan). */
 export function borrarSonidoPropio(id: string): boolean {
   const lista = leerCatalogoCrudo()
   if (!lista || !lista.some((s) => s.id === id)) return false
@@ -349,7 +349,7 @@ export function borrarSonidoPropio(id: string): boolean {
 }
 
 /**
- * «Escucha» un sonido (de Recorte o propio): lo mide (duración, volumen, ataque, brillo, ruido) y, si están los modelos de oír,
+ * «Escucha» un sonido (de Obsicut o propio): lo mide (duración, volumen, ataque, brillo, ruido) y, si están los modelos de oír,
  * dice qué parece y qué tanto encaja con la descripción dada.
  */
 export function oirSonidoIA(id: string, descripcion?: string): Promise<{ ok: boolean; texto: string }> {

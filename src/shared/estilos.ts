@@ -1,7 +1,7 @@
 /**
- * Tipos de video (tarjetas de tema). Cada tipo es una guía editorial que Recorte
+ * Tipos de video (tarjetas de tema). Cada tipo es una guía editorial que Obsicut
  * inyecta en el prompt del agente: estructura, ritmo y cierre cambian según lo que
- * el usuario quiere contar. Catálogo propio de Recorte — el concepto de «estilos
+ * el usuario quiere contar. Catálogo propio de Obsicut — el concepto de «estilos
  * como tarjetas» viene de la referencia del fundador, el contenido es nuestro.
  */
 
@@ -25,7 +25,7 @@ export interface EstiloVideo {
 export type GrupoEstilo = 'libre' | 'ensenar' | 'vender' | 'contar' | 'inspirar' | '3d'
 
 /**
- * Un estilo de la sección «Estilos» (los que trae Recorte en `python/estilos/` y los que crea el usuario): se añade y
+ * Un estilo de la sección «Estilos» (los que trae Obsicut en `python/estilos/` y los que crea el usuario): se añade y
  * sale como tarjeta debajo de la caja. Su id en la creación es `cat-<id>`.
  */
 export interface EstiloCatalogo {

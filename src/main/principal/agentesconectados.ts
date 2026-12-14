@@ -118,7 +118,7 @@ const revisarModelos = async () => {
 /** Sus canales de la interfaz (y lo que arranca con ellos): una vez, al abrir la app. */
 export function registrarAgentesConectados(): void {
   // Si los videos los hace Antigravity, se arranca al empezar a escribirle (tarda unos 30 s): el primer turno no lo
-  // espera, y abrir Recorte solo para editar no lo carga.
+  // espera, y abrir Obsicut solo para editar no lo carga.
   ipcMain.handle('agentes:calentar', (_e, eleccion: unknown) =>
     configParaTarea((eleccion ?? undefined) as EleccionTarea | undefined)
       .then((cfg) => {

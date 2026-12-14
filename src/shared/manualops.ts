@@ -54,7 +54,7 @@ export const TEMA_ESTILO = `Consejos de estilo (una base, no una receta: lo que 
 - Sonido: un efecto por momento clave, no en cada corte; con voz encima, volumen 0.3–0.5; música bajo la voz (0.2–0.4, con ducking).
 - Capas y piezas: úsalas con criterio (un título al abrir o cambiar de tema, un llamado a la acción antes del final, un cierre). Lo repetido cansa.
 - Antes de entregar: mira el resultado con revisar_video y corrige lo que se vea o suene mal.
-- Para lo que Recorte no trae (una animación, un gráfico, un efecto propio): crear_animacion lo diseña con código.`
+- Para lo que Obsicut no trae (una animación, un gráfico, un efecto propio): crear_animacion lo diseña con código.`
 
 export const TEMAS_VALIDOS = [...TEMAS_OPS.map((t) => t.id), 'estilo']
 
@@ -89,7 +89,7 @@ function partir(): Map<string, string> {
     salida.set(t.id, `TEMA «${t.id}» — ${t.titulo}\n${partes.join('\n').trim()}`)
   }
   salida.set('estilo', TEMA_ESTILO)
-  // `crear_pieza` es del chat de Recorte, no del MCP: no está en ningún tema.
+  // `crear_pieza` es del chat de Obsicut, no del MCP: no está en ningún tema.
   return salida
 }
 

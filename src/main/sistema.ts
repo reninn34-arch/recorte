@@ -16,7 +16,7 @@ import { carpetaPaquetesIA, carpetaPaquetesOirIA, EARSHOT_ZIP, estadoSonidosIA, 
 
 /**
  * Lo que Ajustes enseña del equipo: el procesador, la memoria y la tarjeta gráfica, el
- * espacio en disco y lo que ocupa Recorte, y las herramientas que usan los videos (con su
+ * espacio en disco y lo que ocupa Obsicut, y las herramientas que usan los videos (con su
  * versión, o qué falta y cómo instalarlo).
  */
 
@@ -88,7 +88,7 @@ async function herramientas(): Promise<Herramienta[]> {
     {
       id: 'ffmpeg',
       nombre: 'FFmpeg',
-      descripcion: 'Lee, corta, mezcla y exporta los videos. Lo usa todo Recorte.',
+      descripcion: 'Lee, corta, mezcla y exporta los videos. Lo usa todo Obsicut.',
       estado: ff.ok ? 'ok' : 'falta',
       version: ff.ok ? version(ff.salida.split('\n')[0]) : null,
       detalle: ff.ok ? undefined : 'No está',
@@ -143,7 +143,7 @@ async function herramientas(): Promise<Herramienta[]> {
     {
       id: 'node',
       nombre: 'Node.js',
-      descripcion: 'Con npm, Recorte baja los agentes y HyperFrames.',
+      descripcion: 'Con npm, Obsicut baja los agentes y HyperFrames.',
       estado: npm.ok ? 'ok' : 'falta',
       version: npm.ok ? `npm ${version(npm.salida) ?? ''}`.trim() : null,
       descargable: !npm.ok && enWindows,
@@ -156,7 +156,7 @@ async function herramientas(): Promise<Herramienta[]> {
         const nav = navegadorGoogle()
         if (!nav) return 'Opcional: para entrar con tu cuenta de Google (la voz de AI Studio y Flow) hace falta Chrome, Edge, Brave, Vivaldi u Opera.'
         if (nav.predeterminado) return `Para entrar con tu cuenta de Google (la voz de AI Studio y Flow) se usa tu navegador predeterminado, ${nav.nombre}.`
-        if (nav.noCompatible) return `Tu navegador predeterminado (${nav.noCompatible}) no deja que Recorte lo maneje: para tus cuentas de Google se usa ${nav.nombre}.`
+        if (nav.noCompatible) return `Tu navegador predeterminado (${nav.noCompatible}) no deja que Obsicut lo maneje: para tus cuentas de Google se usa ${nav.nombre}.`
         return `Para entrar con tu cuenta de Google (la voz de AI Studio y Flow) se usa ${nav.nombre}.`
       })(),
       estado: edgeExe() ? 'ok' : 'opcional',
@@ -263,7 +263,7 @@ function pip(
 
 /**
  * Instala lo que se puede desde la app: baja FFmpeg, Python o Node.js a la carpeta de
- * Recorte (ver herramientas.ts), o instala los paquetes de Python y HyperFrames.
+ * Obsicut (ver herramientas.ts), o instala los paquetes de Python y HyperFrames.
  */
 /** Si «Sonidos con IA» o «Oír con IA» se está instalando (los dos escriben en la misma carpeta). */
 let instalandoIA = false

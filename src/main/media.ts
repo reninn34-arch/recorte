@@ -79,10 +79,10 @@ export function registrarMedia(proyectos: Proyectos, creaciones: Creaciones, car
       return servirArchivo(join(carpeta, m[2]), request)
     }
 
-    // `sonidos/<id>.wav`: un efecto de sonido de la biblioteca de Recorte, para oírlo antes de ponerlo.
+    // `sonidos/<id>.wav`: un efecto de sonido de la biblioteca de Obsicut, para oírlo antes de ponerlo.
     if (id === 'sonidos') {
       if (!/^[a-z0-9][a-z0-9-]{0,40}\.wav$/.test(relativo)) return new Response('Prohibido', { status: 403 })
-      // Uno de los que trae Recorte o uno de los que se crearon con IA.
+      // Uno de los que trae Obsicut o uno de los que se crearon con IA.
       const archivo = rutaSonidoPorId(relativo.replace(/\.wav$/, ''))?.ruta
       if (!archivo) return new Response('No encontrado', { status: 404 })
       return servirArchivo(archivo, request)

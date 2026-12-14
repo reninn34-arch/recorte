@@ -23,6 +23,7 @@ import { Opciones } from './components/Opciones'
 import { Toast } from './components/Toast'
 import { TopBar } from './components/TopBar'
 import { Icon } from './Icons'
+import { MarcaObsicut } from './components/Marca'
 import { timelineInicial, type Timeline } from '../../shared/timeline'
 
 /** La transcripción no entra en la huella: es grande y el guardado la omite. */
@@ -148,11 +149,11 @@ export default function App() {
     void window.recorte.preferenciasCargar().then((p) => (preferencias.current = p)).catch(() => {})
   }, [vistaReal])
 
-  /** Un trabajo largo terminó: si Recorte no está a la vista, avisa (según Ajustes → Avisos). */
+  /** Un trabajo largo terminó: si Obsicut no está a la vista, avisa (según Ajustes → Avisos). */
   function avisarFin(texto: string) {
     if (document.hasFocus()) return
     const p = preferencias.current
-    if (p.avisoNotificacion && 'Notification' in window) new Notification('Recorte', { body: texto, silent: true })
+    if (p.avisoNotificacion && 'Notification' in window) new Notification('Obsicut', { body: texto, silent: true })
     if (p.avisoSonido) campana()
   }
   // El editor comparte con el chat su timeline, el cabezal y su deshacer.
@@ -684,8 +685,8 @@ export default function App() {
   if (cargando) {
     return (
       <div className="cargando">
-        <span className="brand-mark"><Icon name="scissors" size={18} /></span>
-        <strong>recorte</strong>
+        <MarcaObsicut tam={44} />
+        <strong>Obsicut</strong>
         <p>Abriendo tus proyectos…</p>
       </div>
     )

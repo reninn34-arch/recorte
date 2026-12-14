@@ -8,9 +8,9 @@ import { app } from 'electron'
 import { chromium, type Browser } from 'playwright-core'
 
 /**
- * Un Edge con un perfil propio de Recorte, donde vive la sesión de Google de una cuenta.
+ * Un Edge con un perfil propio de Obsicut, donde vive la sesión de Google de una cuenta.
  *
- * - Para entrar con Google se abre con ventana y Recorte solo mira por CDP directo (sin
+ * - Para entrar con Google se abre con ventana y Obsicut solo mira por CDP directo (sin
  *   Playwright, que toca las pestañas y Google lo nota) qué página tiene y si hay sesión.
  * - Para trabajar se abre sin ventana y se maneja con Playwright, de uno en uno (`enEdge`).
  * - El puerto de depuración es uno libre ya elegido, nunca 0: con 0, Edge avisa a las páginas
@@ -22,7 +22,7 @@ const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
 export const GRACIA_MS = 90_000
 
 /**
- * Los navegadores que Recorte puede manejar por dentro (todos son Chromium: se abren con un perfil propio y se manejan
+ * Los navegadores que Obsicut puede manejar por dentro (todos son Chromium: se abren con un perfil propio y se manejan
  * por CDP). Firefox y Safari no dejan, así que con ellos se usa Edge o Chrome.
  */
 const CHROMIUM: { id: string; nombre: string; progId: RegExp; exe: RegExp; bundle: string; mac: string }[] = [
@@ -114,7 +114,7 @@ function candidatosNavegador(): { exe: string; id: 'edge' | 'chrome'; nombre: 'E
 
 let recordado: { cuando: number; nav: Navegador | null } | null = null
 /**
- * El navegador para entrar con las cuentas (Google, Flow): el predeterminado del usuario si es de los que Recorte
+ * El navegador para entrar con las cuentas (Google, Flow): el predeterminado del usuario si es de los que Obsicut
  * puede manejar (Chrome, Edge, Brave, Vivaldi, Opera, Chromium); si no (Firefox, Safari), Edge o Chrome. Se mira de
  * nuevo cada medio minuto, por si lo cambia.
  */
@@ -138,7 +138,7 @@ export function edgeExe(): string | null {
 }
 
 /**
- * La carpeta del perfil de Recorte para este navegador: cada navegador tiene la suya (un perfil de uno no se abre
+ * La carpeta del perfil de Obsicut para este navegador: cada navegador tiene la suya (un perfil de uno no se abre
  * bien en otro). La de Edge se queda donde estaba, para no perder la sesión de quien ya entró.
  */
 export function carpetaPerfil(base: string): string {
@@ -188,7 +188,7 @@ export interface EdgePerfil {
 }
 
 const abiertos = new Set<() => Promise<void>>()
-/** Al salir de Recorte: cierra los Edge sin ventana que abrió (si no, quedarían abiertos). */
+/** Al salir de Obsicut: cierra los Edge sin ventana que abrió (si no, quedarían abiertos). */
 export async function cerrarEdgesOciosos(): Promise<void> {
   await Promise.all([...abiertos].map((f) => f().catch(() => {})))
 }

@@ -5,11 +5,11 @@ import { basename, join, resolve } from 'node:path'
 /**
  * La configuración de Codex (`~/.codex/config.toml`) dañada deja a Codex sin arrancar: ni
  * conectar, ni hacer videos, ni imágenes («Error loading configuration: …config.toml:1:3276:
- * key with no value»). Recorte no escribe ese archivo, pero si otro programa o una edición a
- * mano lo rompe, Recorte lo aparta (renombrado, sin borrar nada) y sigue, y avisa.
+ * key with no value»). Obsicut no escribe ese archivo, pero si otro programa o una edición a
+ * mano lo rompe, Obsicut lo aparta (renombrado, sin borrar nada) y sigue, y avisa.
  *
  * Quién juzga si está dañado es el propio Codex (`codex login status` carga la configuración
- * igual que el resto de órdenes), no un lector de TOML de Recorte que podría no coincidir con
+ * igual que el resto de órdenes), no un lector de TOML de Obsicut que podría no coincidir con
  * el suyo y apartar una configuración buena. Se vuelve a mirar solo si el archivo cambió.
  */
 

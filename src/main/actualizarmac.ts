@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 /**
- * La actualización de Recorte en Mac, sin la firma de Apple (que haría falta para el actualizador de siempre): se baja
+ * La actualización de Obsicut en Mac, sin la firma de Apple (que haría falta para el actualizador de siempre): se baja
  * el .dmg nuevo y se comprueba su huella; al reiniciar, se saca la app del .dmg, se comprueba su firma y, cuando
- * Recorte termina de cerrarse, un guion cambia la app vieja por la nueva y la vuelve a abrir. Si algo no se puede, quien
+ * Obsicut termina de cerrarse, un guion cambia la app vieja por la nueva y la vuelve a abrir. Si algo no se puede, quien
  * llama vuelve al aviso de bajarla a mano.
  *
  * No importa nada de Electron: la prueba de la Mac (scripts/prueba-actualizar-mac.mjs) lo corre tal cual.
@@ -47,7 +47,7 @@ export function huellaEnYml(yml: string, archivo: string): string | null {
 
 /** Baja `url` a `destino` comprobando su sha512 (base64). Si no coincide, lo borra y falla. */
 export async function bajarConHuella(url: string, destino: string, sha512: string, alPct: (pct: number) => void = () => {}): Promise<void> {
-  const r = await fetch(url, { headers: { 'User-Agent': 'Recorte' } })
+  const r = await fetch(url, { headers: { 'User-Agent': 'Obsicut' } })
   if (!r.ok || !r.body) throw new Error(`La descarga falló (${r.status}).`)
   const total = Number(r.headers.get('content-length')) || 0
   const hash = createHash('sha512')
@@ -73,7 +73,7 @@ export async function bajarConHuella(url: string, destino: string, sha512: strin
 }
 
 /**
- * Saca Recorte.app del .dmg a una carpeta junto a la app instalada (el mismo disco: el cambio es de golpe), le quita la
+ * Saca la .app del .dmg a una carpeta junto a la app instalada (el mismo disco: el cambio es de golpe), le quita la
  * cuarentena y comprueba su firma. Devuelve dónde quedó.
  */
 export async function prepararDesdeDmg(dmg: string, paquete: string): Promise<string> {
@@ -82,8 +82,10 @@ export async function prepararDesdeDmg(dmg: string, paquete: string): Promise<st
   const a = await correr('/usr/bin/hdiutil', ['attach', '-nobrowse', '-readonly', '-noautoopen', '-mountpoint', montaje, dmg])
   if (a.codigo !== 0) throw new Error(`No pude abrir la versión nueva: ${a.salida.slice(-200)}`)
   try {
-    const app = join(montaje, 'Recorte.app')
-    if (!existsSync(app)) throw new Error('La versión nueva no trae Recorte.app.')
+    // Desde la 0.9.0 se llama Obsicut.app (antes Recorte.app): vale la que venga.
+    const nombreApp = ['Obsicut.app', 'Recorte.app'].find((n) => existsSync(join(montaje, n)))
+    if (!nombreApp) throw new Error('La versión nueva no trae su .app.')
+    const app = join(montaje, nombreApp)
     rmSync(nueva, { recursive: true, force: true })
     const c = await correr('/usr/bin/ditto', [app, nueva])
     if (c.codigo !== 0) throw new Error(`No pude copiar la versión nueva: ${c.salida.slice(-200)}`)
@@ -101,7 +103,7 @@ export async function prepararDesdeDmg(dmg: string, paquete: string): Promise<st
 }
 
 /**
- * Deja corriendo un guion que espera a que termine el proceso `pid` (este Recorte), cambia la app vieja por la nueva
+ * Deja corriendo un guion que espera a que termine el proceso `pid` (este Obsicut), cambia la app vieja por la nueva
  * (si algo falla, deja la vieja como estaba) y la abre.
  */
 export function reemplazarAlSalir(paquete: string, nueva: string, pid: number, abrir = true): string {

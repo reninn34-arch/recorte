@@ -41,7 +41,7 @@ interface AjustesEnDisco {
 }
 
 export interface Preferencias {
-  /** Notificación del sistema cuando termina un trabajo largo y Recorte no está a la vista. */
+  /** Notificación del sistema cuando termina un trabajo largo y Obsicut no está a la vista. */
   avisoNotificacion: boolean
   avisoSonido: boolean
   /** La última versión cuyas novedades vio (para mostrarlas una sola vez). */

@@ -15,7 +15,7 @@ import { rutaScriptPython } from './transcribir'
 /**
  * Las piezas animadas (títulos, rótulos, cierres con logo, llamados a la acción…): diseño en movimiento hecho con
  * HyperFrames (HTML + GSAP, cuadro a cuadro) que entra al editor como una capa con transparencia. Cada pieza es un
- * fragmento en `python/piezas/<id>/pieza.html` con su ficha `pieza.json` (qué se puede cambiar). Recorte la arma al
+ * fragmento en `python/piezas/<id>/pieza.html` con su ficha `pieza.json` (qué se puede cambiar). Obsicut la arma al
  * tamaño del video y con la duración pedida, le pasa los datos (texto, colores, logo) y la renderiza en WebM con
  * transparencia. Lo renderizado se guarda por sus datos: la misma pieza con lo mismo no se vuelve a hacer.
  */

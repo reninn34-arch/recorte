@@ -14,7 +14,7 @@ export function PanelLimpieza({ timeline, historial, transcript, onAviso }: { ti
     return (
       <>
         <span className="ed-seccion">Limpieza automática</span>
-        <p className="tl-dim">Transcribe el video y Recorte le quita los silencios, las muletillas y las palabras repetidas con un clic.</p>
+        <p className="tl-dim">Transcribe el video y Obsicut le quita los silencios, las muletillas y las palabras repetidas con un clic.</p>
       </>
     )
   }

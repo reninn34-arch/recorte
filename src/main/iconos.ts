@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 
 /**
- * El dibujo de un ícono de Lucide (los que Recorte ya trae con lucide-react) como SVG, para ponerlo delante de una
+ * El dibujo de un ícono de Lucide (los que Obsicut ya trae con lucide-react) como SVG, para ponerlo delante de una
  * palabra en los subtítulos «Explicativo» (`{ShieldCheck}palabra`). El nombre va como en Lucide: `ShieldCheck`,
  * `LockOpen` o `shield-check`. Devuelve null si no existe.
  */

@@ -1,6 +1,6 @@
 /**
  * Google Flow: imágenes (Nano Banana) y videos (Veo) con las cuentas de Google del usuario.
- * Flow no tiene API; Recorte maneja su página como lo haría la persona (ver `src/main/flow.ts`).
+ * Flow no tiene API; Obsicut maneja su página como lo haría la persona (ver `src/main/flow.ts`).
  * Aquí, lo que comparten el proceso principal y la interfaz: modelos, formatos, cómo se leen
  * el costo y el saldo, y el estado que enseña Ajustes.
  */
@@ -136,7 +136,7 @@ export interface CuentaFlowEstado {
 export interface EstadoFlow {
   cuentas: CuentaFlowEstado[]
   uso: { hoy: UsoFlow; mes: UsoFlow }
-  /** «Ayudar a mejorar Flow»; undefined = nunca se tocó (Recorte no cambia lo que tenga la cuenta). */
+  /** «Ayudar a mejorar Flow»; undefined = nunca se tocó (Obsicut no cambia lo que tenga la cuenta). */
   aportar?: boolean
   /** El usuario confirmó que tiene los derechos de las imágenes que manda. */
   derechos: boolean

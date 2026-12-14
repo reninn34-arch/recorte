@@ -3,8 +3,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 /**
  * Un servidor MCP mínimo (transporte «Streamable HTTP», respuestas en JSON) para que un agente
- * de fuera (Claude Code, Claude en el escritorio, Codex…) maneje Recorte. Solo escucha en
- * 127.0.0.1 y pide la contraseña que Recorte genera (cabecera `Authorization: Bearer …`).
+ * de fuera (Claude Code, Claude en el escritorio, Codex…) maneje Obsicut. Solo escucha en
+ * 127.0.0.1 y pide la contraseña que Obsicut genera (cabecera `Authorization: Bearer …`).
  * Sin dependencias: JSON-RPC 2.0 a mano, con lo que el protocolo pide para herramientas.
  */
 
@@ -108,7 +108,7 @@ export class ServidorMcp {
     if (origen && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origen)) return responder(res, 403, { error: 'Origen no permitido' })
     const ruta = (req.url ?? '/').split('?')[0]
     if (ruta !== '/mcp') return responder(res, 404, { error: 'Usa /mcp' })
-    if (!this.autorizado(req)) return responder(res, 401, { error: 'Falta la contraseña de Recorte (Authorization: Bearer …)' })
+    if (!this.autorizado(req)) return responder(res, 401, { error: 'Falta la contraseña de Obsicut (Authorization: Bearer …)' })
     if (req.method === 'DELETE') {
       const sid = req.headers['mcp-session-id']
       if (typeof sid === 'string') this.sesiones.delete(sid)

@@ -86,7 +86,7 @@ async function copiarAudio(id: string, origen: string): Promise<{ archivo: strin
 
 /** Copia un efecto de sonido incluido a `media/` del proyecto. Sin audio, devuelve null. */
 export async function copiarSonidoIncluido(id: string, sonido: string): Promise<{ archivo: string; duracion: number; nombre: string } | null> {
-  // Uno de los que trae Recorte o uno de los que se crearon con IA (la biblioteca propia).
+  // Uno de los que trae Obsicut o uno de los que se crearon con IA (la biblioteca propia).
   const s = rutaSonidoPorId(sonido)
   if (!s) return null
   try {

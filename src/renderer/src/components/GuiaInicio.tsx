@@ -5,7 +5,7 @@ import { Icon } from '../Icons'
 
 /**
  * La guía de primer uso: lo que hace falta para crear un video, con lo que ya está listo marcado y un botón al sitio donde
- * se arregla lo que falta. Sale una sola vez (al abrir Recorte por primera vez) y se puede volver a ver desde Ajustes.
+ * se arregla lo que falta. Sale una sola vez (al abrir Obsicut por primera vez) y se puede volver a ver desde Ajustes.
  */
 export function GuiaInicio({
   agentes,
@@ -53,7 +53,7 @@ export function GuiaInicio({
   return (
     <div className="novedades-fondo" role="dialog" aria-modal="true" aria-labelledby="guia-titulo" onMouseDown={(e) => e.target === e.currentTarget && onCerrar()}>
       <div className="novedades" onKeyDown={(e) => e.key === 'Escape' && onCerrar()}>
-        <h2 id="guia-titulo">Bienvenido a Recorte</h2>
+        <h2 id="guia-titulo">Bienvenido a Obsicut</h2>
         <p>Cuatro pasos y estás creando. Lo que ya está listo sale marcado.</p>
         <ol className="guia-pasos" style={{ listStyle: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
           {pasos.map((p, i) => (

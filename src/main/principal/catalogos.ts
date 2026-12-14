@@ -62,7 +62,7 @@ export function registrarCatalogos(): void {
     return vistaEstilos()
   })
 
-  // El criterio que Recorte aprende del usuario (ver shared/gustos.ts).
+  // El criterio que Obsicut aprende del usuario (ver shared/gustos.ts).
   ipcMain.handle('gustos:ver', () => cargarGustos())
   ipcMain.handle('estilos-texto:ver', () => leerEstilosTexto())
   ipcMain.handle('estilos-texto:guardar', (_evento, nombre: unknown, pinta: unknown, movimiento: unknown) => guardarEstiloTexto(typeof nombre === 'string' ? nombre : 'Mi estilo', pinta, movimiento))

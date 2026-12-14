@@ -4,7 +4,7 @@
  * «Mis estilos» la guarda junto al estilo (`estilo.json`) para que el agente la lea.
  */
 
-/** Los tipos de recurso que una referencia puede usar y Recorte sabe valorar. */
+/** Los tipos de recurso que una referencia puede usar y Obsicut sabe valorar. */
 export type TipoRecurso =
   | 'material'
   | 'motion'

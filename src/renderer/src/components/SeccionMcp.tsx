@@ -4,7 +4,7 @@ import { Icon } from '../Icons'
 import { LogoAgente } from './Logos'
 
 /**
- * Ajustes › Recorte desde tu agente: el servidor MCP para que Claude Code (u otro agente) vea y
+ * Ajustes › Obsicut desde tu agente: el servidor MCP para que Claude Code (u otro agente) vea y
  * edite tus proyectos. Un botón lo registra en Claude Code; para los demás, su configuración.
  */
 export function SeccionMcp({ onAviso }: { onAviso: (texto: string) => void }) {
@@ -29,7 +29,7 @@ export function SeccionMcp({ onAviso }: { onAviso: (texto: string) => void }) {
       const r = await window.recorte.mcpConectarClaude()
       if (r.ok) {
         setConectado(true)
-        onAviso('Listo: Claude Code ya puede manejar Recorte. Ábrelo y pídele, por ejemplo, «abre mi proyecto en Recorte y pon el logo arriba a la derecha».')
+        onAviso('Listo: Claude Code ya puede manejar Obsicut. Ábrelo y pídele, por ejemplo, «abre mi proyecto en Obsicut y pon el logo arriba a la derecha».')
       } else onAviso(r.error ?? 'No pude conectarlo.')
     } finally {
       setConectando(false)
@@ -48,14 +48,14 @@ export function SeccionMcp({ onAviso }: { onAviso: (texto: string) => void }) {
   return (
     <section className="op-seccion">
       <div className="op-titulo">
-        <h3>Recorte desde tu agente</h3>
+        <h3>Obsicut desde tu agente</h3>
       </div>
       <div className="op-tarjeta">
         <div className="op-fila">
           <LogoAgente id="claude" size={36} />
           <div className="op-fila-texto">
             <strong>Claude Code</strong>
-            <span>Que Claude vea y edite tus proyectos de Recorte: rótulos, logos encima, sonidos, cortes, exportar.</span>
+            <span>Que Claude vea y edite tus proyectos de Obsicut: rótulos, logos encima, sonidos, cortes, exportar.</span>
           </div>
           <div className="op-fila-lado">
             {conectado ? (
@@ -71,7 +71,7 @@ export function SeccionMcp({ onAviso }: { onAviso: (texto: string) => void }) {
           <span className="op-icono"><Icon name="settings" size={15} /></span>
           <div className="op-fila-texto">
             <strong>
-              <span className={`agente-punto ${estado?.activo ? 'ok' : 'medio'}`} /> {estado?.activo ? 'Activo mientras Recorte está abierto' : (estado?.error ?? 'Arrancando…')}
+              <span className={`agente-punto ${estado?.activo ? 'ok' : 'medio'}`} /> {estado?.activo ? 'Activo mientras Obsicut está abierto' : (estado?.error ?? 'Arrancando…')}
             </strong>
             <span>
               Solo en tu equipo ({estado?.url ?? '…'}), con una contraseña que se generó sola. Otro agente (Codex, Claude en el

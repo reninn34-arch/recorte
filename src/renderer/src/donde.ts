@@ -3,7 +3,7 @@ import type { Elegido } from './components/TimelineEditor'
 
 /**
  * Dónde está el usuario en el editor, en palabras para el agente: el segundo del cabezal y lo que tiene elegido. El
- * editor se lo cuenta a Recorte en todo momento; el chat y el MCP (`ver_proyecto`) se lo dan al agente, así entiende
+ * editor se lo cuenta a Obsicut en todo momento; el chat y el MCP (`ver_proyecto`) se lo dan al agente, así entiende
  * «cambia esto» o «corta aquí» sin que el usuario tenga que decírselo.
  */
 export function describirDonde(timeline: Timeline, tiempo: number, elegido: Elegido, nombreDe?: (fuente: string) => string): string {

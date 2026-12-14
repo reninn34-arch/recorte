@@ -114,7 +114,7 @@ export const generarFraseVoz = async (texto: string, voz: string, salida: string
   }
 }
 /**
- * Mientras el agente trabaja (en la charla del plan o haciendo el video), Recorte atiende sus
+ * Mientras el agente trabaja (en la charla del plan o haciendo el video), Obsicut atiende sus
  * pedidos de voz (con la voz elegida en la caja) y de imágenes y clips (Flow o ChatGPT).
  * Devuelve con qué dejar de atenderlos.
  */
@@ -253,7 +253,7 @@ export async function charlaConAgente(c: Creacion, senal: AbortSignal): Promise<
       dejarDeAtender()
     }
 }
-/** El agente hace (o cambia) el video, Recorte lo revisa y lo deja publicado en la creación. */
+/** El agente hace (o cambia) el video, Obsicut lo revisa y lo deja publicado en la creación. */
 export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: string, seguir = false): Promise<void> {
     const faseAntes = c.fase
     traerPlantilla(c)
@@ -279,7 +279,7 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
         : base
     // Modo equipo (Beta): solo si el usuario lo encendió en Opciones.
     const config = (await ajustes.preferencias()).modoEquipo ? { ...config0, equipo: { modeloFijo: Boolean(c.tareas?.video) } } : config0
-    // Mientras trabaja, Recorte atiende sus pedidos de voz, imágenes y clips.
+    // Mientras trabaja, Obsicut atiende sus pedidos de voz, imágenes y clips.
     const dejarDeAtender = atenderPedidos(c, senal)
     let desdeHacer = Date.now()
     // Lo que se pidió en una ronda cortada por el límite sigue pendiente hasta entregarlo.
@@ -313,18 +313,18 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
       }
       // El último paso («revisar y entregar») es este, lo anuncie el agente o no.
       if (c.agente.pasos?.length) c.agente.paso = c.agente.pasos.length
-      avisarAgente(c, 'Recorte revisa la entrega', 0.95)
+      avisarAgente(c, 'Obsicut revisa la entrega', 0.95)
       // Solo vale lo que el agente escribió en esta ronda (nunca el video anterior).
       let revisado = await revisarYPublicar(c, carpeta, c.version + 1, desde, (l) => avisarAgente(c, l, 0.96))
       if (revisado.problemas.length) {
         const recordar = cambio ? ` Recuerda lo que pidió el usuario, que tiene que verse en la entrega (no rearmes la versión anterior): ${cambio}` : ''
-        // Recorte encontró algo mal: el agente lo corrige una vez.
-        avisarAgente(c, `Recorte revisó y encontró: ${revisado.problemas.join(' ')}`, 0.85)
+        // Obsicut encontró algo mal: el agente lo corrige una vez.
+        avisarAgente(c, `Obsicut revisó y encontró: ${revisado.problemas.join(' ')}`, 0.85)
         // Sin archivo, casi siempre es un render que quedó en segundo plano y se cortó al cerrar el turno.
         const sinArchivo = !archivoEntregado(carpeta, desde)
           ? ' Si dejaste un render en segundo plano, se cortó al terminar tu turno: vuelve a lanzarlo EN PRIMER PLANO y espera a que acabe antes de escribir resultado.json.'
           : ''
-        const turno = await pasoHacer(c, carpeta, config, `La revisión de Recorte encontró problemas en tu entrega: ${revisado.problemas.join(' ')}${sinArchivo}${recordar} Corrígelo y vuelve a entregar.`, (l) => avisarAgente(c, l, 0.9), senal, true)
+        const turno = await pasoHacer(c, carpeta, config, `La revisión de Obsicut encontró problemas en tu entrega: ${revisado.problemas.join(' ')}${sinArchivo}${recordar} Corrígelo y vuelve a entregar.`, (l) => avisarAgente(c, l, 0.9), senal, true)
         if (turno.respuesta) dicho = turno.respuesta
         if (turno.sesion) c.agente.sesion = turno.sesion
         revisado = await revisarYPublicar(c, carpeta, c.version + 1, desde, (l) => avisarAgente(c, l, 0.96))
@@ -377,7 +377,7 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
         propuestas: []
       })
       // Si parte de la narración no se pudo generar (casi siempre, la cuota diaria de voz), el video se entrega igual,
-      // pero Recorte lo dice claro: cuánto faltó, por qué y qué hacer (el agente no siempre lo cuenta en su resumen).
+      // pero Obsicut lo dice claro: cuánto faltó, por qué y qué hacer (el agente no siempre lo cuenta en su resumen).
       const faltante = vozQueFalto(join(carpeta, 'trabajo'), desde)
       if (faltante) c.mensajes.push(mensaje('agente', avisoVozFaltante(faltante), true))
     } catch (e) {

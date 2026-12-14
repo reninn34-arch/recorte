@@ -43,8 +43,13 @@ protocol.registerSchemesAsPrivileged([
   }
 ])
 
+// El nombre de la app es Obsicut (antes Recorte), pero la carpeta de datos (proyectos, ajustes, sesiones) sigue siendo la
+// de siempre: así quien actualiza no pierde nada. No cambiar este nombre.
+app.setName('Obsicut')
+app.setPath('userData', join(app.getPath('appData'), 'recorte'))
+
 app.whenReady().then(() => {
-  // Lo que Recorte bajó (FFmpeg, Python, Node.js) va primero en el PATH de todo lo que lanza.
+  // Lo que Obsicut bajó (FFmpeg, Python, Node.js) va primero en el PATH de todo lo que lanza.
   activarHerramientas()
   prepararAgentes()
   prepararActualizaciones()

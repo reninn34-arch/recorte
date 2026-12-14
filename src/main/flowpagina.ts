@@ -5,8 +5,8 @@ import type { Browser, Locator, Page } from 'playwright-core'
 import { costoDe, creditosDe, ICONO_FORMATO, imagenesDelMenu, MIN_EDITAR_VIDEO_S, modeloImagenBase, MODELOS_VIDEO, PALABRA_CREDITOS, type PedidoFlow } from '../shared/flow'
 
 /**
- * Lo que Recorte hace en la página de Google Flow, como lo haría la persona: entrar al
- * proyecto de Recorte (o crearlo), elegir tipo, formato, cantidad y modelo, leer el costo,
+ * Lo que Obsicut hace en la página de Google Flow, como lo haría la persona: entrar al
+ * proyecto de Obsicut (o crearlo), elegir tipo, formato, cantidad y modelo, leer el costo,
  * escribir la petición, esperar a que salga y bajarlo.
  *
  * Los botones se reconocen por el nombre de su icono (`mat-icon`), que no cambia con el
@@ -111,7 +111,7 @@ export async function ponerAyudarAMejorar(page: Page, quiere: boolean) {
   if (despues.puesto !== quiere) throw new Error('No pude cambiar «Ayudar a mejorar Flow». No se generó nada.')
 }
 
-/** Entra al proyecto de Recorte en Flow o crea uno. Devuelve su dirección. */
+/** Entra al proyecto de Obsicut en Flow o crea uno. Devuelve su dirección. */
 async function proyecto(page: Page, url: string | undefined): Promise<string> {
   if (url) {
     await ir(page, url)
@@ -164,7 +164,7 @@ async function elegir(page: Page, p: PedidoFlow): Promise<number> {
   const modelo = p.modelo ?? (p.tipo === 'video' ? MODELOS_VIDEO[0] : modeloImagenBase())
   await desplegableModelo(page).click({ timeout: 10_000 })
   if (p.tipo === 'imagen') {
-    // Flow enseña aquí sus modelos: se aprovecha para enterarse de los nuevos (Recorte los ofrece solo).
+    // Flow enseña aquí sus modelos: se aprovecha para enterarse de los nuevos (Obsicut los ofrece solo).
     const vistos = imagenesDelMenu(await page.getByRole('menuitem').allInnerTexts().catch(() => []))
     if (vistos.length) modelosVistos.alVer(vistos)
   }
@@ -191,7 +191,7 @@ export async function leerModelosImagen(page: Page): Promise<string[]> {
   }
 }
 
-/** Entra al proyecto de Recorte de una cuenta y lee ahí los modelos de imagen. [] si no hay proyecto o no pudo. */
+/** Entra al proyecto de Obsicut de una cuenta y lee ahí los modelos de imagen. [] si no hay proyecto o no pudo. */
 export async function leerModelosDeProyecto(page: Page, url: string | undefined): Promise<string[]> {
   if (!url) return []
   try {
@@ -332,7 +332,7 @@ async function sinPuntos(page: Page): Promise<boolean> {
 const plano = (t: string) => t.replace(/\s+/g, ' ').trim().toLowerCase()
 
 /**
- * Una pestaña de Flow en el proyecto de Recorte, donde se mandan los pedidos de una cuenta uno
+ * Una pestaña de Flow en el proyecto de Obsicut, donde se mandan los pedidos de una cuenta uno
  * tras otro sin esperar a que acaben: Flow los genera a la vez (se probó con 8 imágenes).
  *
  * Cómo se sabe cuál tarjeta es de cada pedido: las nuevas salen siempre arriba y, mientras
@@ -342,7 +342,7 @@ const plano = (t: string) => t.replace(/\s+/g, ' ').trim().toLowerCase()
  * `puestas ahora − puestas suyas`.
  */
 export class PestanaFlow {
-  /** Tarjetas que Recorte ha puesto arriba en esta pestaña (pedidos y referencias subidas). */
+  /** Tarjetas que Obsicut ha puesto arriba en esta pestaña (pedidos y referencias subidas). */
   puestas = 0
   /** Los pedidos que siguen generando en la pestaña. */
   enMarcha = 0
@@ -539,7 +539,7 @@ async function bajar(page: Page, b: Browser, tarjeta: Locator, carpeta: string, 
   }
 }
 
-/** Abre la pestaña de Flow de la cuenta en el proyecto de Recorte (o crea uno). */
+/** Abre la pestaña de Flow de la cuenta en el proyecto de Obsicut (o crea uno). */
 export async function abrirPestanaFlow(b: Browser, url: string | undefined): Promise<PestanaFlow> {
   const p = new PestanaFlow(await abrirPagina(b))
   p.proyecto = await proyecto(p.page, url)

@@ -1,41 +1,37 @@
-"""Genera build/icon.png (512x512) con la marca de Recorte: tijeras tinta sobre lima."""
-from PIL import Image, ImageDraw
+"""Genera el ícono de Obsicut a partir del dibujo de la marca (build/obsicut-glifo.png).
 
-S = 4  # supersampling
-SIZE = 512 * S
-LIME = (201, 242, 106, 255)   # --accent
-INK = (16, 20, 10, 255)       # --ink
+Salida: build/icon.png (1024), build/icon.ico (16 a 256) y build/icon.icns (Mac).
+Uso (desde la raíz del repo): python scripts/icono.py
+La marca: rombo negro con onda sobre cuadrado redondeado lima (#C9FA14).
+"""
+from PIL import Image
 
-img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-d = ImageDraw.Draw(img)
+LIME = (201, 250, 20, 255)
+INK = (13, 13, 15, 255)
+SS = 2  # supersampling
+T = 1024 * SS
 
-# Fondo: cuadrado redondeado lima
-margen = int(SIZE * 0.04)
-radio = int(SIZE * 0.24)
-d.rounded_rectangle([margen, margen, SIZE - margen, SIZE - margen], radius=radio, fill=LIME)
+glifo = Image.open("build/obsicut-glifo.png").convert("L")  # blanco = dibujo
+gw = T * 0.70
+glifo = glifo.resize((int(gw), int(gw * glifo.height / glifo.width)), Image.LANCZOS)
 
-# Glifo: viewBox 24x24 escalado al 58% del lienzo, centrado
-escala = (SIZE * 0.58) / 24
-ox = (SIZE - 24 * escala) / 2
-oy = (SIZE - 24 * escala) / 2
+margen = int(T * 0.04)
+radio = int(T * 0.225)
+fondo = Image.new("RGBA", (T, T), (0, 0, 0, 0))
+cuadro = Image.new("RGBA", (T - 2 * margen, T - 2 * margen), LIME)
+from PIL import ImageDraw  # noqa: E402
 
+mascara = Image.new("L", cuadro.size, 0)
+ImageDraw.Draw(mascara).rounded_rectangle([0, 0, cuadro.width - 1, cuadro.height - 1], radius=radio, fill=255)
+fondo.paste(cuadro, (margen, margen), mascara)
 
-def p(x, y):
-    return (ox + x * escala, oy + y * escala)
+tinta = Image.new("RGBA", glifo.size, INK)
+x = (T - glifo.width) // 2
+y = int(T * 0.47 - glifo.height / 2)
+fondo.paste(tinta, (x, y), glifo)
 
-
-ancho = int(2.0 * escala)
-
-# Cuchillas: M8.2 7.6 L20 18  /  M8.2 16.4 L20 6
-d.line([p(8.2, 7.6), p(20, 18)], fill=INK, width=ancho)
-d.line([p(8.2, 16.4), p(20, 6)], fill=INK, width=ancho)
-
-# Anillas: círculos (6,6) y (6,18), r 2.5
-r = 2.5 * escala
-for cx, cy in ((6, 6), (6, 18)):
-    x, y = p(cx, cy)
-    d.ellipse([x - r, y - r, x + r, y + r], outline=INK, width=ancho)
-
-img = img.resize((512, 512), Image.LANCZOS)
-img.save("build/icon.png")
-print("build/icon.png", img.size)
+icono = fondo.resize((1024, 1024), Image.LANCZOS)
+icono.save("build/icon.png")
+icono.save("build/icon.ico", sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
+icono.save("build/icon.icns")
+print("listo: build/icon.png, build/icon.ico, build/icon.icns")

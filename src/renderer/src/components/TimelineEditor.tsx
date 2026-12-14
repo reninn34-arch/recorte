@@ -3894,7 +3894,7 @@ export function TimelineEditor({
                           <button
                             className="btn small ghost"
                             disabled={siguiendo !== null}
-                            title="Pon el cabezal donde la zona tapa bien lo que quieres (una cara) y Recorte la hace seguirlo por todo el clip."
+                            title="Pon el cabezal donde la zona tapa bien lo que quieres (una cara) y Obsicut la hace seguirlo por todo el clip."
                             onClick={async () => {
                               const c = clipElegido.clip
                               const base = zonaEnCabezal(z)

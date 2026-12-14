@@ -23,7 +23,7 @@ import { estadoFlow, pedirFlow } from "../flow";
 import type { HerramientaMcp } from "../mcp";
 
 /**
- * Los efectos y el movimiento de cámara en la ventana de Recorte. El trabajo es el de las herramientas del agente
+ * Los efectos y el movimiento de cámara en la ventana de Obsicut. El trabajo es el de las herramientas del agente
  * (animar_con_camara, editar_video_con_flow); aquí solo se validan los datos de la interfaz y se llaman «por dentro»,
  * sin el código de confirmación: el usuario ya vio el costo y apretó el botón.
  */

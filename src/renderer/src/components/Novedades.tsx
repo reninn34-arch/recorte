@@ -31,7 +31,7 @@ const COLLAGE: { clase: string; src: string }[] = [
 ]
 
 /**
- * La ventana de «Novedades»: se abre sola una vez cuando Recorte cambió de versión
+ * La ventana de «Novedades»: se abre sola una vez cuando Obsicut cambió de versión
  * (con lo nuevo de cada versión que no había visto) y a pedido desde Ajustes → Versión.
  * Una versión con portada se presenta en grande: los videos de los estilos en un mosaico, sus novedades en tarjetas
  * y un botón para ir a probarlo.
@@ -177,7 +177,7 @@ export function Novedades({ forzar, onCerrar, onEstilos, onAgentes }: { forzar?:
             <Icon name="gift" size={20} />
           </span>
           <div>
-            <h2 id="novedades-titulo">Novedades de Recorte {principal.version}</h2>
+            <h2 id="novedades-titulo">Novedades de Obsicut {principal.version}</h2>
             <p>{principal.resumen}</p>
           </div>
         </div>

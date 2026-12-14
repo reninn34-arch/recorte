@@ -91,7 +91,7 @@ function dentro(trabajo: string, relativa: unknown): string | null {
   return existsSync(ruta) ? ruta : null
 }
 
-/** Lo que dice cada audio de voz, según las respuestas que Recorte dejó en `voz/`. */
+/** Lo que dice cada audio de voz, según las respuestas que Obsicut dejó en `voz/`. */
 function textosDeVoz(trabajo: string): Map<string, { texto: string; voz?: string }> {
   const mapa = new Map<string, { texto: string; voz?: string }>()
   const dir = join(trabajo, 'voz')
@@ -729,7 +729,7 @@ export async function proyectoDesdeReceta(
   // Los efectos de sonido: los incluidos (kit/sonidos) o los del agente, copiados al proyecto.
   const sonidos: SonidoTL[] = []
   for (const [i, x] of sonidosReceta.entries()) {
-    // Los incluidos están en Recorte (las creaciones viejas los tenían copiados en kit/sonidos).
+    // Los incluidos están en Obsicut (las creaciones viejas los tenían copiados en kit/sonidos).
     const id = typeof x.sonido === 'string' && /^[\w-]{1,41}$/.test(x.sonido) ? x.sonido : null
     const enRecorte = id ? rutaScriptPython(join('sonidos', `${id}.wav`)) : ''
     // Primero lo de siempre (incluido o copiado en la receta); el paquete solo si no hay nada propio con ese id.

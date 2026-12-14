@@ -9,7 +9,7 @@ import { guardar } from './disco'
 import { nuevaContrasena, ServidorMcp } from './mcp'
 import { herramientasRecorte, INSTRUCCIONES_MCP, type ContextoMcp } from './mcprecorte'
 
-/** Si Claude Code ya tiene a Recorte registrado (para todos sus proyectos) con esta dirección y contraseña. */
+/** Si Claude Code ya tiene a Obsicut registrado (para todos sus proyectos) con esta dirección y contraseña. */
 function claudeConectado(url: string, contrasena: string): boolean {
   try {
     const cfg = JSON.parse(readFileSync(join(homedir(), '.claude.json'), 'utf8')) as { mcpServers?: Record<string, { url?: string; headers?: Record<string, string> }> }
@@ -30,7 +30,7 @@ interface ConfigMcp {
 }
 
 /**
- * El servidor MCP de Recorte mientras la app está abierta: su contraseña vive en
+ * El servidor MCP de Obsicut mientras la app está abierta: su contraseña vive en
  * `userData/mcp.json` (se genera sola) y el botón de Ajustes lo registra en Claude Code.
  */
 export function iniciarMcpRecorte(ctx: ContextoMcp) {

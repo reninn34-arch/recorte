@@ -88,7 +88,7 @@ export interface CapaTL {
   pieza?: { id: string; valores: Record<string, string | number | boolean> }
   /**
    * Un gráfico editable (una tarjeta, un rótulo con su caja, un botón): su diseño. `fuente` es su dibujo (un PNG que
-   * hace Recorte con Chromium); al cambiar el diseño se vuelve a dibujar. Ver src/shared/grafico.ts.
+   * hace Obsicut con Chromium); al cambiar el diseño se vuelve a dibujar. Ver src/shared/grafico.ts.
    */
   grafico?: Grafico
   /**

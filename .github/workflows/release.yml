@@ -39,7 +39,7 @@ jobs:
           node scripts/notas-version.mjs "$GITHUB_REF_NAME" > notas.md
           gh release create "$GITHUB_REF_NAME" \
             release/*-Setup.exe release/*-Setup.exe.blockmap release/latest.yml \
-            --title "Recorte ${GITHUB_REF_NAME#v}" \
+            --title "Obsicut ${GITHUB_REF_NAME#v}" \
             --notes-file notas.md
 
   # Los .dmg de Mac, con sus pruebas, sobre el mismo release (ver mac.yml).

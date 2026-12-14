@@ -16,7 +16,7 @@ export function coloresDelProyecto(tl: Timeline, cuantos = 7): string[] {
   return vistos
 }
 
-/** Un botón con la muestra de un color que abre el selector de color de Recorte (gotero, del proyecto, paleta). */
+/** Un botón con la muestra de un color que abre el selector de color de Obsicut (gotero, del proyecto, paleta). */
 export function ColorBoton({ valor, onCambio, titulo, colores }: { valor: string; onCambio: (c: string) => void; titulo: string; colores: string[] }) {
   return (
     <Desplegable titulo={titulo} ancho={252} className="ct-color" boton={<span className="ct-muestra" style={{ background: valor }} />}>
@@ -25,7 +25,7 @@ export function ColorBoton({ valor, onCambio, titulo, colores }: { valor: string
   )
 }
 
-/** Un botón con el nombre de la letra (escrito con ella) que abre la lista de letras de Recorte. */
+/** Un botón con el nombre de la letra (escrito con ella) que abre la lista de letras de Obsicut. */
 export function LetraBoton({
   valor,
   onCambio,

@@ -35,7 +35,7 @@ import {
 import { correoVozGoogle } from './vozgoogle'
 
 /**
- * Google Flow en Recorte: imágenes (Nano Banana, no gastan créditos) y videos (Veo, sí) con
+ * Google Flow en Obsicut: imágenes (Nano Banana, no gastan créditos) y videos (Veo, sí) con
  * las cuentas de Google del usuario, como los haría él a mano.
  *
  * - Cuentas: la de la voz (Ajustes → Voz) y las que se agregan aquí, cada una con su perfil de
@@ -135,7 +135,7 @@ const contar = (correo: string, tipo: PedidoFlow['tipo'], n: number) => {
 /** La pestaña de Flow de cada cuenta, en el Edge que tiene abierto ahora. */
 const pestanas = new Map<string, { b: Browser; p: Promise<PestanaFlow> }>()
 const ultimoUso = new Map<string, number>()
-/** Lo que ya se puso de «Ayudar a mejorar Flow» en cada cuenta desde que arrancó Recorte. */
+/** Lo que ya se puso de «Ayudar a mejorar Flow» en cada cuenta desde que arrancó Obsicut. */
 const aportarPuesto = new Map<string, boolean>()
 const fila: Trabajo[] = []
 let agregando = false
@@ -330,7 +330,7 @@ export function ajustesFlow(cambio: { aportar?: boolean; derechos?: boolean }): 
   return estadoFlow()
 }
 
-/** Guarda los modelos de imagen que Flow enseñó, si cambiaron, y los pone a la vista de todo Recorte. */
+/** Guarda los modelos de imagen que Flow enseñó, si cambiaron, y los pone a la vista de todo Obsicut. */
 function guardarModelos(vistos: string[]): void {
   if (!vistos.length) return
   if (JSON.stringify(vistos) !== JSON.stringify(datos.modelosImagen)) {

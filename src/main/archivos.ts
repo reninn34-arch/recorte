@@ -16,7 +16,7 @@ export const EXT_HEIC = ['.heic', '.heif']
 /** Audios: una narración grabada (también los .ogg/.opus de WhatsApp) sobre la que se arma el video. */
 export const EXT_AUDIO = ['.mp3', '.wav', '.m4a', '.ogg', '.opus', '.aac', '.flac']
 /**
- * Audio o video en un formato que el resto de Recorte no usa (un .mpeg de un grabador o de WhatsApp, un .avi, un .3gp de un
+ * Audio o video en un formato que el resto de Obsicut no usa (un .mpeg de un grabador o de WhatsApp, un .avi, un .3gp de un
  * teléfono viejo…): al subirlo se mira qué trae por dentro y se pasa a uno que sí (.mp3/.m4a el audio, .mp4 el video).
  */
 export const EXT_CONVERTIBLE = ['.mpeg', '.mpg', '.mpga', '.mp2', '.avi', '.wmv', '.wma', '.3gp', '.3g2', '.ts', '.mts', '.m2ts', '.flv', '.amr', '.aiff', '.aif', '.caf', '.weba', '.oga']
@@ -130,7 +130,7 @@ function salidaDe(exe: string, args: string[], timeoutMs: number): Promise<strin
 }
 
 /**
- * Un audio o video en un formato que Recorte no usa, pasado a uno que sí: se mira qué trae (ffprobe). Con imagen en
+ * Un audio o video en un formato que Obsicut no usa, pasado a uno que sí: se mira qué trae (ffprobe). Con imagen en
  * movimiento, un .mp4; solo sonido, un .mp3 si ya es MP3 por dentro (se copia, sin perder calidad) o un .m4a. null si no
  * trae ni lo uno ni lo otro, o no se pudo.
  */
@@ -210,7 +210,7 @@ export async function prepararArchivos(rutas: string[], trabajo: string): Promis
       if (listos.length === antes) descartados.push(`${basename(ruta)} (no traía fotos ni videos)`)
     } else if (!deCarpeta) {
       // Dentro de una carpeta, lo que no es foto o video (documentos, textos…) se salta sin avisar.
-      descartados.push(`${basename(ruta)} (formato que Recorte no usa)`)
+      descartados.push(`${basename(ruta)} (formato que Obsicut no usa)`)
     }
   }
   for (const r of rutas) if (existsSync(r)) await tratar(r)
