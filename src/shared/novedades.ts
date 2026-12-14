@@ -42,6 +42,34 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.8.16',
+    fecha: '2026-12-13',
+    resumen: 'Salir de la cuenta de la voz ya no deja que la sesión regrese sola.',
+    portada: {
+      etiqueta: 'Nuevo en Recorte',
+      titulo: 'Prueba el Modo equipo, y edita tus imágenes con Nano Banana 3',
+      texto: 'El Modo equipo, en Beta, pone a un director, especialistas y un revisor a armar tu video de principio a fin. Y con Nano Banana 3 editas, recortas, separas en capas y sacas planos de cámara de tus imágenes.',
+      estilos: [],
+      piezas: [
+        { icono: 'users', texto: 'Director' },
+        { icono: 'film', texto: 'Escenas' },
+        { icono: 'type', texto: 'Textos' },
+        { icono: 'music', texto: 'Sonido' },
+        { icono: 'sparkles', texto: 'Nano Banana 3' },
+        { icono: 'check', texto: 'Revisor' }
+      ],
+      boton: 'Ir a Ajustes y activarlo',
+      destino: 'agentes'
+    },
+    novedades: [
+      {
+        icono: 'check',
+        titulo: '«Salir» de la voz, ahora sí',
+        texto: 'Al salir, Recorte quita su navegador de la voz entero, así que la sesión ya no vuelve sola: la próxima vez entras de cero.'
+      }
+    ]
+  },
+  {
     version: '0.8.15',
     fecha: '2026-12-13',
     resumen: 'La voz de Google ya no se queda «agotada» de más, y «Salir» cierra de verdad la sesión.',
