@@ -389,6 +389,45 @@ function lanzar(): ChildProcess {
 }
 
 /**
+ * La cuota de la cuenta, leída en silencio con el propio programa (`antigravity usage --output-format json`): no arranca el
+ * servidor ni abre ninguna ventana ni la app de escritorio, y no gasta nada del modelo. null si el programa instalado no tiene
+ * ese comando (el anterior, `agy_acp_server`): ahí se usa el `/usage` del servidor.
+ */
+export function usoAntigravityCli(timeoutMs = 60_000): Promise<string | null> {
+  const info = infoBinario()
+  if (!info || info.legado || info.version === 'mock') return Promise.resolve(null)
+  return new Promise((resolver, rechazar) => {
+    const env: Record<string, string | undefined> = Object.fromEntries(Object.entries(process.env).filter(([k]) => !FUERA.test(k)))
+    Object.assign(env, { GEMINI_HOME: datos(), AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1', AGY_ACP_FORCE_FILE_STORAGE: '1', BROWSER: 'none', NO_BROWSER: '1' })
+    let hijo: ChildProcess
+    try {
+      hijo = spawn(info.exe, ['usage', '--output-format', 'json'], { cwd: tmpdir(), env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    } catch (e) {
+      return rechazar(e)
+    }
+    let salida = ''
+    let errores = ''
+    const reloj = setTimeout(() => {
+      matarArbol(hijo)
+      rechazar(new Error('Antigravity tardó demasiado en decir su uso.'))
+    }, timeoutMs)
+    hijo.stdout?.on('data', (d: Buffer) => (salida += d.toString('utf8')))
+    hijo.stderr?.on('data', (d: Buffer) => (errores += d.toString('utf8')))
+    hijo.on('error', (e) => {
+      clearTimeout(reloj)
+      rechazar(e)
+    })
+    hijo.on('close', (codigo) => {
+      clearTimeout(reloj)
+      // Sin el comando (programa viejo) o sin sesión no hay nada que leer: se distingue para no caer en el servidor.
+      if (/unknown (sub)?command|unrecognized command/i.test(`${salida}${errores}`)) return resolver(null)
+      if (codigo !== 0 && !salida.trim()) return rechazar(new Error(errores.trim().slice(0, 200) || 'Antigravity no dijo su uso.'))
+      resolver(salida)
+    })
+  })
+}
+
+/**
  * Las «manos» de Antigravity en el modo agente: por ACP, el agente le pide al cliente que lea
  * y escriba archivos y que ejecute comandos (terminal/*). Obsicut lo hace SOLO dentro de la
  * carpeta de trabajo de la creación (`raiz`): cualquier ruta fuera se rechaza.

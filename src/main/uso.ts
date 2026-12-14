@@ -21,6 +21,10 @@ interface Datos {
   /** La última lectura del `/usage` de Antigravity (cuota por familia de modelos). */
   /** `firma`: la autorización con la que se leyó (si se autoriza otra cuenta, la lectura ya no vale). */
   antigravity?: { ventanas: VentanaUso[]; leido: number; firma?: string }
+  /** La última lectura de la cuota de Gemini CLI (la de su cuenta de Google); `firma`: con qué cuenta se leyó. */
+  gemini?: { ventanas: VentanaUso[]; leido: number; firma?: string }
+  /** El mayor saldo de créditos visto de cada cuenta de Flow: la barra se mide contra él (Flow no dice el total del plan). */
+  flowMax?: Record<string, number>
   agotados: Record<string, { hasta?: number; leido: number }>
   voz?: { dia: string; frases: number; agotadaHasta?: number; ultimoError?: string }
   /** Cuántas veces trabajó cada agente desde Obsicut, por día local (los últimos 14): lo único que se sabe de los que no informan su uso. */
@@ -34,7 +38,7 @@ export function iniciarUso(ruta: string) {
   archivo = ruta
   try {
     const leido = JSON.parse(readFileSync(ruta, 'utf8')) as Partial<Datos>
-    datos = { agotados: leido.agotados ?? {}, ...(leido.claude ? { claude: leido.claude } : {}), ...(leido.antigravity ? { antigravity: leido.antigravity } : {}), ...(leido.voz ? { voz: leido.voz } : {}), ...(leido.turnos ? { turnos: leido.turnos } : {}) }
+    datos = { agotados: leido.agotados ?? {}, ...(leido.claude ? { claude: leido.claude } : {}), ...(leido.antigravity ? { antigravity: leido.antigravity } : {}), ...(leido.gemini ? { gemini: leido.gemini } : {}), ...(leido.flowMax ? { flowMax: leido.flowMax } : {}), ...(leido.voz ? { voz: leido.voz } : {}), ...(leido.turnos ? { turnos: leido.turnos } : {}) }
   } catch {
     datos = { agotados: {} }
   }
@@ -137,14 +141,106 @@ export function deUsoAntigravity(texto: string): VentanaUso[] {
   return ventanas
 }
 
-/** Apunta lo que dijo `/usage` de Antigravity (si trae cuota). */
+const num = (x: unknown): number | undefined => {
+  const n = typeof x === 'string' && x.trim() !== '' ? Number(x) : x
+  return typeof n === 'number' && Number.isFinite(n) ? n : undefined
+}
+const hora = (x: unknown): number | undefined => {
+  if (typeof x === 'number') return x > 1e12 ? x : x * 1000
+  if (typeof x === 'string') {
+    const t = Date.parse(x)
+    return Number.isFinite(t) ? t : undefined
+  }
+  if (x && typeof x === 'object' && typeof (x as { seconds?: unknown }).seconds !== 'undefined') {
+    const s = num((x as { seconds?: unknown }).seconds)
+    return s === undefined ? undefined : s * 1000
+  }
+  return undefined
+}
+
+/**
+ * La salida de `antigravity usage --output-format json` (o cualquier JSON de cuota con cubetas): recorre el objeto y toma cada
+ * cubeta que diga cuánto queda (`remainingFraction`, `remaining_fraction`, `remainingPercent`…) con su nombre y cuándo se renueva.
+ * No se apoya en una forma fija: Google la cambia de una versión a otra.
+ */
+export function deUsoJson(valor: unknown): VentanaUso[] {
+  const ventanas: VentanaUso[] = []
+  const vistos = new Set<string>()
+  const visitar = (v: unknown, camino: string[], nivel: number) => {
+    if (!v || typeof v !== 'object' || nivel > 8) return
+    if (Array.isArray(v)) {
+      v.forEach((x, i) => visitar(x, [...camino, String(i)], nivel + 1))
+      return
+    }
+    const o = v as Record<string, unknown>
+    const fraccion = num(o.remainingFraction ?? o.remaining_fraction)
+    const porcentaje = num(o.remainingPercent ?? o.remaining_percent ?? o.percentRemaining ?? o.percent_remaining)
+    const usadoDicho = num(o.usedFraction ?? o.used_fraction)
+    const quedan = fraccion !== undefined ? fraccion : porcentaje !== undefined ? porcentaje / 100 : usadoDicho !== undefined ? 1 - usadoDicho : undefined
+    if (quedan !== undefined) {
+      const texto = (k: string[]) => k.map((c) => o[c]).find((x): x is string => typeof x === 'string' && x.trim() !== '')
+      const modelo = texto(['displayName', 'display_name', 'modelDisplayName', 'name', 'label', 'modelId', 'model_id', 'model', 'groupName', 'group'])
+      const plazo = texto(['window', 'period', 'interval', 'timeWindow', 'duration', 'bucketName', 'bucket', 'type', 'tokenType'])
+      const ultimo = camino.filter((c) => !/^\d+$/.test(c) && !/^(buckets?|quotaBuckets?|quota_buckets?|groups?|models?|quotas?|summary|data|result)$/i.test(c)).pop()
+      const etiqueta = [modelo ?? ultimo ?? 'Cuota', plazo && plazo !== modelo && !/^requests?$/i.test(plazo) ? (VENTANA_AGY[plazo.toLowerCase().replace(/_/g, ' ')] ?? plazo.replace(/_/g, ' ').toLowerCase()) : undefined].filter(Boolean).join(' · ')
+      const renueva = hora(o.resetTime ?? o.reset_time ?? o.resetsAt ?? o.resets_at ?? o.resetAt)
+      const clave = `${etiqueta}|${renueva ?? ''}`
+      if (!vistos.has(clave)) {
+        vistos.add(clave)
+        ventanas.push({ nombre: etiqueta, usado: Math.max(0, Math.min(1, 1 - quedan)), ...(renueva ? { renueva } : {}) })
+      }
+      return
+    }
+    for (const [k, x] of Object.entries(o)) visitar(x, [...camino, k], nivel + 1)
+  }
+  visitar(valor, [], 0)
+  return ventanas
+}
+
+/** Lo que dijo `antigravity usage` (JSON, o Markdown/texto si no lo es) → ventanas. */
+export function deSalidaUsoAntigravity(salida: string): VentanaUso[] {
+  const t = salida.trim()
+  const ini = t.search(/[{[]/)
+  if (ini >= 0) {
+    try {
+      const v = deUsoJson(JSON.parse(t.slice(ini)))
+      if (v.length) return v
+    } catch {
+      // No era JSON entero: se prueba como texto.
+    }
+  }
+  const delTexto = deUsoAntigravity(t)
+  if (delTexto.length) return delTexto
+  // Líneas sueltas del estilo «Gemini 4 · semana: 80% remaining (resets …)».
+  const ventanas: VentanaUso[] = []
+  for (const l of t.replace(/\*\*/g, '').split(/\r?\n/)) {
+    const m = /^\s*(?:[-*]\s*)?([^:\n]{2,60}?)\s*:\s*(\d+(?:\.\d+)?)\s*%\s*(remaining|left|used)(?:\s*\(resets?\s+([^)]+)\))?/i.exec(l)
+    if (!m) continue
+    const n = Math.max(0, Math.min(100, Number(m[2])))
+    const reinicio = m[4] ? Date.parse(m[4].replace(/,\s*(\d{1,2}:\d{2})/, ' $1')) : NaN
+    ventanas.push({ nombre: m[1].trim(), usado: (/used/i.test(m[3]) ? n : 100 - n) / 100, ...(Number.isFinite(reinicio) ? { renueva: reinicio } : {}) })
+  }
+  return ventanas
+}
+
+/** Apunta lo que dijo el uso de Antigravity (si trae cuota). */
 export function apuntarAntigravity(texto: string, ahora = Date.now(), firma?: string): boolean {
-  const ventanas = deUsoAntigravity(texto)
+  const ventanas = deSalidaUsoAntigravity(texto)
   if (!ventanas.length) return false
   datos.antigravity = { ventanas, leido: ahora, ...(firma ? { firma } : {}) }
   grabar()
   return true
 }
+
+/** Apunta la cuota de Gemini CLI (ya hecha ventanas) leída con esta cuenta. */
+export function apuntarGemini(ventanas: VentanaUso[], ahora = Date.now(), firma?: string): boolean {
+  if (!ventanas.length) return false
+  datos.gemini = { ventanas, leido: ahora, ...(firma ? { firma } : {}) }
+  grabar()
+  return true
+}
+/** Cuándo se leyó por última vez la cuota de Gemini CLI con esta cuenta (ms), o 0. */
+export const geminiLeido = (firma?: string): number => (datos.gemini && datos.gemini.firma === firma ? datos.gemini.leido : 0)
 
 /** Cuándo se leyó por última vez el uso de Antigravity con esta autorización (ms), o 0 (nunca, o era de otra cuenta). */
 export const antigravityLeido = (firma?: string): number => (datos.antigravity && datos.antigravity.firma === firma ? datos.antigravity.leido : 0)
@@ -313,6 +409,10 @@ export function claudeLeido(): number {
   return claudeVigente() ? (datos.claude?.leido ?? 0) : 0
 }
 
+/** Frases de voz gratis que da Google por cuenta y día (aproximado). */
+const FRASES_VOZ_DIA = 10
+/** Los créditos mensuales de los planes de Google con Flow (Pro y Ultra): de ahí se parte hasta ver un saldo mayor. */
+const PLANES_FLOW = [1000, 25000]
 const NIVEL_ALTO = 0.9
 /** Cuánto vale un «sin plan» de un agente que no informa su uso (ms). */
 const AVISO_SIN_DATOS_MS = 6 * 3600_000
@@ -343,7 +443,7 @@ const NOMBRES: Record<string, string> = { claude: 'Claude Code', codex: 'ChatGPT
  * El uso de todo, para el panel y el MCP. `agentes`: los agentes instalados (sus ids); `flow`: los créditos de cada
  * cuenta de Flow (null si no se han leído); `voz`: si hay cuenta o clave de voz conectada.
  */
-export function estadoUso(op: { agentes: string[]; firmaAntigravity?: string; flow?: { correo: string; creditos: number | null; leido?: number }[]; voz: boolean }, ahora = Date.now()): EstadoUso {
+export function estadoUso(op: { agentes: string[]; firmaAntigravity?: string; firmaGemini?: string; flow?: { correo: string; creditos: number | null; leido?: number }[]; voz: boolean; vozConCuenta?: boolean }, ahora = Date.now()): EstadoUso {
   const servicios: ServicioUso[] = []
   for (const id of op.agentes) {
     const agotado = datos.agotados[id]
@@ -388,6 +488,13 @@ export function estadoUso(op: { agentes: string[]; firmaAntigravity?: string; fl
       })
       continue
     }
+    if (id === 'gemini' && datos.gemini && datos.gemini.firma === op.firmaGemini) {
+      const c = datos.gemini
+      const ventanas = c.ventanas.map((v) => (v.renueva && v.renueva <= ahora ? { ...v, usado: 0, renueva: undefined } : v))
+      hasta = agotadoVigente(aviso, agotado?.leido, ventanas, c.leido, ahora)
+      servicios.push({ id, nombre: NOMBRES[id], ventanas, leido: c.leido, ...(hasta ? { agotadoHasta: hasta } : {}), nivel: nivelDe(ventanas, hasta, ahora), actividad: actividadDe(id, ahora), actualizable: true })
+      continue
+    }
     if (id === 'antigravity' && datos.antigravity && datos.antigravity.firma === op.firmaAntigravity) {
       const c = datos.antigravity
       const ventanas = c.ventanas.map((v) => (v.renueva && v.renueva <= ahora ? { ...v, usado: 0, renueva: undefined } : v))
@@ -401,33 +508,50 @@ export function estadoUso(op: { agentes: string[]; firmaAntigravity?: string; fl
       nombre: NOMBRES[id] ?? id,
       ventanas: [],
       ...(hasta ? { agotadoHasta: hasta } : {}),
-      nota: hasta ? undefined : id === 'antigravity' ? 'Su uso se lee con «Actualizar» (no gasta cuota).' : 'Su plan no informa cuánto queda: Obsicut cuenta lo que trabaja desde aquí y avisa si se queda sin plan.',
+      nota: hasta ? undefined : id === 'antigravity' || id === 'gemini' ? 'Su uso se lee con «Actualizar» (no gasta cuota).' : 'Su plan no informa cuánto queda: Obsicut cuenta lo que trabaja desde aquí y avisa si se queda sin plan.',
       actividad: actividadDe(id, ahora),
-      ...(id === 'antigravity' ? { actualizable: true } : {}),
+      ...(id === 'antigravity' || id === 'gemini' ? { actualizable: true } : {}),
       nivel: hasta ? 'agotado' : 'sin-datos'
     })
   }
   if (op.voz) {
     const v = datos.voz?.dia === diaPacifico(ahora) ? datos.voz : undefined
     const hasta = vozAgotadaHasta(ahora) ?? undefined
+    // Con la cuenta de Google gratis son unas 10 frases al día: eso da la barra. Con una clave de AI Studio no hay tope que medir.
+    const ventanas: VentanaUso[] = op.vozConCuenta !== false
+      ? [{ nombre: 'día', usado: hasta ? 1 : Math.min(0.99, (v?.frases ?? 0) / FRASES_VOZ_DIA), renueva: proximaMedianochePacifico(ahora) }]
+      : []
     servicios.push({
       id: 'voz',
       nombre: 'Voz de Google',
-      ventanas: [],
-      nota: `${v?.frases ?? 0} frases hoy. Google no dice cuánto queda: avisa cuando se acaba la del día.${datos.voz?.ultimoError ? ` Último error: ${datos.voz.ultimoError}` : ''}`,
+      ventanas,
+      nota: `${v?.frases ?? 0} frases hoy${ventanas.length ? ` de unas ${FRASES_VOZ_DIA} gratis (es un cálculo: Google no dice cuánto queda y avisa cuando se acaba)` : ' con tu clave de AI Studio (sin tope que medir)'}.${datos.voz?.ultimoError ? ` Último error: ${datos.voz.ultimoError}` : ''}`,
       ...(hasta ? { agotadoHasta: hasta } : {}),
-      nivel: hasta ? 'agotado' : 'sin-datos'
+      nivel: ventanas.length ? nivelDe(ventanas, hasta, ahora) : hasta ? 'agotado' : 'sin-datos'
     })
   }
   if (op.flow?.length) {
     const leidas = op.flow.filter((c) => c.creditos !== null)
     const creditos = leidas.reduce((s, c) => s + (c.creditos ?? 0), 0)
+    // Flow no dice el total del plan: la barra se mide contra el mayor saldo visto (y, al principio, contra los planes conocidos).
+    const maximos = (datos.flowMax ??= {})
+    let hayCambio = false
+    for (const c of leidas) {
+      const n = c.creditos ?? 0
+      if (n > (maximos[c.correo] ?? 0)) {
+        maximos[c.correo] = n
+        hayCambio = true
+      }
+    }
+    if (hayCambio) grabar()
+    const total = leidas.reduce((s, c) => s + Math.max(maximos[c.correo] ?? 0, PLANES_FLOW.find((p) => p >= (c.creditos ?? 0)) ?? c.creditos ?? 0), 0)
+    const ventanas: VentanaUso[] = leidas.length && total > 0 ? [{ nombre: 'créditos', usado: Math.max(0, Math.min(1, 1 - creditos / total)) }] : []
     servicios.push({
       id: 'flow',
       nombre: 'Google Flow',
-      ventanas: [],
+      ventanas,
       ...(leidas.length ? { creditos } : {}),
-      nota: leidas.length ? `${creditos} créditos en ${leidas.length === 1 ? 'tu cuenta' : `${leidas.length} cuentas`}` : 'Créditos sin leer',
+      nota: leidas.length ? `Quedan ${creditos} créditos en ${leidas.length === 1 ? 'tu cuenta' : `${leidas.length} cuentas`}${ventanas.length ? `, de unos ${total} (la barra es un cálculo: Flow no dice el total de tu plan)` : ''}` : 'Créditos sin leer',
       ...(leidas.length ? { leido: Math.max(...leidas.map((c) => c.leido ?? 0)) } : {}),
       nivel: !leidas.length ? 'sin-datos' : creditos < 20 ? (creditos <= 0 ? 'agotado' : 'alto') : 'ok',
       actualizable: true

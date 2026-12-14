@@ -5,8 +5,9 @@ import { resolverBinario } from '../binarios'
 import { estadoFlow, leerSaldosFlow, ultimaLecturaSinSaldo } from '../flow'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { preguntarAntigravity, rutaTokenAntigravity, sesionProbadaAntigravity } from '../antigravity'
-import { apuntarAntigravity, apuntarClaudeDeSalida, cuentaClaude, estadoUso } from '../uso'
+import { preguntarAntigravity, rutaTokenAntigravity, sesionProbadaAntigravity, usoAntigravityCli } from '../antigravity'
+import { firmaGemini, leerCuotaGemini } from '../usogemini'
+import { apuntarAntigravity, apuntarClaudeDeSalida, apuntarGemini, cuentaClaude, estadoUso } from '../uso'
 import { estadoVozGoogle } from '../vozgoogle'
 import { ajustes } from './estado'
 
@@ -16,10 +17,11 @@ import { ajustes } from './estado'
 export const usoAhora = async (): Promise<EstadoUso> => {
   const agentes = (await estadoAgentes()).filter((a) => a.instalado && a.conectado).map((a) => a.id)
   const firma = firmaAgy()
-  const voz = Boolean(estadoVozGoogle().correo || (await ajustes.claveVoz()))
-  const estado = estadoUso({ agentes, firmaAntigravity: firma, voz, flow: estadoFlow().cuentas.map((c) => ({ correo: c.correo, creditos: c.creditos, leido: c.leido })) })
+  const cuentaVoz = Boolean(estadoVozGoogle().correo)
+  const voz = Boolean(cuentaVoz || (await ajustes.claveVoz()))
+  const estado = estadoUso({ agentes, firmaAntigravity: firma, firmaGemini: firmaGemini(), voz, vozConCuenta: cuentaVoz, flow: estadoFlow().cuentas.map((c) => ({ correo: c.correo, creditos: c.creditos, leido: c.leido })) })
   // Se ve al instante lo último guardado; si algo se está leyendo de fondo, el panel lo indica.
-  const leyendo = [...(leyendoClaude ? ['claude'] : []), ...(leyendoAgy ? ['antigravity'] : [])]
+  const leyendo = [...(leyendoClaude ? ['claude'] : []), ...(leyendoAgy ? ['antigravity'] : []), ...(leyendoGemini ? ['gemini'] : [])]
   return leyendo.length ? { ...estado, leyendo } : estado
 }
 /** Una lectura de Claude a la vez (con la consulta mínima, el modelo más barato). */
@@ -59,13 +61,31 @@ const leerAntigravity = (): Promise<boolean> => {
     const inicio = Date.now()
     const firma = firmaAgy()
     leyendoAgy = sesionProbadaAntigravity()
-      .then((probada) => (probada ? preguntarAntigravity('/usage', 3 * 60_000) : Promise.reject(new Error('sin sesión'))))
+      // En silencio con su propio comando de uso; solo el programa anterior (sin ese comando) usa el `/usage` del servidor.
+      .then(async (probada) => {
+        if (!probada) throw new Error('sin sesión')
+        return (await usoAntigravityCli()) ?? (await preguntarAntigravity('/usage', 3 * 60_000))
+      })
       // Si se autorizó otra cuenta mientras leía, esa lectura es de la anterior: no se guarda.
       .then((texto) => firmaAgy() === firma && apuntarAntigravity(texto, inicio, firma))
       .catch(() => false)
       .finally(() => (leyendoAgy = null))
   }
   return leyendoAgy
+}
+/** Una lectura de la cuota de Gemini CLI a la vez (una consulta a Google con su sesión: no abre ni gasta nada). */
+let leyendoGemini: Promise<boolean> | null = null
+const leerGemini = (): Promise<boolean> => {
+  if (!leyendoGemini) {
+    const inicio = Date.now()
+    const firma = firmaGemini()
+    leyendoGemini = leerCuotaGemini()
+      // Si entró con otra cuenta mientras leía, esa lectura es de la anterior: no se guarda.
+      .then((ventanas) => firmaGemini() === firma && apuntarGemini(ventanas, inicio, firma))
+      .catch(() => false)
+      .finally(() => (leyendoGemini = null))
+  }
+  return leyendoGemini
 }
 /** Vuelve a leer el uso de uno: Claude con una consulta mínima, Flow sus créditos. */
 const usoActualizar = async (id: string): Promise<EstadoUso> => {
@@ -74,7 +94,9 @@ const usoActualizar = async (id: string): Promise<EstadoUso> => {
     // Una actualización pedida a mano que no consigue la cuota avisa en vez de dejar la lectura vieja como nueva.
     if (!(await leerAntigravity())) throw new Error('No pude leer el uso de Antigravity ahora.')
   }
-  else if (id === 'flow') {
+  else if (id === 'gemini') {
+    if (!(await leerGemini())) throw new Error('No pude leer el uso de Gemini CLI ahora (su cuota solo se lee si entraste con tu cuenta de Google, no con una llave).')
+  } else if (id === 'flow') {
     await leerSaldosFlow()
     // Si esa lectura (la propia o la que ya estaba en curso) no consiguió ningún saldo, se avisa en vez de dejar el viejo como nuevo.
     if (ultimaLecturaSinSaldo()) throw new Error('No pude leer los créditos de Flow ahora.')

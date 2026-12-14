@@ -55,8 +55,11 @@ const FIJOS: Partial<Record<AgenteId, ModeloAgente[]>> = {
     { id: 'kimi-code/k3.1-pro', nombre: 'K3.1 Pro', esfuerzos: [] }
   ],
   gemini: [
-    { id: 'gemini-2.5-flash', nombre: 'Gemini 2.5 Flash', esfuerzos: [] },
-    { id: 'gemini-2.5-pro', nombre: 'Gemini 2.5 Pro', esfuerzos: [] }
+    { id: 'gemini-3.8-flash', nombre: 'Gemini 3.8 Flash', esfuerzos: [] },
+    { id: 'gemini-3.1-pro-preview', nombre: 'Gemini 3.1 Pro (preview)', esfuerzos: [], anterior: false },
+    { id: 'gemini-3.1-flash-lite', nombre: 'Gemini 3.1 Flash-Lite', esfuerzos: [] },
+    { id: 'gemini-2.5-pro', nombre: 'Gemini 2.5 Pro', esfuerzos: [], anterior: true },
+    { id: 'gemini-2.5-flash', nombre: 'Gemini 2.5 Flash', esfuerzos: [], anterior: true }
   ]
 }
 
@@ -315,11 +318,22 @@ function leerModelosGemini(): ModeloAgente[] {
     // Sin bundle: lo de arriba.
   }
   const ids = new Set<string>()
+  // Primero la lista que el propio programa enseña en su `/model` (los de `modelDefinitions` con `isVisible: true`): así no salen
+  // los que solo quedan como constantes por compatibilidad.
   for (const t of textos) {
-    for (const m of t.matchAll(/\b[A-Z0-9_]*GEMINI[A-Z0-9_]*MODEL[A-Z0-9_]*\s*=\s*["'](gemini-\d[\w.-]*)["']/g)) {
+    for (const m of t.matchAll(/["'](gemini-\d[\w.-]*)["']\s*:\s*\{\s*tier:\s*["'][\w-]+["'],\s*(?:family:\s*["'][\w.-]+["'],\s*)?isPreview:\s*(?:true|false),\s*isVisible:\s*true/g)) {
       const id = m[1]
       if (/embedding|customtools/.test(id) || !ID_SEGURO.test(id)) continue
       ids.add(id)
+    }
+  }
+  if (!ids.size) {
+    for (const t of textos) {
+      for (const m of t.matchAll(/\b[A-Z0-9_]*GEMINI[A-Z0-9_]*MODEL[A-Z0-9_]*\s*=\s*["'](gemini-\d[\w.-]*)["']/g)) {
+        const id = m[1]
+        if (/embedding|customtools/.test(id) || !ID_SEGURO.test(id)) continue
+        ids.add(id)
+      }
     }
   }
   if (!ids.size) return FIJOS.gemini ?? []
