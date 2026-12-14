@@ -8,6 +8,7 @@ import { AvisoActualizacion } from './components/AvisoActualizacion'
 import { Novedades } from './components/Novedades'
 import { Inicio } from './components/Inicio'
 import { GuiaInicio } from './components/GuiaInicio'
+import { Recorrido } from './components/Recorrido'
 import { BarraChats, Escritorio } from './components/BarraChats'
 import { VentanaAjustes } from './components/VentanaAjustes'
 import { MisVideos } from './components/MisVideos'
@@ -93,14 +94,20 @@ export default function App() {
   const [verNovedades, setVerNovedades] = useState(false)
   // La guía de primer uso: sale sola una vez (hasta que se cierra) y se puede volver a ver desde Ajustes.
   const [verGuia, setVerGuia] = useState(false)
+  // El recorrido de bienvenida (pantalla completa) lo ve solo quien abre Obsicut por primera vez.
+  const [verRecorrido, setVerRecorrido] = useState(false)
   const [tieneMarca, setTieneMarca] = useState(false)
   useEffect(() => {
     void window.recorte.preferenciasCargar().then((p) => {
       setTieneMarca(Boolean(p.marca))
       // Solo en el primer uso de verdad: quien ya vio novedades de una versión no la necesita.
-      if (!p.guiaVista && !p.novedadesVistas) setVerGuia(true)
+      if (!p.guiaVista && !p.novedadesVistas) setVerRecorrido(true)
     }).catch(() => {})
   }, [])
+  function cerrarRecorrido() {
+    setVerRecorrido(false)
+    void window.recorte.preferenciasGuardar({ guiaVista: true }).catch(() => {})
+  }
   function cerrarGuia() {
     setVerGuia(false)
     void window.recorte.preferenciasGuardar({ guiaVista: true }).catch(() => {})
@@ -759,7 +766,9 @@ export default function App() {
       {aviso && <Toast text={aviso} />}
       <AvisoActualizacion />
       {/* La guía de primer uso, en cualquier pantalla; las novedades, después de cerrarla (no una encima de otra). */}
-      {verGuia ? (
+      {verRecorrido ? (
+        <Recorrido agentes={agentes} onCerrar={cerrarRecorrido} />
+      ) : verGuia ? (
         <GuiaInicio agentes={agentes} tieneMarca={tieneMarca} onAjustes={() => setVista('ajustes')} onCerrar={cerrarGuia} />
       ) : (
         <Novedades forzar={verNovedades} onCerrar={() => setVerNovedades(false)} onEstilos={() => setVista('estilos')} onAgentes={() => { try { localStorage.setItem('recorte.ajustes.seccion', 'agentes'); localStorage.setItem('recorte.ajustes.ir', 'op-modo-equipo') } catch { /* sin guardar */ } setVista('ajustes'); window.dispatchEvent(new CustomEvent('recorte:ajustes-ir', { detail: { seccion: 'agentes', destino: 'op-modo-equipo' } })) }} />
