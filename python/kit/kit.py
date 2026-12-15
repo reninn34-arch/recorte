@@ -385,6 +385,8 @@ def leer_capas(lista, L):
         x, y, giro = min(1.0, max(0.0, float(c.get('x', 0.5)))), min(1.0, max(0.0, float(c.get('y', 0.5)))), float(c.get('giro', 0))
         capas.append({
             'archivo': c['archivo'],
+            # Un gráfico editable (`kit.py grafico`): su texto sigue siendo texto en el editor.
+            'grafico': isinstance(c.get('grafico'), dict),
             # La imagen al tamaño más grande que llegue a tener (crece sin perder nitidez).
             'im': im.resize((max(w, round(L.W * float(fin.get('ancho', ancho)))) if fin else w,
                              max(1, round(im.height * (max(w, round(L.W * float(fin.get('ancho', ancho)))) if fin else w) / im.width))), Image.LANCZOS),
@@ -2650,10 +2652,72 @@ def avisos_tapados(L, momentos):
     return avisos
 
 
+def parece_texto(im):
+    """¿Es un texto pintado en una imagen? Un PNG casi todo transparente con varias manchas sueltas del mismo alto, en
+    fila, como letras. Una persona u objeto recortado es una o dos manchas grandes; un logo del usuario va en entrada/ y
+    no se mira. Solo es una sospecha: el agente mira la imagen y decide."""
+    try:
+        import cv2
+    except ImportError:
+        return False
+    if im.mode != 'RGBA':
+        return False
+    alfa = np.asarray(im.getchannel('A'))
+    h, w = alfa.shape
+    if h < 8 or w < 8:
+        return False
+    k = min(1.0, 800 / max(h, w))
+    if k < 1:
+        alfa = cv2.resize(alfa, (max(1, round(w * k)), max(1, round(h * k))), interpolation=cv2.INTER_AREA)
+        h, w = alfa.shape
+    lleno = alfa > 128
+    if lleno.mean() > 0.55 or lleno.mean() < 0.005:
+        return False
+    n, _, st, _ = cv2.connectedComponentsWithStats(lleno.astype(np.uint8), 8)
+    # Las manchas que cuentan: ni polvo ni una figura que ocupa casi toda la imagen.
+    manchas = [st[i] for i in range(1, n) if st[i][4] >= 0.0003 * h * w and st[i][2] < 0.35 * w]
+    if len(manchas) < 4:
+        return False
+    altos = np.array([m[3] for m in manchas], float)
+    med = float(np.median(altos))
+    parecidas = [m for m in manchas if 0.55 * med <= m[3] <= 1.6 * med]
+    if len(parecidas) < 4:
+        return False
+    # En fila: sus centros caen en pocas bandas del alto de una letra.
+    centros = sorted(m[1] + m[3] / 2 for m in parecidas)
+    filas, actual = 1, centros[0]
+    for c in centros[1:]:
+        if c - actual > med:
+            filas += 1
+            actual = c
+    return filas <= max(1, len(parecidas) // 3)
+
+
+def avisos_letras_en_imagen(L):
+    """Una capa hecha por el agente que parece un texto pintado en una imagen: en el editor no se puede cambiar."""
+    avisos = []
+    for j, c in enumerate(L.capas):
+        if c.get('grafico') or c.get('video'):
+            continue
+        archivo = str(c.get('archivo') or '')
+        if archivo.replace('\\', '/').startswith('entrada/'):
+            continue
+        try:
+            im = Image.open(L.ruta(archivo)).convert('RGBA')
+        except Exception:
+            continue
+        if parece_texto(im):
+            avisos.append(f'Capa {j + 1} ({os.path.basename(archivo)}): parece un texto convertido en imagen, y así el usuario no '
+                          'puede cambiarlo. Ponlo como texto (en "textos" de la receta o con anadir_texto, con su letra, contorno, '
+                          'sombra, brillo y animación) o como gráfico editable (kit.py grafico). Si te falta la letra, NO la pintes: '
+                          'usa la letra libre más parecida de Obsicut. Si es una figura y no un texto, ignora este aviso.')
+    return avisos
+
+
 def avisos_receta(r, L, momentos):
     """Lo que suele salir mal y se ve feo: un texto que repite lo que dice el subtítulo (dos veces lo
     mismo, arriba y abajo) y algo encima en la franja de los subtítulos (una etiqueta tapada)."""
-    avisos = avisos_escena(r, L, momentos)
+    avisos = avisos_escena(r, L, momentos) + avisos_letras_en_imagen(L)
     subs = (L.subs or {}).get('frases') or []
     if not subs:
         return avisos

@@ -112,6 +112,16 @@ Los títulos (`titulo`) también entran `"entrada": "palabras"`: palabra a palab
 - `fuente`: `fina`, `normal`, `negrita`, `gruesa` o la ruta de un .ttf.
 - Si algo no está en el kit, escríbelo tú (Python + FFmpeg) y usa el kit para lo demás.
 
+## Textos sueltos (títulos copiados de una referencia)
+Un título con estilo va en `"textos"` de la receta y entra en la pista de texto del editor, con todo lo que el usuario
+puede cambiar después: `{"texto": "OFERTA *HOY*", "desde": 0.2, "hasta": 2.8, "x": 0.5, "y": 0.3, "tam": 120,
+"fuente": "bebas-neue", "color": "#ffffff", "color_clave": "#ffd60a", "contorno": 0.08, "color_contorno": "#000000",
+"sombra": 0.05, "brillo": 0.3, "color_brillo": "#00e5ff", "bucle": "latido", "espaciado": 0.04, "interlineado": 1.1,
+"alineacion": "izquierda", "giro": -6, "opacidad": 1, "mayusculas": true, "animacion": "pop", "salida": "fundido"}`
+(los mismos valores que `cambiar_texto` en `kit/EDITOR.md`). **Nunca pintes un texto en una imagen ni en un clip**, ni
+aunque te falte la letra: usa la letra libre más parecida, o una caja con degradado como gráfico editable. Si una capa
+parece texto pintado, `armar` lo avisa.
+
 ## Subtítulos (una pista editable)
 Los subtítulos van en la receta, NUNCA quemados con un script aparte: así el usuario los ve y los edita uno a uno en el
 editor de Recorte (texto, letra, color y caja). Lo mismo con los rótulos: usa `rotulo` en cada momento o un momento

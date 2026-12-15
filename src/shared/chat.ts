@@ -46,6 +46,8 @@ import {
   curvaClaveCapa,
   type CurvaClave,
   SALIDAS_TEXTO,
+  BUCLES_TEXTO,
+  type BucleTexto,
   type SalidaCapa,
   type SalidaTexto,
   FILTROS,
@@ -177,6 +179,11 @@ export type OperacionTL =
       /** Cómo se va; 'golpe' la quita. */
       salida?: SalidaTexto | 'golpe'
       dur_salida?: number
+      /** Sin caja: el brillo alrededor de la letra (0–0,5 del tamaño; 0 lo quita) y su color. */
+      brillo?: number
+      color_brillo?: string
+      /** Cómo se mueve mientras está (latido, respirar, balanceo, temblor); 'ninguno' lo quita. */
+      bucle?: BucleTexto | 'ninguno'
       oculto?: boolean
       bloqueado?: boolean
     }
@@ -498,6 +505,9 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
             ...(num(x.giro) !== null ? { giro: num(x.giro)! } : {}),
             ...(x.salida === 'golpe' || SALIDAS_TEXTO.some((s) => s.id === x.salida) ? { salida: x.salida as SalidaTexto | 'golpe' } : {}),
             ...(num(x.dur_salida) !== null ? { dur_salida: num(x.dur_salida)! } : {}),
+            ...(num(x.brillo) !== null ? { brillo: num(x.brillo)! } : {}),
+            ...(typeof x.color_brillo === 'string' && /^#[0-9a-f]{6}$/i.test(x.color_brillo) ? { color_brillo: x.color_brillo } : {}),
+            ...(x.bucle === 'ninguno' || BUCLES_TEXTO.some((b) => b.id === x.bucle) ? { bucle: x.bucle as BucleTexto | 'ninguno' } : {}),
             ...(typeof x.oculto === 'boolean' ? { oculto: x.oculto } : {}),
             ...(typeof x.bloqueado === 'boolean' ? { bloqueado: x.bloqueado } : {})
           })
@@ -966,6 +976,9 @@ export function aplicarOperaciones(
         if (o.giro !== undefined) cambio.giro = o.giro
         if (o.salida !== undefined) cambio.salida = o.salida === 'golpe' ? undefined : o.salida
         if (o.dur_salida !== undefined) cambio.durSalida = o.dur_salida
+        if (o.brillo !== undefined) cambio.brillo = o.brillo > 0 ? o.brillo : undefined
+        if (o.color_brillo !== undefined) cambio.colorBrillo = o.color_brillo
+        if (o.bucle !== undefined) cambio.bucle = o.bucle === 'ninguno' ? undefined : o.bucle
         if (o.oculto !== undefined) cambio.oculto = o.oculto
         if (o.bloqueado !== undefined) cambio.bloqueado = o.bloqueado
         // Girar o alinear pide un sitio propio: si no lo tiene, el del centro de su posición de siempre.
