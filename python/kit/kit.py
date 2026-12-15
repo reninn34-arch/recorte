@@ -5726,8 +5726,8 @@ def letra(nombre=None, buscar=None, peso=None, cursiva=False):
     bajada de Google Fonts, que queda en «Mis letras»). Con --buscar: familias de Google Fonts por cómo se ven."""
     propias = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fuentes')
     libres = sorted(n for n in (os.listdir(propias) if os.path.isdir(propias) else []) if n.lower().endswith(('.ttf', '.otf')))
-    base = os.path.abspath(os.getcwd())
-    rel = lambda n: os.path.relpath(os.path.join(propias, n), base).replace(os.sep, '/')
+    # Relativa a la carpeta de trabajo (como todas las rutas de la receta), no a donde se haya llamado el kit.
+    rel = lambda n: os.path.relpath(os.path.join(propias, n), _trabajo()).replace(os.sep, '/')
     if buscar:
         r = _pedir_letra({'consulta': buscar})
         if r is None:

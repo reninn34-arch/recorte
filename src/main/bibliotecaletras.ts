@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, extname, join, relative, isAbsolute } from 'node:path'
+import { basename, extname, join, relative, isAbsolute } from 'node:path'
 import type { LetraTL } from '../shared/timeline'
 import { guardar } from './disco'
 import { leerLetra, registrarLetra } from './letras'
@@ -262,14 +262,14 @@ export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, un
     mkdirSync(dir, { recursive: true })
     mismaCarpeta()
     if (p.raiz && !dentroReal(p.raiz, dir)) throw new Error('La carpeta fuentes/ apunta fuera de la creación.')
-    const dirReal = p.raiz ? realpathSync(dir) : dir
-    const destino = join(dirReal, l.archivo)
-    // Qué carpeta fuentes/ es (disco e inodo): si la cambian por un enlace a otra, se nota aunque la de trabajo siga igual.
+    // fuentes/ tiene que ser una carpeta de verdad dentro de la de trabajo, sin enlaces (ni a otra carpeta de la misma
+    // creación, como entrada/ con los originales).
+    const dirReal = realpathSync(dir)
+    if (p.raiz && dirReal !== join(realpathSync(p.base), 'fuentes')) throw new Error('La carpeta fuentes/ es un enlace: no copio la letra ahí.')
+    // Qué carpeta fuentes/ es (disco e inodo).
     const fijaDir = statSync(dirReal, { bigint: true })
-    const mismaFuentes = () => {
-      const ahora = statSync(dirReal, { bigint: true, throwIfNoEntry: false })
-      if (!ahora || ahora.dev !== fijaDir.dev || ahora.ino !== fijaDir.ino) throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
-    }
+    if (basename(l.archivo) !== l.archivo || l.archivo.startsWith('.')) throw new Error('El nombre de la letra no es un nombre de archivo.')
+    const destino = join(dirReal, l.archivo)
     // lstat sin existsSync: un enlace que no apunta a nada también cuenta (existsSync lo da por inexistente y la copia lo seguiría).
     const esEnlace = (ruta: string) => {
       try {
@@ -279,24 +279,27 @@ export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, un
       }
     }
     if (esEnlace(destino)) throw new Error('El destino de la letra es un enlace: no la copio ahí.')
-    // Sin hueco entre mirar y escribir: la copia va a un archivo nuevo (falla si ya hay algo con ese nombre, enlace o no),
-    // se comprueba dónde quedó de verdad y solo entonces ocupa su nombre (renombrar cambia la entrada, no sigue un enlace).
-    const temporal = join(dirname(destino), `.${randomUUID()}.parte`)
+    // Sin hueco entre mirar y escribir: se entra en fuentes/ y se comprueba que es la misma carpeta de antes. Desde ahí la
+    // copia y el cambio de nombre van por nombre suelto, dentro de esa carpeta (el proceso la tiene abierta por su identidad):
+    // aunque alguien cambie la ruta por un enlace a otro sitio en ese instante, la letra cae en esta carpeta y en ninguna otra.
+    // Todo es síncrono: ningún otro código del proceso corre mientras se está dentro.
+    const antes = process.cwd()
+    const temporal = `.${randomUUID()}.parte`
+    process.chdir(dirReal)
     try {
-      copyFileSync(rutaLetraBiblioteca(l), temporal, constants.COPYFILE_EXCL)
-      if (p.raiz && (!dentroReal(p.raiz, temporal) || !dentroReal(p.base, temporal))) throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
+      const aqui = statSync('.', { bigint: true })
+      if (aqui.dev !== fijaDir.dev || aqui.ino !== fijaDir.ino) throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
       mismaCarpeta()
-      mismaFuentes()
-      renameSync(temporal, destino)
-    } catch (e) {
-      rmSync(temporal, { force: true })
-      throw e
+      try {
+        copyFileSync(rutaLetraBiblioteca(l), temporal, constants.COPYFILE_EXCL)
+        renameSync(temporal, l.archivo)
+      } catch (e) {
+        rmSync(temporal, { force: true })
+        throw e
+      }
+    } finally {
+      process.chdir(antes)
     }
-    // Si algo cambió justo al renombrar, se avisa sin borrar nada por su ruta: esa ruta ya podría llevar a otra carpeta
-    // (la copia se queda en la carpeta de antes, que es de esta creación).
-    mismaCarpeta()
-    mismaFuentes()
-    if (p.raiz && !dentroReal(p.base, destino)) throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
     // El peso y la cursiva que declara el archivo (si se leyeron), no los que guardó la importación.
     const peso = real?.peso ?? l.peso
     const cursiva = real ? real.cursiva : !!l.cursiva
