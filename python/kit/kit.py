@@ -5863,7 +5863,8 @@ def letra_de(video, segundo, texto, zona=None, entra=None, sale=None, sin_red=Fa
             raise SystemExit('No encontré texto en ese cuadro. Pasa --zona x0,y0,x1,y1 (fracciones) con margen alrededor.')
     base = os.path.abspath(os.getcwd())
     propias = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fuentes')
-    rel = lambda ruta: os.path.relpath(ruta, base).replace(os.sep, '/')
+    # Las rutas de la receta son de la carpeta de trabajo (aunque se corra desde una subcarpeta).
+    rel = lambda ruta: os.path.relpath(ruta, _trabajo()).replace(os.sep, '/')
     candidatas = []
     for carpeta, de in ((propias, 'Obsicut'), (os.path.join(base, 'fuentes'), 'tu carpeta fuentes/')):
         if not os.path.isdir(carpeta):
