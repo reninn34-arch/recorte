@@ -262,7 +262,14 @@ export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, un
     mkdirSync(dir, { recursive: true })
     mismaCarpeta()
     if (p.raiz && !dentroReal(p.raiz, dir)) throw new Error('La carpeta fuentes/ apunta fuera de la creación.')
-    const destino = join(p.raiz ? realpathSync(dir) : dir, l.archivo)
+    const dirReal = p.raiz ? realpathSync(dir) : dir
+    const destino = join(dirReal, l.archivo)
+    // Qué carpeta fuentes/ es (disco e inodo): si la cambian por un enlace a otra, se nota aunque la de trabajo siga igual.
+    const fijaDir = statSync(dirReal, { bigint: true })
+    const mismaFuentes = () => {
+      const ahora = statSync(dirReal, { bigint: true, throwIfNoEntry: false })
+      if (!ahora || ahora.dev !== fijaDir.dev || ahora.ino !== fijaDir.ino) throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
+    }
     // lstat sin existsSync: un enlace que no apunta a nada también cuenta (existsSync lo da por inexistente y la copia lo seguiría).
     const esEnlace = (ruta: string) => {
       try {
@@ -279,21 +286,17 @@ export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, un
       copyFileSync(rutaLetraBiblioteca(l), temporal, constants.COPYFILE_EXCL)
       if (p.raiz && (!dentroReal(p.raiz, temporal) || !dentroReal(p.base, temporal))) throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
       mismaCarpeta()
+      mismaFuentes()
       renameSync(temporal, destino)
     } catch (e) {
       rmSync(temporal, { force: true })
       throw e
     }
-    let cambio = false
-    try {
-      mismaCarpeta()
-    } catch {
-      cambio = true
-    }
-    if (cambio || (p.raiz && !dentroReal(p.base, destino))) {
-      rmSync(destino, { force: true })
-      throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
-    }
+    // Si algo cambió justo al renombrar, se avisa sin borrar nada por su ruta: esa ruta ya podría llevar a otra carpeta
+    // (la copia se queda en la carpeta de antes, que es de esta creación).
+    mismaCarpeta()
+    mismaFuentes()
+    if (p.raiz && !dentroReal(p.base, destino)) throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
     // El peso y la cursiva que declara el archivo (si se leyeron), no los que guardó la importación.
     const peso = real?.peso ?? l.peso
     const cursiva = real ? real.cursiva : !!l.cursiva
