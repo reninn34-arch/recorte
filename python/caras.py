@@ -1,7 +1,8 @@
 """
 Busca las caras de un video (o una imagen) en ciertos segundos, para que los textos y las capas no las tapen.
 
-Usa los detectores Haar que trae OpenCV (de frente y de perfil, hacia los dos lados): no baja modelos ni usa la red.
+Con OpenCV 4 usa los detectores Haar que trae (de frente y de perfil, hacia los dos lados). OpenCV 5 ya no los trae:
+ahí usa YuNet (cv2.FaceDetectorYN) si está su modelo en python/modelos-caras/. No baja nada ni usa la red.
 Escribe en JSON, en fracciones del cuadro de la fuente (0,0 arriba a la izquierda):
 
     { "ancho": 1920, "alto": 1080,
@@ -21,13 +22,22 @@ ANCHO = 640
 IMAGENES = ('.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff')
 
 
+MODELO_YUNET = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'modelos-caras', 'face_detection_yunet_2023mar.onnx')
+SIN_DETECTOR = ('Este OpenCV no trae un detector de caras: OpenCV 5 quitó el de siempre y falta el modelo YuNet '
+                '(python/modelos-caras/face_detection_yunet_2023mar.onnx).')
+
+
 def detectores():
-    base = getattr(getattr(cv2, 'data', None), 'haarcascades', '')
-    frente = cv2.CascadeClassifier(os.path.join(base, 'haarcascade_frontalface_default.xml'))
-    perfil = cv2.CascadeClassifier(os.path.join(base, 'haarcascade_profileface.xml'))
-    if frente.empty():
-        raise RuntimeError('Este OpenCV no trae el detector de caras.')
-    return frente, (None if perfil.empty() else perfil)
+    """('yunet', detector) si está el modelo, o ('haar', (frente, perfil)) con OpenCV 4."""
+    if hasattr(cv2, 'FaceDetectorYN') and os.path.isfile(MODELO_YUNET):
+        return 'yunet', cv2.FaceDetectorYN.create(MODELO_YUNET, '', (320, 320), 0.7, 0.3, 50)
+    if hasattr(cv2, 'CascadeClassifier'):
+        base = getattr(getattr(cv2, 'data', None), 'haarcascades', '')
+        frente = cv2.CascadeClassifier(os.path.join(base, 'haarcascade_frontalface_default.xml'))
+        perfil = cv2.CascadeClassifier(os.path.join(base, 'haarcascade_profileface.xml'))
+        if not frente.empty():
+            return 'haar', (frente, None if perfil.empty() else perfil)
+    raise RuntimeError(SIN_DETECTOR)
 
 
 def solapa(a, b):
@@ -38,10 +48,18 @@ def solapa(a, b):
     return ix * iy / menor
 
 
-def caras_en(gris, frente, perfil):
-    h, w = gris.shape[:2]
+def caras_en(frame, detector):
+    """Las caras de un cuadro (BGR, ya achicado), en fracciones."""
+    tipo, d = detector
+    h, w = frame.shape[:2]
+    if tipo == 'yunet':
+        d.setInputSize((w, h))
+        _, halladas = d.detect(frame)
+        cajas = [] if halladas is None else [(max(0, int(c[0])), max(0, int(c[1])), int(c[2]), int(c[3])) for c in halladas]
+        return a_fracciones([c for c in cajas if c[2] > 0 and c[3] > 0], w, h)
+    frente, perfil = d
     minimo = max(24, int(min(w, h) * 0.06))
-    gris = cv2.equalizeHist(gris)
+    gris = cv2.equalizeHist(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY))
     halladas = [tuple(int(v) for v in c) for c in frente.detectMultiScale(gris, scaleFactor=1.1, minNeighbors=6, minSize=(minimo, minimo))]
     if perfil is not None:
         halladas += [tuple(int(v) for v in c) for c in perfil.detectMultiScale(gris, scaleFactor=1.1, minNeighbors=6, minSize=(minimo, minimo))]
@@ -55,7 +73,11 @@ def caras_en(gris, frente, perfil):
     for c in halladas:
         if all(solapa(c, u) < 0.4 for u in unicas):
             unicas.append(c)
-    return [{'x': round(x / w, 4), 'y': round(y / h, 4), 'w': round(cw / w, 4), 'h': round(ch / h, 4)} for (x, y, cw, ch) in unicas]
+    return a_fracciones(unicas, w, h)
+
+
+def a_fracciones(cajas, w, h):
+    return [{'x': round(x / w, 4), 'y': round(y / h, 4), 'w': round(min(cw, w - x) / w, 4), 'h': round(min(ch, h - y) / h, 4)} for (x, y, cw, ch) in cajas]
 
 
 def achicar(frame):
@@ -70,7 +92,7 @@ def main():
     p.add_argument('--tiempos', required=True, help='segundos de la fuente, separados por comas')
     a = p.parse_args()
     tiempos = sorted({max(0.0, float(t)) for t in a.tiempos.split(',') if t.strip()})
-    frente, perfil = detectores()
+    detector = detectores()
 
     muestras = []
     if a.fuente.lower().endswith(IMAGENES):
@@ -78,7 +100,7 @@ def main():
         if frame is None:
             raise SystemExit(f'No pude abrir la imagen: {a.fuente}')
         alto, ancho = frame.shape[:2]
-        caras = caras_en(cv2.cvtColor(achicar(frame), cv2.COLOR_BGR2GRAY), frente, perfil)
+        caras = caras_en(achicar(frame), detector)
         muestras = [{'t': t, 'caras': caras} for t in tiempos]
     else:
         cap = cv2.VideoCapture(a.fuente)
@@ -92,7 +114,7 @@ def main():
             if not ok or frame is None:
                 continue
             alto, ancho = frame.shape[:2]
-            muestras.append({'t': round(t, 3), 'caras': caras_en(cv2.cvtColor(achicar(frame), cv2.COLOR_BGR2GRAY), frente, perfil)})
+            muestras.append({'t': round(t, 3), 'caras': caras_en(achicar(frame), detector)})
         cap.release()
 
     with open(a.salida, 'w', encoding='utf-8') as f:
