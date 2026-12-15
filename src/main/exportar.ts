@@ -155,7 +155,7 @@ function par(n: number): number {
 }
 
 /** Tamaño de salida: el del material (par, como pide H.264) o 1080×1920. */
-function dimensiones(proyecto: Project, formato: FormatoExport, resolucion: OpcionesExport['resolucion'] = 'original'): { ancho: number; alto: number } {
+export function dimensiones(proyecto: Project, formato: FormatoExport, resolucion: OpcionesExport['resolucion'] = 'original'): { ancho: number; alto: number } {
   const ancho = formato === 'vertical' ? 1080 : proyecto.source.width || 1920
   const alto = formato === 'vertical' ? 1920 : proyecto.source.height || 1080
   // 480, 720 o 1080: el lado corto a esa medida (nunca se agranda). 2K y 4K sí agrandan, como en CapCut.
@@ -168,7 +168,7 @@ function dimensiones(proyecto: Project, formato: FormatoExport, resolucion: Opci
 const CRF_CALIDAD = { alta: 17, normal: 20, ligera: 26 } as const
 
 /** Subtítulos de la voz en tiempo de timeline: los bloques de cada clip, uno tras otro. */
-function bloquesDeVoz(proyecto: Project, timeline: Timeline): Bloque[] {
+export function bloquesDeVoz(proyecto: Project, timeline: Timeline): Bloque[] {
   if (!proyecto.transcript?.length) return []
   const bloques: Bloque[] = []
   for (const tramo of tramos(timeline)) {
@@ -200,7 +200,7 @@ function envolventeDucking(timeline: Timeline, proyecto: Project): string | null
   return `1-${(1 - DUCKING_FACTOR).toFixed(3)}*min(1,${terminos.join('+')})`
 }
 
-function escribirAss(
+export function escribirAss(
   carpeta: string,
   proyecto: Project,
   timeline: Timeline,
@@ -2218,7 +2218,7 @@ export function animarAss(t: TextoTL, lineas: string, libre: { x: number; y: num
  * Copia las letras de documental (Playfair Display, Anton) a `fuentes/` del proyecto para que los
  * rótulos del MP4 las usen (libass las busca ahí). Devuelve si quedaron.
  */
-function letrasEn(carpeta: string): boolean {
+export function letrasEn(carpeta: string): boolean {
   try {
     const origen = rutaScriptPython('fuentes')
     const destino = join(carpeta, 'fuentes')

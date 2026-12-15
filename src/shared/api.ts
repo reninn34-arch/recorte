@@ -273,6 +273,24 @@ export interface TranscripcionResultado {
   transcript?: TranscriptSegment[]
 }
 
+export interface OpcionesEditable {
+  formato: 'original' | 'vertical'
+  /** Incluir los subtítulos de lo que se dice en el video de textos. */
+  subtitulos: boolean
+  carpeta?: string
+  nombre?: string
+}
+
+export interface ResultadoEditable {
+  ok: boolean
+  error?: string
+  /** La carpeta con el XML, los textos, el .srt y el LEEME. */
+  carpeta?: string
+  xml?: string
+  /** Lo que no pasa al otro editor, para revisarlo allá. */
+  avisos?: string[]
+}
+
 export interface RenderResultado {
   ok: boolean
   error?: string
@@ -460,6 +478,10 @@ export interface RecorteApi {
   /** Abre el selector de carpetas para el destino de la exportación (null si se cancela). */
   exportarElegirCarpeta: (inicial?: string) => Promise<string | null>
   abrirExportacion: (id: string) => Promise<boolean>
+  /** El proyecto editable para Premiere y DaVinci Resolve (XML, textos con transparencia, .srt y LEEME). */
+  exportarEditable: (id: string, timeline: Timeline, opciones: OpcionesEditable) => Promise<ResultadoEditable>
+  /** Abre la carpeta del último proyecto editable de ese proyecto. */
+  abrirCarpetaEditable: (id: string) => Promise<boolean>
   /** Elige un audio, lo copia a `media/` del proyecto y devuelve la pista lista para la timeline. */
   /** Genera una frase de narración con una voz de Gemini y la deja en el proyecto (sin agente). */
   vozFrase: (id: string, pedido: { texto: string; voz?: string }) => Promise<{ archivo: string; duracion: number; texto: string; voz: string }>

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { OpcionesExport, Progreso } from '../../../shared/api'
+import type { OpcionesEditable, OpcionesExport, Progreso } from '../../../shared/api'
 import type { MedioProyecto, Project } from '../../../shared/types'
 import { SourceCard } from './SourceCard'
 import { Icon } from '../Icons'
@@ -70,6 +70,25 @@ export function Editor({
   onMedios: (medios: MedioProyecto[]) => void
 }) {
   // Los paneles del editor: la línea de tiempo dibuja en ellos su biblioteca, su inspector y el transporte.
+  const [editableActivo, setEditableActivo] = useState(false)
+  /** El proyecto editable para Premiere y DaVinci: una carpeta junto a los videos, que se abre al terminar. */
+  async function exportarEditable(tl: Timeline, opciones: OpcionesEditable) {
+    if (editableActivo) return
+    reproductor.pausar()
+    setEditableActivo(true)
+    try {
+      const r = await window.recorte.exportarEditable(proyecto.id, tl, opciones)
+      if (r.ok && r.carpeta) {
+        const revisar = r.avisos?.length ? ` Revisa allá: ${r.avisos.join(' ')}` : ''
+        onAviso(`Listo: el proyecto editable quedó en ${r.carpeta}. Ábrelo en Premiere (Importar) o DaVinci (Importar timeline).${revisar}`)
+        void window.recorte.abrirCarpetaEditable(proyecto.id)
+      } else onAviso(r.error ?? 'No pude exportar el proyecto editable.')
+    } catch (error) {
+      onAviso(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error))
+    } finally {
+      setEditableActivo(false)
+    }
+  }
   const [panelBiblioteca, setPanelBiblioteca] = useState<HTMLElement | null>(null)
   const [panelInspector, setPanelInspector] = useState<HTMLElement | null>(null)
   const [panelTransporte, setPanelTransporte] = useState<HTMLElement | null>(null)
@@ -969,6 +988,8 @@ export function Editor({
             onExportar(opciones)
           },
           onAbrir: onAbrirExportacion,
+          editableActivo,
+          onExportarEditable: (tl, opciones) => void exportarEditable(tl, opciones),
           destino: carpetaVideos ? `${carpetaVideos}\\${proyecto.name.replace(/[<>:"/\\|?*]/g, ' ').trim()}` : undefined
         }}
       />
