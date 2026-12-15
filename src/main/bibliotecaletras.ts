@@ -1,7 +1,7 @@
 import { app } from 'electron'
-import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { createHash, randomUUID } from 'node:crypto'
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, extname, join, relative, isAbsolute } from 'node:path'
 import type { LetraTL } from '../shared/timeline'
 import { guardar } from './disco'
 import { leerLetra, registrarLetra } from './letras'
@@ -194,5 +194,150 @@ export async function traerGoogle(familia: string, peso = 400, cursiva = false):
     return lista.find((x) => x.id === l.id) ?? l
   } finally {
     rmSync(temporal, { force: true })
+  }
+}
+
+// ===== Para el kit del agente =====
+
+/** Si `ruta` queda dentro de `raiz` una vez resueltos los enlaces de las dos (false si alguna no existe). */
+export function dentroReal(raiz: string, ruta: string): boolean {
+  try {
+    const r = relative(realpathSync(raiz), realpathSync(ruta))
+    return Boolean(r) && !r.startsWith('..') && !isAbsolute(r)
+  } catch {
+    return false
+  }
+}
+
+/** Si dos rutas reales son la misma (en Windows, sin distinguir mayúsculas). */
+function mismaRuta(a: string, b: string): boolean {
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
+}
+
+/** Lo que el kit pide (`kit.py letra`): sin nada, «Mis letras»; con `consulta`, familias de Google; con `familia`, esa letra. */
+export interface PedidoLetraKit {
+  /** La carpeta de trabajo de la creación: ahí se copia la letra (en `fuentes/`). */
+  base: string
+  /** Si se da, la copia tiene que quedar dentro de esta carpeta (las creaciones), con los enlaces ya resueltos. */
+  raiz?: string
+  /** Qué carpeta era `base` (disco e inodo) cuando se comprobó la contraseña: si después es otra, no se escribe. */
+  carpeta?: { dev: bigint; ino: bigint }
+  consulta?: string
+  familia?: string
+  peso?: number
+  cursiva?: boolean
+}
+
+/**
+ * La letra que el agente necesita para copiar una referencia, sin pintar el texto en una imagen: si ya está en «Mis letras»
+ * se copia de ahí; si no, se baja de Google Fonts (y queda en «Mis letras» para siempre). Si no es libre, devuelve las más
+ * parecidas para que elija. La copia va a `<base>/fuentes/`, y su ruta relativa es la que va en `"fuente"` de la receta.
+ */
+export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, unknown>> {
+  // El peso y la cursiva que declara cada archivo (la importación pudo guardar 400 para una Bold): el listado y la copia dicen lo mismo.
+  const real = (l: LetraBiblioteca) => {
+    const info = existsSync(rutaLetraBiblioteca(l)) ? leerLetra(rutaLetraBiblioteca(l)) : null
+    return { info, peso: info?.peso ?? l.peso, cursiva: info ? info.cursiva : !!l.cursiva }
+  }
+  const fichas = () =>
+    listarBiblioteca().map((l) => {
+      const r = real(l)
+      return { id: l.id, familia: l.familia, peso: r.peso, ...(r.cursiva ? { cursiva: true } : {}) }
+    })
+  const consulta = p.consulta?.trim()
+  if (consulta) return { familias: await buscarGoogle(consulta, 10) }
+  const familia = p.familia?.trim()
+  if (!familia) return { mis_letras: fichas() }
+  // La carpeta de trabajo tiene que seguir siendo la misma que se autorizó (no otra puesta en su lugar con un enlace).
+  const mismaCarpeta = () => {
+    if (!p.carpeta) return
+    let ahora: { dev: bigint; ino: bigint } | null = null
+    try {
+      ahora = statSync(p.base, { bigint: true })
+    } catch {
+      ahora = null
+    }
+    if (!ahora || ahora.dev !== p.carpeta.dev || ahora.ino !== p.carpeta.ino) throw new Error('La carpeta de trabajo cambió mientras traía la letra: no la dejo ahí.')
+  }
+  const copiar = (l: LetraBiblioteca, real?: { peso: number; cursiva: boolean }) => {
+    // Con los enlaces resueltos, en el momento de escribir: la copia no puede salir de las creaciones.
+    mismaCarpeta()
+    if (p.raiz && !dentroReal(p.raiz, p.base)) throw new Error('La letra se copia dentro de la carpeta de trabajo de la creación.')
+    const dir = join(p.base, 'fuentes')
+    mkdirSync(dir, { recursive: true })
+    mismaCarpeta()
+    if (p.raiz && !dentroReal(p.raiz, dir)) throw new Error('La carpeta fuentes/ apunta fuera de la creación.')
+    // fuentes/ tiene que ser una carpeta de verdad dentro de la de trabajo, sin enlaces (ni a otra carpeta de la misma
+    // creación, como entrada/ con los originales).
+    const dirReal = realpathSync(dir)
+    if (p.raiz && !mismaRuta(dirReal, join(realpathSync(p.base), 'fuentes'))) throw new Error('La carpeta fuentes/ es un enlace: no copio la letra ahí.')
+    // Qué carpeta fuentes/ es (disco e inodo).
+    const fijaDir = statSync(dirReal, { bigint: true })
+    if (basename(l.archivo) !== l.archivo || l.archivo.startsWith('.')) throw new Error('El nombre de la letra no es un nombre de archivo.')
+    const destino = join(dirReal, l.archivo)
+    // lstat sin existsSync: un enlace que no apunta a nada también cuenta (existsSync lo da por inexistente y la copia lo seguiría).
+    const esEnlace = (ruta: string) => {
+      try {
+        return lstatSync(ruta).isSymbolicLink()
+      } catch {
+        return false
+      }
+    }
+    if (esEnlace(destino)) throw new Error('El destino de la letra es un enlace: no la copio ahí.')
+    // Sin hueco entre mirar y escribir: se entra en fuentes/ y se comprueba que es la misma carpeta de antes. Desde ahí la
+    // copia y el cambio de nombre van por nombre suelto, dentro de esa carpeta (el proceso la tiene abierta por su identidad):
+    // aunque alguien cambie la ruta por un enlace a otro sitio en ese instante, la letra cae en esta carpeta y en ninguna otra.
+    // Todo es síncrono: ningún otro código del proceso corre mientras se está dentro.
+    const antes = process.cwd()
+    const temporal = `.${randomUUID()}.parte`
+    process.chdir(dirReal)
+    try {
+      const aqui = statSync('.', { bigint: true })
+      if (aqui.dev !== fijaDir.dev || aqui.ino !== fijaDir.ino) throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
+      // Ya dentro, dónde está de verdad esta carpeta: si la ruta se cambió por un enlace justo antes de entrar, aquí se ve
+      // (a partir de ahora la carpeta en la que se escribe no puede ser otra).
+      mismaCarpeta()
+      // Con la contraseña (`carpeta`), `base` es la ruta real que la pasó: se compara con esa, no con la que tenga ahora.
+      const esperada = join(p.carpeta ? p.base : realpathSync(p.base), 'fuentes')
+      if (p.raiz && !mismaRuta(realpathSync('.'), esperada)) throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
+      try {
+        copyFileSync(rutaLetraBiblioteca(l), temporal, constants.COPYFILE_EXCL)
+        renameSync(temporal, l.archivo)
+      } catch (e) {
+        rmSync(temporal, { force: true })
+        throw e
+      }
+    } finally {
+      process.chdir(antes)
+    }
+    // El peso y la cursiva que declara el archivo (si se leyeron), no los que guardó la importación.
+    const peso = real?.peso ?? l.peso
+    const cursiva = real ? real.cursiva : !!l.cursiva
+    return { fuente: `fuentes/${l.archivo}`, familia: l.familia, id: l.id, peso, ...(cursiva ? { cursiva: true } : {}), en_mis_letras: true }
+  }
+  // Ya está en «Mis letras» (traída antes o del equipo del usuario): sin red. Con el grosor pedido si lo hay.
+  // El nombre que guarda el archivo puede traer el estilo («Pacifico Regular», «Playfair Display Bold Italic»): se compara
+  // con la familia que declara el archivo (sin el estilo) y con el grosor y la cursiva que declara.
+  const base = (x: string) => norm(x).replace(/\s+(regular|book|normal|roman)$/, '').trim()
+  const mias = listarBiblioteca()
+    .map((l) => {
+      const { info, peso, cursiva } = real(l)
+      return { l, familias: [l.familia, info?.familiaBase].filter((x): x is string => Boolean(x)).map(base), peso, cursiva }
+    })
+    .filter((x) => x.familias.includes(base(familia)))
+  const pesoPedido = typeof p.peso === 'number' ? Math.round(p.peso / 100) * 100 : 400
+  const mia =
+    mias.find((x) => x.peso === pesoPedido && x.cursiva === !!p.cursiva) ??
+    (typeof p.peso === 'number' || p.cursiva ? undefined : (mias.find((x) => !x.cursiva) ?? mias[0]))
+  if (mia) return { ...copiar(mia.l, { peso: mia.peso, cursiva: mia.cursiva }), de: 'mis letras' }
+  try {
+    // Google puede devolver otra variante (400 si no hay 700): la respuesta dice el peso que declara el archivo bajado.
+    const g = await traerGoogle(familia, pesoPedido, p.cursiva === true)
+    const r = real(g)
+    return { ...copiar(g, { peso: r.peso, cursiva: r.cursiva }), de: 'Google Fonts' }
+  } catch (e) {
+    // No es libre (o no se llama así): las más parecidas por nombre, para elegir una.
+    const parecidas = await buscarGoogle(familia, 6).catch(() => [])
+    return { error: e instanceof Error ? e.message : String(e), parecidas }
   }
 }

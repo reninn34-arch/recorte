@@ -417,7 +417,7 @@ async function exportar(timeline, nombre) {
 {
   const { registrarLetra, leerLetra } = await import('../src/main/letras.ts')
   const anton = join(process.cwd(), 'python', 'fuentes', 'Anton-Regular.ttf')
-  assert.deepEqual(leerLetra(anton), { familia: 'Anton Regular', linea: 1.733, cursiva: false }, 'lee su nombre y su alto de línea (el mismo que la lista: 1,733)')
+  assert.deepEqual(leerLetra(anton), { familia: 'Anton Regular', linea: 1.733, cursiva: false, familiaBase: 'Anton', peso: 400 }, 'lee su nombre, su familia, su grosor y su alto de línea (el mismo que la lista: 1,733)')
   const letra = registrarLetra(dir, anton)
   assert.match(letra.id, /^letra-[a-f0-9]{8}$/)
   assert.ok(existsSync(join(dir, letra.archivo)), 'se copia a fuentes/ del proyecto')

@@ -1,4 +1,4 @@
-import { datosServidorArmar, datosServidorGraficos } from './servidorgraficos'
+import { datosServidorArmar, datosServidorGraficos, datosServidorLetra } from './servidorgraficos'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
@@ -130,9 +130,11 @@ function copiarKit(trabajo: string): boolean {
   // Y dónde pedirle a Obsicut el dibujo de un gráfico editable (`kit.py grafico`): el kit no tiene Chromium.
   const grafico = datosServidorGraficos()
   const armar = datosServidorArmar()
+  // Y dónde pedir la letra que falta (`kit.py letra`): de «Mis letras» o de Google Fonts.
+  const letra = datosServidorLetra(trabajo)
   writeFileSync(
     join(destino, 'rutas.json'),
-    JSON.stringify({ ffmpeg: resolverBinario('ffmpeg'), ffprobe: resolverBinario('ffprobe'), ...(grafico ? { grafico } : {}), ...(armar ? { armar } : {}) })
+    JSON.stringify({ ffmpeg: resolverBinario('ffmpeg'), ffprobe: resolverBinario('ffprobe'), ...(grafico ? { grafico } : {}), ...(armar ? { armar } : {}), ...(letra ? { letra } : {}) })
   )
   return true
 }
@@ -349,6 +351,10 @@ No hay duración por defecto: NO recortes a 30 s (ni a ninguna cifra) si el usua
 - **Textos editables, nunca quemados.** Subtítulos y rótulos van EN LA RECETA (\`"subtitulos"\` y \`rotulo\` o momentos
   \`texto\`, ver kit/RECETA.md), no dibujados con un script propio sobre el video: así el usuario los cambia uno a uno en
   el editor (texto, letra, color, caja). Si haces algo que el kit no tiene, que el texto siga yendo en la receta.
+- **La letra de la referencia, de verdad.** Mira qué letra usa (grosor, remates, manuscrita o recta). Si no está en
+  \`kit/fuentes/\` ni en «Mis letras» del usuario (\`python kit/kit.py letra\` las lista todas), \`python kit/kit.py letra "Nombre"\` la trae de Google Fonts y te da la
+  ruta para \`"fuente"\` (queda en «Mis letras» para la próxima). Si no sabes el nombre o no es libre,
+  \`python kit/kit.py letra --buscar "bold condensed"\` y usa la más parecida. Nunca pintes el texto en una imagen.
 - **Identidad de la marca.** Si hay logo, toma de él los colores y el estilo para rótulos y transiciones; el logo
   completo va solo donde lo pida el usuario (normalmente, al cierre).
 - **Efectos de sonido: por defecto, ninguno.** Solo si el usuario los pide o si lo que se ve hace ese ruido en la vida

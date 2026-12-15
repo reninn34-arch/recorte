@@ -109,7 +109,7 @@ Los títulos (`titulo`) también entran `"entrada": "palabras"`: palabra a palab
   ese mismo tiempo de más, para que lo siguiente entre encima sin hueco.
 - Pon cada `desde` en un golpe de la música: `python kit/kit.py golpes <audio-o-video>` da los golpes y el tempo.
 - Para elegir el encuadre de una foto: `python kit/kit.py encuadre entrada/x.jpg --zoom 1.3 --cx .45 --cy .5`.
-- `fuente`: `fina`, `normal`, `negrita`, `gruesa` o la ruta de un .ttf.
+- `fuente`: `fina`, `normal`, `negrita`, `gruesa` o la ruta de un .ttf. La letra de una referencia: `python kit/kit.py letra "Nombre"` te da su ruta (de `kit/fuentes/`, de «Mis letras» del usuario o bajada de Google Fonts, y queda en «Mis letras»); sin nombre, `kit.py letra --buscar "bold condensed"` da las parecidas.
 - Si algo no está en el kit, escríbelo tú (Python + FFmpeg) y usa el kit para lo demás.
 
 ## Subtítulos (una pista editable)
