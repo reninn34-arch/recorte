@@ -42,6 +42,54 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.2',
+    fecha: '2026-12-15',
+    resumen: 'El Modo equipo copia mejor una referencia (letra, transiciones, textos editables), no tapa caras y puedes exportar para Premiere y DaVinci.',
+    portada: {
+      etiqueta: 'Nuevo en Obsicut',
+      titulo: 'Prueba el Modo equipo, y edita tus imágenes con Nano Banana 3',
+      texto: 'El Modo equipo, en Beta, pone a un director, especialistas y un revisor a armar tu video de principio a fin. Y con Nano Banana 3 editas, recortas, separas en capas y sacas planos de cámara de tus imágenes.',
+      estilos: [],
+      piezas: [
+        { icono: 'users', texto: 'Director' },
+        { icono: 'film', texto: 'Escenas' },
+        { icono: 'type', texto: 'Textos' },
+        { icono: 'music', texto: 'Sonido' },
+        { icono: 'sparkles', texto: 'Nano Banana 3' },
+        { icono: 'check', texto: 'Revisor' }
+      ],
+      boton: 'Ir a Ajustes y activarlo',
+      destino: 'agentes'
+    },
+    novedades: [
+      {
+        icono: 'type',
+        titulo: 'Copia la letra de una referencia',
+        texto: 'El equipo reconoce la tipografía y sus efectos (contorno, sombra, brillo, degradado, giro) de un video de referencia y la deja como texto editable, con su letra en Mis letras. También copia cómo entra, sale y late cada texto, y las transiciones de cada corte.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Los textos siguen siendo texto',
+        texto: 'Todo el estilo de un texto queda editable a mano, y si algo se pinta dentro de una imagen te avisa. La revisión mira primero lo que el código marca, y el manual del agente se lee por partes: menos gasto por paso.'
+      },
+      {
+        icono: 'film',
+        titulo: 'No tapa la cara',
+        texto: 'Textos y capas se mueven solos fuera de las caras que detecta en el video, para que nada estorbe a la persona.'
+      },
+      {
+        icono: 'download',
+        titulo: 'Exportar editable para Premiere y DaVinci',
+        texto: 'Saca tu proyecto como secuencia que se abre en Premiere Pro y DaVinci Resolve, con cortes, capas, velocidad y audio, para seguir editando allá.'
+      },
+      {
+        icono: 'sparkles',
+        titulo: 'Cuánto tardó y costó cada video',
+        texto: 'Al terminar un video del Modo equipo ves el tiempo y el costo de cada turno y el total.'
+      }
+    ]
+  },
+  {
     version: '0.9.1',
     fecha: '2026-12-14',
     resumen: 'El panel Uso muestra cuánto queda de todo con barras: Antigravity, Gemini CLI, la voz y Flow, leídos en silencio.',
