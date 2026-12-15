@@ -109,7 +109,7 @@ Los títulos (`titulo`) también entran `"entrada": "palabras"`: palabra a palab
   ese mismo tiempo de más, para que lo siguiente entre encima sin hueco.
 - Pon cada `desde` en un golpe de la música: `python kit/kit.py golpes <audio-o-video>` da los golpes y el tempo.
 - Para elegir el encuadre de una foto: `python kit/kit.py encuadre entrada/x.jpg --zoom 1.3 --cx .45 --cy .5`.
-- `fuente`: `fina`, `normal`, `negrita`, `gruesa` o la ruta de un .ttf. La letra de una referencia: `python kit/kit.py letra "Nombre"` te da su ruta (de `kit/fuentes/`, de «Mis letras» del usuario o bajada de Google Fonts, y queda en «Mis letras»); sin nombre, `kit.py letra --buscar "bold condensed"` da las parecidas.
+- `fuente`: `fina`, `normal`, `negrita`, `gruesa` o la ruta de un .ttf. La letra de una referencia: `python kit/kit.py letra "Nombre"` te da su ruta (de `kit/fuentes/`, de «Mis letras» del usuario o bajada de Google Fonts, y queda en «Mis letras»); sin nombre, `kit.py letra --buscar "bold condensed"` da las parecidas. Si solo tienes el video, `kit.py letra-de` la reconoce (ver «Textos sueltos»).
 - Si algo no está en el kit, escríbelo tú (Python + FFmpeg) y usa el kit para lo demás.
 
 ## Textos sueltos (títulos copiados de una referencia)
@@ -125,6 +125,17 @@ gráficos editables ni las imágenes opacas): que no avise no prueba que el text
 el editor de Recorte: arma con Recorte abierto y sin `--pintar`, y comprueba que el resultado de `armar` diga
 `"motor": "editor de Recorte"`. Si no lo dice (Recorte no respondió o usaste `--pintar`), ese video salió **sin** los
 `textos`: abre Recorte y vuelve a armar sin `--pintar` antes de entregar.
+
+**Copiar un título de un video de referencia: mídelo, no lo adivines.** `python kit/kit.py letra-de entrada/ref.mp4
+--segundo 3.2 --texto "OFERTA HOY"` (el texto tal como se ve, renglones separados con «|») busca el texto en ese cuadro,
+lo compara dibujando las letras de `kit/fuentes/`, de tu `fuentes/` y, con Obsicut abierto, de Google Fonts (bajadas
+aparte, solo para comparar), y mide sus efectos: color, caja, contorno, sombra, brillo, espaciado, giro, mayúsculas y
+grosor. Devuelve `"textos"` listo para la receta (añádele `desde` y `hasta`), con la letra que gana ya en `fuentes/` y en
+«Mis letras» del usuario, más `confianza`, `otras` (las que siguen) y `parecido` (0 a 1, en color: con 0.8 o más va
+bien). Con `--entra 2.6` (el segundo en que empieza a aparecer) también dice la animación de entrada del editor que más
+se le parece. Si se equivoca de texto, pasa `--zona x0,y0,x1,y1` (fracciones, con margen). Mira la hoja que deja en
+`revision/letra-de.jpg` (arriba la referencia, debajo la que gana y las dos siguientes) antes de usarla. Un degradado
+dentro de la letra no lo tiene el texto del editor: te avisa y te sugiere un gráfico editable para ese caso.
 
 ## Subtítulos (una pista editable)
 Los subtítulos van en la receta, NUNCA quemados con un script aparte: así el usuario los ve y los edita uno a uno en el

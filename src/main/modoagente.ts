@@ -112,7 +112,7 @@ function copiarKit(trabajo: string): boolean {
   if (!existsSync(join(origen, 'kit.py'))) return false
   const destino = join(trabajo, 'kit')
   mkdirSync(destino, { recursive: true })
-  for (const n of ['kit.py', 'RECETA.md', 'EDITOR.md', 'analizar.py']) if (existsSync(join(origen, n))) copyFileSync(join(origen, n), join(destino, n))
+  for (const n of ['kit.py', 'RECETA.md', 'EDITOR.md', 'analizar.py', 'reconocer.py']) if (existsSync(join(origen, n))) copyFileSync(join(origen, n), join(destino, n))
   // Las letras de documental (Playfair Display, Anton), para `"fuente": "cursiva" | "serif" | "titular"`.
   const letras = rutaScriptPython('fuentes')
   if (existsSync(letras)) {

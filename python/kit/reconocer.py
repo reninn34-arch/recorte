@@ -589,61 +589,70 @@ def como_entra(frames, final, fondo_lab, umbral, palabras):
     if not frames:
         return None
     lab_f = _lab(final)
-    m_f = np.linalg.norm(lab_f - fondo_lab, axis=2) > umbral
+    d_f = np.linalg.norm(lab_f - fondo_lab, axis=2)
+    m_f = d_f > umbral
     if m_f.sum() < 20:
         return None
+    zona = cv2.dilate(m_f.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
 
     def caja(m):
         ys, xs = np.nonzero(m)
         return (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1) if len(xs) > 10 else None
 
-    def nitidez(rgb, m):
-        g = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY).astype(np.float32)
-        lap = cv2.Laplacian(g, cv2.CV_32F)
-        return float(lap[cv2.dilate(m.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0].var())
+    def forma(d, donde=None):
+        """Cuánto se parece al final quitando el contraste: un fundido da casi 1 (es la misma letra, más tenue); un
+        desenfoque o una letra que se mueve, menos. Con `donde`, solo en ese trozo (lo que ya se ve)."""
+        z = zona if donde is None else zona & donde
+        if z.sum() < 20:
+            return 0.0
+        a, b = d[z] - d[z].mean(), d_f[z] - d_f[z].mean()
+        den = float(np.sqrt((a * a).sum() * (b * b).sum()))
+        return float((a * b).sum()) / den if den else 0.0
 
     cf = caja(m_f)
     wf, hf = cf[2] - cf[0], cf[3] - cf[1]
     cxf, cyf = (cf[0] + cf[2]) / 2, (cf[1] + cf[3]) / 2
-    nit_f = nitidez(final, m_f) or 1.0
     medidas = []
     for fr in frames:
-        m = np.linalg.norm(_lab(fr) - fondo_lab, axis=2) > umbral
+        d = np.linalg.norm(_lab(fr) - fondo_lab, axis=2)
+        m = d > umbral
         c = caja(m)
         if not c:
             medidas.append(None)
             continue
+        trozo = np.zeros_like(m)
+        trozo[c[1]:c[3], c[0]:c[2]] = True
         medidas.append({'area': m.sum() / m_f.sum(), 'w': (c[2] - c[0]) / wf, 'h': (c[3] - c[1]) / hf,
                         'cx': ((c[0] + c[2]) / 2 - cxf) / wf, 'cy': ((c[1] + c[3]) / 2 - cyf) / hf,
-                        'x0': (c[0] - cf[0]) / wf, 'nitidez': nitidez(fr, m_f) / nit_f})
+                        'x0': (c[0] - cf[0]) / wf, 'forma': forma(d), 'en_su_sitio': forma(d, trozo)})
     vistos = [x for x in medidas if x and x['area'] > 0.05]
     if len(vistos) < 2:
         return {'animacion': None, 'nota': 'El texto aparece de golpe (o entra antes de --entra).'}
     p = vistos[0]
     anchos = [x['w'] for x in vistos]
     saltos = sum(1 for a, b in zip(anchos[:-1], anchos[1:]) if b - a > 0.04)
-    alto_max = max(x['h'] for x in vistos)
     dicho = {'primer_cuadro': {k: round(v, 2) for k, v in p.items()}, 'cuadros': len(vistos)}
-    if p['w'] < 0.75 and p['h'] > 0.8 and abs(p['x0']) < 0.08:
+    if p['w'] < 0.75 and p['h'] > 0.8 and abs(p['x0']) < 0.08 and p['en_su_sitio'] >= 0.35:
+        # Aparece por partes, de izquierda a derecha, cada parte ya en su sitio (si se moviera, sería una que entra).
         anim = 'palabras' if palabras > 1 and saltos <= palabras + 1 else 'maquina'
-        if p['nitidez'] < 0.5:
+        if palabras > 1 and p['en_su_sitio'] < 0.75:
             anim = 'palabras-desenfoque'
-    elif p['w'] > 1.2 and p['h'] < 1.15:
-        anim = 'juntar'
-    elif p['h'] > 1.2:
-        anim = 'zoom'
-    elif p['h'] < 0.8:
-        anim = 'pop' if alto_max > 1.03 else 'rotulo'
     elif p['cy'] > 0.15:
         anim = 'subir'
     elif p['cx'] < -0.15:
         anim = 'izquierda'
     elif p['cx'] > 0.15:
         anim = 'derecha'
-    elif p['nitidez'] < 0.5:
-        anim = 'desenfoque'
-    elif 0.9 <= p['h'] < 0.98:
+    elif p['w'] > 1.2 and p['h'] < 1.15:
+        anim = 'juntar'
+    elif p['h'] > 1.2:
+        anim = 'zoom'
+    elif p['h'] < 0.8:
+        anim = 'pop'
+    elif p['h'] < 0.97:
         anim = 'rotulo'
+    elif p['forma'] < 0.85:
+        anim = 'desenfoque'
     else:
         anim = None
         dicho['nota'] = 'Aparece sin moverse (fundido o de golpe): sin animación, o "rotulo" si quieres que crezca un poco.'
