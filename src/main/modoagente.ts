@@ -6,7 +6,7 @@ import { COSTO_CLIP, MAX_CLIPS_VEO, VOCES_GEMINI, type Creacion } from '../share
 import { audiosSubidos, clasificarAudio, subtitulosQueFaltan } from './subtitulosreceta'
 import { MODELO_CHATGPT, modelosImagenActuales, modelosVideoVigentes } from '../shared/flow'
 import { estiloPorId, PREFIJO_CATALOGO } from '../shared/estilos'
-import { acumuladoPorSesion } from '../shared/equipo'
+import { acumuladoPorSesion, costoDeSesion } from '../shared/equipo'
 import {
   MAX_REGISTRO,
   clipsDelPlan,
@@ -673,17 +673,10 @@ async function turnoConSesion(
     }
     const id = r.sesion ?? retomar
     // Lo que guarda la sesión es lo acumulado de la conversación: con un Claude Code que informa solo este turno, se suma a
-    // lo que ya llevaba (si es la misma conversación).
-    // El registro de medición tiene también los intentos que fallaron en esta conversación: si lo hay, manda él.
-    // Si este turno no se pudo apuntar, el registro se queda en el anterior: se le suma lo de este turno (sin contarlo dos veces).
-    const acumulado = r.costoUsd !== undefined && r.soloTurno && id && !opciones.sinMedir ? acumuladoPorSesion(leerMedicion(cwd)).get(id) : undefined
-    const delRegistro = acumulado === undefined || r.costoUsd === undefined ? undefined : anotado ? acumulado : acumulado + r.costoUsd
-    const costoSesion =
-      delRegistro !== undefined
-        ? delRegistro
-        : r.costoUsd !== undefined && r.soloTurno && retomar && id === retomar && sesion?.id === retomar && sesion.costoUsd !== undefined
-          ? sesion.costoUsd + r.costoUsd
-          : r.costoUsd
+    // lo que ya llevaba (si es la misma conversación) y se compara con el registro, que tiene también los intentos fallidos.
+    const delRegistro = r.costoUsd !== undefined && r.soloTurno && id && !opciones.sinMedir ? acumuladoPorSesion(leerMedicion(cwd)).get(id) : undefined
+    const antes = retomar && id === retomar && sesion?.id === retomar ? sesion.costoUsd : undefined
+    const costoSesion = costoDeSesion({ turno: r.costoUsd, soloTurno: r.soloTurno, antes, delRegistro, anotado })
     turno = {
       respuesta: r.respuesta,
       ...(r.soloTurno ? { soloTurno: true } : {}),

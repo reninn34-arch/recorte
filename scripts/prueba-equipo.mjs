@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { acumuladoPorSesion, conHerramientas, conModelo, costoSoloDelTurno, costosDeTurnos, resumirMedicion, rolesActivos, seccionesDe, validarDevolucion, validarDireccion } from '../src/shared/equipo.ts'
+import { acumuladoPorSesion, conHerramientas, costoDeSesion, conModelo, costoSoloDelTurno, costosDeTurnos, resumirMedicion, rolesActivos, seccionesDe, validarDevolucion, validarDireccion } from '../src/shared/equipo.ts'
 import { hacerConEquipo, leerMedicion } from '../src/main/equipo.ts'
 
 // Orden de Claude: modelo y herramientas por rol.
@@ -156,6 +156,14 @@ console.log('reparto: director → especialistas → revisor → un solo especia
     { ts: 3, paso: 'agente-unico', agente: 'claude', ms: 1, costoUsd: 0.5, sesion: 's', costoAntes: 0.4, soloTurno: true, ok: true }
   ]
   assert.equal(Math.round(acumuladoPorSesion(conFallo).get('s') * 100) / 100, 1.2)
+  const r2 = (v) => Math.round(v * 100) / 100
+  // Con un intento fallido en medio: la sesión guardada no lo ve, el registro sí.
+  assert.equal(r2(costoDeSesion({ turno: 0.5, soloTurno: true, antes: 0.4, delRegistro: 1.2, anotado: true })), 1.2)
+  // Si no se pudo apuntar este turno, se suma al registro; y en el turno siguiente no se vuelve al registro atrasado.
+  assert.equal(r2(costoDeSesion({ turno: 0.5, soloTurno: true, antes: 0.4, delRegistro: 0.4, anotado: false })), 0.9)
+  assert.equal(r2(costoDeSesion({ turno: 0.2, soloTurno: true, antes: 0.9, delRegistro: 0.6, anotado: true })), 1.1)
+  // Con un Claude Code que informa el acumulado, manda ese.
+  assert.equal(costoDeSesion({ turno: 2, soloTurno: false, antes: 1, delRegistro: 5, anotado: true }), 2)
   // Si se actualiza a mitad de la conversación, el primer acumulado nuevo resta lo que ya se contó.
   const mezcla = [...viejo, { ts: 4, paso: 'agente-unico', agente: 'claude', ms: 1, costoUsd: 1.5, sesion: 's', ok: true }]
   assert.equal(Math.round(costosDeTurnos(mezcla)[3] * 100) / 100, 0.3)

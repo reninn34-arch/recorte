@@ -159,6 +159,20 @@ export function costosDeTurnos(regs: RegistroTurno[]): number[] {
  * Lo que lleva gastado cada conversación según el registro (también los intentos que fallaron): con un Claude Code
  * viejo, que informa solo cada turno, es la base que hay que guardar con la sesión.
  */
+/**
+ * Lo gastado en toda la conversación con un Claude Code que informa solo el turno. Hay dos cuentas y las dos se quedan
+ * cortas a veces: la de la sesión guardada no ve los intentos que fallaron, y la del registro no ve un turno que no se pudo
+ * apuntar. Se toma la mayor (ninguna cuenta un turno dos veces). Con un Claude Code que informa el acumulado, ese manda.
+ */
+export function costoDeSesion(p: { turno?: number; soloTurno?: boolean; antes?: number; delRegistro?: number; anotado: boolean }): number | undefined {
+  if (p.turno === undefined || !p.soloTurno) return p.turno
+  const cuentas = [
+    p.antes !== undefined ? p.antes + p.turno : undefined,
+    p.delRegistro !== undefined ? (p.anotado ? p.delRegistro : p.delRegistro + p.turno) : undefined
+  ].filter((v): v is number => v !== undefined)
+  return cuentas.length ? Math.max(...cuentas) : p.turno
+}
+
 export function acumuladoPorSesion(regs: RegistroTurno[]): Map<string, number> {
   return repasar(regs).ultimo
 }
