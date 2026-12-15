@@ -21,7 +21,7 @@ export interface CarasEnTramo {
   caras: CajaEspacio[]
   /** Cuántos momentos se pudieron leer y mirar. */
   muestras: number
-  /** Cuántos había que mirar (los que caen sobre un video que existe). */
+  /** Cuántos había que mirar (los que caen sobre un video del proyecto, esté o no su archivo). */
   pedidas: number
 }
 
@@ -57,7 +57,8 @@ async function carasDeFuente(ruta: string, tiempos: number[], carpeta: string): 
   }
   const datos = JSON.parse(readFileSync(salida, 'utf8')) as Lectura
   rmSync(salida, { force: true })
-  writeFileSync(guardado, JSON.stringify(datos), 'utf8')
+  // Solo se guarda una lectura completa: si algún cuadro falló, volver a pedirlo lo vuelve a intentar.
+  if (datos.muestras.length >= tiempos.length) writeFileSync(guardado, JSON.stringify(datos), 'utf8')
   return datos
 }
 
@@ -76,9 +77,12 @@ export async function carasEnTimeline(proyecto: Project, entrada: Timeline, carp
   // Los momentos a mirar: repartidos por el tramo, y qué clip (y qué segundo de su fuente) se ve en cada uno.
   const largo = Math.max(0.1, hasta - desde)
   const n = Math.max(1, Math.min(MAX_MUESTRAS, Math.round(largo * 2)))
-  const momentos = Array.from({ length: n }, (_, i) => desde + (largo * (i + 0.5)) / n)
+  // Cuentan como pedidos todos los que caen sobre un video del proyecto, también si ese archivo ya no está: así el
+  // aviso de «solo pude mirar parte» incluye los momentos de un video que falta.
+  const pedidos = Array.from({ length: n }, (_, i) => desde + (largo * (i + 0.5)) / n)
     .map((t) => ({ t, donde: ubicar(tl, t) }))
-    .filter((m): m is { t: number; donde: NonNullable<ReturnType<typeof ubicar>> } => Boolean(m.donde && rutas[m.donde.clip.fuente] && existsSync(rutas[m.donde.clip.fuente])))
+    .filter((m): m is { t: number; donde: NonNullable<ReturnType<typeof ubicar>> } => Boolean(m.donde && rutas[m.donde.clip.fuente]))
+  const momentos = pedidos.filter((m) => existsSync(rutas[m.donde.clip.fuente]))
 
   // Una lectura por fuente, con todos sus segundos.
   const porFuente = new Map<string, number[]>()
@@ -106,5 +110,5 @@ export async function carasEnTimeline(proyecto: Project, entrada: Timeline, carp
       if (caja) caras.push(caja)
     }
   }
-  return { caras, muestras: leidos, pedidas: momentos.length }
+  return { caras, muestras: leidos, pedidas: pedidos.length }
 }
