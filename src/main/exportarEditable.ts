@@ -39,9 +39,12 @@ function tiempoSrt(s: number): string {
 
 /** Los textos y lo que se dice, como subtítulos SRT (uno tras otro por su tiempo). */
 export function srtDeTextos(timeline: Timeline, voz: Bloque[]): string {
+  // Donde ya hay un subtítulo escrito (el guion corregido), la transcripción original sobra: se queda solo de respaldo.
+  const escritos = timeline.textos.filter((t) => t.subtitulo && t.texto.trim())
+  const tapada = (b: Bloque): boolean => escritos.some((t) => b.start < t.inicio + t.duracion && b.end > t.inicio)
   const lineas = [
     ...timeline.textos.filter((t) => t.texto.trim()).map((t) => ({ a: t.inicio, b: t.inicio + t.duracion, texto: t.texto.trim() })),
-    ...voz.map((b) => ({ a: b.start, b: b.end, texto: b.texto.trim() }))
+    ...voz.filter((b) => !tapada(b)).map((b) => ({ a: b.start, b: b.end, texto: b.texto.trim() }))
   ]
     .filter((x) => x.texto && x.b > x.a)
     .sort((x, y) => x.a - y.a)

@@ -102,7 +102,7 @@ const conRampa = armarXmeml({
   medios: { principal }, audios: {}
 })
 assert.ok(conRampa.xml.includes('<value>50</value>'), `rampa como 50 %: ${conRampa.xml.match(/<parameterid>speed<\/parameterid>.*?<value>([^<]+)/)?.[1]}`)
-assert.equal((conRampa.xml.split('<audio>')[1].match(/<clipitem /g) ?? []).length, 0, 'la rampa no suena')
+assert.equal((conRampa.xml.split('</video><audio><numOutputChannels>')[1].match(/<clipitem /g) ?? []).length, 0, 'la rampa no suena')
 
 // Con fotogramas clave, el primer valor: zoom 2 en la primera clave (200 %), aunque el ajuste diga 1.
 const conClaves = armarXmeml({
@@ -147,7 +147,7 @@ if (spawnSync(ffmpeg, ['-version']).status !== 0) {
   console.log('editable: el XML sale bien (sin FFmpeg no pruebo los textos con transparencia)')
   process.exit(0)
 }
-const { exportarEditable, vozEnTimeline } = await import('../src/main/exportarEditable.ts')
+const { exportarEditable, srtDeTextos, vozEnTimeline } = await import('../src/main/exportarEditable.ts')
 
 // La voz en tiempo de timeline, con la velocidad: un clip de 0 a 4 s a velocidad 2 (dura 2 s); la palabra dicha entre
 // los segundos 2 y 3 sale entre 1 y 1,5.
@@ -155,6 +155,12 @@ const conVoz = { transcript: [{ start: 0, end: 4, text: 'hola', words: [{ text: 
 const bloquesVoz = vozEnTimeline(conVoz, { version: 1, clips: [{ id: 'v', fuente: 'principal', entrada: 0, salida: 4, velocidad: 2 }], textos: [] })
 assert.equal(bloquesVoz.length, 1)
 assert.ok(Math.abs(bloquesVoz[0].start - 1) < 1e-9 && Math.abs(bloquesVoz[0].end - 1.5) < 1e-9, `voz a velocidad 2: ${JSON.stringify(bloquesVoz)}`)
+// En el .srt manda el subtítulo escrito: la voz que cae encima no se repite; la que no tiene guion se queda.
+const srt = srtDeTextos(
+  { version: 1, clips: [], textos: [{ id: 's', inicio: 0, duracion: 2, texto: 'Hola, corregido', subtitulo: true }] },
+  [{ start: 0.5, end: 1.5, texto: 'ola corejido' }, { start: 3, end: 4, texto: 'sin guion' }]
+)
+assert.ok(srt.includes('Hola, corregido') && !srt.includes('ola corejido') && srt.includes('sin guion'), `srt con guion: ${srt}`)
 const dir = mkdtempSync(join(tmpdir(), 'recorte-editable-'))
 try {
   const fuente = join(dir, 'fuente.mp4')
