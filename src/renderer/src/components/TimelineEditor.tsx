@@ -4899,7 +4899,7 @@ export function TimelineEditor({
               <SinTaparCara
                 pieza={{ tipo: 'capa', id: capaElegida.id }}
                 bloqueado={capaElegida.bloqueado}
-                enMovimiento={Boolean(capaElegida.claves?.x || capaElegida.claves?.y || capaElegida.fin || capaElegida.sigue)}
+                enMovimiento={Boolean(capaElegida.claves?.x || capaElegida.claves?.y || capaElegida.fin || capaElegida.sigue || capaElegida.profundidad != null)}
                 version={timeline}
                 desde={capaElegida.inicio}
                 hasta={capaElegida.inicio + capaElegida.duracion}
