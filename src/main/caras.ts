@@ -3,7 +3,7 @@
  * Mira unos cuantos momentos del tramo (con caras.py, OpenCV) en el material de cada clip y los lleva al cuadro con el
  * encuadre de ese clip. Lo ya mirado se guarda en `caras/` del proyecto: volver a pedirlo no vuelve a leer el video.
  */
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { caraEnCuadro, type CajaEspacio, type CaraFuente } from '../shared/espacio'
@@ -19,8 +19,10 @@ const MAX_MUESTRAS = 24
 export interface CarasEnTramo {
   /** Las caras vistas en el tramo (todas las de cada momento), en fracciones del cuadro. */
   caras: CajaEspacio[]
-  /** Cuántos momentos se miraron. */
+  /** Cuántos momentos se pudieron leer y mirar. */
   muestras: number
+  /** Cuántos había que mirar (los que caen sobre un video que existe). */
+  pedidas: number
 }
 
 interface Lectura {
@@ -46,7 +48,8 @@ async function carasDeFuente(ruta: string, tiempos: number[], carpeta: string): 
   const py = await buscarPython()
   const script = rutaScriptPython('caras.py')
   if (!py || !existsSync(script)) throw new Error('Hace falta Python para buscar las caras (Ajustes › Sistema).')
-  const salida = join(dir, `${clave}.tmp.json`)
+  // Un temporal por lectura: dos búsquedas del mismo tramo a la vez no se pisan.
+  const salida = join(dir, `${clave}.${process.pid}.${randomBytes(4).toString('hex')}.tmp.json`)
   const r = await ejecutarSinShell(py.cmd, [...py.args, script, ruta, salida, '--tiempos', tiempos.map((t) => t.toFixed(3)).join(',')], dir, 300_000)
   if (r.codigo !== 0 || !existsSync(salida)) {
     const motivo = r.salida.trim().split('\n').filter(Boolean).pop() ?? ''
@@ -84,12 +87,16 @@ export async function carasEnTimeline(proyecto: Project, entrada: Timeline, carp
   for (const [fuente, tiempos] of porFuente) lecturas.set(fuente, await carasDeFuente(rutas[fuente], [...new Set(tiempos)].sort((a, b) => a - b), carpeta))
 
   const caras: CajaEspacio[] = []
+  // Solo cuentan los momentos que se pudieron leer: un video dañado no es «sin caras».
+  let leidos = 0
   for (const m of momentos) {
     const lectura = lecturas.get(m.donde.clip.fuente)
     if (!lectura) continue
     const tF = Math.round(m.donde.tFuente * 1000) / 1000
     const muestra = lectura.muestras.reduce<Lectura['muestras'][number] | null>((mejor, x) => (!mejor || Math.abs(x.t - tF) < Math.abs(mejor.t - tF) ? x : mejor), null)
-    if (!muestra || Math.abs(muestra.t - tF) > 0.05 || !muestra.caras.length) continue
+    if (!muestra || Math.abs(muestra.t - tF) > 0.05) continue
+    leidos++
+    if (!muestra.caras.length) continue
     const fuente = m.donde.clip.fuente
     if (!medidas[fuente] && lectura.ancho && lectura.alto) medidas[fuente] = { w: lectura.ancho, h: lectura.alto }
     const pintura = pinturaDeClip(m.donde.clip, m.t - m.donde.inicio, m.donde.fin - m.donde.inicio, { ancho, alto, formato: 'original', medidas })
@@ -98,5 +105,5 @@ export async function carasEnTimeline(proyecto: Project, entrada: Timeline, carp
       if (caja) caras.push(caja)
     }
   }
-  return { caras, muestras: momentos.length }
+  return { caras, muestras: leidos, pedidas: momentos.length }
 }

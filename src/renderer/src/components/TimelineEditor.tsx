@@ -333,7 +333,7 @@ export function TimelineEditor({
   vistaPrevia?: VistaPrevia | null
   /** Sigue una zona tapada por el video (una cara que se mueve). */
   /** Dónde están las caras en un tramo de la timeline (en fracciones del cuadro), para no taparlas. */
-  buscarCaras?: (timeline: Timeline, desde: number, hasta: number) => Promise<{ caras: CajaEspacio[]; muestras: number }>
+  buscarCaras?: (timeline: Timeline, desde: number, hasta: number) => Promise<{ caras: CajaEspacio[]; muestras: number; pedidas: number }>
   seguirZona?: (
     fuente: string,
     pedido: { desde: number; hasta: number; en: number; x: number; y: number; ancho: number; alto: number }
@@ -4898,6 +4898,8 @@ export function TimelineEditor({
             {buscarCaras && (
               <SinTaparCara
                 pieza={{ tipo: 'capa', id: capaElegida.id }}
+                bloqueado={capaElegida.bloqueado}
+                version={timeline}
                 desde={capaElegida.inicio}
                 hasta={capaElegida.inicio + capaElegida.duracion}
                 buscar={(d, h) => buscarCaras(timeline, d, h)}
@@ -5400,6 +5402,8 @@ export function TimelineEditor({
             {buscarCaras && (
               <SinTaparCara
                 pieza={{ tipo: 'texto', id: textoElegido.id }}
+                bloqueado={textoElegido.bloqueado}
+                version={timeline}
                 desde={textoElegido.inicio}
                 hasta={textoElegido.inicio + textoElegido.duracion}
                 buscar={(d, h) => buscarCaras(timeline, d, h)}

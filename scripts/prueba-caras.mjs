@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { areaComun, caraEnCuadro, conAire, lugarSinCara } from '../src/shared/espacio.ts'
+import { areaComun, caraEnCuadro, conAire, lugarSinCara, parteTapada } from '../src/shared/espacio.ts'
 
 /**
  * «Que no tape la cara»: de la cara en la fuente a la cara en el cuadro, y adónde mover un texto o una capa para no
@@ -45,6 +45,16 @@ const c4 = caraEnCuadro({ x: 0, y: 0, w: 1, h: 0.5 }, vertical, W, H)
 cerca(c4.izq, (W - H * 9 / 16) / 2 / W, 'vertical izq')
 cerca(c4.abajo, 0.5, 'vertical abajo')
 
+// El recorte de Transformar quita lo que tapa: una cara entre 0,1 y 0,2 con 0,3 recortado a la izquierda no se ve.
+assert.equal(caraEnCuadro({ x: 0.1, y: 0.4, w: 0.1, h: 0.2 }, { ...igual, recorte: { izq: 0.3, der: 0, arr: 0, aba: 0 } }, W, H), null)
+// Y una cara a medias del recorte queda solo en su parte visible.
+const c5 = caraEnCuadro({ x: 0.2, y: 0.4, w: 0.2, h: 0.2 }, { ...igual, recorte: { izq: 0.3, der: 0, arr: 0, aba: 0 } }, W, H)
+cerca(c5.izq, 0.3, 'recorte izq')
+cerca(c5.der, 0.4, 'recorte der')
+// Fuera de la ventana del encuadre no se ve, aunque Transformar la achique hacia dentro: zoom 2× al centro y al 50 %.
+const achicado = { ...igual, vista: { x: 0.25, y: 0.25, w: 0.5, h: 0.5 }, tam: { w: W / 2, h: H / 2 } }
+assert.equal(caraEnCuadro({ x: 0.02, y: 0.4, w: 0.1, h: 0.2 }, achicado, W, H), null)
+
 // Áreas y aire.
 cerca(areaComun({ izq: 0, der: 0.5, arriba: 0, abajo: 0.5 }, { izq: 0.25, der: 1, arriba: 0.25, abajo: 1 }), 0.0625, 'área común')
 const aire = conAire({ izq: 0.4, der: 0.6, arriba: 0.2, abajo: 0.5 })
@@ -54,7 +64,7 @@ assert.ok(aire.izq < 0.4 && aire.der > 0.6 && aire.arriba < 0.2 && aire.abajo > 
 const cara = { izq: 0.42, der: 0.58, arriba: 0.2, abajo: 0.5 }
 const titulo = { izq: 0.3, der: 0.7, arriba: 0.3, abajo: 0.4 }
 const m = lugarSinCara([cara], titulo)
-assert.ok(m, 'el título tapaba la cara y debía moverse')
+assert.ok(m && m.mejora, 'el título tapaba la cara y debía moverse')
 assert.ok(m.antes > 0.2, `tapaba bastante: ${m.antes}`)
 assert.equal(m.despues, 0, `después no tapa nada: ${m.despues}`)
 const movido = { izq: titulo.izq + m.dx, der: titulo.der + m.dx, arriba: titulo.arriba + m.dy, abajo: titulo.abajo + m.dy }
@@ -63,11 +73,18 @@ assert.ok(movido.izq >= 0.05 - 1e-9 && movido.der <= 0.95 + 1e-9 && movido.arrib
 // Lo más cerca posible: un salto corto hacia abajo, no a la otra punta.
 assert.ok(Math.hypot(m.dx, m.dy) < 0.35, `se fue lejos: ${m.dx}, ${m.dy}`)
 
+// Una cara fija vista en 24 momentos cuenta una vez: la parte tapada sigue siendo una fracción (de 0 a 1).
+const repetida = lugarSinCara(Array.from({ length: 24 }, () => cara), titulo)
+assert.ok(repetida.antes > 0 && repetida.antes <= 1, `fracción tapada: ${repetida.antes}`)
+cerca(repetida.antes, m.antes, 'misma fracción con la cara repetida')
+cerca(parteTapada({ izq: 0, der: 1, arriba: 0, abajo: 1 }, [{ izq: 0, der: 0.5, arriba: 0, abajo: 1 }, { izq: 0, der: 0.5, arriba: 0, abajo: 1 }]), 0.5, 'lo que se pisa cuenta una vez')
+
 // Si ya no tapa nada, no hay que moverlo.
 assert.equal(lugarSinCara([cara], { izq: 0.1, der: 0.3, arriba: 0.75, abajo: 0.85 }), null)
 assert.equal(lugarSinCara([], titulo), null)
-// Si la pieza es tan grande que tapa igual en todas partes, tampoco se mueve.
-assert.equal(lugarSinCara([{ izq: 0.1, der: 0.9, arriba: 0.1, abajo: 0.9 }], { izq: 0.05, der: 0.95, arriba: 0.05, abajo: 0.95 }), null)
+// Si la pieza es tan grande que tapa igual en todas partes, no se mueve y lo dice (no es «no tapa»).
+const sinSitio = lugarSinCara([{ izq: 0.1, der: 0.9, arriba: 0.1, abajo: 0.9 }], { izq: 0.05, der: 0.95, arriba: 0.05, abajo: 0.95 })
+assert.ok(sinSitio && sinSitio.mejora === false && sinSitio.dx === 0 && sinSitio.dy === 0, JSON.stringify(sinSitio))
 console.log('  ✓ de la fuente al cuadro y adónde mover la pieza')
 
 // caras.py con un video sin caras: contesta con el tamaño y las muestras, sin caras.

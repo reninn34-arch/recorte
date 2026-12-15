@@ -366,7 +366,7 @@ export interface RecorteApi {
   exportarCuadro: (id: string, timeline: unknown, segundo: number) => Promise<{ ok: boolean; archivo?: string; error?: string }>
   /** Sigue una zona de un video desde el segundo `en` (su centro en cada momento, en fracciones del cuadro). */
   /** Dónde están las caras entre `desde` y `hasta` (segundos de la timeline), en fracciones del cuadro. */
-  carasEnTramo: (id: string, timeline: Timeline, desde: number, hasta: number) => Promise<{ caras: CajaEspacio[]; muestras: number }>
+  carasEnTramo: (id: string, timeline: Timeline, desde: number, hasta: number) => Promise<{ caras: CajaEspacio[]; muestras: number; pedidas: number }>
   seguirZona: (
     id: string,
     fuente: string,
