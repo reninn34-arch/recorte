@@ -12,6 +12,7 @@ import type { HerramientaMcp } from '../mcp'
 import { registrarEfectos } from './efectos'
 import { listarPiezas } from '../piezas'
 import { servirGraficos } from '../servidorgraficos'
+import { letraParaKit } from '../bibliotecaletras'
 import { estadoVozGoogle } from '../vozgoogle'
 import { charlaConAgente, conCreacion, creandoAhora, generarFraseVoz, hacerConAgente, mensaje } from './agentecreacion'
 import { agregarRutas, copiarLut, copiarSonidoIncluido } from './bibliotecaproyecto'
@@ -67,7 +68,9 @@ export function registrarServidores(): void {
     join(app.getPath('userData'), 'creaciones'),
     (g, o) => dibujarGrafico(o.base, g, { imagenes: {}, escala: o.escala, base: o.base, salida: o.salida }),
     // El video del agente lo arma el editor (`kit.py armar`): lo mismo que el usuario abre y exporta.
-    (pedido, onProgreso) => armarConEditor(pedido, onProgreso)
+    (pedido, onProgreso) => armarConEditor(pedido, onProgreso),
+    // La letra de una referencia (`kit.py letra`): de «Mis letras» o de Google Fonts, para que el texto siga siendo texto.
+    (pedido) => letraParaKit(pedido)
   ).catch(() => {})
   const contexto: ContextoMcp = {
     proyectos,

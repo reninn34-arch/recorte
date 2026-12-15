@@ -5673,6 +5673,65 @@ def grafico(diseno, salida, ancho_video=1080):
             'capa': {'archivo': rel, 'grafico': res.get('grafico'), 'ancho': res.get('ancho_capa')}}
 
 
+def _norm_letra(s):
+    import unicodedata
+    s = unicodedata.normalize('NFD', str(s)).encode('ascii', 'ignore').decode().lower()
+    return re.sub(r'[^a-z0-9]+', '', s)
+
+
+def _pedir_letra(cuerpo):
+    """Le pide a Obsicut una letra (POST /letra): de «Mis letras» o de Google Fonts."""
+    import urllib.request
+    import urllib.error
+    datos = _R.get('letra') or {}
+    if not datos.get('url') or not datos.get('token'):
+        return None
+    pedido = urllib.request.Request(datos['url'], data=json.dumps({**cuerpo, 'base': os.path.abspath(os.getcwd())}).encode('utf-8'),
+                                    method='POST', headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + datos['token']})
+    try:
+        with urllib.request.urlopen(pedido, timeout=90) as r:
+            return json.loads(r.read().decode('utf-8'))
+    except urllib.error.HTTPError as e:
+        try:
+            return {'error': json.loads(e.read().decode('utf-8')).get('error')}
+        except Exception:
+            return {'error': str(e)}
+    except urllib.error.URLError:
+        return {'error': 'Obsicut no responde (¿se cerró?).'}
+
+
+def letra(nombre=None, buscar=None, peso=None, cursiva=False):
+    """La letra de una referencia, para que el texto siga siendo texto. Sin nada: las que hay (las libres que trae Obsicut
+    en kit/fuentes/ y «Mis letras» del usuario). Con un nombre: la ruta para "fuente" (de kit/fuentes/, de «Mis letras» o
+    bajada de Google Fonts, que queda en «Mis letras»). Con --buscar: familias de Google Fonts por cómo se ven."""
+    propias = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fuentes')
+    libres = sorted(n for n in (os.listdir(propias) if os.path.isdir(propias) else []) if n.lower().endswith(('.ttf', '.otf')))
+    base = os.path.abspath(os.getcwd())
+    rel = lambda n: os.path.relpath(os.path.join(propias, n), base).replace(os.sep, '/')
+    if buscar:
+        r = _pedir_letra({'consulta': buscar})
+        if r is None:
+            raise SystemExit('Obsicut no está abierto (o es una versión sin letras): no puedo buscar en Google Fonts.')
+        return {**r, 'uso': 'Elige la más parecida a la de la referencia y tráela con `kit.py letra "Nombre"`.'}
+    if not nombre:
+        r = _pedir_letra({}) or {}
+        return {'en_kit': [re.sub(r'-(Regular|Book)$', '', os.path.splitext(n)[0], flags=re.I) for n in libres], 'mis_letras': r.get('mis_letras', []),
+                'uso': 'Con `kit.py letra "Nombre"` te doy la ruta para "fuente" (en "textos", rótulos, subtítulos o gráficos).'}
+    clave = _norm_letra(nombre)
+    # Las libres que trae Obsicut: el archivo se llama como la familia («BebasNeue-Regular.ttf»).
+    if peso is None and not cursiva:
+        for n in libres:
+            if _norm_letra(re.sub(r'-(Regular|Book)$', '', os.path.splitext(n)[0], flags=re.I)) == clave:
+                return {'fuente': rel(n), 'familia': nombre, 'de': 'Obsicut'}
+    r = _pedir_letra({'familia': nombre, **({'peso': peso} if peso else {}), **({'cursiva': True} if cursiva else {})})
+    if r is None:
+        raise SystemExit(f'«{nombre}» no está en kit/fuentes/ y Obsicut no está abierto para traerla. Usa la más parecida de kit/fuentes/.')
+    if r.get('error'):
+        return {**r, 'uso': 'No la pude traer. Usa la más parecida de `parecidas` (o `kit.py letra --buscar "rasgos"`), nunca '
+                            'el texto pintado en una imagen.'}
+    return {**r, 'uso': 'Pon "fuente" con esta ruta en el texto, el rótulo, los subtítulos o el gráfico. Ya quedó en «Mis letras».'}
+
+
 def main():
     # En Windows la consola no es UTF-8: sin esto, las tildes de lo que se imprime llegan rotas al agente.
     for flujo in (sys.stdout, sys.stderr):
@@ -5851,6 +5910,11 @@ def main():
     mz.add_argument('mezcla', help='mezcla.json (lee la ayuda: `kit.py mezclar --help` o RECETA.md)')
     mo = sub.add_parser('modelos', help='los modelos 3D guardados de videos anteriores')
     mo.add_argument('--buscar')
+    le = sub.add_parser('letra', help='la letra de una referencia: de kit/fuentes/, de «Mis letras» o de Google Fonts')
+    le.add_argument('nombre', nargs='?')
+    le.add_argument('--buscar')
+    le.add_argument('--peso', type=int)
+    le.add_argument('--cursiva', action='store_true')
     gr = sub.add_parser('grafico', help='un gráfico editable (tarjeta, rótulo con caja, botón) a PNG, dibujado por Recorte')
     gr.add_argument('diseno', help='un .json con el diseño (o el JSON mismo)')
     gr.add_argument('--salida', required=True, help='el PNG, dentro de la carpeta de trabajo (p. ej. graficos/tarjeta-1.png)')
@@ -5864,6 +5928,8 @@ def main():
         print(json.dumps(mezclar(x.mezcla), ensure_ascii=False))
     elif x.orden == 'modelos':
         print(json.dumps(modelos(x.buscar), ensure_ascii=False))
+    elif x.orden == 'letra':
+        print(json.dumps(letra(x.nombre, x.buscar, x.peso, x.cursiva), ensure_ascii=False, indent=1))
     elif x.orden == 'grafico':
         print(json.dumps(grafico(x.diseno, x.salida, x.ancho_video), ensure_ascii=False))
     elif x.orden == 'voz':

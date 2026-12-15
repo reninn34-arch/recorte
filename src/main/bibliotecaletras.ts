@@ -196,3 +196,48 @@ export async function traerGoogle(familia: string, peso = 400, cursiva = false):
     rmSync(temporal, { force: true })
   }
 }
+
+// ===== Para el kit del agente =====
+
+/** Lo que el kit pide (`kit.py letra`): sin nada, «Mis letras»; con `consulta`, familias de Google; con `familia`, esa letra. */
+export interface PedidoLetraKit {
+  /** La carpeta de trabajo de la creación: ahí se copia la letra (en `fuentes/`). */
+  base: string
+  consulta?: string
+  familia?: string
+  peso?: number
+  cursiva?: boolean
+}
+
+/**
+ * La letra que el agente necesita para copiar una referencia, sin pintar el texto en una imagen: si ya está en «Mis letras»
+ * se copia de ahí; si no, se baja de Google Fonts (y queda en «Mis letras» para siempre). Si no es libre, devuelve las más
+ * parecidas para que elija. La copia va a `<base>/fuentes/`, y su ruta relativa es la que va en `"fuente"` de la receta.
+ */
+export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, unknown>> {
+  const fichas = () =>
+    listarBiblioteca().map((l) => ({ id: l.id, familia: l.familia, peso: l.peso, ...(l.cursiva ? { cursiva: true } : {}) }))
+  const consulta = p.consulta?.trim()
+  if (consulta) return { familias: await buscarGoogle(consulta, 10) }
+  const familia = p.familia?.trim()
+  if (!familia) return { mis_letras: fichas() }
+  const copiar = (l: LetraBiblioteca) => {
+    mkdirSync(join(p.base, 'fuentes'), { recursive: true })
+    copyFileSync(rutaLetraBiblioteca(l), join(p.base, 'fuentes', l.archivo))
+    return { fuente: `fuentes/${l.archivo}`, familia: l.familia, id: l.id, peso: l.peso, en_mis_letras: true }
+  }
+  // Ya está en «Mis letras» (traída antes o del equipo del usuario): sin red. Con el grosor pedido si lo hay.
+  // El nombre que guarda el archivo puede traer el estilo («Pacifico Regular»): se compara sin él.
+  const base = (x: string) => norm(x).replace(/\s+(regular|book|normal|roman)$/, '').trim()
+  const mias = listarBiblioteca().filter((l) => base(l.familia) === base(familia))
+  const pesoPedido = typeof p.peso === 'number' ? Math.round(p.peso / 100) * 100 : 400
+  const mia = mias.find((l) => l.peso === pesoPedido && !!l.cursiva === !!p.cursiva) ?? (typeof p.peso === 'number' || p.cursiva ? undefined : mias[0])
+  if (mia) return { ...copiar(mia), de: 'mis letras' }
+  try {
+    return { ...copiar(await traerGoogle(familia, pesoPedido, p.cursiva === true)), de: 'Google Fonts' }
+  } catch (e) {
+    // No es libre (o no se llama así): las más parecidas por nombre, para elegir una.
+    const parecidas = await buscarGoogle(familia, 6).catch(() => [])
+    return { error: e instanceof Error ? e.message : String(e), parecidas }
+  }
+}

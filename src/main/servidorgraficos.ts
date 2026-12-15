@@ -11,6 +11,8 @@ import { ANCHO_DISENO, normalizarGrafico, type Grafico } from '../shared/grafico
  */
 
 let datos: { url: string; token: string } | null = null
+/** Si este Obsicut trae letras al kit (`POST /letra`). */
+let conLetra = false
 let servidor: Server | null = null
 
 /** Dónde pedir un dibujo (para `rutas.json` del kit), o null si no está andando. */
@@ -21,6 +23,14 @@ export function datosServidorGraficos(): { url: string; token: string } | null {
 type Dibujar = (g: Grafico, opciones: { base: string; salida: string; escala: number }) => Promise<{ ancho: number; alto: number }>
 /** Arma una receta con el editor; va diciendo cómo va. */
 type Armar = (pedido: { receta: string; trabajo: string; prueba?: number[] }, onProgreso: (pct: number, texto?: string) => void) => Promise<unknown>
+
+/** Trae una letra para el kit (`kit.py letra`): de «Mis letras» o de Google Fonts, copiada a la carpeta de trabajo. */
+type Letra = (pedido: { base: string; consulta?: string; familia?: string; peso?: number; cursiva?: boolean }) => Promise<unknown>
+
+/** Dónde pedir una letra (para `rutas.json` del kit), o null si no está andando. */
+export function datosServidorLetra(): { url: string; token: string } | null {
+  return datos && conLetra ? { url: datos.url.replace(/\/grafico$/, '/letra'), token: datos.token } : null
+}
 
 /** Dónde pedir que el editor arme una receta (para `rutas.json` del kit), o null si no está andando. */
 export function datosServidorArmar(): { url: string; token: string } | null {
@@ -48,8 +58,9 @@ function leer(req: IncomingMessage): Promise<string> {
   })
 }
 
-export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar): Promise<void> {
+export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, letra?: Letra): Promise<void> {
   if (servidor) return Promise.resolve()
+  conLetra = Boolean(letra)
   // Un armado cada vez: dos a la vez se quitarían el equipo el uno al otro.
   let cola: Promise<unknown> = Promise.resolve()
   const token = randomBytes(24).toString('hex')
@@ -62,7 +73,8 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar): P
       const host = (req.headers.host ?? '').replace(/:\d+$/, '')
       if (!['127.0.0.1', 'localhost'].includes(host) || req.headers.origin) return responder(res, 403, { error: 'No permitido' })
       const ruta = (req.url ?? '').split('?')[0]
-      if (req.method !== 'POST' || (ruta !== '/grafico' && !(ruta === '/armar' && armar))) return responder(res, 404, { error: 'Usa POST /grafico o POST /armar' })
+      if (req.method !== 'POST' || (ruta !== '/grafico' && !(ruta === '/armar' && armar) && !(ruta === '/letra' && letra)))
+        return responder(res, 404, { error: 'Usa POST /grafico, /armar o /letra' })
       const dado = Buffer.from(/^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1]?.trim() ?? '')
       const esperado = Buffer.from(token)
       if (dado.length !== esperado.length || !timingSafeEqual(dado, esperado)) return responder(res, 401, { error: 'Contraseña incorrecta' })
@@ -94,6 +106,23 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar): P
         linea({ fin })
         res.end()
         return
+      }
+      if (ruta === '/letra' && letra) {
+        const pedido = JSON.parse(await leer(req)) as { base?: unknown; consulta?: unknown; familia?: unknown; peso?: unknown; cursiva?: unknown }
+        const base = typeof pedido.base === 'string' && isAbsolute(pedido.base) ? pedido.base : ''
+        if (!base || !dentroDe(raiz, base)) return responder(res, 400, { error: 'La letra se copia dentro de la carpeta de trabajo de la creación.' })
+        const texto = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : undefined)
+        return responder(
+          res,
+          200,
+          await letra({
+            base,
+            consulta: texto(pedido.consulta),
+            familia: texto(pedido.familia),
+            peso: typeof pedido.peso === 'number' && Number.isFinite(pedido.peso) ? pedido.peso : undefined,
+            cursiva: pedido.cursiva === true
+          })
+        )
       }
       const pedido = JSON.parse(await leer(req)) as { grafico?: unknown; salida?: unknown; base?: unknown; ancho_video?: unknown }
       const grafico = normalizarGrafico(pedido.grafico)
