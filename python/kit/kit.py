@@ -5738,6 +5738,12 @@ def letra(nombre=None, buscar=None, peso=None, cursiva=False):
     pedido_peso = int(round((peso or 400) / 100.0) * 100)
     variantes = [(n, *_estilo_archivo_letra(n)) for n in libres]
     de_familia = [v for v in variantes if v[1] == clave]
+    # El nombre completo que muestra el listado («PlayfairDisplay-BoldItalic», «Figtree[wght]»): sin --peso ni --cursiva,
+    # ese archivo ya fija el estilo.
+    if not de_familia and not peso and not cursiva:
+        por_nombre = [n for n in libres if _norm_letra(os.path.splitext(n)[0]) == clave]
+        if por_nombre:
+            return {'fuente': rel(por_nombre[0]), 'familia': nombre, 'de': 'Obsicut'}
     exacta = next((n for n, _f, p_, c in de_familia if p_ == pedido_peso and c == bool(cursiva)), None)
     if exacta:
         return {'fuente': rel(exacta), 'familia': nombre, 'de': 'Obsicut'}

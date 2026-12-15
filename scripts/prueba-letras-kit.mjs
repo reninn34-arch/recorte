@@ -36,6 +36,11 @@ try {
   const pf = await letraParaKit({ base: trabajo, familia: 'Playfair Display', peso: 700, cursiva: true })
   assert.equal(pf.de, 'mis letras', JSON.stringify(pf))
   assert.equal(pf.id, negrita.id)
+  // La importación la guardó como 400: la respuesta y el listado dicen el peso que declara el archivo.
+  assert.equal(pf.peso, 700)
+  assert.equal(pf.cursiva, true)
+  const enLista = (await letraParaKit({ base: trabajo })).mis_letras.find((l) => l.id === negrita.id)
+  assert.equal(enLista.peso, 700)
   console.log('reconoce la familia y el estilo de una letra importada ✓')
 
   // Si fuentes/ apunta fuera de las creaciones, no copia.
@@ -45,6 +50,12 @@ try {
   symlinkSync(join(dir, 'fuera'), join(otra, 'fuentes'), 'dir')
   await assert.rejects(letraParaKit({ base: otra, raiz, familia: 'pacifico' }), /fuera de la creación/)
   assert.ok(!existsSync(join(dir, 'fuera', String(r.fuente).replace('fuentes/', ''))), 'nada se copió fuera')
+  // Un enlace que no apunta a nada, con el nombre del archivo, en fuentes/: tampoco escribe a través de él.
+  const otra3 = join(raiz, 'c3', 'trabajo')
+  mkdirSync(join(otra3, 'fuentes'), { recursive: true })
+  symlinkSync(join(dir, 'fuera', 'colgante.ttf'), join(otra3, 'fuentes', String(r.fuente).replace('fuentes/', '')))
+  await assert.rejects(letraParaKit({ base: otra3, raiz, familia: 'pacifico' }), /es un enlace/)
+  assert.ok(!existsSync(join(dir, 'fuera', 'colgante.ttf')), 'nada se escribió a través del enlace colgante')
   console.log('no copia a través de un enlace que sale de las creaciones ✓')
 
   // El kit la pide por el servidor, con la contraseña de rutas.json; fuera de las creaciones, no.
@@ -66,6 +77,10 @@ try {
   const variante = await kit('Playfair Display', '--peso', '700', '--cursiva')
   assert.equal(variante.status, 0, variante.stderr)
   assert.equal(JSON.parse(variante.stdout).fuente, 'kit/fuentes/PlayfairDisplay-BoldItalic.ttf')
+  // El nombre completo que muestra el listado también vale (sin Obsicut de por medio).
+  const completo = await kit('PlayfairDisplay-BoldItalic')
+  assert.equal(completo.status, 0, completo.stderr)
+  assert.equal(JSON.parse(completo.stdout).fuente, 'kit/fuentes/PlayfairDisplay-BoldItalic.ttf')
   // Lo que no está en kit/fuentes/ lo pide al servidor, que la saca de «Mis letras».
   rmSync(join(trabajo, 'kit', 'fuentes', 'Pacifico-Regular.ttf'))
   const deMias = await kit('Pacifico', '--peso', '400')
