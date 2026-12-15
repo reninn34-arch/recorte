@@ -1126,6 +1126,7 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
         pedido: `${contexto(c)}${previos}`,
         ...(plan ? { plan: { entendi: plan.entendi, pasos: plan.pasos } } : {}),
         ...(sesionPlan ? { sesionPlan } : {}),
+        ...(sesionPlan && c.agente?.sesion?.costoUsd !== undefined ? { costoPlan: c.agente.sesion.costoUsd } : {}),
         modeloFijo: config.equipo.modeloFijo,
         buscarReferencia: pideCopiarEdicion(c),
         reglas: (() => {

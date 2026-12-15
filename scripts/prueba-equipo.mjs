@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { conHerramientas, conModelo, resumirMedicion, rolesActivos, seccionesDe, validarDevolucion, validarDireccion } from '../src/shared/equipo.ts'
+import { conHerramientas, conModelo, costosDeTurnos, resumirMedicion, rolesActivos, seccionesDe, validarDevolucion, validarDireccion } from '../src/shared/equipo.ts'
 import { hacerConEquipo, leerMedicion } from '../src/main/equipo.ts'
 
 // Orden de Claude: modelo y herramientas por rol.
@@ -114,6 +114,25 @@ console.log('reparto: director → especialistas → revisor → un solo especia
   for (const m of MOVIMIENTOS_CAMARA) assert.ok(kit.includes(m.prompt), `kit.py no trae el movimiento «${m.id}» de la app`)
   for (const v of VELOCIDADES_CAMARA) assert.ok(kit.includes(v.prompt), `kit.py no trae la velocidad «${v.id}» de la app`)
   console.log('referencia: analista → director → cada uno su parte → el revisor compara ✓')
+}
+
+// Modo equipo: el director retoma la conversación del plan y su registro guarda lo que ya llevaba (base si el anterior no tiene sesión).
+{
+  const t2 = mkdtempSync(join(tmpdir(), 'equipo-plan-'))
+  let fin = false
+  const lz = async (p) => {
+    if (/Eres el DIRECTOR/.test(p.prompt)) { writeFileSync(join(t2, 'equipo', 'direccion.json'), JSON.stringify({ idea: 'x', encargos: { escenas: 'e' } })); return { respuesta: 'ok', costoUsd: 1.15, sesion: p.sesion } }
+    if (/«Escenas y animación»/.test(p.prompt)) writeFileSync(join(t2, 'receta.json'), '{}')
+    if (/Eres el REVISOR/.test(p.prompt)) fin = true
+    return { respuesta: 'ok', costoUsd: 0.1 }
+  }
+  await hacerConEquipo({ trabajo: t2, base: 'claude -p', pedido: 'P', sesionPlan: 'plan-1', costoPlan: 0.4, modeloFijo: true, onLinea: () => {}, lanzar: lz, entregaLista: () => fin })
+  const dir = leerMedicion(t2).find((x) => x.paso === 'director')
+  assert.equal(dir.sesion, 'plan-1')
+  assert.equal(dir.costoAntes, 0.4)
+  assert.equal(Math.round(costosDeTurnos([{ ts: 1, paso: 'plan', agente: 'claude', ms: 1, costoUsd: 0.4, ok: true }, dir])[1] * 100) / 100, 0.75)
+  rmSync(t2, { recursive: true, force: true })
+  console.log('equipo: el director retoma el plan y cuenta solo lo suyo ✓')
 }
 
 // Sin entrega, falla (quien llama sigue con el agente único).
