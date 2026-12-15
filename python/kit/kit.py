@@ -5751,10 +5751,14 @@ def _pedir_letra(cuerpo):
     datos = _R.get('letra') or {}
     if not datos.get('url') or not datos.get('token'):
         return None
-    pedido = urllib.request.Request(datos['url'], data=json.dumps({**cuerpo, 'base': os.path.abspath(os.getcwd())}).encode('utf-8'),
+    # La base es la carpeta de trabajo de esta creación (la contraseña de rutas.json solo vale para ella), aunque el
+    # agente esté en otra carpeta.
+    pedido = urllib.request.Request(datos['url'], data=json.dumps({**cuerpo, 'base': _trabajo()}).encode('utf-8'),
                                     method='POST', headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + datos['token']})
+    # Obsicut está en esta misma máquina: sin el proxy del sistema, que vería la contraseña.
+    directo = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with urllib.request.urlopen(pedido, timeout=90) as r:
+        with directo.open(pedido, timeout=90) as r:
             return json.loads(r.read().decode('utf-8'))
     except urllib.error.HTTPError as e:
         try:

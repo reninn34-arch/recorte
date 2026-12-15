@@ -3,7 +3,7 @@
 // npm run prueba:letras-kit
 import assert from 'node:assert/strict'
 import { execFile, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -60,13 +60,17 @@ try {
 
   // El kit la pide por el servidor, con la contraseña de rutas.json; fuera de las creaciones, no.
   await servirGraficos(raiz, async () => ({ ancho: 1, alto: 1 }), undefined, (p) => letraParaKit(p))
-  const datos = datosServidorLetra()
+  const datos = datosServidorLetra(trabajo)
   assert.ok(datos && datos.url.endsWith('/letra'))
   writeFileSync(join(trabajo, 'kit', 'rutas.json'), JSON.stringify({ letra: datos }))
   // Sin bloquear: el servidor del kit corre en este mismo proceso.
+  // Con un proxy del sistema que no existe y sin excepciones para localhost: el kit no lo usa (vería la contraseña), así
+  // que igual llega a Obsicut.
+  const sinProxy = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(no_proxy|http_proxy|https_proxy|all_proxy)$/i.test(k)))
+  const proxyFalso = { HTTP_PROXY: 'http://127.0.0.1:9', http_proxy: 'http://127.0.0.1:9', HTTPS_PROXY: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9' }
   const kit = (...args) =>
     new Promise((ok) =>
-      execFile(python, ['kit/kit.py', 'letra', ...args], { cwd: trabajo, encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' } }, (e, stdout, stderr) =>
+      execFile(python, ['kit/kit.py', 'letra', ...args], { cwd: trabajo, encoding: 'utf8', env: { ...sinProxy, ...proxyFalso, PYTHONIOENCODING: 'utf-8' } }, (e, stdout, stderr) =>
         ok({ status: e ? (e.code ?? 1) : 0, stdout, stderr })
       )
     )
@@ -94,6 +98,18 @@ try {
   assert.equal(fuera.status, 400, 'no copia fuera de las creaciones')
   const sinClave = await fetch(datos.url, { method: 'POST', body: JSON.stringify({ base: trabajo }) })
   assert.equal(sinClave.status, 401)
+  // La contraseña de esta creación no sirve para escribir letras en otra.
+  const ajena = join(raiz, 'c4', 'trabajo')
+  mkdirSync(ajena, { recursive: true })
+  const cruzada = await fetch(datos.url, { method: 'POST', headers: { authorization: `Bearer ${datos.token}` }, body: JSON.stringify({ base: ajena, familia: 'Pacifico' }) })
+  assert.equal(cruzada.status, 401, 'con la contraseña de otra creación, no')
+  assert.ok(!existsSync(join(ajena, 'fuentes')), 'nada se copió en la otra creación')
+  const suya = await fetch(datos.url, { method: 'POST', headers: { authorization: `Bearer ${datosServidorLetra(ajena).token}` }, body: JSON.stringify({ base: ajena, familia: 'Pacifico' }) })
+  assert.equal(suya.status, 200, 'con la suya, sí')
+  // Si ya había esa letra, la nueva ocupa su sitio (la copia va aparte y luego cambia de nombre) y no deja restos.
+  const otraVez = await fetch(datos.url, { method: 'POST', headers: { authorization: `Bearer ${datosServidorLetra(ajena).token}` }, body: JSON.stringify({ base: ajena, familia: 'Pacifico' }) })
+  assert.equal(otraVez.status, 200)
+  assert.deepEqual(readdirSync(join(ajena, 'fuentes')).filter((n) => n.endsWith('.parte')), [], 'sin archivos a medias')
   console.log('kit.py letra: de kit/fuentes/ y de «Mis letras» por el servidor del kit ✓')
 } catch (e) {
   console.error(e)

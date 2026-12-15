@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { realpathSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
@@ -28,9 +28,27 @@ type Armar = (pedido: { receta: string; trabajo: string; prueba?: number[] }, on
 /** Trae una letra para el kit (`kit.py letra`): de «Mis letras» o de Google Fonts, copiada a la carpeta de trabajo. */
 type Letra = (pedido: { base: string; raiz?: string; consulta?: string; familia?: string; peso?: number; cursiva?: boolean; probar?: boolean; incorporar?: boolean }) => Promise<unknown>
 
-/** Dónde pedir una letra (para `rutas.json` del kit), o null si no está andando. */
-export function datosServidorLetra(): { url: string; token: string } | null {
-  return datos && conLetra ? { url: datos.url.replace(/\/grafico$/, '/letra'), token: datos.token } : null
+/** El secreto con que se firma la contraseña de `/letra` de cada creación (cambia en cada arranque). */
+const secretoLetra = randomBytes(32)
+/** La carpeta tal cual la ve el disco: con los enlaces resueltos y, en Windows, sin mayúsculas. */
+const canonica = (ruta: string): string => {
+  let r = resolve(ruta)
+  try {
+    r = realpathSync(r)
+  } catch {
+    // Aún no existe: vale la ruta tal cual.
+  }
+  return process.platform === 'win32' ? r.toLowerCase() : r
+}
+/** La contraseña de `/letra` para una carpeta de trabajo: solo sirve para copiar letras ahí, no en otra creación. */
+const tokenLetra = (trabajo: string): string => createHmac('sha256', secretoLetra).update(canonica(trabajo)).digest('hex')
+
+/**
+ * Dónde pedir una letra (para `rutas.json` del kit de la creación que trabaja en `trabajo`), o null si no está andando.
+ * La contraseña va atada a esa carpeta: con ella, el agente de una creación no puede escribir letras en otra.
+ */
+export function datosServidorLetra(trabajo: string): { url: string; token: string } | null {
+  return datos && conLetra ? { url: datos.url.replace(/\/grafico$/, '/letra'), token: tokenLetra(trabajo) } : null
 }
 
 /** Dónde pedir que el editor arme una receta (para `rutas.json` del kit), o null si no está andando. */
@@ -87,8 +105,9 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
       if (req.method !== 'POST' || (ruta !== '/grafico' && !(ruta === '/armar' && armar) && !(ruta === '/letra' && letra)))
         return responder(res, 404, { error: 'Usa POST /grafico, /armar o /letra' })
       const dado = Buffer.from(/^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1]?.trim() ?? '')
-      const esperado = Buffer.from(token)
-      if (dado.length !== esperado.length || !timingSafeEqual(dado, esperado)) return responder(res, 401, { error: 'Contraseña incorrecta' })
+      const igual = (esperado: Buffer) => dado.length === esperado.length && timingSafeEqual(dado, esperado)
+      // `/letra` tiene su propia contraseña por creación (se mira abajo, con la carpeta del pedido).
+      if (ruta !== '/letra' && !igual(Buffer.from(token))) return responder(res, 401, { error: 'Contraseña incorrecta' })
       if (ruta === '/armar' && armar) {
         const pedido = JSON.parse(await leer(req)) as { receta?: unknown; base?: unknown; prueba?: unknown }
         const base = typeof pedido.base === 'string' && isAbsolute(pedido.base) ? pedido.base : ''
@@ -123,6 +142,8 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
         const base = typeof pedido.base === 'string' && isAbsolute(pedido.base) ? pedido.base : ''
         // La ruta real (con los enlaces resueltos) también tiene que estar dentro de las creaciones.
         if (!base || !dentroReal(raiz, base)) return responder(res, 400, { error: 'La letra se copia dentro de la carpeta de trabajo de la creación.' })
+        // La contraseña tiene que ser la de esa carpeta: la de otra creación no sirve para escribir aquí.
+        if (!igual(Buffer.from(tokenLetra(base)))) return responder(res, 401, { error: 'Contraseña incorrecta para esta creación' })
         const texto = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : undefined)
         return responder(
           res,

@@ -1,7 +1,7 @@
 import { app } from 'electron'
-import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { extname, join, relative, isAbsolute } from 'node:path'
+import { createHash, randomUUID } from 'node:crypto'
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, extname, join, relative, isAbsolute } from 'node:path'
 import type { LetraTL } from '../shared/timeline'
 import { guardar } from './disco'
 import { leerLetra, registrarLetra } from './letras'
@@ -291,7 +291,21 @@ export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, un
       }
     }
     if (esEnlace(destino)) throw new Error('El destino de la letra es un enlace: no la copio ahí.')
-    copyFileSync(origen, destino)
+    // Sin hueco entre mirar y escribir: la copia va a un archivo nuevo (falla si ya hay algo con ese nombre, enlace o no),
+    // se comprueba dónde quedó de verdad y solo entonces ocupa su nombre (renombrar cambia la entrada, no sigue un enlace).
+    const temporal = join(dirname(destino), `.${randomUUID()}.parte`)
+    try {
+      copyFileSync(origen, temporal, constants.COPYFILE_EXCL)
+      if (p.raiz && (!dentroReal(p.raiz, temporal) || !dentroReal(p.base, temporal))) throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
+      renameSync(temporal, destino)
+    } catch (e) {
+      rmSync(temporal, { force: true })
+      throw e
+    }
+    if (p.raiz && !dentroReal(p.base, destino)) {
+      rmSync(destino, { force: true })
+      throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
+    }
     return ['fuentes', ...(sub ? [sub] : []), archivo].join('/')
   }
   const copiar = (l: LetraBiblioteca, medido?: { peso: number; cursiva: boolean }) => {

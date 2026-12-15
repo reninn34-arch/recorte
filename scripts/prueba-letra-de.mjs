@@ -169,7 +169,7 @@ try {
   // entra en «Mis letras» y en fuentes/ del trabajo, y las demás que probó no.
   rmSync(join(trabajo, 'kit', 'fuentes', 'Anton-Regular.ttf'))
   await servirGraficos(raiz, async () => ({ ancho: 1, alto: 1 }), undefined, (p) => letraParaKit(p))
-  writeFileSync(join(trabajo, 'kit', 'rutas.json'), JSON.stringify({ letra: datosServidorLetra() }))
+  writeFileSync(join(trabajo, 'kit', 'rutas.json'), JSON.stringify({ letra: datosServidorLetra(trabajo) }))
   const g = await medir('entrada/contorno-sombra.png', '--segundo', '0', '--texto', 'OFERTA HOY')
   assert.equal(g.letra.familia, 'Anton', JSON.stringify(g.letra))
   assert.equal(g.letra.de, 'Google Fonts')
