@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import type { CajaEspacio } from '../../../shared/espacio'
 import { lugarSinCara } from '../../../shared/espacio'
+import type { CapaTL, TextoTL } from '../../../shared/timeline'
 import { cajaDePieza, type Pieza } from '../grupo'
 import { Icon } from '../Icons'
 
@@ -105,5 +106,26 @@ export function SinTaparCara({
       </button>
       {nota && <span className="tl-dim">{nota}</span>}
     </div>
+  )
+}
+
+const LADOS = ['izquierda', 'derecha', 'arriba', 'abajo']
+
+/**
+ * Si la caja de una capa cambia de sitio o de tamaño mientras se ve (claves, recorrido, seguimiento, profundidad 2.5D,
+ * entrar o salir por un lado): el botón solo mide la caja de ahora, así que con estas no se ofrece.
+ */
+export function capaSeMueve(c: CapaTL): boolean {
+  return Boolean(
+    c.claves?.x || c.claves?.y || c.claves?.ancho || c.fin || c.sigue || c.profundidad != null ||
+      (c.entrada && LADOS.includes(c.entrada)) || (c.salida && LADOS.includes(c.salida))
+  )
+}
+
+/** Lo mismo para un texto: claves de sitio o tamaño, o una entrada o salida que lo desplaza o lo agranda. */
+export function textoSeMueve(t: TextoTL): boolean {
+  return Boolean(
+    t.claves?.x || t.claves?.y || t.claves?.tamano ||
+      (t.animacion && ['subir', 'izquierda', 'derecha', 'zoom'].includes(t.animacion)) || t.salida === 'agrandar'
   )
 }

@@ -153,7 +153,7 @@ import { useMenuContextual, type OpcionMenu } from './MenuContextual'
 import { InspectorVoz, type GenerarVoz, type GrabarVoz } from './InspectorVoz'
 import { EstiloTexto, RomboTexto } from './EstiloTexto'
 import { alinearPiezas, cajaDePieza, moverPiezas, type Alineacion, type Pieza } from '../grupo'
-import { SinTaparCara } from './SinTaparCara'
+import { SinTaparCara, capaSeMueve, textoSeMueve } from './SinTaparCara'
 import type { CajaEspacio } from '../../../shared/espacio'
 import type { Caja } from '../guias'
 import { traducirTecla } from '../../../shared/atajos'
@@ -4899,7 +4899,7 @@ export function TimelineEditor({
               <SinTaparCara
                 pieza={{ tipo: 'capa', id: capaElegida.id }}
                 bloqueado={capaElegida.bloqueado}
-                enMovimiento={Boolean(capaElegida.claves?.x || capaElegida.claves?.y || capaElegida.fin || capaElegida.sigue || capaElegida.profundidad != null)}
+                enMovimiento={capaSeMueve(capaElegida)}
                 version={timeline}
                 desde={capaElegida.inicio}
                 hasta={capaElegida.inicio + capaElegida.duracion}
@@ -5404,7 +5404,7 @@ export function TimelineEditor({
               <SinTaparCara
                 pieza={{ tipo: 'texto', id: textoElegido.id }}
                 bloqueado={textoElegido.bloqueado}
-                enMovimiento={Boolean(textoElegido.claves?.x || textoElegido.claves?.y)}
+                enMovimiento={textoSeMueve(textoElegido)}
                 version={timeline}
                 desde={textoElegido.inicio}
                 hasta={textoElegido.inicio + textoElegido.duracion}

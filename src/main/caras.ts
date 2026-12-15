@@ -40,7 +40,10 @@ async function carasDeFuente(ruta: string, tiempos: number[], carpeta: string): 
   const guardado = join(dir, `${clave}.json`)
   if (existsSync(guardado)) {
     try {
-      return JSON.parse(readFileSync(guardado, 'utf8')) as Lectura
+      const previa = JSON.parse(readFileSync(guardado, 'utf8')) as Lectura
+      // Solo vale si tiene todos los segundos pedidos: una lectura a medias (de antes) se descarta y se vuelve a leer.
+      if (Array.isArray(previa.muestras) && tiempos.every((t) => previa.muestras.some((m) => Math.abs(m.t - t) < 0.0005))) return previa
+      rmSync(guardado, { force: true })
     } catch {
       rmSync(guardado, { force: true })
     }
@@ -58,7 +61,7 @@ async function carasDeFuente(ruta: string, tiempos: number[], carpeta: string): 
   const datos = JSON.parse(readFileSync(salida, 'utf8')) as Lectura
   rmSync(salida, { force: true })
   // Solo se guarda una lectura completa: si algún cuadro falló, volver a pedirlo lo vuelve a intentar.
-  if (datos.muestras.length >= tiempos.length) writeFileSync(guardado, JSON.stringify(datos), 'utf8')
+  if (tiempos.every((t) => datos.muestras.some((m) => Math.abs(m.t - t) < 0.0005))) writeFileSync(guardado, JSON.stringify(datos), 'utf8')
   return datos
 }
 
