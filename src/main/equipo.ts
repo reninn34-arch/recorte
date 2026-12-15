@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renam
 import { join } from 'node:path'
 import { permitidasClaude } from './adaptadoresagente'
 import { PLANOS_TOMA, pedidoDeToma } from '../shared/tomasimagen'
-import type { PeticionTurno, ResultadoTurno } from './turnoagente'
+import { gastoDeError, type PeticionTurno, type ResultadoTurno } from './turnoagente'
 import {
   conHerramientas,
   conModelo,
@@ -136,10 +136,14 @@ async function turno(ctx: ContextoEquipo, paso: string, nivel: NivelEquipo, herr
       ...(sesion ? { sesion } : {}),
       ordenFinal: (c) => (herramientas === 'todas' ? conHerramientas(c, permitidasClaude(), false) : conHerramientas(c, herramientas))
     })
-    registrarTurno(ctx.trabajo, { ts: t0, paso, agente: 'claude', ...(modelo ? { modelo } : {}), ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ok: true })
+    const id = r.sesion ?? sesion
+    registrarTurno(ctx.trabajo, { ts: t0, paso, agente: 'claude', ...(modelo ? { modelo } : {}), ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ...(id ? { sesion: id } : {}), ok: true })
     return r
   } catch (e) {
-    registrarTurno(ctx.trabajo, { ts: t0, paso, agente: 'claude', ...(modelo ? { modelo } : {}), ms: Date.now() - t0, ok: false })
+    // Si el agente informó su costo antes de fallar, cuenta igual (puede haber dejado la entrega).
+    const g = gastoDeError(e)
+    const id = g.sesion ?? sesion
+    registrarTurno(ctx.trabajo, { ts: t0, paso, agente: 'claude', ...(modelo ? { modelo } : {}), ms: Date.now() - t0, ...(g.costoUsd !== undefined ? { costoUsd: g.costoUsd } : {}), ...(id ? { sesion: id } : {}), ok: false })
     throw e
   }
 }

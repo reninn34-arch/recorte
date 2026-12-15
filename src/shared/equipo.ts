@@ -126,7 +126,28 @@ export interface RegistroTurno {
   ms: number
   costoUsd?: number
   contexto?: number
+  /** La conversación del agente: al retomarla, Claude Code informa el costo acumulado de toda la conversación. */
+  sesion?: string
   ok: boolean
+}
+
+/**
+ * Lo que costó cada turno por sí solo. Al retomar una conversación, Claude Code informa el total
+ * acumulado de esa conversación: dentro de una misma `sesion` se cuenta solo lo que subió desde el
+ * turno anterior. Una conversación nueva (o un registro sin `sesion`) cuenta entero.
+ */
+export function costosDeTurnos(regs: RegistroTurno[]): number[] {
+  const ultimo = new Map<string, number>()
+  const orden = regs.map((r, i) => i).sort((a, b) => regs[a].ts - regs[b].ts || a - b)
+  const costos = regs.map(() => 0)
+  for (const i of orden) {
+    const r = regs[i]
+    if (r.costoUsd === undefined) continue
+    const antes = r.sesion ? ultimo.get(r.sesion) : undefined
+    costos[i] = antes !== undefined && r.costoUsd >= antes ? r.costoUsd - antes : r.costoUsd
+    if (r.sesion) ultimo.set(r.sesion, r.costoUsd)
+  }
+  return costos
 }
 
 /** Lo que gastó una entrega: sus turnos desde `desde` y, aparte, todo lo de la creación (desde la charla del plan). */
@@ -143,9 +164,10 @@ export interface GastoEntrega {
 
 /** El gasto de una entrega a partir del registro: solo cuenta en dólares lo que el agente informó. */
 export function gastoEntrega(regs: RegistroTurno[], desde: number, hasta: number): GastoEntrega {
+  const costos = costosDeTurnos(regs)
   const ronda = regs.filter((r) => r.ts >= desde)
-  const usd = ronda.reduce((s, r) => s + (r.costoUsd ?? 0), 0)
-  const usdTotal = regs.reduce((s, r) => s + (r.costoUsd ?? 0), 0)
+  const usd = costos.reduce((s, x, i) => (regs[i].ts >= desde ? s + x : s), 0)
+  const usdTotal = costos.reduce((s, x) => s + x, 0)
   const redondo = (x: number): number => Math.round(x * 100) / 100
   return {
     minutos: Math.max(0, Math.round(((hasta - desde) / 60_000) * 10) / 10),
@@ -169,12 +191,13 @@ export function resumirMedicion(regs: RegistroTurno[]): { turnos: number; ms: nu
   const porPaso: Record<string, { ms: number; costoUsd: number }> = {}
   let ms = 0
   let costoUsd = 0
-  for (const r of regs) {
+  const costos = costosDeTurnos(regs)
+  regs.forEach((r, i) => {
     ms += r.ms
-    costoUsd += r.costoUsd ?? 0
+    costoUsd += costos[i]
     const p = (porPaso[r.paso] ??= { ms: 0, costoUsd: 0 })
     p.ms += r.ms
-    p.costoUsd += r.costoUsd ?? 0
-  }
+    p.costoUsd += costos[i]
+  })
   return { turnos: regs.length, ms, costoUsd: Math.round(costoUsd * 10000) / 10000, porPaso }
 }

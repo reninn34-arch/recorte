@@ -148,5 +148,14 @@ console.log('sin entrega: falla para volver al agente único ✓')
   assert.deepEqual(sinCosto, { minutos: 0.5, turnos: 1 })
   assert.equal(textoGasto(sinCosto), 'Esta versión: menos de 1 min')
   assert.equal(textoGasto(gastoEntrega(regs.slice(1), 150_000, 150_000 + 90_000)), 'Esta versión: 1,5 min · US$0.85')
+  // Al retomar la misma conversación, Claude Code informa el acumulado: cuenta solo lo que subió.
+  const retomada = [
+    { ts: 1000, paso: 'agente-unico', agente: 'claude', ms: 60_000, costoUsd: 0.4, sesion: 's1', ok: true },
+    { ts: 200_000, paso: 'agente-unico', agente: 'claude', ms: 120_000, costoUsd: 1.15, sesion: 's1', ok: true }
+  ]
+  assert.deepEqual(gastoEntrega(retomada, 150_000, 150_000 + 60_000), { minutos: 1, turnos: 1, usd: 0.75, usdTotal: 1.15 })
+  // Otra conversación cuenta entera; un turno que falló pero informó su costo, también.
+  const otra = [...retomada, { ts: 300_000, paso: 'agente-unico', agente: 'claude', ms: 1000, costoUsd: 0.2, sesion: 's2', ok: false }]
+  assert.deepEqual(gastoEntrega(otra, 150_000, 150_000 + 60_000), { minutos: 1, turnos: 2, usd: 0.95, usdTotal: 1.35 })
   console.log('gasto de cada entrega ✓')
 }

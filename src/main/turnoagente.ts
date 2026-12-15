@@ -96,6 +96,15 @@ export interface ResultadoTurno {
   contexto?: number
 }
 
+/** Lo que el agente informó antes de fallar (su costo y su conversación), pegado al error para medirlo igual. */
+export function gastoDeError(e: unknown): { costoUsd?: number; sesion?: string } {
+  const g = (e && typeof e === 'object' ? e : {}) as { costoUsd?: unknown; sesion?: unknown }
+  return {
+    ...(typeof g.costoUsd === 'number' ? { costoUsd: g.costoUsd } : {}),
+    ...(typeof g.sesion === 'string' && g.sesion ? { sesion: g.sesion } : {})
+  }
+}
+
 /** Un fallo al retomar: la sesión ya no existe (se borró, otra carpeta, otra cuenta). */
 export class SesionPerdida extends Error {
   constructor(mensaje: string) {
@@ -172,8 +181,12 @@ export async function turnoAgente(p: PeticionTurno): Promise<ResultadoTurno> {
       if (graciaFinal) clearTimeout(graciaFinal)
       p.senal?.removeEventListener('abort', alParar)
       limpiar()
-      if (e) rechazar(e)
-      else {
+      if (e) {
+        // El costo informado se mide aunque el turno falle (puede haber dejado su entrega).
+        if (final?.costoUsd !== undefined) Object.assign(e, { costoUsd: final.costoUsd })
+        if (idSesion) Object.assign(e, { sesion: idSesion })
+        rechazar(e)
+      } else {
         apuntarTurno(agente, Date.now(), inicioTurno)
         resolver({ respuesta: (final?.respuesta || respuesta).trim(), ...(idSesion ? { sesion: idSesion } : {}), ...(final?.costoUsd !== undefined ? { costoUsd: final.costoUsd } : {}), ...(final?.contexto ? { contexto: final.contexto } : {}) })
       }

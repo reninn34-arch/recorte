@@ -28,7 +28,7 @@ import { resolverBinario } from './binarios'
 import { ejecutar } from './crear'
 import { probeVideo } from './ffmpeg'
 import { extraerJson, falloDeAgente, Parado, rechazoPorPolitica } from './ia'
-import { agenteConHerramientas, SesionPerdida, turnoAgente } from './turnoagente'
+import { agenteConHerramientas, gastoDeError, SesionPerdida, turnoAgente } from './turnoagente'
 import { apuntarTurno } from './uso'
 import { mediosDisponibles } from './mediosagente'
 import { buscarPython, rutaScriptPython, transcribirArchivo } from './transcribir'
@@ -646,11 +646,14 @@ async function turnoConSesion(
         r = await turnoAgente({ base: cmd.orden, cwd, prompt: conSesion ? prompt : promptCompleto, sesion: conSesion, onLinea, senal, timeoutMs, entregaLista, ...(opciones.ordenFinal ? { ordenFinal: opciones.ordenFinal } : {}) })
       } catch (e) {
         // También se apuntan los intentos que fallan o se paran: cuestan tiempo y plan.
-        if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ok: false })
+        if (!opciones.sinMedir) {
+          const g = gastoDeError(e)
+          registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(g.costoUsd !== undefined ? { costoUsd: g.costoUsd } : {}), ...((g.sesion ?? conSesion) ? { sesion: g.sesion ?? conSesion } : {}), ok: false })
+        }
         throw e
       }
       // Para comparar el gasto de hoy con el del modo equipo (el equipo apunta los suyos).
-      if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ok: true })
+      if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ...((r.sesion ?? conSesion) ? { sesion: r.sesion ?? conSesion } : {}), ok: true })
       return r
     }
     let r
@@ -1134,7 +1137,7 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
         entregaLista,
         lanzar: async (p) => {
           const t = await trabajarAgente(p.base, trabajo, p.prompt, onLinea, senal, 40 * 60_000, [], entregaLista, p.sesion ? { agente: 'claude', id: p.sesion } : undefined, p.prompt, { ...(p.ordenFinal ? { ordenFinal: p.ordenFinal } : {}), sinMedir: true })
-          return { respuesta: t.respuesta, ...(t.sesion?.costoUsd !== undefined ? { costoUsd: t.sesion.costoUsd } : {}), ...(t.sesion?.contexto ? { contexto: t.sesion.contexto } : {}) }
+          return { respuesta: t.respuesta, ...(t.sesion?.id ? { sesion: t.sesion.id } : {}), ...(t.sesion?.costoUsd !== undefined ? { costoUsd: t.sesion.costoUsd } : {}), ...(t.sesion?.contexto ? { contexto: t.sesion.contexto } : {}) }
         }
       })
       // La conversación del plan no sabe lo que hizo el equipo: el próximo cambio empieza otra con sus archivos.
