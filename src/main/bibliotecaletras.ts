@@ -279,7 +279,10 @@ export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, un
     (typeof p.peso === 'number' || p.cursiva ? undefined : (mias.find((x) => !x.cursiva) ?? mias[0]))
   if (mia) return { ...copiar(mia.l, { peso: mia.peso, cursiva: mia.cursiva }), de: 'mis letras' }
   try {
-    return { ...copiar(await traerGoogle(familia, pesoPedido, p.cursiva === true)), de: 'Google Fonts' }
+    // Google puede devolver otra variante (400 si no hay 700): la respuesta dice el peso que declara el archivo bajado.
+    const g = await traerGoogle(familia, pesoPedido, p.cursiva === true)
+    const r = real(g)
+    return { ...copiar(g, { peso: r.peso, cursiva: r.cursiva }), de: 'Google Fonts' }
   } catch (e) {
     // No es libre (o no se llama así): las más parecidas por nombre, para elegir una.
     const parecidas = await buscarGoogle(familia, 6).catch(() => [])
