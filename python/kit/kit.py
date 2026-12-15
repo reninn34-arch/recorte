@@ -2700,7 +2700,8 @@ def avisos_letras_en_imagen(L):
         if c.get('grafico') or c.get('video'):
             continue
         archivo = str(c.get('archivo') or '')
-        if archivo.replace('\\', '/').startswith('entrada/'):
+        entrada = os.path.realpath(os.path.join(L.base, 'entrada'))
+        if os.path.realpath(L.ruta(archivo)).startswith(entrada + os.sep):
             continue
         try:
             im = Image.open(L.ruta(archivo)).convert('RGBA')

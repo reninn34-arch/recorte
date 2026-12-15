@@ -22,7 +22,7 @@ try {
     ancho: 1080, alto: 1920, fps: 30, duracion: 3,
     momentos: [{ tipo: 'foto', archivo: 'entrada/fondo.jpg', desde: 0, hasta: 3, acercar: false }],
     textos: [{
-      texto: 'OFERTA *HOY*', desde: 0.2, hasta: 2.8, x: 0.5, y: 0.3, tam: 120, color: '#ffffff', color_clave: '#ffd60a',
+      texto: 'OFERTA *HOY*', desde: 0.2, hasta: 2.8, x: 0.5, y: 0.3, tam: 0.11, color: '#ffffff', color_clave: '#ffd60a',
       contorno: 0.08, color_contorno: '#000000', sombra: 0.05, brillo: 0.3, color_brillo: '#00e5ff', bucle: 'latido',
       espaciado: 0.04, interlineado: 1.1, alineacion: 'izquierda', giro: -6, opacidad: 0.95, animacion: 'pop', salida: 'fundido'
     }]

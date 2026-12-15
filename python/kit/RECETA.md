@@ -114,11 +114,11 @@ Los títulos (`titulo`) también entran `"entrada": "palabras"`: palabra a palab
 
 ## Textos sueltos (títulos copiados de una referencia)
 Un título con estilo va en `"textos"` de la receta y entra en la pista de texto del editor, con todo lo que el usuario
-puede cambiar después: `{"texto": "OFERTA *HOY*", "desde": 0.2, "hasta": 2.8, "x": 0.5, "y": 0.3, "tam": 120,
+puede cambiar después: `{"texto": "OFERTA *HOY*", "desde": 0.2, "hasta": 2.8, "x": 0.5, "y": 0.3, "tam": 0.11,
 "fuente": "bebas-neue", "color": "#ffffff", "color_clave": "#ffd60a", "contorno": 0.08, "color_contorno": "#000000",
 "sombra": 0.05, "brillo": 0.3, "color_brillo": "#00e5ff", "bucle": "latido", "espaciado": 0.04, "interlineado": 1.1,
 "alineacion": "izquierda", "giro": -6, "opacidad": 1, "mayusculas": true, "animacion": "pop", "salida": "fundido"}`
-(los mismos valores que `cambiar_texto` en `kit/EDITOR.md`). **Nunca pintes un texto en una imagen ni en un clip**, ni
+(los mismos valores que `cambiar_texto` en `kit/EDITOR.md`; `tam` es la altura de la letra en fracción del ancho, 0.11 ≈ 120 px en 1080). **Nunca pintes un texto en una imagen ni en un clip**, ni
 aunque te falte la letra: usa la letra libre más parecida, o una caja con degradado como gráfico editable. Si una capa
 parece texto pintado, `armar` lo avisa.
 
