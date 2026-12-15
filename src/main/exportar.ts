@@ -439,6 +439,17 @@ export function exportarTimeline(...args: Parameters<typeof exportarTimelineAhor
   return turno
 }
 
+/**
+ * Corre otro trabajo que escribe los mismos archivos de trabajo (rótulos .ass) en la misma fila que los renders: espera
+ * al que esté en marcha y corta la preparación de fondo, como una exportación.
+ */
+export function enColaDeRender<T>(trabajo: () => Promise<T>): Promise<T> {
+  preparando?.abort()
+  const turno = colaExport.then(trabajo)
+  colaExport = turno.catch(() => {})
+  return turno
+}
+
 let preparando: AbortController | null = null
 let preparandoId: string | null = null
 

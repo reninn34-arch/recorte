@@ -7,7 +7,7 @@ import { duracionesDeMedios, duracionTimeline, FUENTE_PRINCIPAL, normalizarTimel
 import { resolverBinario } from '../binarios'
 import { carpetaDelProyecto, nombreArchivo, rutaLibre } from '../carpetas'
 import { ejecutar } from '../crear'
-import { dejarDePreparar, exportarTimeline, prepararTimeline } from '../exportar'
+import { dejarDePreparar, enColaDeRender, exportarTimeline, prepararTimeline } from '../exportar'
 import { exportarEditable } from '../exportarEditable'
 import { carpetaVideos } from './ajustesapp'
 import { enviarProgreso, proyectos } from './estado'
@@ -139,7 +139,8 @@ export function registrarExportacion(): void {
     try {
       const destino =
         typeof o.carpeta === 'string' && isAbsolute(o.carpeta) ? o.carpeta : carpetaDelProyecto(await carpetaVideos(), proyecto.name)
-      const r = await exportarEditable(
+      // En la fila de los renders: escribe los mismos .ass que una exportación o la preparación de fondo.
+      const r = await enColaDeRender(() => exportarEditable(
         proyecto,
         valida,
         proyectos.carpeta(id),
@@ -150,7 +151,7 @@ export function registrarExportacion(): void {
           ...(typeof o.nombre === 'string' && nombreDeArchivo(o.nombre) ? { nombre: `${nombreDeArchivo(o.nombre)} editable` } : {})
         },
         (pct, texto) => enviarProgreso({ id, fase: 'exportar', pct, texto })
-      )
+      ))
       if (r.ok && r.carpeta) ultimaEditable.set(id, r.carpeta)
       return r
     } catch (error) {

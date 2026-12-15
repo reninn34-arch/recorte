@@ -9,11 +9,12 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { armarXmeml, type ArchivoIntercambio } from '../shared/intercambio'
-import { duracionTimeline, FUENTE_PRINCIPAL, timelineActiva, type Timeline } from '../shared/timeline'
+import { duracionTimeline, FUENTE_PRINCIPAL, timelineActiva, tramos, type Timeline } from '../shared/timeline'
 import type { ResultadoEditable } from '../shared/api'
 import type { Project } from '../shared/types'
 import { rutaLibre, nombreArchivo } from './carpetas'
-import { bloquesDeVoz, dimensiones, escribirAss, letrasEn } from './exportar'
+import { dimensiones, escribirAss, letrasEn } from './exportar'
+import { construirBloques } from './render'
 import { duracionMedio, ffmpegAsync, probeVideo } from './ffmpeg'
 import type { Bloque } from './render'
 
@@ -45,6 +46,23 @@ export function srtDeTextos(timeline: Timeline, voz: Bloque[]): string {
     .filter((x) => x.texto && x.b > x.a)
     .sort((x, y) => x.a - y.a)
   return lineas.map((x, i) => `${i + 1}\n${tiempoSrt(x.a)} --> ${tiempoSrt(x.b)}\n${x.texto}\n`).join('\n')
+}
+
+/**
+ * La voz transcrita en tiempo de timeline, con la velocidad de cada clip: a velocidad 2, lo que se dice entre los
+ * segundos 2 y 3 del clip sale entre 1 y 1,5.
+ */
+export function vozEnTimeline(proyecto: Project, timeline: Timeline): Bloque[] {
+  if (!proyecto.transcript?.length) return []
+  const bloques: Bloque[] = []
+  for (const tramo of tramos(timeline)) {
+    if (tramo.clip.fuente !== FUENTE_PRINCIPAL) continue
+    const v = (tramo.clip.salida - tramo.clip.entrada) / Math.max(1e-6, tramo.fin - tramo.inicio)
+    for (const b of construirBloques(proyecto, { start: tramo.clip.entrada, end: tramo.clip.salida })) {
+      bloques.push({ start: tramo.inicio + b.start / v, end: tramo.inicio + b.end / v, texto: b.texto })
+    }
+  }
+  return bloques
 }
 
 export async function exportarEditable(
@@ -115,8 +133,10 @@ export async function exportarEditable(
   }
 
   // Los textos: dibujados con el mismo libass del MP4, sobre transparente.
-  const voz = opciones.subtitulos ? bloquesDeVoz(proyecto, timeline) : []
-  writeFileSync(join(salida, `${base}-textos.srt`), srtDeTextos(timeline, bloquesDeVoz(proyecto, timeline)), 'utf8')
+  const voz = opciones.subtitulos ? vozEnTimeline(proyecto, timeline) : []
+  // El .srt, con las frases de los subtítulos animados (HyperFrames) tal como están en el guion.
+  const conGuion = timelineActiva({ ...entrada, subtitulosHF: undefined })
+  writeFileSync(join(salida, `${base}-textos.srt`), srtDeTextos(conGuion, vozEnTimeline(proyecto, timeline)), 'utf8')
   let textos: ArchivoIntercambio | undefined
   const detras = escribirAss(carpeta, proyecto, timeline, [], ancho, alto, 'detras')
   const resto = escribirAss(carpeta, proyecto, timeline, voz, ancho, alto, 'todos')

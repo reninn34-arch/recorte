@@ -3633,7 +3633,7 @@ export function TimelineEditor({
                   <button
                     className="btn small"
                     disabled={exportar.activo || exportar.editableActivo || total <= 0}
-                    title="Una carpeta con la timeline (XML), los textos con transparencia y un .srt, para seguir editando en Premiere Pro o DaVinci Resolve"
+                    title="Una carpeta con toda la timeline (XML), los textos con transparencia y un .srt, para seguir editando en Premiere Pro o DaVinci Resolve. Va la timeline entera, sin mirar la entrada y la salida."
                     onClick={() =>
                       exportar.onExportarEditable?.(timeline, {
                         formato: exportar.vertical ? 'original' : formato,
@@ -3643,7 +3643,7 @@ export function TimelineEditor({
                       })
                     }
                   >
-                    <Icon name="folder" size={14} /> {exportar.editableActivo ? 'Armando el editable…' : 'Editable para Premiere y DaVinci'}
+                    <Icon name="folder" size={14} /> {exportar.editableActivo ? 'Armando el editable…' : hayRango && soloEntradaSalida ? 'Editable (toda la timeline)' : 'Editable para Premiere y DaVinci'}
                   </button>
                 )}
               </div>

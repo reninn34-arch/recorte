@@ -92,6 +92,49 @@ assert.ok(xml.includes('<marker><name>Gancho</name><comment></comment><in>150</i
 // Lo que no pasa queda dicho.
 assert.ok(avisos.some((a) => a.includes('ducking')), 'aviso del ducking')
 
+// A velocidad 2, el material del clip b va en su escala: entra en el cuadro 150 (10 s / 2) y el archivo dura 900.
+assert.ok(xml.includes('<duration>900</duration><rate><timebase>30</timebase><ntsc>FALSE</ntsc></rate><start>120</start><end>180</end><in>150</in><out>210</out>'), 'clip b en la escala de su velocidad')
+
+// Una rampa va como velocidad fija (3 s de fuente en 6 s: 50 %) y sin sonido, como en el MP4.
+const conRampa = armarXmeml({
+  nombre: 'r', fps: 30, ancho: 1920, alto: 1080,
+  timeline: { version: 1, clips: [{ id: 'r', fuente: 'principal', entrada: 0, salida: 3, rampa: [{ t: 0, v: 0.5 }, { t: 1, v: 0.5 }] }], textos: [] },
+  medios: { principal }, audios: {}
+})
+assert.ok(conRampa.xml.includes('<value>50</value>'), `rampa como 50 %: ${conRampa.xml.match(/<parameterid>speed<\/parameterid>.*?<value>([^<]+)/)?.[1]}`)
+assert.equal((conRampa.xml.split('<audio>')[1].match(/<clipitem /g) ?? []).length, 0, 'la rampa no suena')
+
+// Con fotogramas clave, el primer valor: zoom 2 en la primera clave (200 %), aunque el ajuste diga 1.
+const conClaves = armarXmeml({
+  nombre: 'k', fps: 30, ancho: 1920, alto: 1080,
+  timeline: { version: 1, clips: [{ id: 'k', fuente: 'principal', entrada: 0, salida: 4, ajustes: { zoom: 1 }, claves: { zoom: [{ f: 3, v: 3 }, { f: 0, v: 2 }] } }], textos: [] },
+  medios: { principal }, audios: {}
+})
+assert.ok(conClaves.xml.includes('<value>200</value>'), 'primer valor de las claves')
+
+// Las capas no cambian cuál queda encima: A en la pista 1 (2–8 s) y B en la 2 (0–10 s), B arriba.
+const tomaCorta = { ruta: '/v/loop.mp4', nombre: 'loop.mp4', duracion: 2, ancho: 1920, alto: 1080, conVideo: true, conAudio: false }
+const apiladas = armarXmeml({
+  nombre: 'c', fps: 30, ancho: 1920, alto: 1080,
+  timeline: {
+    version: 1,
+    clips: [{ id: 'x', fuente: 'principal', entrada: 0, salida: 10 }],
+    textos: [],
+    capas: [
+      { id: 'A', fuente: 'logo', inicio: 2, duracion: 6, x: 0.5, y: 0.5, ancho: 0.2, pista: 1 },
+      { id: 'B', fuente: 'loop', inicio: 0, duracion: 10, x: 0.5, y: 0.5, ancho: 0.5, pista: 2, desde: 1 }
+    ]
+  },
+  medios: { principal, logo, loop: tomaCorta }, audios: {}
+})
+const pistasCapas = apiladas.xml.split('</video><audio><numOutputChannels>')[0].split('<track>').slice(2)
+assert.ok(pistasCapas[0].includes('logo.png') && !pistasCapas[0].includes('loop.mp4'), 'A en la primera pista de capas')
+assert.ok(pistasCapas[1].includes('loop.mp4'), 'B en la de encima')
+// Y B, un video de 2 s en una capa de 10 s que empieza en su segundo 1, se repite: 1 + 2 + 2 + 2 + 2 + 1 s.
+assert.equal((pistasCapas[1].match(/<clipitem /g) ?? []).length, 6, 'la capa se repite')
+assert.ok(pistasCapas[1].includes('<start>0</start><end>30</end><in>30</in><out>60</out>'), 'primera vuelta desde el segundo 1')
+assert.ok(pistasCapas[1].includes('<start>30</start><end>90</end><in>0</in><out>60</out>'), 'las vueltas siguientes desde el principio')
+
 // 29,97: base 30 con NTSC.
 const ntsc = armarXmeml({ nombre: 'x', fps: 29.97, ancho: 1080, alto: 1920, timeline: { version: 1, clips: [timeline.clips[0]], textos: [] }, medios: { principal }, audios: {} })
 assert.ok(ntsc.xml.includes('<timebase>30</timebase><ntsc>TRUE</ntsc>'), 'NTSC')
@@ -104,7 +147,14 @@ if (spawnSync(ffmpeg, ['-version']).status !== 0) {
   console.log('editable: el XML sale bien (sin FFmpeg no pruebo los textos con transparencia)')
   process.exit(0)
 }
-const { exportarEditable } = await import('../src/main/exportarEditable.ts')
+const { exportarEditable, vozEnTimeline } = await import('../src/main/exportarEditable.ts')
+
+// La voz en tiempo de timeline, con la velocidad: un clip de 0 a 4 s a velocidad 2 (dura 2 s); la palabra dicha entre
+// los segundos 2 y 3 sale entre 1 y 1,5.
+const conVoz = { transcript: [{ start: 0, end: 4, text: 'hola', words: [{ text: 'hola', start: 2, end: 3 }] }] }
+const bloquesVoz = vozEnTimeline(conVoz, { version: 1, clips: [{ id: 'v', fuente: 'principal', entrada: 0, salida: 4, velocidad: 2 }], textos: [] })
+assert.equal(bloquesVoz.length, 1)
+assert.ok(Math.abs(bloquesVoz[0].start - 1) < 1e-9 && Math.abs(bloquesVoz[0].end - 1.5) < 1e-9, `voz a velocidad 2: ${JSON.stringify(bloquesVoz)}`)
 const dir = mkdtempSync(join(tmpdir(), 'recorte-editable-'))
 try {
   const fuente = join(dir, 'fuente.mp4')

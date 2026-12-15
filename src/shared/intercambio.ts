@@ -75,6 +75,22 @@ function repartir<T>(piezas: T[], inicio: (p: T) => number, fin: (p: T) => numbe
   return pistas.map((x) => x.piezas)
 }
 
+/**
+ * Reparte piezas de video en pistas sin cambiar cuál queda encima: van en su orden de composición (la primera, abajo),
+ * y cada una sube a la pista siguiente a la más alta de las anteriores que se cruzan con ella en el tiempo.
+ */
+export function apilar<T>(piezas: T[], inicio: (p: T) => number, fin: (p: T) => number): T[][] {
+  const pistas: T[][] = []
+  const puestas: { p: T; pista: number }[] = []
+  for (const p of piezas) {
+    const pista = puestas.filter((x) => inicio(x.p) < fin(p) && inicio(p) < fin(x.p)).reduce((m, x) => Math.max(m, x.pista + 1), 0)
+    while (pistas.length <= pista) pistas.push([])
+    pistas[pista].push(p)
+    puestas.push({ p, pista })
+  }
+  return pistas.map((x) => [...x].sort((a, b) => inicio(a) - inicio(b)))
+}
+
 export function armarXmeml(e: EntradaIntercambio): SalidaIntercambio {
   const fps = e.fps > 0 && e.fps <= 120 ? e.fps : 30
   const base = Math.round(fps)
@@ -142,11 +158,14 @@ export function armarXmeml(e: EntradaIntercambio): SalidaIntercambio {
     entrada: number
     tipo: 'video' | 'audio'
     filtros?: string
+    /** La velocidad: con otra que 1, la entrada, la salida y la duración del material van en su escala (como FCP 7). */
+    velocidad?: number
   }): string => {
     const largo = o.fin - o.inicio
+    const v = o.velocidad ?? 1
     const fuente = o.tipo === 'audio' ? `<sourcetrack><mediatype>audio</mediatype><trackindex>1</trackindex></sourcetrack>` : ''
     return (
-      `<clipitem id="${idClip()}"><name>${xmlSeguro(o.nombre)}</name><enabled>TRUE</enabled><duration>${o.a.imagen ? Math.max(largo, cuadro(3600)) : cuadro(o.a.duracion)}</duration>${rate}` +
+      `<clipitem id="${idClip()}"><name>${xmlSeguro(o.nombre)}</name><enabled>TRUE</enabled><duration>${o.a.imagen ? Math.max(largo, cuadro(3600)) : cuadro(o.a.duracion / v)}</duration>${rate}` +
       `<start>${o.inicio}</start><end>${o.fin}</end><in>${o.entrada}</in><out>${o.entrada + largo}</out>` +
       `${archivo(o.a, largo)}${fuente}${o.filtros ?? ''}</clipitem>`
     )
@@ -168,12 +187,18 @@ export function armarXmeml(e: EntradaIntercambio): SalidaIntercambio {
     const inicio = cuadro(tr.inicio)
     const fin = cuadro(tr.fin)
     if (fin <= inicio) return
-    const v = c.velocidad ?? 1
-    if (c.rampa?.length) avisos.add('Las rampas de velocidad van como velocidad fija: ajústalas allá.')
+    // Con rampa, la velocidad fija que cubre el mismo tramo de la fuente en el mismo tiempo de la timeline.
+    const v = c.rampa?.length ? (c.salida - c.entrada) / Math.max(1e-6, tr.fin - tr.inicio) : (c.velocidad ?? 1)
+    if (c.rampa?.length) avisos.add('Las rampas de velocidad van como velocidad fija (la media del tramo), sin sonido: ajústalas allá.')
     if (c.anidado?.length) avisos.add('Los clips anidados van como un solo clip de su primer material.')
     const entrada = a.imagen ? 0 : cuadro(c.entrada / v)
     // Encuadre: cabe entero o llena el cuadro, por el zoom y el tamaño, corrido y girado.
-    const aj = ajustesDe(c)
+    const aj = { ...ajustesDe(c) }
+    // Lo animado con fotogramas clave queda en su primer valor.
+    for (const [k, lista] of Object.entries(c.claves ?? {}) as [string, { f: number; v: number }[] | undefined][]) {
+      const primera = lista?.length ? [...lista].sort((x, y) => x.f - y.f)[0] : undefined
+      if (primera && k in aj) (aj as Record<string, number>)[k] = primera.v
+    }
     const anchoM = a.ancho ?? e.ancho
     const altoM = a.alto ?? e.alto
     const ajuste = c.llenar ? Math.max(e.ancho / anchoM, e.alto / altoM) : Math.min(e.ancho / anchoM, e.alto / altoM)
@@ -197,36 +222,42 @@ export function armarXmeml(e: EntradaIntercambio): SalidaIntercambio {
           `<effecttype>transition</effecttype><mediatype>video</mediatype></effect></transitionitem>`
       )
     }
-    if (a.conVideo || a.imagen) principalV.push(clipitem({ a, nombre: a.nombre, inicio, fin, entrada, tipo: 'video', filtros: filtrosV }))
-    if (a.conAudio && !c.mudo && !a.imagen) {
+    if (a.conVideo || a.imagen) principalV.push(clipitem({ a, nombre: a.nombre, inicio, fin, entrada, tipo: 'video', filtros: filtrosV, velocidad: a.imagen ? 1 : v }))
+    if (a.conAudio && !c.mudo && !a.imagen && !c.rampa?.length) {
       const vol = c.sonido?.volumen ?? 1
-      principalA.push(clipitem({ a, nombre: a.nombre, inicio, fin, entrada, tipo: 'audio', filtros: velocidadFiltro(v).replace('<mediatype>video</mediatype>', '<mediatype>audio</mediatype>') + nivel(vol) }))
+      principalA.push(clipitem({ a, nombre: a.nombre, inicio, fin, entrada, tipo: 'audio', filtros: velocidadFiltro(v).replace('<mediatype>video</mediatype>', '<mediatype>audio</mediatype>') + nivel(vol), velocidad: v }))
     }
   })
 
   // ----- Las capas: debajo del video o encima, cada una en su sitio y su tamaño -----
   const capas = capasEnOrden((tl.capas ?? []).filter((c) => !c.oculto && e.medios[c.fuente]))
   const pistaCapas = (grupo: typeof capas): string[][] =>
-    repartir(grupo, (c) => c.inicio, (c) => c.inicio + c.duracion).map((pista) =>
+    apilar(grupo, (c) => c.inicio, (c) => c.inicio + c.duracion).map((pista) =>
       pista.flatMap((c) => {
         const a = e.medios[c.fuente]
-        const inicio = cuadro(c.inicio)
-        const fin = cuadro(c.inicio + c.duracion)
-        if (fin <= inicio) return []
         const escala = ((c.ancho * e.ancho) / (a.ancho ?? e.ancho)) * 100
         if (c.entrada || c.salida) avisos.add('Las entradas y salidas animadas de las capas no pasan.')
         if (c.redondeo || c.borde || c.sombraCapa) avisos.add('Las esquinas redondeadas, bordes y sombras de las capas no pasan.')
-        return [
-          clipitem({
-            a,
-            nombre: a.nombre,
-            inicio,
-            fin,
-            entrada: a.imagen ? 0 : cuadro(c.desde ?? 0),
-            tipo: 'video',
-            filtros: movimiento(escala, c.x - 0.5, c.y - 0.5, c.giro ?? 0)
-          })
-        ]
+        const filtros = movimiento(escala, c.x - 0.5, c.y - 0.5, c.giro ?? 0)
+        if (a.imagen || !(a.duracion > 0.05)) {
+          const inicio = cuadro(c.inicio)
+          const fin = cuadro(c.inicio + c.duracion)
+          return fin > inicio ? [clipitem({ a, nombre: a.nombre, inicio, fin, entrada: 0, tipo: 'video', filtros })] : []
+        }
+        // Un video más corto que su capa se repite: cada vuelta es otro clip que empieza donde acabó el anterior.
+        const items: string[] = []
+        const finT = c.inicio + c.duracion
+        let ini = c.inicio
+        let desde = (c.desde ?? 0) % a.duracion
+        while (finT - ini > 0.01) {
+          const largo = Math.min(finT - ini, a.duracion - desde)
+          const i0 = cuadro(ini)
+          const f0 = cuadro(ini + largo)
+          if (f0 > i0) items.push(clipitem({ a, nombre: a.nombre, inicio: i0, fin: f0, entrada: cuadro(desde), tipo: 'video', filtros }))
+          ini += largo
+          desde = 0
+        }
+        return items
       })
     )
   const debajo = pistaCapas(capas.filter((c) => esDebajo(c)))
