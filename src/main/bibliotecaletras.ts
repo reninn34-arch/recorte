@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
-import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, relative, isAbsolute } from 'node:path'
 import type { LetraTL } from '../shared/timeline'
 import { guardar } from './disco'
@@ -244,6 +244,8 @@ export interface PedidoLetraKit {
   base: string
   /** Si se da, la copia tiene que quedar dentro de esta carpeta (las creaciones), con los enlaces ya resueltos. */
   raiz?: string
+  /** Qué carpeta era `base` (disco e inodo) cuando se comprobó la contraseña: si después es otra, no se escribe. */
+  carpeta?: { dev: bigint; ino: bigint }
   consulta?: string
   familia?: string
   peso?: number
@@ -274,13 +276,34 @@ export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, un
   if (consulta) return { familias: await buscarGoogle(consulta, 10) }
   const familia = p.familia?.trim()
   if (!familia) return { mis_letras: fichas() }
+  // La carpeta de trabajo tiene que seguir siendo la misma que se autorizó (no otra puesta en su lugar con un enlace).
+  const mismaCarpeta = () => {
+    if (!p.carpeta) return
+    let ahora: { dev: bigint; ino: bigint } | null = null
+    try {
+      ahora = statSync(p.base, { bigint: true })
+    } catch {
+      ahora = null
+    }
+    if (!ahora || ahora.dev !== p.carpeta.dev || ahora.ino !== p.carpeta.ino) throw new Error('La carpeta de trabajo cambió mientras traía la letra: no la dejo ahí.')
+  }
   // Copia un archivo de letra a `<base>/fuentes/<sub>`: con los enlaces resueltos, en el momento de escribir, la copia no
   // puede salir de las creaciones. Devuelve la ruta relativa a `base`.
   const copiarArchivo = (origen: string, archivo: string, sub = '') => {
+    mismaCarpeta()
     if (p.raiz && !dentroReal(p.raiz, p.base)) throw new Error('La letra se copia dentro de la carpeta de trabajo de la creación.')
-    const dir = join(p.base, 'fuentes', sub)
-    mkdirSync(dir, { recursive: true })
-    if (p.raiz && !dentroReal(p.raiz, dir)) throw new Error('La carpeta fuentes/ apunta fuera de la creación.')
+    // Una carpeta cada vez, mirando dónde queda antes de crear la siguiente: un enlace ya puesto no hace crear nada fuera.
+    let dir = p.base
+    for (const parte of ['fuentes', ...(sub ? [sub] : [])]) {
+      dir = join(dir, parte)
+      try {
+        mkdirSync(dir)
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+      }
+      mismaCarpeta()
+      if (p.raiz && (!dentroReal(p.raiz, dir) || !dentroReal(p.base, dir))) throw new Error('La carpeta fuentes/ apunta fuera de la creación.')
+    }
     const destino = join(p.raiz ? realpathSync(dir) : dir, archivo)
     // lstat sin existsSync: un enlace que no apunta a nada también cuenta (existsSync lo da por inexistente y la copia lo seguiría).
     const esEnlace = (ruta: string) => {
@@ -297,12 +320,19 @@ export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, un
     try {
       copyFileSync(origen, temporal, constants.COPYFILE_EXCL)
       if (p.raiz && (!dentroReal(p.raiz, temporal) || !dentroReal(p.base, temporal))) throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
+      mismaCarpeta()
       renameSync(temporal, destino)
     } catch (e) {
       rmSync(temporal, { force: true })
       throw e
     }
-    if (p.raiz && !dentroReal(p.base, destino)) {
+    let cambio = false
+    try {
+      mismaCarpeta()
+    } catch {
+      cambio = true
+    }
+    if (cambio || (p.raiz && !dentroReal(p.base, destino))) {
       rmSync(destino, { force: true })
       throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
     }

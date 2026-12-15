@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
-import { realpathSync } from 'node:fs'
+import { realpathSync, statSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { ANCHO_DISENO, normalizarGrafico, type Grafico } from '../shared/grafico'
 
@@ -26,7 +26,7 @@ type Dibujar = (g: Grafico, opciones: { base: string; salida: string; escala: nu
 type Armar = (pedido: { receta: string; trabajo: string; prueba?: number[] }, onProgreso: (pct: number, texto?: string) => void) => Promise<unknown>
 
 /** Trae una letra para el kit (`kit.py letra`): de «Mis letras» o de Google Fonts, copiada a la carpeta de trabajo. */
-type Letra = (pedido: { base: string; raiz?: string; consulta?: string; familia?: string; peso?: number; cursiva?: boolean; probar?: boolean; incorporar?: boolean }) => Promise<unknown>
+type Letra = (pedido: { base: string; raiz?: string; carpeta?: { dev: bigint; ino: bigint }; consulta?: string; familia?: string; peso?: number; cursiva?: boolean; probar?: boolean; incorporar?: boolean }) => Promise<unknown>
 
 /** El secreto con que se firma la contraseña de `/letra` de cada creación (cambia en cada arranque). */
 const secretoLetra = randomBytes(32)
@@ -71,19 +71,34 @@ const dentroReal = (raiz: string, ruta: string): boolean => {
   }
 }
 
-function leer(req: IncomingMessage): Promise<string> {
+function leer(req: IncomingMessage, max = 1_000_000, plazoMs = 0): Promise<string> {
   return new Promise((ok, mal) => {
     let cuerpo = ''
+    // Con plazo: si el cuerpo no termina de llegar a tiempo, se corta (para lo que se lee antes de mirar la contraseña).
+    const reloj = plazoMs
+      ? setTimeout(() => {
+          mal(new Error('El pedido tardó demasiado'))
+          req.destroy()
+        }, plazoMs)
+      : undefined
+    const fin = () => reloj && clearTimeout(reloj)
     req.setEncoding('utf8')
     req.on('data', (c: string) => {
       cuerpo += c
-      if (cuerpo.length > 1_000_000) {
+      if (cuerpo.length > max) {
+        fin()
         mal(new Error('Demasiado grande'))
         req.destroy()
       }
     })
-    req.on('end', () => ok(cuerpo))
-    req.on('error', mal)
+    req.on('end', () => {
+      fin()
+      ok(cuerpo)
+    })
+    req.on('error', (e) => {
+      fin()
+      mal(e)
+    })
   })
 }
 
@@ -138,12 +153,18 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
         return
       }
       if (ruta === '/letra' && letra) {
-        const pedido = JSON.parse(await leer(req)) as { base?: unknown; consulta?: unknown; familia?: unknown; peso?: unknown; cursiva?: unknown; probar?: unknown; incorporar?: unknown }
+        // Antes de leer el cuerpo (la contraseña depende de la carpeta que trae): sin una contraseña con la forma de las
+        // nuestras no se lee nada, y lo que se lee es poco y con plazo.
+        if (!/^[0-9a-f]{64}$/.test(dado.toString())) return responder(res, 401, { error: 'Contraseña incorrecta para esta creación' })
+        const pedido = JSON.parse(await leer(req, 16_000, 10_000)) as { base?: unknown; consulta?: unknown; familia?: unknown; peso?: unknown; cursiva?: unknown; probar?: unknown; incorporar?: unknown }
         const base = typeof pedido.base === 'string' && isAbsolute(pedido.base) ? pedido.base : ''
+        // La contraseña tiene que ser la de esa carpeta (la de otra creación no sirve para escribir aquí). Se mira antes que
+        // la ruta, para que sin contraseña no se sepa qué carpetas existen.
+        if (!base || !igual(Buffer.from(tokenLetra(base)))) return responder(res, 401, { error: 'Contraseña incorrecta para esta creación' })
         // La ruta real (con los enlaces resueltos) también tiene que estar dentro de las creaciones.
-        if (!base || !dentroReal(raiz, base)) return responder(res, 400, { error: 'La letra se copia dentro de la carpeta de trabajo de la creación.' })
-        // La contraseña tiene que ser la de esa carpeta: la de otra creación no sirve para escribir aquí.
-        if (!igual(Buffer.from(tokenLetra(base)))) return responder(res, 401, { error: 'Contraseña incorrecta para esta creación' })
+        if (!dentroReal(raiz, base)) return responder(res, 400, { error: 'La letra se copia dentro de la carpeta de trabajo de la creación.' })
+        // Qué carpeta es ahora mismo (disco e inodo): si durante la descarga la cambian por otra, no se escribe en ella.
+        const fija = statSync(canonica(base), { bigint: true })
         const texto = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : undefined)
         return responder(
           res,
@@ -151,6 +172,7 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
           await letra({
             base,
             raiz,
+            carpeta: { dev: fija.dev, ino: fija.ino },
             consulta: texto(pedido.consulta),
             familia: texto(pedido.familia),
             peso: typeof pedido.peso === 'number' && Number.isFinite(pedido.peso) ? pedido.peso : undefined,

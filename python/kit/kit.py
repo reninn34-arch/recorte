@@ -5889,8 +5889,10 @@ def letra_de(video, segundo, texto, zona=None, entra=None, sale=None, sin_red=Fa
                 hechas.add(clave)
                 r = _pedir_letra({'familia': fam, 'peso': clave[1], 'probar': True, **({'cursiva': True} if cursiva else {})})
                 if r and r.get('fuente') and not r.get('error'):
-                    salen.append({'ruta': os.path.join(base, r['fuente']), 'familia': fam, 'peso': r.get('peso', clave[1]),
-                                  'cursiva': bool(r.get('cursiva')), 'de': 'Google Fonts'})
+                    # La ruta que responde Obsicut es relativa a la carpeta de trabajo (la que se le mandó), no a donde se corre.
+                    # Se guarda también el grosor que se pidió: es la clave del archivo que se bajó y se midió.
+                    salen.append({'ruta': os.path.join(_trabajo(), r['fuente']), 'familia': fam, 'peso': r.get('peso', clave[1]),
+                                  'pedido': clave[1], 'cursiva': bool(r.get('cursiva')), 'de': 'Google Fonts'})
             return salen
     medido = rc.reconocer(cuadro, z, texto, candidatas, peso_ref=lambda m, t: rc.peso_parecido(m, t, figtree), probar=probar,
                           carpeta_hoja=os.path.join(_trabajo(), 'revision'))
@@ -5900,7 +5902,7 @@ def letra_de(video, segundo, texto, zona=None, entra=None, sale=None, sin_red=Fa
     # La que gana queda como letra del texto: de Google, se trae de verdad (entra en «Mis letras» y en fuentes/).
     if gana.get('de') == 'Google Fonts':
         # El mismo archivo que se midió (no otra de «Mis letras» con la misma familia y grosor).
-        r = _pedir_letra({'familia': gana['familia'], 'peso': gana.get('peso', 400), 'incorporar': True,
+        r = _pedir_letra({'familia': gana['familia'], 'peso': gana.get('pedido', gana.get('peso', 400)), 'incorporar': True,
                           **({'cursiva': True} if gana.get('cursiva') else {})})
         if r and r.get('fuente'):
             estilo['fuente'] = r['fuente']
