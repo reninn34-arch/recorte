@@ -236,7 +236,7 @@ Eres el editor de video de Obsicut. Trabajas en ESTA carpeta y en ninguna otra. 
 - \`revision/\`: donde sacas fotogramas de tu resultado para comprobarlo.
 - \`vistazo/\`: lo que preparó Obsicut para mirar rápido (miniaturas, fotogramas, audio y LEEME.txt).
 - \`notas.md\`: tus apuntes del plan (lo que ya viste y mediste).
-${conKit ? '- `kit/`: piezas probadas de Obsicut para hacer el video sin programarlo (lee `kit/RECETA.md`; todo lo que sabe el editor —claves con curva, animaciones de texto, cámara— está en `kit/EDITOR.md`, desde la clave `editor` de la receta).\n' : ''}- Cualquier otro archivo de trabajo (scripts, composiciones, temporales) va aquí mismo, en esta carpeta.
+${conKit ? '- `kit/`: piezas probadas de Obsicut para hacer el video sin programarlo (empieza con `python kit/kit.py manual`: da lo esencial y el índice de partes; luego `python kit/kit.py manual "palabra"` trae solo la parte que necesites, del manual de la receta o del editor —claves con curva, animaciones de texto, cámara—, desde la clave `editor` de la receta).\n' : ''}- Cualquier otro archivo de trabajo (scripts, composiciones, temporales) va aquí mismo, en esta carpeta.
 
 Herramientas:
 ${(await herramientasDisponibles()).join('\n')}
@@ -270,7 +270,7 @@ Trae fotos a pantalla completa con encuadre y acercamiento, video, antes/despué
 frases con brillo, rótulos, desenfocar zonas, fundidos, la música recortada, capas encima (logos, íconos con su «pop»)
 y efectos de sonido (34: transiciones, golpes, tensión, objetos y ambientes; \`kit.py sonidos\`). Para mini documentales trae además títulos de revista (serif cursiva, sans
 gruesa, palabra roja enorme, subrayado, grano), la etiqueta de papel con un nombre, palabras sueltas que flotan, un objeto
-de museo bajo un foco que entra girando en 3D y fotos de archivo que caen apiladas. Lee \`kit/RECETA.md\` (es corto).
+de museo bajo un foco que entra girando en 3D y fotos de archivo que caen apiladas. Empieza con \`python kit/kit.py manual\` (lo esencial y el índice) y trae solo las partes que uses con \`python kit/kit.py manual "palabra"\`.
 - \`python kit/kit.py analizar <video>\`: un video toma por toma (local, gratis, segundos): \`analisis/<nombre>/ANALISIS.md\`
   (ritmo, cámara, encuadre, origen, texto, cierre, tempo y si corta en el golpe), \`tomas.md\`, un fotograma por toma y,
   para mirar: \`vistazo.jpg\` (todo el video), \`tomas/toma-NN-tira.jpg\` (lo que pasa dentro de una toma),

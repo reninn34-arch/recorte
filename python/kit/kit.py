@@ -5805,6 +5805,60 @@ def _norm_letra(s):
     return re.sub(r'[^a-z0-9]+', '', s)
 
 
+_norm_txt = _norm_letra
+
+
+def _secciones_md(ruta):
+    """Un .md en (cabecera, [(título, texto)]): lo de antes del primer «## » y cada sección «## »."""
+    try:
+        with open(ruta, encoding='utf-8') as f:
+            lineas = f.read().split('\n')
+    except OSError as e:
+        # Sin el manual, un índice a medias engaña al agente: mejor un error que diga cuál falta.
+        raise SystemExit(f'No pude leer el manual {ruta}: {e}. Repón ese archivo en kit/ o empieza otro turno del agente '
+                         '(Obsicut vuelve a copiar el kit al preparar cada turno).')
+    cabecera, secciones, actual = [], [], None
+    for ln in lineas:
+        if ln.startswith('## '):
+            actual = (ln[3:].strip(), [ln])
+            secciones.append(actual)
+        elif actual:
+            actual[1].append(ln)
+        else:
+            cabecera.append(ln)
+    return '\n'.join(cabecera).strip(), [(t, '\n'.join(x).strip()) for t, x in secciones]
+
+
+# Las partes que valen para cualquier video: van siempre con el índice.
+ESENCIAL = ('laspiezas', 'reglas', 'comoseusa')
+
+
+def manual(partes=None):
+    """El manual por partes, para no leerlo entero: sin nada, lo esencial de RECETA.md (el formato de la receta), cómo se
+    usa EDITOR.md y el índice de las dos; con palabras, solo las secciones cuyo título las lleva («voz», «2.5D», «texto»)."""
+    aqui = os.path.dirname(os.path.abspath(__file__))
+    libros = [(n, _secciones_md(os.path.join(aqui, n))) for n in ('RECETA.md', 'EDITOR.md')]
+    if partes:
+        buscadas = [_norm_txt(p) for p in partes if _norm_txt(p)]
+        todas = [(nombre, titulo, texto) for nombre, (_, secciones) in libros for titulo, texto in secciones]
+        # Primero por el título y los temas; si ninguno la nombra (`comparar`, `donde`), por lo que dice cada parte.
+        fuera = [f'<!-- kit/{nombre} -->\n{texto}' for nombre, titulo, texto in todas
+                 if any(b in _norm_txt(titulo + ' ' + ' '.join(re.findall(r'TEMA «([^»]+)»', texto))) for b in buscadas)]
+        if not fuera:
+            fuera = [f'<!-- kit/{nombre} -->\n{texto}' for nombre, titulo, texto in todas if any(b in _norm_txt(texto) for b in buscadas)]
+        return '\n\n'.join(fuera) if fuera else 'No hay ninguna parte con esas palabras. `python kit/kit.py manual` da el índice.'
+    trozos = []
+    for nombre, (cabecera, secciones) in libros:
+        uso = [texto for titulo, texto in secciones if _norm_txt(titulo).startswith(ESENCIAL)]
+        trozos.append('\n\n'.join([f'# kit/{nombre}', cabecera, *uso]))
+        if nombre == 'RECETA.md':
+            trozos.append('**Si la tarea es copiar o rehacer un video**: antes de entregar, `python kit/kit.py comparar salida/x.mp4 '
+                          'entrada/ref.mp4` (toma por toma, con números; detalle en `python kit/kit.py manual comparar`).')
+        trozos.append('Partes (lee con `python kit/kit.py manual "<palabra del título>"` solo las que vayas a usar):\n' +
+                      '\n'.join(f'- {titulo}' + ''.join(f' [«{t}»]' for t in re.findall(r'TEMA «([^»]+)»', texto)) +
+                                f' ({texto.count(chr(10)) + 1} líneas)' for titulo, texto in secciones
+                                if not _norm_txt(titulo).startswith(ESENCIAL)))
+    return '\n\n'.join(trozos)
 def _pedir_letra(cuerpo):
     """Le pide a Obsicut una letra (POST /letra): de «Mis letras» o de Google Fonts."""
     import urllib.request
@@ -6196,6 +6250,8 @@ def main():
     mz.add_argument('mezcla', help='mezcla.json (lee la ayuda: `kit.py mezclar --help` o RECETA.md)')
     mo = sub.add_parser('modelos', help='los modelos 3D guardados de videos anteriores')
     mo.add_argument('--buscar')
+    ma = sub.add_parser('manual', help='el manual por partes: sin nada, lo esencial y el índice; con palabras, esas partes')
+    ma.add_argument('partes', nargs='*')
     le = sub.add_parser('letra', help='la letra de una referencia: de kit/fuentes/, de «Mis letras» o de Google Fonts')
     le.add_argument('nombre', nargs='?')
     le.add_argument('--buscar')
@@ -6221,6 +6277,8 @@ def main():
         print(json.dumps(mezclar(x.mezcla), ensure_ascii=False))
     elif x.orden == 'modelos':
         print(json.dumps(modelos(x.buscar), ensure_ascii=False))
+    elif x.orden == 'manual':
+        print(manual(x.partes))
     elif x.orden == 'letra':
         print(json.dumps(letra(x.nombre, x.buscar, x.peso, x.cursiva), ensure_ascii=False, indent=1))
     elif x.orden == 'letra-de':

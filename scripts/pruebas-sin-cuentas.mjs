@@ -64,6 +64,7 @@ const PRUEBAS = [
   'equipo',
   'revisar',
   'editor-receta',
+  'manual',
   'letras-kit',
   'letra-de',
   'textos-editables',
