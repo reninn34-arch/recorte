@@ -157,5 +157,11 @@ console.log('sin entrega: falla para volver al agente único ✓')
   // Otra conversación cuenta entera; un turno que falló pero informó su costo, también.
   const otra = [...retomada, { ts: 300_000, paso: 'agente-unico', agente: 'claude', ms: 1000, costoUsd: 0.2, sesion: 's2', ok: false }]
   assert.deepEqual(gastoEntrega(otra, 150_000, 150_000 + 60_000), { minutos: 1, turnos: 2, usd: 0.95, usdTotal: 1.35 })
+  // Un registro viejo (sin conversación) y el primero nuevo que la retoma: la base es lo que la creación guardó.
+  const mixta = [
+    { ts: 1000, paso: 'agente-unico', agente: 'claude', ms: 60_000, costoUsd: 0.4, ok: true },
+    { ts: 200_000, paso: 'agente-unico', agente: 'claude', ms: 120_000, costoUsd: 1.15, sesion: 's1', costoAntes: 0.4, ok: true }
+  ]
+  assert.deepEqual(gastoEntrega(mixta, 150_000, 150_000 + 60_000), { minutos: 1, turnos: 1, usd: 0.75, usdTotal: 1.15 })
   console.log('gasto de cada entrega ✓')
 }

@@ -641,6 +641,8 @@ async function turnoConSesion(
     const retomar = cmd.conSesion && sesion?.agente === cmd.agente ? sesion.id : undefined
     const lanzar = async (conSesion?: string) => {
       const t0 = Date.now()
+      // Lo que ya llevaba gastado la conversación que se retoma (para medir solo lo de este turno, aunque el registro sea viejo).
+      const antes = conSesion && sesion?.id === conSesion && sesion.costoUsd !== undefined ? { costoAntes: sesion.costoUsd } : {}
       let r
       try {
         r = await turnoAgente({ base: cmd.orden, cwd, prompt: conSesion ? prompt : promptCompleto, sesion: conSesion, onLinea, senal, timeoutMs, entregaLista, ...(opciones.ordenFinal ? { ordenFinal: opciones.ordenFinal } : {}) })
@@ -648,12 +650,12 @@ async function turnoConSesion(
         // También se apuntan los intentos que fallan o se paran: cuestan tiempo y plan.
         if (!opciones.sinMedir) {
           const g = gastoDeError(e)
-          registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(g.costoUsd !== undefined ? { costoUsd: g.costoUsd } : {}), ...((g.sesion ?? conSesion) ? { sesion: g.sesion ?? conSesion } : {}), ok: false })
+          registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(g.costoUsd !== undefined ? { costoUsd: g.costoUsd } : {}), ...((g.sesion ?? conSesion) ? { sesion: g.sesion ?? conSesion } : {}), ...antes, ok: false })
         }
         throw e
       }
       // Para comparar el gasto de hoy con el del modo equipo (el equipo apunta los suyos).
-      if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ...((r.sesion ?? conSesion) ? { sesion: r.sesion ?? conSesion } : {}), ok: true })
+      if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ...((r.sesion ?? conSesion) ? { sesion: r.sesion ?? conSesion } : {}), ...antes, ok: true })
       return r
     }
     let r

@@ -128,6 +128,8 @@ export interface RegistroTurno {
   contexto?: number
   /** La conversación del agente: al retomarla, Claude Code informa el costo acumulado de toda la conversación. */
   sesion?: string
+  /** Lo que la conversación ya llevaba gastado al retomarla (lo guarda la creación): base para un registro viejo sin `sesion`. */
+  costoAntes?: number
   ok: boolean
 }
 
@@ -143,7 +145,7 @@ export function costosDeTurnos(regs: RegistroTurno[]): number[] {
   for (const i of orden) {
     const r = regs[i]
     if (r.costoUsd === undefined) continue
-    const antes = r.sesion ? ultimo.get(r.sesion) : undefined
+    const antes = r.sesion ? (ultimo.get(r.sesion) ?? r.costoAntes) : undefined
     costos[i] = antes !== undefined && r.costoUsd >= antes ? r.costoUsd - antes : r.costoUsd
     if (r.sesion) ultimo.set(r.sesion, r.costoUsd)
   }
