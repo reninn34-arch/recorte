@@ -4836,6 +4836,41 @@ def _a_proposito(receta):
             for m in r.get('momentos') or [] if isinstance(m.get('desde'), (int, float))]
 
 
+def _marcados(vacios, destellos, cortes, dur, tope=8):
+    """Los segundos que vale la pena mirar de cerca, con el porqué: el medio de cada tramo casi vacío, cada destello y,
+    si el ritmo es raro, el plano más largo. Como mucho `tope`, por orden de tiempo."""
+    marcas = [{'segundo': round((a + b) / 2, 2), 'por': f'tramo casi vacío ({a}–{b} s)'} for a, b in vacios]
+    marcas += [{'segundo': t, 'por': 'salto brusco de luz'} for t in destellos]
+    if dur > 0:
+        bordes = [0.0] + list(cortes) + [dur]
+        largos = sorted(((b - a, a, b) for a, b in zip(bordes, bordes[1:])), reverse=True)
+        if largos and largos[0][0] > 4.5:
+            d, a, b = largos[0]
+            marcas.append({'segundo': round((a + b) / 2, 2), 'por': f'el plano más largo ({round(d, 1)} s, de {round(a, 1)} a {round(b, 1)} s)'})
+    vistos, salida = set(), []
+    for m in sorted(marcas, key=lambda m: m['segundo']):
+        clave = round(m['segundo'] * 2)
+        if clave not in vistos:
+            vistos.add(clave)
+            salida.append(m)
+    return salida[:tope]
+
+
+def _hoja_marcados(video, info, segundos, ruta, ancho=360):
+    """Un cuadro grande por cada segundo marcado, en una sola imagen (dos por fila)."""
+    alto = round(ancho * info['alto'] / max(1, info['ancho']) / 2) * 2
+    cuadros = []
+    for t in segundos:
+        p = subprocess.run([FFMPEG, '-v', 'error', '-ss', f'{max(0.0, t):.3f}', '-i', video, '-frames:v', '1', '-vf',
+                            f'scale={ancho}:{alto}', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], capture_output=True)
+        a = np.frombuffer(p.stdout, np.uint8)
+        cuadros.append(a[:ancho * alto * 3].reshape(alto, ancho, 3) if a.size >= ancho * alto * 3 else np.zeros((alto, ancho, 3), np.uint8))
+    if len(cuadros) % 2:
+        cuadros.append(np.zeros((alto, ancho, 3), np.uint8))
+    filas = [np.hstack([cuadros[i], np.full((alto, 6, 3), 255, np.uint8), cuadros[i + 1]]) for i in range(0, len(cuadros), 2)]
+    Image.fromarray(np.vstack(filas)).save(ruta, quality=88)
+
+
 def revisar(video, referencia=None, salida=None, receta=None):
     """Mira un video como lo haría un editor: hojas para el ritmo, la referencia al lado, tiras de cada corte para
     el movimiento y medidas (cortes por segundo, tramos vacíos, destellos). Deja las imágenes en revision/ y un
@@ -4922,7 +4957,6 @@ def revisar(video, referencia=None, salida=None, receta=None):
             pares.append(np.hstack([fila[0], np.full((356, 6, 3), 255, np.uint8), fila[1]]))
         rutas['referencia'] = os.path.join(carpeta, 'revisar-referencia.jpg')
         Image.fromarray(np.vstack([np.hstack(pares[:4]), np.hstack(pares[4:])])).save(rutas['referencia'], quality=85)
-    resumen['imagenes'] = {k: os.path.relpath(v) for k, v in rutas.items()}
     avisos = []
     if vacios:
         avisos.append('Tramos casi vacíos en ' + ', '.join(f'{a}–{b} s' for a, b in vacios) + ': mira si es a propósito.')
@@ -4939,13 +4973,32 @@ def revisar(video, referencia=None, salida=None, receta=None):
         avisos.append(f"El plano más largo dura {resumen['plano_mas_largo']} s (en la referencia, {ref['plano_mas_largo']} s).")
     resumen['avisos'] = avisos
     resumen['mira'] = LISTA_REVISION
+    # 5. Lo marcado: solo los segundos donde las medidas ven algo, en grande, para que el agente no abra todas las hojas.
+    marcados = _marcados(vacios, destellos, cortes, dur)
+    hoja_marcados = os.path.join(carpeta, 'revisar-marcados.jpg')
+    if marcados:
+        rutas['marcados'] = hoja_marcados
+        _hoja_marcados(video, info, [m['segundo'] for m in marcados], hoja_marcados)
+    elif os.path.exists(hoja_marcados):
+        # La de una revisión anterior ya no vale: que no se confunda con lo de este video.
+        os.remove(hoja_marcados)
+    resumen['marcados'] = marcados
+    resumen['imagenes'] = {k: os.path.relpath(v) for k, v in rutas.items()}
     with open(os.path.join(carpeta, 'revisar.md'), 'w', encoding='utf-8') as f:
         f.write('# Revisión de ' + os.path.basename(video) + '\n\n')
         f.write('Imágenes: ' + ', '.join(f'{k}: {os.path.relpath(v, carpeta)}' for k, v in rutas.items()) + '\n')
         f.write('(ritmo: cada fila son 5 s, cada cuadro 0,5 s · cortes: una fila por cambio de plano, 7 cuadros seguidos · '
                 'referencia: tu video a la izquierda y la referencia a la derecha, en las mismas posiciones)\n\n')
         f.write('Medidas: ' + json.dumps({k: v for k, v in resumen.items() if k not in ('mira', 'imagenes', 'avisos')}, ensure_ascii=False) + '\n\n')
-        f.write('Avisos:\n' + ''.join(f'- {a}\n' for a in avisos or ['ninguno']) + '\nMira y responde, uno por uno:\n')
+        f.write('Avisos:\n' + ''.join(f'- {a}\n' for a in avisos or ['ninguno']) + '\n')
+        if marcados:
+            f.write('## Mira solo esto\nLas medidas marcaron estos segundos: están en grande, en orden, en revisar-marcados.jpg. '
+                    'Abre esa imagen; las demás hojas, solo si una medida o el pedido lo piden.\n')
+            f.write(''.join(f"- {m['segundo']} s: {m['por']}\n" for m in marcados) + '\n')
+        else:
+            f.write('## Mira solo esto\nLas medidas no marcaron nada. Una mirada a revisar-ritmo.jpg basta para el pedido y '
+                    'los textos; no abras las tiras de cortes ni amplíes cuadros sin un motivo.\n\n')
+        f.write('Mira y responde, uno por uno:\n')
         f.write(''.join(f'{i + 1}. {x}\n' for i, x in enumerate(LISTA_REVISION)))
     return resumen
 

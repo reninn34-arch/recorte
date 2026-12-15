@@ -310,7 +310,8 @@ que cada toma se ve en 3D. Elige la toma por lo que cuenta la frase:
   cuadros por segundo, una fila cada 5 s), `revisar-cortes.jpg` (7 cuadros seguidos en cada corte: el movimiento),
   `revisar-referencia.jpg` (tu video a la izquierda y la referencia a la derecha, en las mismas posiciones) y
   `revisar.md` (cortes por segundo frente a la referencia, plano más largo, tramos casi vacíos, destellos y la lista de
-  lo que hay que mirar). Úsalo antes de entregar.
+  lo que hay que mirar). Si las medidas marcan algo, `revisar-marcados.jpg` lo enseña en grande y `revisar.md` dice
+  «Mira solo esto» con sus segundos: empieza por ahí y abre las otras hojas solo si hace falta. Úsalo antes de entregar.
 - `python kit/kit.py comparar salida/x.mp4 entrada/ref.mp4` → tu video contra el original TOMA POR TOMA, con números: cómo
   se mueve la cámara en cada una (cuánto zoom y si es un golpe o parejo), el paneo, el texto, el encuadre y la duración, y
   la lista de dónde NO se parecen (`revision/comparar-tomas.md`). Úsalo siempre que la tarea sea copiar o rehacer un video.
