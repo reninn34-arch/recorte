@@ -131,7 +131,7 @@ function copiarKit(trabajo: string): boolean {
   const grafico = datosServidorGraficos()
   const armar = datosServidorArmar()
   // Y dónde pedir la letra que falta (`kit.py letra`): de «Mis letras» o de Google Fonts.
-  const letra = datosServidorLetra()
+  const letra = datosServidorLetra(trabajo)
   writeFileSync(
     join(destino, 'rutas.json'),
     JSON.stringify({ ffmpeg: resolverBinario('ffmpeg'), ffprobe: resolverBinario('ffprobe'), ...(grafico ? { grafico } : {}), ...(armar ? { armar } : {}), ...(letra ? { letra } : {}) })
