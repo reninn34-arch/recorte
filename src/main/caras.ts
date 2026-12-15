@@ -93,8 +93,9 @@ export async function carasEnTimeline(proyecto: Project, entrada: Timeline, carp
     const lectura = lecturas.get(m.donde.clip.fuente)
     if (!lectura) continue
     const tF = Math.round(m.donde.tFuente * 1000) / 1000
-    const muestra = lectura.muestras.reduce<Lectura['muestras'][number] | null>((mejor, x) => (!mejor || Math.abs(x.t - tF) < Math.abs(mejor.t - tF) ? x : mejor), null)
-    if (!muestra || Math.abs(muestra.t - tF) > 0.05) continue
+    // La muestra de ese segundo y no la de al lado: si ese cuadro no se pudo leer, el momento cuenta como no leído.
+    const muestra = lectura.muestras.find((x) => Math.abs(x.t - tF) < 0.0005)
+    if (!muestra) continue
     leidos++
     if (!muestra.caras.length) continue
     const fuente = m.donde.clip.fuente

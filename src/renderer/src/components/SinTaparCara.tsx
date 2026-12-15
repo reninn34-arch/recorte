@@ -16,6 +16,7 @@ export function SinTaparCara({
   desde,
   hasta,
   bloqueado,
+  enMovimiento,
   version,
   buscar,
   onMover
@@ -25,6 +26,11 @@ export function SinTaparCara({
   hasta: number
   /** Una pieza bloqueada no se mueve: el botón queda apagado. */
   bloqueado?: boolean
+  /**
+   * La pieza cambia de sitio mientras se ve (fotogramas clave de posición, o un recorrido de principio a fin): correrla
+   * solo en el cabezal dejaría el resto del recorrido tapando la cara, así que el botón queda apagado.
+   */
+  enMovimiento?: boolean
   /** La timeline de ahora (cualquier cambio la renueva): si cambia mientras se busca, la búsqueda ya no vale. */
   version: unknown
   buscar: (desde: number, hasta: number) => Promise<{ caras: CajaEspacio[]; muestras: number; pedidas: number }>
@@ -77,9 +83,9 @@ export function SinTaparCara({
       if (!caja) return setNota(`Pon el cabezal donde se ve ${luego.pieza.tipo === 'texto' ? 'el texto' : 'la capa'} y vuelve a probar.`)
       const movida = lugarSinCara(caras, caja)
       if (!movida) return setNota(`No tapa ninguna cara${parcial}.`)
-      if (!movida.mejora) return setNota('Tapa una cara y no hay un sitio libre donde quepa: la dejé donde estaba.')
+      if (!movida.mejora) return setNota(`Tapa una cara y no hay un sitio libre donde quepa: la dejé donde estaba${parcial}.`)
       luego.onMover(movida.dx, movida.dy)
-      setNota(movida.despues < 0.01 ? 'Listo: la corrí para que no tape la cara.' : 'La corrí donde menos tapa: no hay un sitio libre del todo.')
+      setNota(movida.despues < 0.01 ? `Listo: la corrí para que no tape la cara${parcial}.` : `La corrí donde menos tapa: no hay un sitio libre del todo${parcial}.`)
     } catch (error) {
       if (vigente()) setNota(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error))
     } finally {
@@ -91,9 +97,9 @@ export function SinTaparCara({
     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
       <button
         className="btn small"
-        disabled={buscando || bloqueado}
+        disabled={buscando || bloqueado || enMovimiento}
         onClick={() => void ubicar()}
-        title={bloqueado ? 'Está bloqueada: desbloquéala para moverla' : 'Busca las caras mientras se ve y la corre para no taparlas'}
+        title={bloqueado ? 'Está bloqueada: desbloquéala para moverla' : enMovimiento ? 'Se mueve por la pantalla: por ahora solo funciona con piezas quietas' : 'Busca las caras mientras se ve y la corre para no taparlas'}
       >
         <Icon name="users" size={14} /> {buscando ? 'Buscando caras…' : 'Que no tape la cara'}
       </button>

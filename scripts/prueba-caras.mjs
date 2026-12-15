@@ -74,6 +74,13 @@ assert.ok(movido.izq >= 0.05 - 1e-9 && movido.der <= 0.95 + 1e-9 && movido.arrib
 assert.ok(Math.hypot(m.dx, m.dy) < 0.35, `se fue lejos: ${m.dx}, ${m.dy}`)
 
 // Una cara fija vista en 24 momentos cuenta una vez: la parte tapada sigue siendo una fracción (de 0 a 1).
+// Una pieza grande sin sitio mejor no anuncia un movimiento que no hace (misma medida antes y después).
+const grande = lugarSinCara([{ izq: 0.242, der: 0.758, arriba: 0.1, abajo: 0.9 }], { izq: 0.05, der: 0.95, arriba: 0.05, abajo: 0.95 })
+assert.ok(!grande || !grande.mejora || grande.despues < grande.antes, `sin mejora real: ${JSON.stringify(grande)}`)
+assert.ok(!grande || grande.mejora || (grande.dx === 0 && grande.dy === 0))
+// Aunque tape poco, si hay un sitio libre se usa.
+const poquito = lugarSinCara([{ izq: 0.485, der: 0.495, arriba: 0.34, abajo: 0.36 }], { izq: 0.3, der: 0.7, arriba: 0.3, abajo: 0.4 })
+assert.ok(poquito && poquito.mejora && poquito.despues < 0.01, `tapa poco y hay sitio: ${JSON.stringify(poquito)}`)
 const repetida = lugarSinCara(Array.from({ length: 24 }, () => cara), titulo)
 assert.ok(repetida.antes > 0 && repetida.antes <= 1, `fracción tapada: ${repetida.antes}`)
 cerca(repetida.antes, m.antes, 'misma fracción con la cara repetida')

@@ -130,7 +130,7 @@ export function lugarSinCara(caras: CajaEspacio[], caja: CajaEspacio, margen = 0
     for (let j = 0; j <= pasos; j++) {
       const x = minX + ((maxX - minX) * i) / pasos
       const y = minY + ((maxY - minY) * j) / pasos
-      const t = parteTapada({ izq: x, der: x + w, arriba: y, abajo: y + h }, zonas, 12)
+      const t = parteTapada({ izq: x, der: x + w, arriba: y, abajo: y + h }, zonas)
       const dx = x - caja.izq
       const dy = y - caja.arriba
       const lejos = Math.hypot(dx, dy)
@@ -138,7 +138,9 @@ export function lugarSinCara(caras: CajaEspacio[], caja: CajaEspacio, margen = 0
       if (t < mejor.tapa - 1e-4 || (Math.abs(t - mejor.tapa) <= 1e-4 && lejos < mejor.lejos)) mejor = { dx, dy, tapa: t, lejos }
     }
   }
-  if (mejor.tapa >= antes - 0.02) return { dx: 0, dy: 0, antes, despues: antes, mejora: false }
+  // Sirve un sitio libre (aunque antes tapara poco) o uno que tape bastante menos; si no, se queda donde está.
+  const sirve = mejor.tapa < antes - 1e-4 && (mejor.tapa < 0.01 || mejor.tapa <= antes - 0.02)
+  if (!sirve) return { dx: 0, dy: 0, antes, despues: antes, mejora: false }
   const despues = parteTapada({ izq: caja.izq + mejor.dx, der: caja.der + mejor.dx, arriba: caja.arriba + mejor.dy, abajo: caja.abajo + mejor.dy }, zonas)
   return { dx: mejor.dx, dy: mejor.dy, antes, despues, mejora: true }
 }
