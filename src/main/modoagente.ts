@@ -1,4 +1,4 @@
-import { datosServidorArmar, datosServidorGraficos } from './servidorgraficos'
+import { datosServidorArmar, datosServidorGraficos, datosServidorLetra } from './servidorgraficos'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
@@ -6,6 +6,7 @@ import { COSTO_CLIP, MAX_CLIPS_VEO, VOCES_GEMINI, type Creacion } from '../share
 import { audiosSubidos, clasificarAudio, subtitulosQueFaltan } from './subtitulosreceta'
 import { MODELO_CHATGPT, modelosImagenActuales, modelosVideoVigentes } from '../shared/flow'
 import { estiloPorId, PREFIJO_CATALOGO } from '../shared/estilos'
+import { acumuladoPorSesion, costoDeSesion } from '../shared/equipo'
 import {
   MAX_REGISTRO,
   clipsDelPlan,
@@ -28,7 +29,7 @@ import { resolverBinario } from './binarios'
 import { ejecutar } from './crear'
 import { probeVideo } from './ffmpeg'
 import { extraerJson, falloDeAgente, Parado, rechazoPorPolitica } from './ia'
-import { agenteConHerramientas, SesionPerdida, turnoAgente } from './turnoagente'
+import { agenteConHerramientas, gastoDeError, SesionPerdida, turnoAgente } from './turnoagente'
 import { apuntarTurno } from './uso'
 import { mediosDisponibles } from './mediosagente'
 import { buscarPython, rutaScriptPython, transcribirArchivo } from './transcribir'
@@ -37,7 +38,7 @@ import { traerModelos } from './modelos3d'
 import { seccionDirector } from './directorestilo'
 import { seccionExplicativo } from './explicativo'
 import { seccionCine } from './cine'
-import { apartarSalidaDelEquipo, hacerConEquipo, registrarTurno } from './equipo'
+import { apartarSalidaDelEquipo, hacerConEquipo, leerMedicion, registrarTurno } from './equipo'
 import { guardarHabilidadNueva, guardarLecciones, prepararHabilidades } from './habilidades'
 
 /**
@@ -112,7 +113,7 @@ function copiarKit(trabajo: string): boolean {
   if (!existsSync(join(origen, 'kit.py'))) return false
   const destino = join(trabajo, 'kit')
   mkdirSync(destino, { recursive: true })
-  for (const n of ['kit.py', 'RECETA.md', 'EDITOR.md', 'analizar.py']) if (existsSync(join(origen, n))) copyFileSync(join(origen, n), join(destino, n))
+  for (const n of ['kit.py', 'RECETA.md', 'EDITOR.md', 'analizar.py', 'reconocer.py']) if (existsSync(join(origen, n))) copyFileSync(join(origen, n), join(destino, n))
   // Las letras de documental (Playfair Display, Anton), para `"fuente": "cursiva" | "serif" | "titular"`.
   const letras = rutaScriptPython('fuentes')
   if (existsSync(letras)) {
@@ -130,9 +131,11 @@ function copiarKit(trabajo: string): boolean {
   // Y dónde pedirle a Obsicut el dibujo de un gráfico editable (`kit.py grafico`): el kit no tiene Chromium.
   const grafico = datosServidorGraficos()
   const armar = datosServidorArmar()
+  // Y dónde pedir la letra que falta (`kit.py letra`): de «Mis letras» o de Google Fonts.
+  const letra = datosServidorLetra(trabajo)
   writeFileSync(
     join(destino, 'rutas.json'),
-    JSON.stringify({ ffmpeg: resolverBinario('ffmpeg'), ffprobe: resolverBinario('ffprobe'), ...(grafico ? { grafico } : {}), ...(armar ? { armar } : {}) })
+    JSON.stringify({ ffmpeg: resolverBinario('ffmpeg'), ffprobe: resolverBinario('ffprobe'), ...(grafico ? { grafico } : {}), ...(armar ? { armar } : {}), ...(letra ? { letra } : {}) })
   )
   return true
 }
@@ -156,9 +159,10 @@ async function herramientasDisponibles(): Promise<string[]> {
 
 /** `agente`: el que va a trabajar (claude, codex, kimi…), para decirle lo que le conviene según lo que sabe hacer. */
 /**
- * El paso 6 del método: revisar antes de entregar. En general, a fondo (kit.py revisar, otro agente con ojos frescos,
- * corregir y volver a revisar). En el Explicativo 3D no: ya se revisó con sus previas (hacer.mjs --previa enseña cada
- * momento y el cierre), `kit.py revisar` pide un cambio de imagen cada 1–2 s y ahí la cámara recorre un solo mundo sin
+ * El paso 6 del método: revisar antes de entregar. En general, por texto primero: kit.py revisar mide y marca los
+ * segundos raros, el agente mira solo eso (y una vez el ritmo) y corrige en una sola vuelta, sin lanzar otro agente
+ * (el revisor extra con Opus y las vueltas sin tope eran lo que más gastaba). En el Explicativo 3D, más corto aún: ya se
+ * revisó con sus previas (hacer.mjs --previa enseña cada momento y el cierre), `kit.py revisar` pide un cambio de imagen cada 1–2 s y ahí la cámara recorre un solo mundo sin
  * cortes a propósito, y con Kimi la revisión larga se comía la mitad del tiempo (y del plan) después de tener el video.
  */
 function pasoRevisar(c: Pick<Creacion, 'estilo'>): string {
@@ -170,19 +174,17 @@ function pasoRevisar(c: Pick<Creacion, 'estilo'>): string {
    cortes por segundo y aquí la cámara recorre un solo mundo sin cortes, a propósito) ni lances otro agente para revisar.
 `
   }
-  return `6. **Revísalo como un editor antes de entregar** (no solo unos fotogramas sueltos):
-   - \`python kit/kit.py revisar salida/<video>.mp4 [--referencia entrada/<ref>.mp4]\` deja en \`revision/\` la hoja del
-     ritmo (dos cuadros por segundo), una tira de 7 cuadros seguidos por cada corte (para ver el MOVIMIENTO: temblores,
-     saltos, estelas, capas que se descuadran), tu video al lado de la referencia y \`revisar.md\` con medidas (cortes por
-     segundo frente a la referencia, tramos casi vacíos, destellos) y la lista de lo que hay que mirar. ÁBRELAS y amplía
-     (recorta y agranda) los bordes de cada recorte y cada texto: los defectos se ven de cerca.
-   - **Ojos frescos**: si puedes lanzar otro agente (la herramienta Task o Agent; con Claude Code, con el modelo más
-     capaz: \`model: "opus"\`), pídele que revise SOLO viendo las
-     imágenes de \`revision/\`, \`revisar.md\`, la referencia y el pedido del usuario (sin la receta ni tus notas), y que te
-     devuelva la lista de defectos concretos con su segundo. Quien hizo el video ve lo que quiso hacer; el revisor ve lo
-     que hay. Si no puedes lanzarlo, haz tú la revisión punto por punto de \`revisar.md\` como si fuera el video de otro.
-   - Corrige cada defecto, vuelve a armar y vuelve a revisar lo corregido.
-     No entregues con un defecto que viste.
+  return `6. **Revísalo antes de entregar, por texto primero** (las medidas las hace el código; tú miras solo lo marcado):
+   - \`python kit/kit.py revisar salida/<video>.mp4 [--referencia entrada/<ref>.mp4]\` y lee \`revision/revisar.md\`: las
+     medidas (cortes por segundo frente a la referencia, plano más largo, tramos casi vacíos, destellos), los avisos y
+     «Mira solo esto», los segundos que marcaron las medidas, en grande en \`revision/revisar-marcados.jpg\`.
+   - Abre \`revisar-marcados.jpg\` (si la hay) y UNA vez \`revisar-ritmo.jpg\` para comprobar el pedido y que los textos se
+     lean y no se corten. Abre \`revisar-cortes.jpg\` o \`revisar-referencia.jpg\`, o amplía un cuadro, solo si una medida,
+     un aviso o el pedido lo piden (un recorte con halo, un movimiento que pidió el usuario, copiar una referencia).
+   - No lances otro agente para revisar: revisas tú, con el modelo que eligió el usuario.
+   - **Una sola vuelta de corrección**: corrige lo que encontraste, vuelve a armar y vuelve a pasar \`kit.py revisar\` una
+     vez. Si algo sigue mal después de esa vuelta, entrega igual y dilo en tu resumen (qué y en qué segundo): el usuario
+     lo arregla en el editor o te lo pide.
 `
 }
 
@@ -349,6 +351,10 @@ No hay duración por defecto: NO recortes a 30 s (ni a ninguna cifra) si el usua
 - **Textos editables, nunca quemados.** Subtítulos y rótulos van EN LA RECETA (\`"subtitulos"\` y \`rotulo\` o momentos
   \`texto\`, ver kit/RECETA.md), no dibujados con un script propio sobre el video: así el usuario los cambia uno a uno en
   el editor (texto, letra, color, caja). Si haces algo que el kit no tiene, que el texto siga yendo en la receta.
+- **La letra de la referencia, de verdad.** Mira qué letra usa (grosor, remates, manuscrita o recta). Si no está en
+  \`kit/fuentes/\` ni en «Mis letras» del usuario (\`python kit/kit.py letra\` las lista todas), \`python kit/kit.py letra "Nombre"\` la trae de Google Fonts y te da la
+  ruta para \`"fuente"\` (queda en «Mis letras» para la próxima). Si no sabes el nombre o no es libre,
+  \`python kit/kit.py letra --buscar "bold condensed"\` y usa la más parecida. Nunca pintes el texto en una imagen.
 - **Identidad de la marca.** Si hay logo, toma de él los colores y el estilo para rótulos y transiciones; el logo
   completo va solo donde lo pida el usuario (normalmente, al cierre).
 - **Efectos de sonido: por defecto, ninguno.** Solo si el usuario los pide o si lo que se ve hace ese ruido en la vida
@@ -403,6 +409,8 @@ export function comandoAgentico(base: string): { orden: string; agente: string; 
 export interface TurnoModoAgente {
   respuesta: string
   sesion?: SesionAgente
+  /** El costo de la sesión vino de un Claude Code que no lo acumula al retomar (solo para medir; no se guarda). */
+  soloTurno?: boolean
 }
 
 /**
@@ -639,18 +647,25 @@ async function turnoConSesion(
     }
   } else {
     const retomar = cmd.conSesion && sesion?.agente === cmd.agente ? sesion.id : undefined
+    let anotado = false
     const lanzar = async (conSesion?: string) => {
       const t0 = Date.now()
+      // Lo que ya llevaba gastado la conversación que se retoma (para medir solo lo de este turno, aunque el registro sea viejo).
+      // Lo que el registro ya tiene: sin los turnos que no se pudieron apuntar (si no, se contarían dos veces).
+      const antes = conSesion && sesion?.id === conSesion && sesion.costoUsd !== undefined ? { costoAntes: Math.max(0, sesion.costoUsd - (sesion.sinRegistro ?? 0)) } : {}
       let r
       try {
         r = await turnoAgente({ base: cmd.orden, cwd, prompt: conSesion ? prompt : promptCompleto, sesion: conSesion, onLinea, senal, timeoutMs, entregaLista, ...(opciones.ordenFinal ? { ordenFinal: opciones.ordenFinal } : {}) })
       } catch (e) {
         // También se apuntan los intentos que fallan o se paran: cuestan tiempo y plan.
-        if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ok: false })
+        if (!opciones.sinMedir) {
+          const g = gastoDeError(e)
+          registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(g.costoUsd !== undefined ? { costoUsd: g.costoUsd } : {}), ...(g.soloTurno ? { soloTurno: true } : {}), ...((g.sesion ?? conSesion) ? { sesion: g.sesion ?? conSesion } : {}), ...antes, ok: false })
+        }
         throw e
       }
       // Para comparar el gasto de hoy con el del modo equipo (el equipo apunta los suyos).
-      if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ok: true })
+      anotado = !opciones.sinMedir && registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.soloTurno ? { soloTurno: true } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ...((r.sesion ?? conSesion) ? { sesion: r.sesion ?? conSesion } : {}), ...antes, ok: true })
       return r
     }
     let r
@@ -663,15 +678,31 @@ async function turnoConSesion(
       r = await lanzar(undefined)
     }
     const id = r.sesion ?? retomar
+    // Lo que guarda la sesión es lo acumulado de la conversación: con un Claude Code que informa solo este turno, se suma a
+    // lo que ya llevaba (si es la misma conversación) y se compara con el registro, que tiene también los intentos fallidos.
+    const delRegistro = r.costoUsd !== undefined && r.soloTurno && id && !opciones.sinMedir ? acumuladoPorSesion(leerMedicion(cwd)).get(id) : undefined
+    const misma = Boolean(retomar && id === retomar && sesion?.id === retomar)
+    const cuenta = costoDeSesion({
+      turno: r.costoUsd,
+      soloTurno: r.soloTurno,
+      antes: misma ? sesion?.costoUsd : undefined,
+      delRegistro,
+      anotado,
+      sinRegistro: misma ? sesion?.sinRegistro : undefined,
+      medido: !opciones.sinMedir
+    })
+    const costoSesion = cuenta.costo
     turno = {
       respuesta: r.respuesta,
+      ...(r.soloTurno ? { soloTurno: true } : {}),
       ...(id
         ? {
             sesion: {
               agente: cmd.agente,
               id,
               ...(r.contexto ? { contexto: r.contexto } : {}),
-              ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : sesion?.costoUsd !== undefined ? { costoUsd: sesion.costoUsd } : {})
+              ...(costoSesion !== undefined ? { costoUsd: costoSesion } : sesion?.costoUsd !== undefined ? { costoUsd: sesion.costoUsd } : {}),
+              ...(cuenta.sinRegistro !== undefined ? { sinRegistro: cuenta.sinRegistro } : {})
             }
           }
         : {})
@@ -1121,6 +1152,7 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
         pedido: `${contexto(c)}${previos}`,
         ...(plan ? { plan: { entendi: plan.entendi, pasos: plan.pasos } } : {}),
         ...(sesionPlan ? { sesionPlan } : {}),
+        ...(sesionPlan && c.agente?.sesion?.costoUsd !== undefined ? { costoPlan: c.agente.sesion.costoUsd } : {}),
         modeloFijo: config.equipo.modeloFijo,
         buscarReferencia: pideCopiarEdicion(c),
         reglas: (() => {
@@ -1134,7 +1166,7 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
         entregaLista,
         lanzar: async (p) => {
           const t = await trabajarAgente(p.base, trabajo, p.prompt, onLinea, senal, 40 * 60_000, [], entregaLista, p.sesion ? { agente: 'claude', id: p.sesion } : undefined, p.prompt, { ...(p.ordenFinal ? { ordenFinal: p.ordenFinal } : {}), sinMedir: true })
-          return { respuesta: t.respuesta, ...(t.sesion?.costoUsd !== undefined ? { costoUsd: t.sesion.costoUsd } : {}), ...(t.sesion?.contexto ? { contexto: t.sesion.contexto } : {}) }
+          return { respuesta: t.respuesta, ...(t.sesion?.id ? { sesion: t.sesion.id } : {}), ...(t.sesion?.costoUsd !== undefined ? { costoUsd: t.sesion.costoUsd } : {}), ...(t.soloTurno ? { soloTurno: true } : {}), ...(t.sesion?.contexto ? { contexto: t.sesion.contexto } : {}) }
         }
       })
       // La conversación del plan no sabe lo que hizo el equipo: el próximo cambio empieza otra con sus archivos.

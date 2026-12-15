@@ -16,6 +16,10 @@ export interface InfoLetra {
   /** Su alto de línea en emes, como lo usa libass (usWinAscent + usWinDescent de OS/2, entre unitsPerEm). */
   linea: number
   cursiva: boolean
+  /** La familia sin el estilo (nameID 16, si no 1; p. ej. «Montserrat»), para reconocer sus variantes. */
+  familiaBase?: string
+  /** El grosor que declara el archivo (usWeightClass de OS/2: 400 normal, 700 negrita). */
+  peso?: number
 }
 
 /** Lee el nombre y las medidas de una letra TrueType u OpenType. Null si no es una letra que se pueda leer. */
@@ -39,7 +43,10 @@ export function leerLetra(ruta: string): InfoLetra | null {
     // libass mide el alto de línea con usWinAscent + usWinDescent (si no, con hhea).
     let linea = 0
     let cursiva = false
+    let peso: number | undefined
     if (os2 !== undefined) {
+      const clase = b.readUInt16BE(os2 + 4)
+      if (clase >= 100 && clase <= 1000) peso = Math.min(900, Math.round(clase / 100) * 100)
       linea = (b.readUInt16BE(os2 + 74) + b.readUInt16BE(os2 + 76)) / unidades
       cursiva = (b.readUInt16BE(os2 + 62) & 1) === 1
     }
@@ -59,7 +66,7 @@ export function leerLetra(ruta: string): InfoLetra | null {
       const id = b.readUInt16BE(r + 6)
       const largo = b.readUInt16BE(r + 8)
       const desde = textos + b.readUInt16BE(r + 10)
-      if (id !== 1 && id !== 4) continue
+      if (id !== 1 && id !== 4 && id !== 16) continue
       let texto = ''
       if (plataforma === 3 || plataforma === 0) {
         for (let k = 0; k + 1 < largo; k += 2) texto += String.fromCharCode(b.readUInt16BE(desde + k))
@@ -70,7 +77,8 @@ export function leerLetra(ruta: string): InfoLetra | null {
       if (texto.trim() && (!antes || (!antes.ingles && ingles))) nombres.set(id, { texto: texto.trim(), ingles })
     }
     const familia = nombres.get(4)?.texto ?? nombres.get(1)?.texto
-    return familia ? { familia, linea: Math.round(linea * 1000) / 1000, cursiva } : null
+    const familiaBase = nombres.get(16)?.texto ?? nombres.get(1)?.texto
+    return familia ? { familia, linea: Math.round(linea * 1000) / 1000, cursiva, ...(familiaBase ? { familiaBase } : {}), ...(peso ? { peso } : {}) } : null
   } catch {
     return null
   }

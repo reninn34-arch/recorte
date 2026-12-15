@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renam
 import { join } from 'node:path'
 import { permitidasClaude } from './adaptadoresagente'
 import { PLANOS_TOMA, pedidoDeToma } from '../shared/tomasimagen'
-import type { PeticionTurno, ResultadoTurno } from './turnoagente'
+import { gastoDeError, type PeticionTurno, type ResultadoTurno } from './turnoagente'
 import {
   conHerramientas,
   conModelo,
@@ -33,12 +33,14 @@ import {
 const dirEquipo = (trabajo: string): string => join(trabajo, 'equipo')
 
 /** Apunta un turno en `trabajo/equipo/medicion.jsonl` (también el del agente único, para comparar). */
-export function registrarTurno(trabajo: string, reg: RegistroTurno): void {
+/** Apunta el turno; devuelve si quedó apuntado (sin registro el trabajo sigue igual). */
+export function registrarTurno(trabajo: string, reg: RegistroTurno): boolean {
   try {
     mkdirSync(dirEquipo(trabajo), { recursive: true })
     appendFileSync(join(dirEquipo(trabajo), 'medicion.jsonl'), `${JSON.stringify(reg)}\n`, 'utf8')
+    return true
   } catch {
-    // Sin registro el trabajo sigue igual.
+    return false
   }
 }
 
@@ -97,6 +99,8 @@ export interface ContextoEquipo {
   plan?: { entendi: string; pasos: string[] }
   /** La conversación del plan: el director la retoma (ya vio los archivos). */
   sesionPlan?: string
+  /** Lo que ya llevaba gastado esa conversación (lo guardó la creación): base del registro del director si el anterior no tiene `sesion`. */
+  costoPlan?: number
   /** El usuario eligió un modelo para esta tarea: se respeta en todos los pasos. */
   modeloFijo: boolean
   onLinea: (t: string) => void
@@ -129,6 +133,8 @@ function leerJson(ruta: string): unknown {
 async function turno(ctx: ContextoEquipo, paso: string, nivel: NivelEquipo, herramientas: string[] | 'todas', prompt: string, sesion?: string): Promise<ResultadoTurno> {
   const modelo = ctx.modeloFijo ? undefined : MODELO_CLAUDE[nivel]
   const t0 = Date.now()
+  // Al retomar la conversación del plan, Claude Code informa el acumulado: lo que ya llevaba es la base (como en el agente único).
+  const antes = sesion && sesion === ctx.sesionPlan && ctx.costoPlan !== undefined ? { costoAntes: ctx.costoPlan } : {}
   try {
     const r = await ctx.lanzar({
       base: modelo ? conModelo(ctx.base, modelo) : ctx.base,
@@ -136,10 +142,14 @@ async function turno(ctx: ContextoEquipo, paso: string, nivel: NivelEquipo, herr
       ...(sesion ? { sesion } : {}),
       ordenFinal: (c) => (herramientas === 'todas' ? conHerramientas(c, permitidasClaude(), false) : conHerramientas(c, herramientas))
     })
-    registrarTurno(ctx.trabajo, { ts: t0, paso, agente: 'claude', ...(modelo ? { modelo } : {}), ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ok: true })
+    const id = r.sesion ?? sesion
+    registrarTurno(ctx.trabajo, { ts: t0, paso, agente: 'claude', ...(modelo ? { modelo } : {}), ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.soloTurno ? { soloTurno: true } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ...(id ? { sesion: id } : {}), ...antes, ok: true })
     return r
   } catch (e) {
-    registrarTurno(ctx.trabajo, { ts: t0, paso, agente: 'claude', ...(modelo ? { modelo } : {}), ms: Date.now() - t0, ok: false })
+    // Si el agente informó su costo antes de fallar, cuenta igual (puede haber dejado la entrega).
+    const g = gastoDeError(e)
+    const id = g.sesion ?? sesion
+    registrarTurno(ctx.trabajo, { ts: t0, paso, agente: 'claude', ...(modelo ? { modelo } : {}), ms: Date.now() - t0, ...(g.costoUsd !== undefined ? { costoUsd: g.costoUsd } : {}), ...(g.soloTurno ? { soloTurno: true } : {}), ...(id ? { sesion: id } : {}), ...antes, ok: false })
     throw e
   }
 }

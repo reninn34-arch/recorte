@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { aplicarOperaciones, type MensajeChat } from '../../../shared/chat'
 import { duracionesDeMedios } from '../../../shared/timeline'
 import type { AjustesCreacion, Creacion, MensajeCreacion } from '../../../shared/creacion'
+import { textoGasto } from '../../../shared/equipo'
 import { clipsDelPlan, type PlanAgente } from '../../../shared/modoagente'
 import { COSTO_CLIP } from '../../../shared/creacion'
 import { MODELO_CHATGPT, modeloImagenBase, modelosVideoVigentes, ponerModelosImagen } from '../../../shared/flow'
@@ -400,6 +401,11 @@ export function ChatCreacion({
                     ))}
                   </ul>
                 </div>
+              ) : null}
+              {m.gasto ? (
+                <p className="chat-gasto" title="El tiempo cuenta desde que el agente empezó esta versión hasta que Obsicut la entregó. El costo es el que informa tu agente (Claude Code lo da en dólares, a precio de API): con un plan no te lo cobran así, pero sirve para comparar un video con otro.">
+                  {textoGasto(m.gasto)}
+                </p>
               ) : null}
               {m.medios?.length ? (
                 <div className="cr-medios">

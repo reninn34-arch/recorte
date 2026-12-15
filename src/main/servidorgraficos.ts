@@ -1,6 +1,7 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
-import { isAbsolute, resolve, sep } from 'node:path'
+import { realpathSync, statSync } from 'node:fs'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { ANCHO_DISENO, normalizarGrafico, type Grafico } from '../shared/grafico'
 
 /**
@@ -11,6 +12,8 @@ import { ANCHO_DISENO, normalizarGrafico, type Grafico } from '../shared/grafico
  */
 
 let datos: { url: string; token: string } | null = null
+/** Si este Obsicut trae letras al kit (`POST /letra`). */
+let conLetra = false
 let servidor: Server | null = null
 
 /** Dónde pedir un dibujo (para `rutas.json` del kit), o null si no está andando. */
@@ -22,6 +25,32 @@ type Dibujar = (g: Grafico, opciones: { base: string; salida: string; escala: nu
 /** Arma una receta con el editor; va diciendo cómo va. */
 type Armar = (pedido: { receta: string; trabajo: string; prueba?: number[] }, onProgreso: (pct: number, texto?: string) => void) => Promise<unknown>
 
+/** Trae una letra para el kit (`kit.py letra`): de «Mis letras» o de Google Fonts, copiada a la carpeta de trabajo. */
+type Letra = (pedido: { base: string; raiz?: string; carpeta?: { dev: bigint; ino: bigint }; consulta?: string; familia?: string; peso?: number; cursiva?: boolean; probar?: boolean; incorporar?: boolean }) => Promise<unknown>
+
+/** El secreto con que se firma la contraseña de `/letra` de cada creación (cambia en cada arranque). */
+const secretoLetra = randomBytes(32)
+/** La carpeta tal cual la ve el disco: con los enlaces resueltos y, en Windows, sin mayúsculas. */
+const canonica = (ruta: string): string => {
+  let r = resolve(ruta)
+  try {
+    r = realpathSync(r)
+  } catch {
+    // Aún no existe: vale la ruta tal cual.
+  }
+  return process.platform === 'win32' ? r.toLowerCase() : r
+}
+/** La contraseña de `/letra` para una carpeta de trabajo: solo sirve para copiar letras ahí, no en otra creación. */
+const tokenLetra = (trabajo: string): string => createHmac('sha256', secretoLetra).update(canonica(trabajo)).digest('hex')
+
+/**
+ * Dónde pedir una letra (para `rutas.json` del kit de la creación que trabaja en `trabajo`), o null si no está andando.
+ * La contraseña va atada a esa carpeta: con ella, el agente de una creación no puede escribir letras en otra.
+ */
+export function datosServidorLetra(trabajo: string): { url: string; token: string } | null {
+  return datos && conLetra ? { url: datos.url.replace(/\/grafico$/, '/letra'), token: tokenLetra(trabajo) } : null
+}
+
 /** Dónde pedir que el editor arme una receta (para `rutas.json` del kit), o null si no está andando. */
 export function datosServidorArmar(): { url: string; token: string } | null {
   return datos ? { url: datos.url.replace(/\/grafico$/, '/armar'), token: datos.token } : null
@@ -32,24 +61,50 @@ const dentroDe = (raiz: string, ruta: string): boolean => {
   return resolve(ruta).startsWith(r + sep)
 }
 
-function leer(req: IncomingMessage): Promise<string> {
+/** Como dentroDe, pero con los enlaces simbólicos resueltos (false si alguna de las dos no existe). */
+const dentroReal = (raiz: string, ruta: string): boolean => {
+  try {
+    const r = relative(realpathSync(raiz), realpathSync(ruta))
+    return Boolean(r) && !r.startsWith('..') && !isAbsolute(r)
+  } catch {
+    return false
+  }
+}
+
+function leer(req: IncomingMessage, max = 1_000_000, plazoMs = 0): Promise<string> {
   return new Promise((ok, mal) => {
     let cuerpo = ''
+    // Con plazo: si el cuerpo no termina de llegar a tiempo, se corta (para lo que se lee antes de mirar la contraseña).
+    const reloj = plazoMs
+      ? setTimeout(() => {
+          mal(new Error('El pedido tardó demasiado'))
+          req.destroy()
+        }, plazoMs)
+      : undefined
+    const fin = () => reloj && clearTimeout(reloj)
     req.setEncoding('utf8')
     req.on('data', (c: string) => {
       cuerpo += c
-      if (cuerpo.length > 1_000_000) {
+      if (cuerpo.length > max) {
+        fin()
         mal(new Error('Demasiado grande'))
         req.destroy()
       }
     })
-    req.on('end', () => ok(cuerpo))
-    req.on('error', mal)
+    req.on('end', () => {
+      fin()
+      ok(cuerpo)
+    })
+    req.on('error', (e) => {
+      fin()
+      mal(e)
+    })
   })
 }
 
-export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar): Promise<void> {
+export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, letra?: Letra): Promise<void> {
   if (servidor) return Promise.resolve()
+  conLetra = Boolean(letra)
   // Un armado cada vez: dos a la vez se quitarían el equipo el uno al otro.
   let cola: Promise<unknown> = Promise.resolve()
   const token = randomBytes(24).toString('hex')
@@ -62,10 +117,12 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar): P
       const host = (req.headers.host ?? '').replace(/:\d+$/, '')
       if (!['127.0.0.1', 'localhost'].includes(host) || req.headers.origin) return responder(res, 403, { error: 'No permitido' })
       const ruta = (req.url ?? '').split('?')[0]
-      if (req.method !== 'POST' || (ruta !== '/grafico' && !(ruta === '/armar' && armar))) return responder(res, 404, { error: 'Usa POST /grafico o POST /armar' })
+      if (req.method !== 'POST' || (ruta !== '/grafico' && !(ruta === '/armar' && armar) && !(ruta === '/letra' && letra)))
+        return responder(res, 404, { error: 'Usa POST /grafico, /armar o /letra' })
       const dado = Buffer.from(/^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1]?.trim() ?? '')
-      const esperado = Buffer.from(token)
-      if (dado.length !== esperado.length || !timingSafeEqual(dado, esperado)) return responder(res, 401, { error: 'Contraseña incorrecta' })
+      const igual = (esperado: Buffer) => dado.length === esperado.length && timingSafeEqual(dado, esperado)
+      // `/letra` tiene su propia contraseña por creación (se mira abajo, con la carpeta del pedido).
+      if (ruta !== '/letra' && !igual(Buffer.from(token))) return responder(res, 401, { error: 'Contraseña incorrecta' })
       if (ruta === '/armar' && armar) {
         const pedido = JSON.parse(await leer(req)) as { receta?: unknown; base?: unknown; prueba?: unknown }
         const base = typeof pedido.base === 'string' && isAbsolute(pedido.base) ? pedido.base : ''
@@ -94,6 +151,40 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar): P
         linea({ fin })
         res.end()
         return
+      }
+      if (ruta === '/letra' && letra) {
+        // Antes de leer el cuerpo (la contraseña depende de la carpeta que trae): sin una contraseña con la forma de las
+        // nuestras no se lee nada, y lo que se lee es poco y con plazo.
+        if (!/^[0-9a-f]{64}$/.test(dado.toString())) return responder(res, 401, { error: 'Contraseña incorrecta para esta creación' })
+        const pedido = JSON.parse(await leer(req, 16_000, 10_000)) as { base?: unknown; consulta?: unknown; familia?: unknown; peso?: unknown; cursiva?: unknown; probar?: unknown; incorporar?: unknown }
+        const base = typeof pedido.base === 'string' && isAbsolute(pedido.base) ? pedido.base : ''
+        // La contraseña tiene que ser la de esa carpeta (la de otra creación no sirve para escribir aquí). Se mira antes que
+        // la ruta, para que sin contraseña no se sepa qué carpetas existen.
+        // La contraseña se compara con la ruta real (enlaces resueltos) y desde ahí se trabaja con esa ruta, no con la que llegó.
+        const real = base ? canonica(base) : ''
+        if (!real || !igual(Buffer.from(createHmac('sha256', secretoLetra).update(real).digest('hex')))) return responder(res, 401, { error: 'Contraseña incorrecta para esta creación' })
+        // La ruta real también tiene que estar dentro de las creaciones.
+        if (!dentroReal(raiz, real)) return responder(res, 400, { error: 'La letra se copia dentro de la carpeta de trabajo de la creación.' })
+        // Qué carpeta es (disco e inodo), atada a la que pasó la contraseña: si entre medias la cambiaron por un enlace a otra,
+        // su ruta real ya no es la misma y no se sigue. Si la cambian después, la copia lo nota.
+        const fija = statSync(real, { bigint: true, throwIfNoEntry: false })
+        if (!fija || canonica(real) !== real) return responder(res, 400, { error: 'La carpeta de trabajo cambió: vuelve a pedir la letra.' })
+        const texto = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : undefined)
+        return responder(
+          res,
+          200,
+          await letra({
+            base: real,
+            raiz,
+            carpeta: { dev: fija.dev, ino: fija.ino },
+            consulta: texto(pedido.consulta),
+            familia: texto(pedido.familia),
+            peso: typeof pedido.peso === 'number' && Number.isFinite(pedido.peso) ? pedido.peso : undefined,
+            cursiva: pedido.cursiva === true,
+            probar: pedido.probar === true,
+            incorporar: pedido.incorporar === true
+          })
+        )
       }
       const pedido = JSON.parse(await leer(req)) as { grafico?: unknown; salida?: unknown; base?: unknown; ancho_video?: unknown }
       const grafico = normalizarGrafico(pedido.grafico)

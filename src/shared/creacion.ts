@@ -10,6 +10,7 @@
 
 import type { FichaEstilo } from './estilo'
 import type { EstadoModoAgente, PlanAgente, ResultadoAgente } from './modoagente'
+import type { GastoEntrega } from './equipo'
 
 export type FormatoCreacion = 'vertical' | 'horizontal'
 export type FaseCreacion = 'plan' | 'estilo' | 'guion' | 'voz' | 'video' | 'listo'
@@ -129,6 +130,8 @@ export interface MensajeCreacion {
   fallos?: string[]
   /** Imágenes y clips que el agente generó en este turno (rutas dentro de la creación). */
   medios?: string[]
+  /** Lo que tardó y costó esta entrega (de `trabajo/equipo/medicion.jsonl`). */
+  gasto?: GastoEntrega
 }
 
 export interface VozCreacion {

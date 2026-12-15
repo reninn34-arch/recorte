@@ -196,6 +196,8 @@ export interface SesionAgente {
   id: string
   /** Cuánto lleva gastado la conversación, si el agente lo dice (Claude: dólares a precio de API). */
   costoUsd?: number
+  /** De `costoUsd`, lo de turnos que no se pudieron apuntar en el registro de medición (Claude Code que informa por turno). */
+  sinRegistro?: number
   /** Cuántos tokens relee la conversación en cada llamada, si el agente lo dice. */
   contexto?: number
 }
