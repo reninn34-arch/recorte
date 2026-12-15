@@ -149,24 +149,15 @@ export async function buscarGoogle(consulta: string, cuantas = 8): Promise<Famil
   return puntuadas.slice(0, Math.max(1, Math.min(15, cuantas))).map((x) => ({ familia: x.familia, etiquetas: x.etiquetas }))
 }
 
-/**
- * Baja una letra de Google Fonts (el grosor y el estilo que se piden; si la familia no lo tiene, el normal) y la guarda en la
- * biblioteca. Si ya la tenía, no vuelve a bajarla.
- */
-export async function traerGoogle(familia: string, peso = 400, cursiva = false): Promise<LetraBiblioteca> {
+/** Baja de Google Fonts el archivo de una variante (el grosor y el estilo pedidos; si la familia no los tiene, el normal). */
+async function bajarDeGoogle(familia: string, pesoPedido: number, cursiva: boolean): Promise<{ oficial: string; bytes: Buffer }> {
   const limpia = familia.trim()
   if (!/^[\p{L}\p{N} ]{2,60}$/u.test(limpia)) throw new Error('El nombre de la letra no es válido (solo letras, números y espacios).')
-  const pesoPedido = Math.max(100, Math.min(900, Math.round(peso / 100) * 100))
-  const pedido = `${norm(limpia)}|${pesoPedido}|${cursiva ? 'i' : 'n'}`
-  // Ya la bajó antes: sin red.
-  const guardada = listarBiblioteca().find((l) => l.pedidos?.includes(pedido))
-  if (guardada) return guardada
   const catalogoFamilias = await cargarCatalogo()
   const oficial = [...catalogoFamilias.keys()].find((f) => norm(f) === norm(limpia))
   if (!oficial) throw new Error(`«${limpia}» no es una letra de Google Fonts. Búscala con buscar_letra.`)
-  const pesoOk = pesoPedido
   const nombre = encodeURIComponent(oficial).replace(/%20/g, '+')
-  const variantes = [`family=${nombre}:ital,wght@${cursiva ? 1 : 0},${pesoOk}`, `family=${nombre}:wght@${pesoOk}`, `family=${nombre}`]
+  const variantes = [`family=${nombre}:ital,wght@${cursiva ? 1 : 0},${pesoPedido}`, `family=${nombre}:wght@${pesoPedido}`, `family=${nombre}`]
   let url: string | undefined
   for (const q of variantes) {
     const r = await fetch(`https://fonts.googleapis.com/css2?${q}`, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(30_000) })
@@ -183,6 +174,20 @@ export async function traerGoogle(familia: string, peso = 400, cursiva = false):
   if (!r.ok) throw new Error(`No pude bajar el archivo de «${oficial}» (${r.status}).`)
   const bytes = Buffer.from(await r.arrayBuffer())
   if (bytes.length < 1000 || bytes.length > MAX_BYTES) throw new Error('El archivo de la letra no es válido.')
+  return { oficial, bytes }
+}
+
+/**
+ * Baja una letra de Google Fonts (el grosor y el estilo que se piden; si la familia no lo tiene, el normal) y la guarda en la
+ * biblioteca. Si ya la tenía, no vuelve a bajarla.
+ */
+export async function traerGoogle(familia: string, peso = 400, cursiva = false): Promise<LetraBiblioteca> {
+  const pesoOk = Math.max(100, Math.min(900, Math.round(peso / 100) * 100))
+  const pedido = `${norm(familia.trim())}|${pesoOk}|${cursiva ? 'i' : 'n'}`
+  // Ya la bajó antes: sin red.
+  const guardada = listarBiblioteca().find((l) => l.pedidos?.includes(pedido))
+  if (guardada) return guardada
+  const { bytes } = await bajarDeGoogle(familia, pesoOk, cursiva)
   mkdirSync(carpeta(), { recursive: true })
   const temporal = join(carpeta(), `bajando-${Date.now()}.ttf`)
   writeFileSync(temporal, bytes)
@@ -195,6 +200,30 @@ export async function traerGoogle(familia: string, peso = 400, cursiva = false):
   } finally {
     rmSync(temporal, { force: true })
   }
+}
+
+/** Las variantes bajadas solo para comparar (kit.py letra-de): aparte de «Mis letras», para no llenarla de candidatas. */
+const carpetaPrueba = () => join(app.getPath('userData'), 'letras-prueba')
+
+/**
+ * Una variante de Google Fonts para comparar con la letra de una referencia: se baja una vez a una carpeta aparte (la
+ * próxima vez, sin red) y NO entra en «Mis letras». La que gane se trae después con `traerGoogle`.
+ */
+export async function probarGoogle(familia: string, peso = 400, cursiva = false): Promise<string> {
+  const pesoOk = Math.max(100, Math.min(900, Math.round(peso / 100) * 100))
+  const archivo = `${norm(familia.trim()).replace(/[^a-z0-9]+/g, '-')}-${pesoOk}${cursiva ? 'i' : ''}.ttf`
+  const ruta = join(carpetaPrueba(), archivo)
+  if (existsSync(ruta)) return ruta
+  const { bytes } = await bajarDeGoogle(familia, pesoOk, cursiva)
+  mkdirSync(carpetaPrueba(), { recursive: true })
+  const temporal = `${ruta}.bajando`
+  writeFileSync(temporal, bytes)
+  if (!leerLetra(temporal)) {
+    rmSync(temporal, { force: true })
+    throw new Error('Lo que bajé no es una letra que se pueda usar.')
+  }
+  renameSync(temporal, ruta)
+  return ruta
 }
 
 // ===== Para el kit del agente =====
@@ -226,6 +255,10 @@ export interface PedidoLetraKit {
   familia?: string
   peso?: number
   cursiva?: boolean
+  /** Solo para comparar (kit.py letra-de): la variante va a `<base>/fuentes/prueba/` y no entra en «Mis letras». */
+  probar?: boolean
+  /** La que ganó la comparación: entra en «Mis letras» ese mismo archivo (no otra de la misma familia y grosor). */
+  incorporar?: boolean
 }
 
 /**
@@ -259,22 +292,33 @@ export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, un
     }
     if (!ahora || ahora.dev !== p.carpeta.dev || ahora.ino !== p.carpeta.ino) throw new Error('La carpeta de trabajo cambió mientras traía la letra: no la dejo ahí.')
   }
-  const copiar = (l: LetraBiblioteca, real?: { peso: number; cursiva: boolean }) => {
-    // Con los enlaces resueltos, en el momento de escribir: la copia no puede salir de las creaciones.
+  // Copia un archivo de letra a `<base>/fuentes/<sub>`: con los enlaces resueltos, en el momento de escribir, la copia no
+  // puede salir de las creaciones. Devuelve la ruta relativa a `base`.
+  const copiarArchivo = (origen: string, archivo: string, sub = '') => {
     mismaCarpeta()
     if (p.raiz && !dentroReal(p.raiz, p.base)) throw new Error('La letra se copia dentro de la carpeta de trabajo de la creación.')
-    const dir = join(p.base, 'fuentes')
-    mkdirSync(dir, { recursive: true })
-    mismaCarpeta()
-    if (p.raiz && !dentroReal(p.raiz, dir)) throw new Error('La carpeta fuentes/ apunta fuera de la creación.')
-    // fuentes/ tiene que ser una carpeta de verdad dentro de la de trabajo, sin enlaces (ni a otra carpeta de la misma
-    // creación, como entrada/ con los originales).
+    if (basename(archivo) !== archivo || archivo.startsWith('.')) throw new Error('El nombre de la letra no es un nombre de archivo.')
+    const partes = ['fuentes', ...(sub ? [sub] : [])]
+    // Una carpeta cada vez, mirando dónde queda antes de crear la siguiente: un enlace ya puesto no hace crear nada fuera.
+    let dir = p.base
+    for (const parte of partes) {
+      dir = join(dir, parte)
+      try {
+        mkdirSync(dir)
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+      }
+      mismaCarpeta()
+      if (p.raiz && (!dentroReal(p.raiz, dir) || !dentroReal(p.base, dir))) throw new Error('La carpeta fuentes/ apunta fuera de la creación.')
+      // Cada parte tiene que ser una carpeta de verdad, sin enlaces (ni a otra carpeta de la misma creación, como entrada/
+      // con los originales).
+      if (p.raiz && !mismaRuta(realpathSync(dir), join(realpathSync(p.base), ...partes.slice(0, partes.indexOf(parte) + 1))))
+        throw new Error('La carpeta fuentes/ es un enlace: no copio la letra ahí.')
+    }
     const dirReal = realpathSync(dir)
-    if (p.raiz && !mismaRuta(dirReal, join(realpathSync(p.base), 'fuentes'))) throw new Error('La carpeta fuentes/ es un enlace: no copio la letra ahí.')
-    // Qué carpeta fuentes/ es (disco e inodo).
+    // Qué carpeta es la de destino (disco e inodo).
     const fijaDir = statSync(dirReal, { bigint: true })
-    if (basename(l.archivo) !== l.archivo || l.archivo.startsWith('.')) throw new Error('El nombre de la letra no es un nombre de archivo.')
-    const destino = join(dirReal, l.archivo)
+    const destino = join(dirReal, archivo)
     // lstat sin existsSync: un enlace que no apunta a nada también cuenta (existsSync lo da por inexistente y la copia lo seguiría).
     const esEnlace = (ruta: string) => {
       try {
@@ -284,10 +328,10 @@ export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, un
       }
     }
     if (esEnlace(destino)) throw new Error('El destino de la letra es un enlace: no la copio ahí.')
-    // Sin hueco entre mirar y escribir: se entra en fuentes/ y se comprueba que es la misma carpeta de antes. Desde ahí la
-    // copia y el cambio de nombre van por nombre suelto, dentro de esa carpeta (el proceso la tiene abierta por su identidad):
-    // aunque alguien cambie la ruta por un enlace a otro sitio en ese instante, la letra cae en esta carpeta y en ninguna otra.
-    // Todo es síncrono: ningún otro código del proceso corre mientras se está dentro.
+    // Sin hueco entre mirar y escribir: se entra en la carpeta de destino y se comprueba que es la misma de antes. Desde ahí
+    // la copia y el cambio de nombre van por nombre suelto, dentro de esa carpeta (el proceso la tiene abierta por su
+    // identidad): aunque alguien cambie la ruta por un enlace a otro sitio en ese instante, la letra cae en esta carpeta y en
+    // ninguna otra. Todo es síncrono: ningún otro código del proceso corre mientras se está dentro.
     const antes = process.cwd()
     const temporal = `.${randomUUID()}.parte`
     process.chdir(dirReal)
@@ -298,11 +342,11 @@ export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, un
       // (a partir de ahora la carpeta en la que se escribe no puede ser otra).
       mismaCarpeta()
       // Con la contraseña (`carpeta`), `base` es la ruta real que la pasó: se compara con esa, no con la que tenga ahora.
-      const esperada = join(p.carpeta ? p.base : realpathSync(p.base), 'fuentes')
+      const esperada = join(p.carpeta ? p.base : realpathSync(p.base), ...partes)
       if (p.raiz && !mismaRuta(realpathSync('.'), esperada)) throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
       try {
-        copyFileSync(rutaLetraBiblioteca(l), temporal, constants.COPYFILE_EXCL)
-        renameSync(temporal, l.archivo)
+        copyFileSync(origen, temporal, constants.COPYFILE_EXCL)
+        renameSync(temporal, archivo)
       } catch (e) {
         rmSync(temporal, { force: true })
         throw e
@@ -310,10 +354,39 @@ export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, un
     } finally {
       process.chdir(antes)
     }
+    return [...partes, archivo].join('/')
+  }
+  const copiar = (l: LetraBiblioteca, medido?: { peso: number; cursiva: boolean }) => {
+    copiarArchivo(rutaLetraBiblioteca(l), l.archivo)
     // El peso y la cursiva que declara el archivo (si se leyeron), no los que guardó la importación.
-    const peso = real?.peso ?? l.peso
-    const cursiva = real ? real.cursiva : !!l.cursiva
+    const peso = medido?.peso ?? l.peso
+    const cursiva = medido ? medido.cursiva : !!l.cursiva
     return { fuente: `fuentes/${l.archivo}`, familia: l.familia, id: l.id, peso, ...(cursiva ? { cursiva: true } : {}), en_mis_letras: true }
+  }
+  if (p.probar) {
+    const pesoPedido = typeof p.peso === 'number' ? p.peso : 400
+    try {
+      const ruta = await probarGoogle(familia, pesoPedido, p.cursiva === true)
+      const info = leerLetra(ruta)
+      const archivo = ruta.split(/[\\/]/).pop() as string
+      return { fuente: copiarArchivo(ruta, archivo, 'prueba'), familia, peso: info?.peso ?? pesoPedido, ...(info?.cursiva ? { cursiva: true } : {}), prueba: true }
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) }
+    }
+  }
+  if (p.incorporar) {
+    // El archivo que se midió (ya está en la carpeta de pruebas, sin red): «Mis letras» lo reconoce por su contenido, así que
+    // solo reutiliza una entrada si es ese mismo archivo.
+    const pesoPedido = typeof p.peso === 'number' ? p.peso : 400
+    try {
+      const ruta = await probarGoogle(familia, pesoPedido, p.cursiva === true)
+      const info = leerLetra(ruta)
+      const l = agregarABiblioteca(ruta, info?.peso ?? pesoPedido)
+      if (!l) throw new Error('Lo que bajé no es una letra que se pueda usar.')
+      return { ...copiar(l, { peso: info?.peso ?? l.peso, cursiva: info ? info.cursiva : !!l.cursiva }), de: 'Google Fonts' }
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) }
+    }
   }
   // Ya está en «Mis letras» (traída antes o del equipo del usuario): sin red. Con el grosor pedido si lo hay.
   // El nombre que guarda el archivo puede traer el estilo («Pacifico Regular», «Playfair Display Bold Italic»): se compara

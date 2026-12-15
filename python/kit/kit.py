@@ -393,6 +393,8 @@ def leer_capas(lista, L):
         x, y, giro = min(1.0, max(0.0, float(c.get('x', 0.5)))), min(1.0, max(0.0, float(c.get('y', 0.5)))), float(c.get('giro', 0))
         capas.append({
             'archivo': c['archivo'],
+            # Un gráfico editable (`kit.py grafico`): su texto sigue siendo texto en el editor.
+            'grafico': isinstance(c.get('grafico'), dict),
             # La imagen al tamaño más grande que llegue a tener (crece sin perder nitidez).
             'im': im.resize((max(w, round(L.W * float(fin.get('ancho', ancho)))) if fin else w,
                              max(1, round(im.height * (max(w, round(L.W * float(fin.get('ancho', ancho)))) if fin else w) / im.width))), Image.LANCZOS),
@@ -2658,10 +2660,73 @@ def avisos_tapados(L, momentos):
     return avisos
 
 
+def parece_texto(im):
+    """¿Es un texto pintado en una imagen? Un PNG casi todo transparente con varias manchas sueltas del mismo alto, en
+    fila, como letras. Una persona u objeto recortado es una o dos manchas grandes; un logo del usuario va en entrada/ y
+    no se mira. Solo es una sospecha: el agente mira la imagen y decide."""
+    try:
+        import cv2
+    except ImportError:
+        return False
+    if im.mode != 'RGBA':
+        return False
+    alfa = np.asarray(im.getchannel('A'))
+    h, w = alfa.shape
+    if h < 8 or w < 8:
+        return False
+    k = min(1.0, 800 / max(h, w))
+    if k < 1:
+        alfa = cv2.resize(alfa, (max(1, round(w * k)), max(1, round(h * k))), interpolation=cv2.INTER_AREA)
+        h, w = alfa.shape
+    lleno = alfa > 128
+    if lleno.mean() > 0.55 or lleno.mean() < 0.005:
+        return False
+    n, _, st, _ = cv2.connectedComponentsWithStats(lleno.astype(np.uint8), 8)
+    # Las manchas que cuentan: ni polvo ni una figura que ocupa casi toda la imagen.
+    manchas = [st[i] for i in range(1, n) if st[i][4] >= 0.0003 * h * w and st[i][2] < 0.35 * w]
+    if len(manchas) < 4:
+        return False
+    altos = np.array([m[3] for m in manchas], float)
+    med = float(np.median(altos))
+    parecidas = [m for m in manchas if 0.55 * med <= m[3] <= 1.6 * med]
+    if len(parecidas) < 4:
+        return False
+    # En fila: sus centros caen en pocas bandas del alto de una letra.
+    centros = sorted(m[1] + m[3] / 2 for m in parecidas)
+    filas, actual = 1, centros[0]
+    for c in centros[1:]:
+        if c - actual > med:
+            filas += 1
+            actual = c
+    return filas <= max(1, len(parecidas) // 3)
+
+
+def avisos_letras_en_imagen(L):
+    """Una capa hecha por el agente que parece un texto pintado en una imagen: en el editor no se puede cambiar."""
+    avisos = []
+    for j, c in enumerate(L.capas):
+        if c.get('grafico') or c.get('video'):
+            continue
+        archivo = str(c.get('archivo') or '')
+        entrada = os.path.realpath(os.path.join(L.base, 'entrada'))
+        if os.path.realpath(L.ruta(archivo)).startswith(entrada + os.sep):
+            continue
+        try:
+            im = Image.open(L.ruta(archivo)).convert('RGBA')
+        except Exception:
+            continue
+        if parece_texto(im):
+            avisos.append(f'Capa {j + 1} ({os.path.basename(archivo)}): parece un texto convertido en imagen, y así el usuario no '
+                          'puede cambiarlo. Ponlo como texto (en "textos" de la receta o con anadir_texto, con su letra, contorno, '
+                          'sombra, brillo y animación) o como gráfico editable (kit.py grafico). Si te falta la letra, NO la pintes: '
+                          'usa la letra libre más parecida de Obsicut. Si es una figura y no un texto, ignora este aviso.')
+    return avisos
+
+
 def avisos_receta(r, L, momentos):
     """Lo que suele salir mal y se ve feo: un texto que repite lo que dice el subtítulo (dos veces lo
     mismo, arriba y abajo) y algo encima en la franja de los subtítulos (una etiqueta tapada)."""
-    avisos = avisos_escena(r, L, momentos)
+    avisos = avisos_escena(r, L, momentos) + avisos_letras_en_imagen(L)
     subs = (L.subs or {}).get('frases') or []
     if not subs:
         return avisos
@@ -5709,7 +5774,9 @@ def _pedir_letra(cuerpo):
         except Exception:
             return {'error': str(e)}
     except urllib.error.URLError:
-        return {'error': 'Obsicut no responde (¿se cerró?).'}
+        return {'error': 'Obsicut no responde (¿se cerró?).', 'sin_conexion': True}
+    except OSError:  # El plazo de espera de la respuesta (no es URLError).
+        return {'error': 'Obsicut no respondió a tiempo.', 'sin_conexion': True}
 
 
 _PESOS_LETRA = (('extralight', 200), ('ultralight', 200), ('semibold', 600), ('demibold', 600), ('extrabold', 800),
@@ -5761,6 +5828,9 @@ def letra(nombre=None, buscar=None, peso=None, cursiva=False):
     if exacta:
         return {'fuente': rel(exacta), 'familia': nombre, 'de': 'Obsicut'}
     r = _pedir_letra({'familia': nombre, **({'peso': peso} if peso else {}), **({'cursiva': True} if cursiva else {})})
+    # Obsicut cerrado (o sin responder) cuenta como sin servidor: misma alternativa local. Un rechazo del servidor, no.
+    if r is not None and r.get('sin_conexion'):
+        r = None
     if r is None:
         if de_familia:
             # Sin Obsicut para traer el grosor pedido: la variante que hay de esa familia, dicha en claro.
@@ -5772,6 +5842,127 @@ def letra(nombre=None, buscar=None, peso=None, cursiva=False):
         return {**r, 'uso': 'No la pude traer. Usa la más parecida de `parecidas` (o `kit.py letra --buscar "rasgos"`), nunca '
                             'el texto pintado en una imagen.'}
     return {**r, 'uso': 'Pon "fuente" con esta ruta en el texto, el rótulo, los subtítulos o el gráfico. Ya quedó en «Mis letras».'}
+
+
+def letra_de(video, segundo, texto, zona=None, entra=None, sin_red=False, cuantas=30):
+    """La letra y los efectos de un texto de la referencia, MEDIDOS: recorta el texto del cuadro, lo dibuja con cada letra
+    candidata (kit/fuentes/, tu carpeta fuentes/ y, con Obsicut abierto, las más usadas de Google Fonts en el grosor
+    medido) y mide el contorno, la sombra, el brillo, el degradado, el giro y el espaciado. Devuelve la entrada de
+    "textos" lista para la receta (texto editable, con su letra en «Mis letras») y un «parecido» en color con la
+    referencia. Con --entra (el segundo en que empieza a aparecer) dice también cómo entra."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import reconocer as rc
+    if not os.path.isfile(video):
+        raise SystemExit(f'No existe: {video}')
+    if not texto or not texto.strip():
+        raise SystemExit('Pasa --texto con lo que dice, tal cual se ve (mayúsculas incluidas; renglones separados por « | »).')
+    cuadro = rc.fotograma(FFMPEG, video, segundo)
+    if zona:
+        try:
+            z = tuple(float(v) for v in zona.split(','))
+            assert len(z) == 4 and 0 <= z[0] < z[2] <= 1 and 0 <= z[1] < z[3] <= 1
+        except Exception:
+            raise SystemExit('--zona va como x0,y0,x1,y1 en fracciones del cuadro (p. ej. 0.1,0.2,0.9,0.35).')
+    else:
+        if rc.cv2 is None:
+            raise SystemExit('Falta OpenCV en el Python de Obsicut (opencv-python): no puedo medir la letra.')
+        z = rc.zona_sola(cuadro)
+        if not z:
+            raise SystemExit('No encontré texto en ese cuadro. Pasa --zona x0,y0,x1,y1 (fracciones) con margen alrededor.')
+    base = os.path.abspath(os.getcwd())
+    propias = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fuentes')
+    # Las rutas de la receta son de la carpeta de trabajo (aunque se corra desde una subcarpeta).
+    rel = lambda ruta: os.path.relpath(ruta, _trabajo()).replace(os.sep, '/')
+    candidatas = []
+    for carpeta, de in ((propias, 'Obsicut'), (os.path.join(base, 'fuentes'), 'tu carpeta fuentes/')):
+        if not os.path.isdir(carpeta):
+            continue
+        for n in sorted(os.listdir(carpeta)):
+            if n.lower().endswith(('.ttf', '.otf')):
+                familia, _p, _c = _estilo_archivo_letra(n)
+                candidatas.append({'ruta': os.path.join(carpeta, n), 'archivo': n, 'clave': familia, 'de': de,
+                                   'familia': re.sub(r'-(Regular|Book)$', '', re.sub(r'\[[^\]]*\]', '', os.path.splitext(n)[0]), flags=re.I)})
+    figtree = next((c['ruta'] for c in candidatas if c['clave'] == 'figtree'), None)
+    servidor = bool((_R.get('letra') or {}).get('url'))
+    probar = None
+    if not sin_red and servidor:
+        hechas = set()
+
+        def probar(grupos, peso, cursiva, familias=False):
+            nombres = list(grupos) if familias else [f for g in grupos for f in rc.GOOGLE.get(g, [])]
+            salen = []
+            for fam in nombres:
+                clave = (fam, int(round(peso / 100.0) * 100), bool(cursiva))
+                if clave in hechas or (not familias and len(hechas) >= cuantas):
+                    continue
+                hechas.add(clave)
+                r = _pedir_letra({'familia': fam, 'peso': clave[1], 'probar': True, **({'cursiva': True} if cursiva else {})})
+                if r and r.get('fuente') and not r.get('error'):
+                    # La ruta que responde Obsicut es relativa a la carpeta de trabajo (la que se le mandó), no a donde se corre.
+                    # Se guarda también el grosor que se pidió: es la clave del archivo que se bajó y se midió.
+                    salen.append({'ruta': os.path.join(_trabajo(), r['fuente']), 'familia': fam, 'peso': r.get('peso', clave[1]),
+                                  'pedido': clave[1], 'cursiva': bool(r.get('cursiva')), 'de': 'Google Fonts'})
+            return salen
+    medido = rc.reconocer(cuadro, z, texto, candidatas, peso_ref=lambda m, t: rc.peso_parecido(m, t, figtree), probar=probar,
+                          carpeta_hoja=os.path.join(_trabajo(), 'revision'))
+    gana = medido['gana']
+    estilo = dict(medido['estilo'])
+    avisos = list(medido['avisos'])
+    # La que gana queda como letra del texto: de Google, se trae de verdad (entra en «Mis letras» y en fuentes/).
+    if gana.get('de') == 'Google Fonts':
+        # El mismo archivo que se midió (no otra de «Mis letras» con la misma familia y grosor).
+        r = _pedir_letra({'familia': gana['familia'], 'peso': gana.get('pedido', gana.get('peso', 400)), 'incorporar': True,
+                          **({'cursiva': True} if gana.get('cursiva') else {})})
+        if r and r.get('fuente'):
+            estilo['fuente'] = r['fuente']
+        else:
+            estilo['fuente'] = rel(gana['ruta'])
+            avisos.append('No pude dejarla en «Mis letras»: trae la letra con `kit.py letra "' + gana['familia'] + '"` antes de armar.')
+    else:
+        estilo['fuente'] = rel(gana['ruta'])
+    if entra is not None and entra < segundo and video.lower().endswith(('.mp4', '.mov', '.webm', '.mkv', '.m4v')):
+        x0, y0, x1, y1 = medido['recorte_px']
+        frames = rc.cuadros(FFMPEG, video, entra, min(segundo, entra + 1.2), (x0, y0, x1, y1))
+        final = np.ascontiguousarray(cuadro[y0:y1, x0:x1])
+        sep = medido['separado']
+        anim = rc.como_entra(frames, final, sep['fondo'], sep['umbral'], len(texto.split()))
+        if anim:
+            if anim.get('animacion'):
+                estilo['animacion'] = anim['animacion']
+            estilo['desde'] = round(entra, 2)
+            medido['entrada'] = anim
+    def ficha(x):
+        return {'familia': x.get('familia'), **({'peso': x['peso']} if x.get('peso') else {}), 'de': x.get('de'),
+                'puntos': x['puntos'], **({'parecido': x['parecido']} if x.get('parecido') is not None else {})}
+    salida = {
+        'letra': {**ficha(gana), 'fuente': estilo['fuente'], 'confianza': medido['confianza']},
+        'textos': [estilo],
+        'parecido': medido['parecido'],
+        'otras': [ficha(x) for x in medido['otras']],
+        'medido_px': {k: v for k, v in medido['efectos_px'].items()},
+        **({'entrada': medido['entrada']} if medido.get('entrada') else {}),
+        'zona': medido['zona'],
+        **({'hoja': os.path.relpath(medido['hoja'], _trabajo()).replace(os.sep, '/')} if medido.get('hoja') else {}),
+        **({'avisos': avisos} if avisos else {}),
+        'uso': ('Pon "textos" en la receta (con "desde" y "hasta"): es texto editable, con su letra y sus efectos. '
+                '"parecido" (0 a 1) compara en color el texto pintado así con el de la referencia: con 0.8 o más va bien; '
+                'entre 0.5 y 0.8 la letra suele estar bien y algún efecto no del todo (un brillo, un degradado); con menos, '
+                'mira la hoja (arriba la referencia, debajo la que gana y las dos siguientes) y prueba con --zona más '
+                'ajustada o con el texto exacto, renglones separados con «|».' +
+                ('' if servidor and not sin_red else ' Sin Obsicut abierto solo comparé las letras del kit y de fuentes/.')),
+    }
+    # Los números de numpy, como números de JSON (redondeados: son medidas, no hace falta más).
+    def limpio(o):
+        if isinstance(o, dict):
+            return {k: limpio(v) for k, v in o.items()}
+        if isinstance(o, (list, tuple)):
+            return [limpio(v) for v in o]
+        if isinstance(o, (np.floating, float)):
+            return round(float(o), 3)
+        if isinstance(o, np.integer):
+            return int(o)
+        return o
+    return limpio(salida)
 
 
 def main():
@@ -5957,6 +6148,13 @@ def main():
     le.add_argument('--buscar')
     le.add_argument('--peso', type=int)
     le.add_argument('--cursiva', action='store_true')
+    ld = sub.add_parser('letra-de', help='la letra y los efectos de un texto de la referencia, medidos, como "textos" editables')
+    ld.add_argument('video', help='el video (o una imagen) de la referencia')
+    ld.add_argument('--segundo', type=float, required=True, help='un segundo en que el texto se ve entero y quieto')
+    ld.add_argument('--texto', required=True, help='lo que dice, tal cual se ve; renglones separados por " | "')
+    ld.add_argument('--zona', help='x0,y0,x1,y1 en fracciones del cuadro, con margen; sin ella, la busca sola')
+    ld.add_argument('--entra', type=float, help='el segundo en que empieza a aparecer: mide cómo entra')
+    ld.add_argument('--sin-red', action='store_true', help='solo las letras del kit y de fuentes/ (sin Google Fonts)')
     gr = sub.add_parser('grafico', help='un gráfico editable (tarjeta, rótulo con caja, botón) a PNG, dibujado por Recorte')
     gr.add_argument('diseno', help='un .json con el diseño (o el JSON mismo)')
     gr.add_argument('--salida', required=True, help='el PNG, dentro de la carpeta de trabajo (p. ej. graficos/tarjeta-1.png)')
@@ -5972,6 +6170,8 @@ def main():
         print(json.dumps(modelos(x.buscar), ensure_ascii=False))
     elif x.orden == 'letra':
         print(json.dumps(letra(x.nombre, x.buscar, x.peso, x.cursiva), ensure_ascii=False, indent=1))
+    elif x.orden == 'letra-de':
+        print(json.dumps(letra_de(x.video, x.segundo, x.texto, x.zona, x.entra, x.sin_red), ensure_ascii=False, indent=1))
     elif x.orden == 'grafico':
         print(json.dumps(grafico(x.diseno, x.salida, x.ancho_video), ensure_ascii=False))
     elif x.orden == 'voz':

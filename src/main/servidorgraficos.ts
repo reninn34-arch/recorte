@@ -26,7 +26,7 @@ type Dibujar = (g: Grafico, opciones: { base: string; salida: string; escala: nu
 type Armar = (pedido: { receta: string; trabajo: string; prueba?: number[] }, onProgreso: (pct: number, texto?: string) => void) => Promise<unknown>
 
 /** Trae una letra para el kit (`kit.py letra`): de «Mis letras» o de Google Fonts, copiada a la carpeta de trabajo. */
-type Letra = (pedido: { base: string; raiz?: string; carpeta?: { dev: bigint; ino: bigint }; consulta?: string; familia?: string; peso?: number; cursiva?: boolean }) => Promise<unknown>
+type Letra = (pedido: { base: string; raiz?: string; carpeta?: { dev: bigint; ino: bigint }; consulta?: string; familia?: string; peso?: number; cursiva?: boolean; probar?: boolean; incorporar?: boolean }) => Promise<unknown>
 
 /** El secreto con que se firma la contraseña de `/letra` de cada creación (cambia en cada arranque). */
 const secretoLetra = randomBytes(32)
@@ -156,7 +156,7 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
         // Antes de leer el cuerpo (la contraseña depende de la carpeta que trae): sin una contraseña con la forma de las
         // nuestras no se lee nada, y lo que se lee es poco y con plazo.
         if (!/^[0-9a-f]{64}$/.test(dado.toString())) return responder(res, 401, { error: 'Contraseña incorrecta para esta creación' })
-        const pedido = JSON.parse(await leer(req, 16_000, 10_000)) as { base?: unknown; consulta?: unknown; familia?: unknown; peso?: unknown; cursiva?: unknown }
+        const pedido = JSON.parse(await leer(req, 16_000, 10_000)) as { base?: unknown; consulta?: unknown; familia?: unknown; peso?: unknown; cursiva?: unknown; probar?: unknown; incorporar?: unknown }
         const base = typeof pedido.base === 'string' && isAbsolute(pedido.base) ? pedido.base : ''
         // La contraseña tiene que ser la de esa carpeta (la de otra creación no sirve para escribir aquí). Se mira antes que
         // la ruta, para que sin contraseña no se sepa qué carpetas existen.
@@ -180,7 +180,9 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
             consulta: texto(pedido.consulta),
             familia: texto(pedido.familia),
             peso: typeof pedido.peso === 'number' && Number.isFinite(pedido.peso) ? pedido.peso : undefined,
-            cursiva: pedido.cursiva === true
+            cursiva: pedido.cursiva === true,
+            probar: pedido.probar === true,
+            incorporar: pedido.incorporar === true
           })
         )
       }
