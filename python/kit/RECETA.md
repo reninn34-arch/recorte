@@ -120,9 +120,11 @@ puede cambiar después: `{"texto": "OFERTA *HOY*", "desde": 0.2, "hasta": 2.8, "
 "alineacion": "izquierda", "giro": -6, "opacidad": 1, "mayusculas": true, "animacion": "pop", "salida": "fundido"}`
 (los mismos valores que `cambiar_texto` en `kit/EDITOR.md`; `tam` es la altura de la letra en fracción del ancho, 0.11 ≈ 120 px en 1080). **Nunca pintes un texto en una imagen ni en un clip**, ni
 aunque te falte la letra: usa la letra libre más parecida, o una caja con degradado como gráfico editable. Si una capa
-parece texto pintado, `armar` lo avisa. Estos títulos los dibuja el editor de Recorte: arma con Recorte abierto.
-Si `armar` avisa que lo dibujó el kit (Recorte no respondió o usaste `--pintar`), ese video sale **sin** los `textos`:
-abre Recorte y vuelve a armar antes de entregar.
+parece texto pintado, `armar` suele avisarlo, pero es una detección limitada (no mira `entrada/`, los videos, los
+gráficos editables ni las imágenes opacas): que no avise no prueba que el texto sea editable. Estos títulos los dibuja
+el editor de Recorte: arma con Recorte abierto y sin `--pintar`, y comprueba que el resultado de `armar` diga
+`"motor": "editor de Recorte"`. Si no lo dice (Recorte no respondió o usaste `--pintar`), ese video salió **sin** los
+`textos`: abre Recorte y vuelve a armar sin `--pintar` antes de entregar.
 
 ## Subtítulos (una pista editable)
 Los subtítulos van en la receta, NUNCA quemados con un script aparte: así el usuario los ve y los edita uno a uno en el
