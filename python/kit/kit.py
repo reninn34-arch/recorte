@@ -5686,7 +5686,8 @@ def _secciones_md(ruta):
             lineas = f.read().split('\n')
     except OSError as e:
         # Sin el manual, un índice a medias engaña al agente: mejor un error que diga cuál falta.
-        raise SystemExit(f'No pude leer el manual {ruta}: {e}. Vuelve a abrir la creación para que Obsicut copie el kit.')
+        raise SystemExit(f'No pude leer el manual {ruta}: {e}. Repón ese archivo en kit/ o empieza otro turno del agente '
+                         '(Obsicut vuelve a copiar el kit al preparar cada turno).')
     cabecera, secciones, actual = [], [], None
     for ln in lineas:
         if ln.startswith('## '):
