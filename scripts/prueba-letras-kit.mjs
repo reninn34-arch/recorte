@@ -56,6 +56,14 @@ try {
   symlinkSync(join(dir, 'fuera', 'colgante.ttf'), join(otra3, 'fuentes', String(r.fuente).replace('fuentes/', '')))
   await assert.rejects(letraParaKit({ base: otra3, raiz, familia: 'pacifico' }), /es un enlace/)
   assert.ok(!existsSync(join(dir, 'fuera', 'colgante.ttf')), 'nada se escribió a través del enlace colgante')
+  // Tampoco si fuentes/ es un enlace a otra carpeta de la misma creación (entrada/, con los originales).
+  const otra6 = join(raiz, 'c6', 'trabajo')
+  mkdirSync(join(otra6, 'entrada'), { recursive: true })
+  symlinkSync(join(otra6, 'entrada'), join(otra6, 'fuentes'), 'dir')
+  const dondeEstaba = process.cwd()
+  await assert.rejects(letraParaKit({ base: otra6, raiz, familia: 'pacifico' }), /es un enlace/)
+  assert.deepEqual(readdirSync(join(otra6, 'entrada')), [], 'nada se escribió en entrada/')
+  assert.equal(process.cwd(), dondeEstaba, 'el proceso vuelve a su carpeta')
   console.log('no copia a través de un enlace que sale de las creaciones ✓')
 
   // El kit la pide por el servidor, con la contraseña de rutas.json; fuera de las creaciones, no.
@@ -74,6 +82,15 @@ try {
         ok({ status: e ? (e.code ?? 1) : 0, stdout, stderr })
       )
     )
+  // Llamado desde una subcarpeta, la ruta sigue siendo relativa a la carpeta de trabajo (como en la receta).
+  mkdirSync(join(trabajo, 'sub'), { recursive: true })
+  const desdeSub = await new Promise((ok) =>
+    execFile(python, ['../kit/kit.py', 'letra', 'Bebas Neue'], { cwd: join(trabajo, 'sub'), encoding: 'utf8', env: { ...sinProxy, ...proxyFalso, PYTHONIOENCODING: 'utf-8' } }, (e, stdout, stderr) =>
+      ok({ status: e ? (e.code ?? 1) : 0, stdout, stderr })
+    )
+  )
+  assert.equal(desdeSub.status, 0, desdeSub.stderr)
+  assert.equal(JSON.parse(desdeSub.stdout).fuente, 'kit/fuentes/BebasNeue-Regular.ttf')
   const libre = await kit('Bebas Neue')
   assert.equal(libre.status, 0, libre.stderr)
   assert.equal(JSON.parse(libre.stdout).fuente, 'kit/fuentes/BebasNeue-Regular.ttf')
