@@ -813,7 +813,17 @@ def reconocer(rgb_cuadro, zona, texto, candidatas, peso_ref=None, probar=None, c
         nuestro, m_nuestro = alineado(f, gana['espaciado'], eme)
         lab_ref = _lab(ref_m)
         m_ref = np.linalg.norm(lab_ref - sep['fondo'], axis=2) > sep['umbral']
-        zona_c = cv2.dilate((m_ref | m_nuestro).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+        # Con una caja detrás, el «fondo» es la caja: lo de fuera de ella (el fondo de verdad) no es letra ni se pinta en
+        # la prueba, así que no se compara (si no, una ventana que pasa el borde de la caja bajaría el parecido sin culpa
+        # de la letra).
+        en_caja = np.ones((hR, wR), bool)
+        if sep['caja']:
+            cx0, cy0, cx1, cy1 = sep['caja']['rect']
+            bx, by = max(0, o['x'][0] - margen), max(0, o['y'][0] - margen)
+            en_caja[:] = False
+            en_caja[max(0, cy0 - by):max(0, cy1 - by), max(0, cx0 - bx):max(0, cx1 - bx)] = True
+            m_ref &= en_caja
+        zona_c = (cv2.dilate((m_ref | m_nuestro).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & en_caja
         parecido = round(parecido_color(ref_m, nuestro, zona_c), 3)
         if carpeta_hoja:
             os.makedirs(carpeta_hoja, exist_ok=True)
@@ -823,7 +833,7 @@ def reconocer(rgb_cuadro, zona, texto, candidatas, peso_ref=None, probar=None, c
                 try:
                     f2 = abrir_letra(x['ruta'], max(8, int(round(x['eme']))), x.get('peso_variable'))
                     n2, m2 = alineado(f2, x['espaciado'], x['eme'])
-                    z2 = cv2.dilate((m_ref | m2).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+                    z2 = (cv2.dilate((m_ref | m2).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & en_caja
                     x['parecido'] = round(parecido_color(ref_m, n2, z2), 3)
                     filas.append(Image.fromarray(n2))
                 except Exception:
