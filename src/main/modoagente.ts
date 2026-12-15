@@ -6,6 +6,7 @@ import { COSTO_CLIP, MAX_CLIPS_VEO, VOCES_GEMINI, type Creacion } from '../share
 import { audiosSubidos, clasificarAudio, subtitulosQueFaltan } from './subtitulosreceta'
 import { MODELO_CHATGPT, modelosImagenActuales, modelosVideoVigentes } from '../shared/flow'
 import { estiloPorId, PREFIJO_CATALOGO } from '../shared/estilos'
+import { acumuladoPorSesion } from '../shared/equipo'
 import {
   MAX_REGISTRO,
   clipsDelPlan,
@@ -37,7 +38,7 @@ import { traerModelos } from './modelos3d'
 import { seccionDirector } from './directorestilo'
 import { seccionExplicativo } from './explicativo'
 import { seccionCine } from './cine'
-import { apartarSalidaDelEquipo, hacerConEquipo, registrarTurno } from './equipo'
+import { apartarSalidaDelEquipo, hacerConEquipo, leerMedicion, registrarTurno } from './equipo'
 import { guardarHabilidadNueva, guardarLecciones, prepararHabilidades } from './habilidades'
 
 /**
@@ -672,8 +673,14 @@ async function turnoConSesion(
     const id = r.sesion ?? retomar
     // Lo que guarda la sesión es lo acumulado de la conversación: con un Claude Code que informa solo este turno, se suma a
     // lo que ya llevaba (si es la misma conversación).
+    // El registro de medición tiene también los intentos que fallaron en esta conversación: si lo hay, manda él.
+    const delRegistro = r.costoUsd !== undefined && r.soloTurno && id && !opciones.sinMedir ? acumuladoPorSesion(leerMedicion(cwd)).get(id) : undefined
     const costoSesion =
-      r.costoUsd !== undefined && r.soloTurno && retomar && id === retomar && sesion?.id === retomar && sesion.costoUsd !== undefined ? sesion.costoUsd + r.costoUsd : r.costoUsd
+      delRegistro !== undefined
+        ? delRegistro
+        : r.costoUsd !== undefined && r.soloTurno && retomar && id === retomar && sesion?.id === retomar && sesion.costoUsd !== undefined
+          ? sesion.costoUsd + r.costoUsd
+          : r.costoUsd
     turno = {
       respuesta: r.respuesta,
       ...(r.soloTurno ? { soloTurno: true } : {}),

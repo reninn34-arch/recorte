@@ -152,6 +152,18 @@ export function costoSoloDelTurno(version: string | undefined): boolean {
  * turno anterior. Una conversación nueva (o un registro sin `sesion`) cuenta entero.
  */
 export function costosDeTurnos(regs: RegistroTurno[]): number[] {
+  return repasar(regs).costos
+}
+
+/**
+ * Lo que lleva gastado cada conversación según el registro (también los intentos que fallaron): con un Claude Code
+ * viejo, que informa solo cada turno, es la base que hay que guardar con la sesión.
+ */
+export function acumuladoPorSesion(regs: RegistroTurno[]): Map<string, number> {
+  return repasar(regs).ultimo
+}
+
+function repasar(regs: RegistroTurno[]): { costos: number[]; ultimo: Map<string, number> } {
   const ultimo = new Map<string, number>()
   const orden = regs.map((r, i) => i).sort((a, b) => regs[a].ts - regs[b].ts || a - b)
   const costos = regs.map(() => 0)
@@ -168,7 +180,7 @@ export function costosDeTurnos(regs: RegistroTurno[]): number[] {
     costos[i] = antes !== undefined && r.costoUsd >= antes ? r.costoUsd - antes : r.costoUsd
     if (r.sesion) ultimo.set(r.sesion, r.costoUsd)
   }
-  return costos
+  return { costos, ultimo }
 }
 
 /** Lo que gastó una entrega: sus turnos desde `desde` y, aparte, todo lo de la creación (desde la charla del plan). */

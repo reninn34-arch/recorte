@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { conHerramientas, conModelo, costoSoloDelTurno, costosDeTurnos, resumirMedicion, rolesActivos, seccionesDe, validarDevolucion, validarDireccion } from '../src/shared/equipo.ts'
+import { acumuladoPorSesion, conHerramientas, conModelo, costoSoloDelTurno, costosDeTurnos, resumirMedicion, rolesActivos, seccionesDe, validarDevolucion, validarDireccion } from '../src/shared/equipo.ts'
 import { hacerConEquipo, leerMedicion } from '../src/main/equipo.ts'
 
 // Orden de Claude: modelo y herramientas por rol.
@@ -149,6 +149,13 @@ console.log('reparto: director → especialistas → revisor → un solo especia
     { ts: 3, paso: 'agente-unico', agente: 'claude', ms: 1, costoUsd: 0.5, sesion: 's', costoAntes: 0.7, soloTurno: true, ok: true }
   ]
   assert.deepEqual(costosDeTurnos(viejo).map((x) => Math.round(x * 100) / 100), [0.4, 0.3, 0.5])
+  // Un intento que falla en medio también cuenta para lo que lleva la conversación (0,40 + 0,30 + 0,50).
+  const conFallo = [
+    { ts: 1, paso: 'agente-unico', agente: 'claude', ms: 1, costoUsd: 0.4, sesion: 's', soloTurno: true, ok: true },
+    { ts: 2, paso: 'agente-unico', agente: 'claude', ms: 1, costoUsd: 0.3, sesion: 's', costoAntes: 0.4, soloTurno: true, ok: false },
+    { ts: 3, paso: 'agente-unico', agente: 'claude', ms: 1, costoUsd: 0.5, sesion: 's', costoAntes: 0.4, soloTurno: true, ok: true }
+  ]
+  assert.equal(Math.round(acumuladoPorSesion(conFallo).get('s') * 100) / 100, 1.2)
   // Si se actualiza a mitad de la conversación, el primer acumulado nuevo resta lo que ya se contó.
   const mezcla = [...viejo, { ts: 4, paso: 'agente-unico', agente: 'claude', ms: 1, costoUsd: 1.5, sesion: 's', ok: true }]
   assert.equal(Math.round(costosDeTurnos(mezcla)[3] * 100) / 100, 0.3)
