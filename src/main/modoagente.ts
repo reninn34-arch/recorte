@@ -156,9 +156,10 @@ async function herramientasDisponibles(): Promise<string[]> {
 
 /** `agente`: el que va a trabajar (claude, codex, kimi…), para decirle lo que le conviene según lo que sabe hacer. */
 /**
- * El paso 6 del método: revisar antes de entregar. En general, a fondo (kit.py revisar, otro agente con ojos frescos,
- * corregir y volver a revisar). En el Explicativo 3D no: ya se revisó con sus previas (hacer.mjs --previa enseña cada
- * momento y el cierre), `kit.py revisar` pide un cambio de imagen cada 1–2 s y ahí la cámara recorre un solo mundo sin
+ * El paso 6 del método: revisar antes de entregar. En general, por texto primero: kit.py revisar mide y marca los
+ * segundos raros, el agente mira solo eso (y una vez el ritmo) y corrige en una sola vuelta, sin lanzar otro agente
+ * (el revisor extra con Opus y las vueltas sin tope eran lo que más gastaba). En el Explicativo 3D, más corto aún: ya se
+ * revisó con sus previas (hacer.mjs --previa enseña cada momento y el cierre), `kit.py revisar` pide un cambio de imagen cada 1–2 s y ahí la cámara recorre un solo mundo sin
  * cortes a propósito, y con Kimi la revisión larga se comía la mitad del tiempo (y del plan) después de tener el video.
  */
 function pasoRevisar(c: Pick<Creacion, 'estilo'>): string {
@@ -170,19 +171,17 @@ function pasoRevisar(c: Pick<Creacion, 'estilo'>): string {
    cortes por segundo y aquí la cámara recorre un solo mundo sin cortes, a propósito) ni lances otro agente para revisar.
 `
   }
-  return `6. **Revísalo como un editor antes de entregar** (no solo unos fotogramas sueltos):
-   - \`python kit/kit.py revisar salida/<video>.mp4 [--referencia entrada/<ref>.mp4]\` deja en \`revision/\` la hoja del
-     ritmo (dos cuadros por segundo), una tira de 7 cuadros seguidos por cada corte (para ver el MOVIMIENTO: temblores,
-     saltos, estelas, capas que se descuadran), tu video al lado de la referencia y \`revisar.md\` con medidas (cortes por
-     segundo frente a la referencia, tramos casi vacíos, destellos) y la lista de lo que hay que mirar. ÁBRELAS y amplía
-     (recorta y agranda) los bordes de cada recorte y cada texto: los defectos se ven de cerca.
-   - **Ojos frescos**: si puedes lanzar otro agente (la herramienta Task o Agent; con Claude Code, con el modelo más
-     capaz: \`model: "opus"\`), pídele que revise SOLO viendo las
-     imágenes de \`revision/\`, \`revisar.md\`, la referencia y el pedido del usuario (sin la receta ni tus notas), y que te
-     devuelva la lista de defectos concretos con su segundo. Quien hizo el video ve lo que quiso hacer; el revisor ve lo
-     que hay. Si no puedes lanzarlo, haz tú la revisión punto por punto de \`revisar.md\` como si fuera el video de otro.
-   - Corrige cada defecto, vuelve a armar y vuelve a revisar lo corregido.
-     No entregues con un defecto que viste.
+  return `6. **Revísalo antes de entregar, por texto primero** (las medidas las hace el código; tú miras solo lo marcado):
+   - \`python kit/kit.py revisar salida/<video>.mp4 [--referencia entrada/<ref>.mp4]\` y lee \`revision/revisar.md\`: las
+     medidas (cortes por segundo frente a la referencia, plano más largo, tramos casi vacíos, destellos), los avisos y
+     «Mira solo esto», los segundos que marcaron las medidas, en grande en \`revision/revisar-marcados.jpg\`.
+   - Abre \`revisar-marcados.jpg\` (si la hay) y UNA vez \`revisar-ritmo.jpg\` para comprobar el pedido y que los textos se
+     lean y no se corten. Abre \`revisar-cortes.jpg\` o \`revisar-referencia.jpg\`, o amplía un cuadro, solo si una medida,
+     un aviso o el pedido lo piden (un recorte con halo, un movimiento que pidió el usuario, copiar una referencia).
+   - No lances otro agente para revisar: revisas tú, con el modelo que eligió el usuario.
+   - **Una sola vuelta de corrección**: corrige lo que encontraste, vuelve a armar y vuelve a pasar \`kit.py revisar\` una
+     vez. Si algo sigue mal después de esa vuelta, entrega igual y dilo en tu resumen (qué y en qué segundo): el usuario
+     lo arregla en el editor o te lo pide.
 `
 }
 

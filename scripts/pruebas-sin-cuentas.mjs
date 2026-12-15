@@ -62,6 +62,7 @@ const PRUEBAS = [
   'recetas',
   'antigravity-acp',
   'equipo',
+  'revisar',
   'editor-receta',
   'habilidades',
   'sonidos-ia',
