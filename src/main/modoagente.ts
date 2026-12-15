@@ -642,6 +642,7 @@ async function turnoConSesion(
     }
   } else {
     const retomar = cmd.conSesion && sesion?.agente === cmd.agente ? sesion.id : undefined
+    let anotado = false
     const lanzar = async (conSesion?: string) => {
       const t0 = Date.now()
       // Lo que ya llevaba gastado la conversación que se retoma (para medir solo lo de este turno, aunque el registro sea viejo).
@@ -658,7 +659,7 @@ async function turnoConSesion(
         throw e
       }
       // Para comparar el gasto de hoy con el del modo equipo (el equipo apunta los suyos).
-      if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.soloTurno ? { soloTurno: true } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ...((r.sesion ?? conSesion) ? { sesion: r.sesion ?? conSesion } : {}), ...antes, ok: true })
+      anotado = !opciones.sinMedir && registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.soloTurno ? { soloTurno: true } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ...((r.sesion ?? conSesion) ? { sesion: r.sesion ?? conSesion } : {}), ...antes, ok: true })
       return r
     }
     let r
@@ -674,7 +675,9 @@ async function turnoConSesion(
     // Lo que guarda la sesión es lo acumulado de la conversación: con un Claude Code que informa solo este turno, se suma a
     // lo que ya llevaba (si es la misma conversación).
     // El registro de medición tiene también los intentos que fallaron en esta conversación: si lo hay, manda él.
-    const delRegistro = r.costoUsd !== undefined && r.soloTurno && id && !opciones.sinMedir ? acumuladoPorSesion(leerMedicion(cwd)).get(id) : undefined
+    // Si este turno no se pudo apuntar, el registro se queda en el anterior: se le suma lo de este turno (sin contarlo dos veces).
+    const acumulado = r.costoUsd !== undefined && r.soloTurno && id && !opciones.sinMedir ? acumuladoPorSesion(leerMedicion(cwd)).get(id) : undefined
+    const delRegistro = acumulado === undefined || r.costoUsd === undefined ? undefined : anotado ? acumulado : acumulado + r.costoUsd
     const costoSesion =
       delRegistro !== undefined
         ? delRegistro

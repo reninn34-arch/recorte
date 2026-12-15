@@ -33,12 +33,14 @@ import {
 const dirEquipo = (trabajo: string): string => join(trabajo, 'equipo')
 
 /** Apunta un turno en `trabajo/equipo/medicion.jsonl` (también el del agente único, para comparar). */
-export function registrarTurno(trabajo: string, reg: RegistroTurno): void {
+/** Apunta el turno; devuelve si quedó apuntado (sin registro el trabajo sigue igual). */
+export function registrarTurno(trabajo: string, reg: RegistroTurno): boolean {
   try {
     mkdirSync(dirEquipo(trabajo), { recursive: true })
     appendFileSync(join(dirEquipo(trabajo), 'medicion.jsonl'), `${JSON.stringify(reg)}\n`, 'utf8')
+    return true
   } catch {
-    // Sin registro el trabajo sigue igual.
+    return false
   }
 }
 
