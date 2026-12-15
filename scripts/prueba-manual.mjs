@@ -44,6 +44,16 @@ try {
   const nada = manual('palabra-que-no-existe')
   if (!/índice|indice|no hay/i.test(nada)) throw new Error(`Una palabra sin parte no avisa: ${nada.slice(0, 200)}`)
   console.log('palabra sin parte: avisa ✓')
+
+  if (!corto.includes('kit.py comparar')) throw new Error('Lo esencial no dice que hay que comparar con la referencia')
+  const comparar = manual('comparar')
+  if (!comparar.includes('kit.py comparar salida/x.mp4')) throw new Error('`manual comparar` no trae cómo comparar con la referencia')
+  console.log('manual comparar: encuentra la parte por lo que dice ✓')
+
+  rmSync(join(dir, 'kit', 'RECETA.md'))
+  const sinManual = spawnSync(python, ['kit/kit.py', 'manual'], { cwd: dir, encoding: 'utf8' })
+  if (sinManual.status === 0 || !/RECETA\.md/.test(sinManual.stderr)) throw new Error(`Sin RECETA.md no falla diciendo cuál: ${sinManual.status} ${sinManual.stderr}`)
+  console.log('sin un manual: falla y dice cuál ✓')
   console.log('Manual por partes: todo bien.')
 } finally {
   rmSync(dir, { recursive: true, force: true })

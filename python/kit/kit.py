@@ -5684,8 +5684,9 @@ def _secciones_md(ruta):
     try:
         with open(ruta, encoding='utf-8') as f:
             lineas = f.read().split('\n')
-    except OSError:
-        return '', []
+    except OSError as e:
+        # Sin el manual, un índice a medias engaña al agente: mejor un error que diga cuál falta.
+        raise SystemExit(f'No pude leer el manual {ruta}: {e}. Vuelve a abrir la creación para que Obsicut copie el kit.')
     cabecera, secciones, actual = [], [], None
     for ln in lineas:
         if ln.startswith('## '):
@@ -5709,13 +5710,20 @@ def manual(partes=None):
     libros = [(n, _secciones_md(os.path.join(aqui, n))) for n in ('RECETA.md', 'EDITOR.md')]
     if partes:
         buscadas = [_norm_txt(p) for p in partes if _norm_txt(p)]
-        fuera = [f'<!-- kit/{nombre} -->\n{texto}' for nombre, (_, secciones) in libros for titulo, texto in secciones
+        todas = [(nombre, titulo, texto) for nombre, (_, secciones) in libros for titulo, texto in secciones]
+        # Primero por el título y los temas; si ninguno la nombra (`comparar`, `donde`), por lo que dice cada parte.
+        fuera = [f'<!-- kit/{nombre} -->\n{texto}' for nombre, titulo, texto in todas
                  if any(b in _norm_txt(titulo + ' ' + ' '.join(re.findall(r'TEMA «([^»]+)»', texto))) for b in buscadas)]
+        if not fuera:
+            fuera = [f'<!-- kit/{nombre} -->\n{texto}' for nombre, titulo, texto in todas if any(b in _norm_txt(texto) for b in buscadas)]
         return '\n\n'.join(fuera) if fuera else 'No hay ninguna parte con esas palabras. `python kit/kit.py manual` da el índice.'
     trozos = []
     for nombre, (cabecera, secciones) in libros:
         uso = [texto for titulo, texto in secciones if _norm_txt(titulo).startswith(ESENCIAL)]
         trozos.append('\n\n'.join([f'# kit/{nombre}', cabecera, *uso]))
+        if nombre == 'RECETA.md':
+            trozos.append('**Si la tarea es copiar o rehacer un video**: antes de entregar, `python kit/kit.py comparar salida/x.mp4 '
+                          'entrada/ref.mp4` (toma por toma, con números; detalle en `python kit/kit.py manual comparar`).')
         trozos.append('Partes (lee con `python kit/kit.py manual "<palabra del título>"` solo las que vayas a usar):\n' +
                       '\n'.join(f'- {titulo}' + ''.join(f' [«{t}»]' for t in re.findall(r'TEMA «([^»]+)»', texto)) +
                                 f' ({texto.count(chr(10)) + 1} líneas)' for titulo, texto in secciones
