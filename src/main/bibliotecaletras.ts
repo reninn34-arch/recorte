@@ -209,6 +209,11 @@ export function dentroReal(raiz: string, ruta: string): boolean {
   }
 }
 
+/** Si dos rutas reales son la misma (en Windows, sin distinguir mayúsculas). */
+function mismaRuta(a: string, b: string): boolean {
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
+}
+
 /** Lo que el kit pide (`kit.py letra`): sin nada, «Mis letras»; con `consulta`, familias de Google; con `familia`, esa letra. */
 export interface PedidoLetraKit {
   /** La carpeta de trabajo de la creación: ahí se copia la letra (en `fuentes/`). */
@@ -265,7 +270,7 @@ export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, un
     // fuentes/ tiene que ser una carpeta de verdad dentro de la de trabajo, sin enlaces (ni a otra carpeta de la misma
     // creación, como entrada/ con los originales).
     const dirReal = realpathSync(dir)
-    if (p.raiz && dirReal !== join(realpathSync(p.base), 'fuentes')) throw new Error('La carpeta fuentes/ es un enlace: no copio la letra ahí.')
+    if (p.raiz && !mismaRuta(dirReal, join(realpathSync(p.base), 'fuentes'))) throw new Error('La carpeta fuentes/ es un enlace: no copio la letra ahí.')
     // Qué carpeta fuentes/ es (disco e inodo).
     const fijaDir = statSync(dirReal, { bigint: true })
     if (basename(l.archivo) !== l.archivo || l.archivo.startsWith('.')) throw new Error('El nombre de la letra no es un nombre de archivo.')
@@ -292,7 +297,9 @@ export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, un
       // Ya dentro, dónde está de verdad esta carpeta: si la ruta se cambió por un enlace justo antes de entrar, aquí se ve
       // (a partir de ahora la carpeta en la que se escribe no puede ser otra).
       mismaCarpeta()
-      if (p.raiz && realpathSync('.') !== join(realpathSync(p.base), 'fuentes')) throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
+      // Con la contraseña (`carpeta`), `base` es la ruta real que la pasó: se compara con esa, no con la que tenga ahora.
+      const esperada = join(p.carpeta ? p.base : realpathSync(p.base), 'fuentes')
+      if (p.raiz && !mismaRuta(realpathSync('.'), esperada)) throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
       try {
         copyFileSync(rutaLetraBiblioteca(l), temporal, constants.COPYFILE_EXCL)
         renameSync(temporal, l.archivo)

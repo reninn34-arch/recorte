@@ -64,6 +64,15 @@ try {
   await assert.rejects(letraParaKit({ base: otra6, raiz, familia: 'pacifico' }), /es un enlace/)
   assert.deepEqual(readdirSync(join(otra6, 'entrada')), [], 'nada se escribió en entrada/')
   assert.equal(process.cwd(), dondeEstaba, 'el proceso vuelve a su carpeta')
+  // Si la carpeta que pasó la contraseña (A) se cambia por un enlace a otra creación (B) con su identidad, tampoco: la copia
+  // tiene que caer en A/fuentes, la ruta que se autorizó.
+  const cB = join(raiz, 'c7', 'trabajo')
+  mkdirSync(join(cB, 'fuentes'), { recursive: true })
+  const cA = join(raiz, 'c8', 'trabajo')
+  mkdirSync(join(raiz, 'c8'), { recursive: true })
+  symlinkSync(cB, cA, 'dir')
+  await assert.rejects(letraParaKit({ base: cA, raiz, familia: 'pacifico', carpeta: statSync(cB, { bigint: true }) }), /cambió/)
+  assert.deepEqual(readdirSync(join(cB, 'fuentes')), [], 'nada se escribió en la otra creación')
   console.log('no copia a través de un enlace que sale de las creaciones ✓')
 
   // El kit la pide por el servidor, con la contraseña de rutas.json; fuera de las creaciones, no.
