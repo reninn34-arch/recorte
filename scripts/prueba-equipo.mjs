@@ -157,13 +157,40 @@ console.log('reparto: director → especialistas → revisor → un solo especia
   ]
   assert.equal(Math.round(acumuladoPorSesion(conFallo).get('s') * 100) / 100, 1.2)
   const r2 = (v) => Math.round(v * 100) / 100
+  const costo = (x) => r2(costoDeSesion(x).costo)
   // Con un intento fallido en medio: la sesión guardada no lo ve, el registro sí.
-  assert.equal(r2(costoDeSesion({ turno: 0.5, soloTurno: true, antes: 0.4, delRegistro: 1.2, anotado: true })), 1.2)
-  // Si no se pudo apuntar este turno, se suma al registro; y en el turno siguiente no se vuelve al registro atrasado.
-  assert.equal(r2(costoDeSesion({ turno: 0.5, soloTurno: true, antes: 0.4, delRegistro: 0.4, anotado: false })), 0.9)
-  assert.equal(r2(costoDeSesion({ turno: 0.2, soloTurno: true, antes: 0.9, delRegistro: 0.6, anotado: true })), 1.1)
+  assert.equal(costo({ turno: 0.5, soloTurno: true, antes: 0.4, delRegistro: 1.2, anotado: true }), 1.2)
   // Con un Claude Code que informa el acumulado, manda ese.
-  assert.equal(costoDeSesion({ turno: 2, soloTurno: false, antes: 1, delRegistro: 5, anotado: true }), 2)
+  assert.equal(costoDeSesion({ turno: 2, soloTurno: false, antes: 1, delRegistro: 5, anotado: true }).costo, 2)
+  // Turnos que no se pudieron apuntar e intentos fallidos que sí, en la misma conversación: cada uno cuenta una vez.
+  {
+    const regs = []
+    const apuntar = (ts, costoUsd, costoAntes, ok) => regs.push({ ts, paso: 'agente-unico', agente: 'claude', ms: 1, costoUsd, soloTurno: true, sesion: 'p', ...(costoAntes !== undefined ? { costoAntes } : {}), ok })
+    const yaApuntado = (ses) => (ses ? ses.costoUsd - (ses.sinRegistro ?? 0) : undefined)
+    let ses
+    // 0,40 apuntado.
+    apuntar(1, 0.4, undefined, true)
+    ses = { costoUsd: 0.4 }
+    // 0,50 que no se pudo apuntar: 0,90.
+    let c = costoDeSesion({ turno: 0.5, soloTurno: true, antes: ses.costoUsd, delRegistro: acumuladoPorSesion(regs).get('p'), anotado: false, sinRegistro: ses.sinRegistro })
+    assert.equal(r2(c.costo), 0.9)
+    ses = { costoUsd: c.costo, sinRegistro: c.sinRegistro }
+    // Un intento fallido de 0,30 que sí se apunta (la sesión no cambia).
+    apuntar(2, 0.3, yaApuntado(ses), false)
+    // 0,20 apuntado: 0,40 + 0,50 + 0,30 + 0,20.
+    apuntar(3, 0.2, yaApuntado(ses), true)
+    c = costoDeSesion({ turno: 0.2, soloTurno: true, antes: ses.costoUsd, delRegistro: acumuladoPorSesion(regs).get('p'), anotado: true, sinRegistro: ses.sinRegistro })
+    assert.equal(r2(c.costo), 1.4)
+    // Si el primer turno de la conversación es el que no se apuntó, tampoco se cuenta dos veces.
+    const regs2 = []
+    c = costoDeSesion({ turno: 0.5, soloTurno: true, delRegistro: undefined, anotado: false })
+    ses = { costoUsd: c.costo, sinRegistro: c.sinRegistro }
+    regs2.push({ ts: 1, paso: 'agente-unico', agente: 'claude', ms: 1, costoUsd: 0.2, soloTurno: true, sesion: 'q', costoAntes: yaApuntado(ses), ok: true })
+    c = costoDeSesion({ turno: 0.2, soloTurno: true, antes: ses.costoUsd, delRegistro: acumuladoPorSesion(regs2).get('q'), anotado: true, sinRegistro: ses.sinRegistro })
+    assert.equal(r2(c.costo), 0.7)
+    // Sin medir, no se apunta y no cuenta como perdido.
+    assert.equal(costoDeSesion({ turno: 0.2, soloTurno: true, antes: 1, anotado: false, medido: false }).sinRegistro, undefined)
+  }
   // Si se actualiza a mitad de la conversación, el primer acumulado nuevo resta lo que ya se contó.
   const mezcla = [...viejo, { ts: 4, paso: 'agente-unico', agente: 'claude', ms: 1, costoUsd: 1.5, sesion: 's', ok: true }]
   assert.equal(Math.round(costosDeTurnos(mezcla)[3] * 100) / 100, 0.3)

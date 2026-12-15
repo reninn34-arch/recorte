@@ -646,7 +646,8 @@ async function turnoConSesion(
     const lanzar = async (conSesion?: string) => {
       const t0 = Date.now()
       // Lo que ya llevaba gastado la conversación que se retoma (para medir solo lo de este turno, aunque el registro sea viejo).
-      const antes = conSesion && sesion?.id === conSesion && sesion.costoUsd !== undefined ? { costoAntes: sesion.costoUsd } : {}
+      // Lo que el registro ya tiene: sin los turnos que no se pudieron apuntar (si no, se contarían dos veces).
+      const antes = conSesion && sesion?.id === conSesion && sesion.costoUsd !== undefined ? { costoAntes: Math.max(0, sesion.costoUsd - (sesion.sinRegistro ?? 0)) } : {}
       let r
       try {
         r = await turnoAgente({ base: cmd.orden, cwd, prompt: conSesion ? prompt : promptCompleto, sesion: conSesion, onLinea, senal, timeoutMs, entregaLista, ...(opciones.ordenFinal ? { ordenFinal: opciones.ordenFinal } : {}) })
@@ -675,8 +676,17 @@ async function turnoConSesion(
     // Lo que guarda la sesión es lo acumulado de la conversación: con un Claude Code que informa solo este turno, se suma a
     // lo que ya llevaba (si es la misma conversación) y se compara con el registro, que tiene también los intentos fallidos.
     const delRegistro = r.costoUsd !== undefined && r.soloTurno && id && !opciones.sinMedir ? acumuladoPorSesion(leerMedicion(cwd)).get(id) : undefined
-    const antes = retomar && id === retomar && sesion?.id === retomar ? sesion.costoUsd : undefined
-    const costoSesion = costoDeSesion({ turno: r.costoUsd, soloTurno: r.soloTurno, antes, delRegistro, anotado })
+    const misma = Boolean(retomar && id === retomar && sesion?.id === retomar)
+    const cuenta = costoDeSesion({
+      turno: r.costoUsd,
+      soloTurno: r.soloTurno,
+      antes: misma ? sesion?.costoUsd : undefined,
+      delRegistro,
+      anotado,
+      sinRegistro: misma ? sesion?.sinRegistro : undefined,
+      medido: !opciones.sinMedir
+    })
+    const costoSesion = cuenta.costo
     turno = {
       respuesta: r.respuesta,
       ...(r.soloTurno ? { soloTurno: true } : {}),
@@ -686,7 +696,8 @@ async function turnoConSesion(
               agente: cmd.agente,
               id,
               ...(r.contexto ? { contexto: r.contexto } : {}),
-              ...(costoSesion !== undefined ? { costoUsd: costoSesion } : sesion?.costoUsd !== undefined ? { costoUsd: sesion.costoUsd } : {})
+              ...(costoSesion !== undefined ? { costoUsd: costoSesion } : sesion?.costoUsd !== undefined ? { costoUsd: sesion.costoUsd } : {}),
+              ...(cuenta.sinRegistro !== undefined ? { sinRegistro: cuenta.sinRegistro } : {})
             }
           }
         : {})
