@@ -336,7 +336,7 @@ export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, un
       // Ya dentro, dónde está de verdad esta carpeta: si la ruta se cambió por un enlace justo antes de entrar, aquí se ve
       // (a partir de ahora la carpeta en la que se escribe no puede ser otra).
       mismaCarpeta()
-      if (p.raiz && realpathSync('.') !== join(realpathSync(p.base), 'fuentes')) throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
+      if (p.raiz && realpathSync('.') !== join(realpathSync(p.base), ...partes)) throw new Error('La carpeta fuentes/ cambió mientras copiaba: no dejo la letra ahí.')
       try {
         copyFileSync(origen, temporal, constants.COPYFILE_EXCL)
         renameSync(temporal, archivo)
