@@ -24,6 +24,7 @@ const api: RecorteApi = {
   importarRutas: (id, rutas) => ipcRenderer.invoke('proyecto:importar-rutas', id, rutas),
   congelarCuadro: (id, fuente, segundo) => ipcRenderer.invoke('proyecto:congelar', id, fuente, segundo),
   exportarCuadro: (id, timeline, segundo) => ipcRenderer.invoke('proyecto:exportar-cuadro', id, timeline, segundo),
+  carasEnTramo: (id, timeline, desde, hasta) => ipcRenderer.invoke('proyecto:caras-en-tramo', id, timeline, desde, hasta),
   seguirZona: (id, fuente, pedido) => ipcRenderer.invoke('proyecto:seguir-zona', id, fuente, pedido),
   anidar: (id, clips) => ipcRenderer.invoke('proyecto:anidar', id, clips),
   sincronizar: (id, fuentes) => ipcRenderer.invoke('proyecto:sincronizar', id, fuentes),
