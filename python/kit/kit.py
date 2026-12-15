@@ -99,7 +99,15 @@ def fuente(estilo, tam):
     clave = (estilo, tam)
     if clave in _fuentes:
         return _fuentes[clave]
-    candidatos = [estilo] if estilo and os.path.isfile(str(estilo)) else []
+    candidatos = []
+    if estilo:
+        # Una ruta de la receta es relativa a la carpeta de trabajo (como la que da `kit.py letra`), aunque se pinte desde
+        # una subcarpeta; también vale desde donde se llamó.
+        ruta = str(estilo)
+        for r in ([ruta] if os.path.isabs(ruta) else [os.path.join(_trabajo(), ruta), ruta]):
+            if os.path.isfile(r):
+                candidatos.append(r)
+                break
     for n in FUENTES.get(estilo, FUENTES['normal']):
         candidatos += [os.path.join(c, n) for c in CARPETAS_FUENTES]
     f = None
@@ -5794,7 +5802,8 @@ def letra(nombre=None, buscar=None, peso=None, cursiva=False):
     propias = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fuentes')
     libres = sorted(n for n in (os.listdir(propias) if os.path.isdir(propias) else []) if n.lower().endswith(('.ttf', '.otf')))
     # Relativa a la carpeta de trabajo (como todas las rutas de la receta), no a donde se haya llamado el kit.
-    rel = lambda n: os.path.relpath(os.path.join(propias, n), _trabajo()).replace(os.sep, '/')
+    def rel(n):
+        return os.path.relpath(os.path.join(propias, n), _trabajo()).replace(os.sep, '/')
     if buscar:
         r = _pedir_letra({'consulta': buscar})
         if r is None:

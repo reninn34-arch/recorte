@@ -91,6 +91,14 @@ try {
   )
   assert.equal(desdeSub.status, 0, desdeSub.stderr)
   assert.equal(JSON.parse(desdeSub.stdout).fuente, 'kit/fuentes/BebasNeue-Regular.ttf')
+  // Y el kit la encuentra al pintar desde esa subcarpeta (no cae en otra letra sin avisar).
+  const pinta = await new Promise((ok) =>
+    execFile(python, ['-c', "import sys; sys.path.insert(0, '../kit'); import kit; print(kit.fuente('kit/fuentes/BebasNeue-Regular.ttf', 40).getname()[0])"], { cwd: join(trabajo, 'sub'), encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }, (e, stdout, stderr) =>
+      ok({ status: e ? (e.code ?? 1) : 0, stdout, stderr })
+    )
+  )
+  assert.equal(pinta.status, 0, pinta.stderr)
+  assert.match(pinta.stdout, /Bebas/)
   const libre = await kit('Bebas Neue')
   assert.equal(libre.status, 0, libre.stderr)
   assert.equal(JSON.parse(libre.stdout).fuente, 'kit/fuentes/BebasNeue-Regular.ttf')
