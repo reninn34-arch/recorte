@@ -29,6 +29,8 @@ export interface TomaAnalizada {
   foto: string | null
   volumen?: number | null
   corte_en_golpe?: boolean
+  /** Cómo entra la toma desde la anterior: un id de las transiciones del editor, «corte» (seco) o null (sin reconocer). */
+  entra_con?: { tipo: string | null; dura: number; confianza: 'alta' | 'media' | 'baja'; parecidas?: string[] }
 }
 
 export interface VideoAnalizado {
@@ -53,7 +55,7 @@ export interface VideoAnalizado {
   carpeta: string
 }
 
-const VERSION = 2
+const VERSION = 3
 
 function leer(carpeta: string): VideoAnalizado | null {
   try {

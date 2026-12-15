@@ -203,7 +203,7 @@ ${ctx.pedido}
 ## Guion y voz
 (cómo habla, ritmo de las frases, si abre con pregunta o gancho hablado)
 ## Escenas y animación
-(duración de las tomas y cómo cambia, gancho de los primeros segundos, qué entra y cómo, transiciones, color y luz. LA CÁMARA POR TOMA, CON NÚMEROS: copia de \`analisis/<nombre>/tomas.md\` y de \`analisis.json\` el zoom total de cada toma, su forma (golpe al principio y se frena, o parejo) con la curva \`curva_zoom\`, y el paneo. Mira las tiras y escribe también lo que los números no dicen: qué queda en cuadro al inicio y al final de cada toma, si el movimiento acompaña a un objeto, si los textos crecen o se mueven con la cámara)
+(duración de las tomas y cómo cambia, gancho de los primeros segundos, qué entra y cómo, transiciones (el tipo y la duración de cada corte, de la columna «entra con» de \`tomas.md\`, para ponerlos en la receta como transiciones del editor), color y luz. LA CÁMARA POR TOMA, CON NÚMEROS: copia de \`analisis/<nombre>/tomas.md\` y de \`analisis.json\` el zoom total de cada toma, su forma (golpe al principio y se frena, o parejo) con la curva \`curva_zoom\`, y el paneo. Mira las tiras y escribe también lo que los números no dicen: qué queda en cuadro al inicio y al final de cada toma, si el movimiento acompaña a un objeto, si los textos crecen o se mueven con la cámara)
 ## Textos y subtítulos
 (dónde van, tamaño respecto al cuadro, letra y su parecido en Google Fonts, colores, sombra o caja; LA ANIMACIÓN DE CADA TEXTO TAL COMO LA VES en las tiras de \`tomas/toma-NN-texto-tira.jpg\`: si entra de borroso a nítido, palabra a palabra, subiendo, de golpe…, cuánto dura y si crece, se mueve o se desvanece; cierre con su texto)
 ## Sonido y música

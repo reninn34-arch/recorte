@@ -660,6 +660,189 @@ def como_entra(frames, final, fondo_lab, umbral, palabras):
     return dicho
 
 
+def _ruido(d_f):
+    """Lo que se aleja del color de fondo el fondo mismo (su degradado y su grano), fuera de la letra del cuadro final."""
+    letra = d_f > np.percentile(d_f, 75)
+    fuera = ~cv2.dilate(letra.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool) if cv2 is not None else ~letra
+    return float(np.percentile(d_f[fuera], 90)) if fuera.sum() > 50 else float(np.percentile(d_f, 25))
+
+
+def _perfil(d, ruido):
+    """El texto de un cuadro medido por su «masa» (lo que se aleja del fondo, sin el ruido): cuánta hay, su ancho y su
+    alto (del 5 al 95 % de la masa, así no cambian si el texto se funde), su centro, su giro y su nitidez."""
+    w = np.maximum(0.0, d - ruido).astype(np.float32)
+    masa = float(w.sum())
+    if masa < 50:
+        return None
+    px, py = w.sum(axis=0), w.sum(axis=1)
+
+    def ancho(perfil):
+        c = np.cumsum(perfil) / perfil.sum()
+        return float(np.searchsorted(c, 0.95) - np.searchsorted(c, 0.05) + 1)
+
+    ys, xs = np.indices(w.shape, dtype=np.float32)
+    cx, cy = float((w * xs).sum() / masa), float((w * ys).sum() / masa)
+    sxx = float((w * (xs - cx) ** 2).sum() / masa)
+    syy = float((w * (ys - cy) ** 2).sum() / masa)
+    sxy = float((w * (xs - cx) * (ys - cy)).sum() / masa)
+    lap = cv2.Laplacian(w, cv2.CV_32F) if cv2 is not None else w - np.roll(w, 1, 0)
+    return {'masa': masa, 'w': ancho(px), 'h': ancho(py), 'cx': cx, 'cy': cy,
+            'giro': math.degrees(0.5 * math.atan2(2 * sxy, sxx - syy)), 'nitidez': float(np.abs(lap).sum()) / masa}
+
+
+def _relativos(frames, final, fondo_lab, plato=None):
+    """Cada cuadro comparado con el final (el texto entero y quieto): escala, opacidad, giro de más, nitidez y
+    desplazamiento. None en los cuadros sin texto. Con `plato` (un cuadro del mismo sitio sin el texto), cada cuadro se
+    compara con él píxel a píxel, no con el color de fondo: así un texto que se funde sobre un degradado se mide bien."""
+    ref = _lab(plato) if plato is not None else fondo_lab
+    d_f = np.linalg.norm(_lab(final) - ref, axis=2)
+    ruido = _ruido(d_f)
+    f0 = _perfil(d_f, ruido)
+    if not f0:
+        return None, []
+    salida = []
+    b = d_f - d_f.mean()
+    nb = float(np.sqrt((b * b).sum())) or 1.0
+    for fr in frames:
+        d = np.linalg.norm(_lab(fr) - ref, axis=2)
+        p = _perfil(d, ruido)
+        if not p:
+            salida.append(None)
+            continue
+        # Cuánto se parece al final sin contar el contraste: un fundido sigue en 1; un desenfoque, no.
+        a = d - d.mean()
+        forma = float((a * b).sum()) / (float(np.sqrt((a * a).sum())) * nb or 1.0)
+        ew, eh = p['w'] / f0['w'], p['h'] / f0['h']
+        salida.append({'escala': ew, 'alto': eh, 'opacidad': p['masa'] / f0['masa'] / max(0.05, ew * eh),
+                       'giro': p['giro'] - f0['giro'], 'nitidez': p['nitidez'] / f0['nitidez'], 'forma': forma,
+                       'dx': (p['cx'] - f0['cx']) / f0['w'], 'dy': (p['cy'] - f0['cy']) / f0['h']})
+    return f0, salida
+
+
+def como_sale(frames, final, fondo_lab, fps, desde):
+    """Cómo se va el texto (los cuadros desde que empieza a irse; `desde` es el segundo del primero): la salida del
+    editor que más se le parece (fundido, encoger, agrandar, desenfoque), cuánto dura y cuándo se fue del todo."""
+    f0, m = _relativos(frames, final, fondo_lab)
+    if not f0 or not m:
+        return None
+    op = [x['opacidad'] if x else 0.0 for x in m]
+    fuera = next((i for i, v in enumerate(op) if v < 0.08), None)
+    if fuera is None:
+        return {'salida': None, 'nota': 'No se va en el segundo y pico después de --sale: pasa el segundo en que empieza a irse.'}
+    # Lo que queda cuando ya se fue es el fondo de verdad (un degradado, una foto): se mide otra vez contra él.
+    despues = frames[fuera + 2:fuera + 8] or frames[fuera:fuera + 1]
+    plato = np.median(np.stack(despues), axis=0).astype(np.uint8)
+    f1, m1 = _relativos(frames, final, fondo_lab, plato)
+    if f1 and m1:
+        f0, m = f1, m1
+        op = [x['opacidad'] if x else 0.0 for x in m]
+        fuera = next((i for i, v in enumerate(op) if v < 0.05), fuera)
+    entero = max([i for i in range(fuera) if op[i] >= 0.9] or [-1])
+    if entero < 0:
+        return {'salida': None, 'nota': 'Ya se estaba yendo en --sale: pasa un segundo un poco antes.'}
+    if fuera - entero <= 1:
+        return {'salida': None, 'dur_salida': 0.0, 'hasta': round(desde + fuera / fps, 2),
+                'nota': 'Se va de golpe, sin salida.'}
+    medio = [x for x in m[entero + 1:fuera] if x and 0.2 <= x['opacidad'] <= 0.85] or [x for x in m[entero + 1:fuera] if x]
+    esc = float(np.median([x['escala'] for x in medio]))
+    # La forma, en los cuadros en que aún se ve (casi transparente, el grano pesa más que la letra): un fundido sigue
+    # en ~1 hasta el final; un desenfoque baja a medida que se va.
+    claros = [x for x in m[entero + 1:fuera] if x and x['opacidad'] >= 0.2]
+    forma = float(min([x['forma'] for x in claros] or [x['forma'] for x in medio]))
+    lado = max(abs(x['dx']) for x in medio)
+    dicho = {'cuadros': fuera - entero - 1, 'escala': round(esc, 2), 'forma': round(forma, 2)}
+    if lado > 0.25:
+        dicho.update(salida=None, nota='Se va moviéndose de lado: el editor no tiene esa salida para un texto; usa "fundido" '
+                                     'o anímalo con fotogramas clave de posición.')
+    elif esc > 1.06:
+        dicho['salida'] = 'agrandar'
+    elif esc < 0.94:
+        dicho['salida'] = 'encoger'
+    elif forma < 0.93:
+        dicho['salida'] = 'desenfoque'
+    else:
+        dicho['salida'] = 'fundido'
+    # Cuánto dura: la opacidad baja en línea recta de 1 a 0 (así la dibuja el editor); su pendiente da la duración.
+    t = np.array([i / fps for i in range(entero, fuera + 1)])
+    o = np.clip(np.array(op[entero:fuera + 1]), 0, 1)
+    dura, empieza = (fuera - entero) / fps, desde + entero / fps
+    if len(t) >= 3:
+        pend, corte = np.polyfit(t, o, 1)
+        if pend < 0:
+            dura = float(np.clip(-1 / pend, 0.1, 2.0))
+            empieza = desde + float(np.clip((1 - corte) / pend, t[0] - 1 / fps, t[-1]))
+    dicho['dur_salida'] = round(dura, 2)
+    dicho['hasta'] = round(empieza + dura, 2)
+    return dicho
+
+
+# Los bucles del editor (BUCLES_TEXTO de src/shared/timeline/textos.ts): cuánto crece o gira y cada cuánto.
+BUCLES = {'latido': (0.8, 0.04, 0.0), 'respirar': (2.0, 0.02, 0.0), 'balanceo': (1.4, 0.0, 4.0), 'temblor': (0.16, 0.0, 1.5)}
+
+
+def como_late(frames, final, fondo_lab, fps):
+    """Si el texto, ya quieto en su sitio, late (crece y vuelve), respira, se balancea o tiembla: el bucle del editor
+    que más se le parece, con lo medido. Mira el tramo seguido en que el texto se ve entero."""
+    f0, m = _relativos(frames, final, fondo_lab)
+    if not f0:
+        return None
+    visto = [x is not None and 0.6 <= x['opacidad'] <= 1.6 and abs(x['dx']) < 0.2 for x in m]
+    # El tramo seguido más largo en que se ve entero.
+    mejor, ini = (0, 0), None
+    for i, v in enumerate(visto + [False]):
+        if v and ini is None:
+            ini = i
+        elif not v and ini is not None:
+            if i - ini > mejor[1] - mejor[0]:
+                mejor = (ini, i)
+            ini = None
+    tramo = m[mejor[0]:mejor[1]]
+    if len(tramo) < max(8, int(0.8 * fps)):
+        return {'bucle': None, 'nota': 'Se ve entero muy poco tiempo para saber si late o tiembla.'}
+
+    def oscila(v, minimo):
+        """Amplitud (media del 5 al 95 %) y periodo (por las veces que cruza su mitad, con margen) de una serie."""
+        v = np.asarray(v, np.float64)
+        v = v - np.median(v)
+        amp = float(np.percentile(v, 95) - np.percentile(v, 5)) / 2
+        if amp < minimo:
+            return amp, None
+        margen, lado, cruces, primero, ultimo = 0.35 * amp, 0, 0, None, None
+        for i, x in enumerate(v):
+            s = 1 if x > margen else -1 if x < -margen else 0
+            if s and s != lado:
+                if lado:
+                    cruces += 1
+                    primero = i if primero is None else primero
+                    ultimo = i
+                lado = s
+        if cruces < 3:
+            return amp, None
+        return amp, 2 * (ultimo - primero) / (cruces - 1) / fps
+
+    amp_e, per_e = oscila([x['escala'] for x in tramo], 0.008)
+    amp_g, per_g = oscila([x['giro'] for x in tramo], 0.4)
+    dicho = {'cuadros': len(tramo), 'escala': round(amp_e, 3), 'giro': round(amp_g, 2)}
+    gira = per_g is not None and (per_e is None or amp_g / 4.0 >= amp_e / 0.04)
+    if gira:
+        dicho['periodo'] = round(per_g, 2)
+        dicho['bucle'] = 'temblor' if per_g < 0.5 else 'balanceo'
+    elif per_e is not None:
+        dicho['periodo'] = round(per_e, 2)
+        dicho['bucle'] = 'latido' if per_e < 1.3 else 'respirar'
+    else:
+        dicho['bucle'] = None
+        if amp_e >= 0.012 or amp_g >= 0.6:
+            dicho['nota'] = ('Crece o gira un poco, pero no se repite en este tramo: si late lento, pasa --entra y --sale '
+                             'para mirar un tramo más largo, o míralo en el video.')
+    if dicho['bucle']:
+        periodo, crece, grados = BUCLES[dicho['bucle']]
+        dicho['nota'] = (f"En el editor, «{dicho['bucle']}» va cada {periodo} s y " +
+                         (f"crece un {round(crece * 200)} %" if crece else f"gira ±{grados}°") +
+                         '; si la referencia late más o menos, ajústalo a mano en el editor.')
+    return dicho
+
+
 # ---------------------------------------------------------------------------
 # Todo junto
 # ---------------------------------------------------------------------------

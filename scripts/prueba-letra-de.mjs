@@ -85,6 +85,47 @@ for i in range(fps * 3):
         im.paste(capa, (0, 0), capa)
     p.stdin.write(np.asarray(im).tobytes())
 p.stdin.close(); assert p.wait() == 0
+# Videos como los pinta el editor: el texto quieto desde 0.5 s; se va a los 3 s en 0.4 s (opacidad de 1 a 0, con su
+# escala o su desenfoque), o late, respira, se balancea o tiembla (de un estado al otro en línea recta).
+fps = 30
+base = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+ImageDraw.Draw(base).text((W / 2, H / 2), 'GRAN VENTA', font=f, anchor='mm', fill=(255, 255, 255, 255), stroke_width=4, stroke_fill=(0, 0, 0, 255))
+rng = np.random.default_rng(1)
+def animado(nombre, sale=None, bucle=None, total=4.5):
+    p = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(fps),
+                          '-i', '-', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-crf', '16', salida + '/' + nombre], stdin=subprocess.PIPE)
+    fd = np.asarray(fondo(W, H)).astype(np.float32)
+    for i in range(int(fps * total)):
+        t = i / fps
+        im = Image.fromarray(np.clip(fd + rng.normal(0, 2, fd.shape), 0, 255).astype(np.uint8))
+        esc, giro, alfa, borroso = 1.0, 0.0, 1.0, 0.0
+        if bucle and 0.5 <= t < total - 0.5:
+            per, e, g = {'latido': (0.8, 0.08, 0), 'respirar': (2.0, 0.04, 0), 'balanceo': (1.4, 0, 4), 'temblor': (0.16, 0, 1.5)}[bucle]
+            fase = ((t - 0.5) / (per / 2)) % 2
+            k = fase if fase < 1 else 2 - fase
+            esc, giro = 1 + e * k, (g * (2 * k - 1) if g else 0)
+        if sale and t >= 3.0:
+            q = min(1, (t - 3.0) / 0.4)
+            alfa = 0.0 if sale == 'golpe' else 1 - q
+            esc = {'encoger': 1 - 0.6 * q, 'agrandar': 1 + 0.4 * q}.get(sale, 1.0)
+            borroso = 0.3 * 80 * q if sale == 'desenfoque' else 0
+        if t >= 0.5 and alfa > 0:
+            capa = base.rotate(giro, center=(W / 2, H / 2), resample=Image.BICUBIC) if giro else base
+            if esc != 1:
+                nw, nh = int(W * esc), int(H * esc)
+                g2 = capa.resize((nw, nh), Image.BICUBIC)
+                capa = Image.new('RGBA', (W, H), (0, 0, 0, 0)); capa.paste(g2, ((W - nw) // 2, (H - nh) // 2))
+            if borroso:
+                capa = capa.filter(ImageFilter.GaussianBlur(borroso / 2))
+            if alfa < 1:
+                a = np.asarray(capa).copy(); a[..., 3] = (a[..., 3] * alfa).astype(np.uint8); capa = Image.fromarray(a)
+            im.paste(capa, (0, 0), capa)
+        p.stdin.write(np.asarray(im.convert('RGB')).tobytes())
+    p.stdin.close(); assert p.wait() == 0
+for s_ in ['fundido', 'encoger', 'agrandar', 'desenfoque', 'golpe']:
+    animado(f'sale-{s_}.mp4', sale=s_)
+for b_ in ['latido', 'respirar', 'balanceo', 'temblor']:
+    animado(f'bucle-{b_}.mp4', bucle=b_, total=6)
 `
 
 const env = { ...process.env, PYTHONIOENCODING: 'utf-8', NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' }
@@ -159,7 +200,37 @@ try {
   assert.equal(v.letra.familia, 'Anton')
   assert.equal(v.t.animacion, 'subir', JSON.stringify(v.entrada))
   assert.equal(v.t.desde, 0.9)
+  assert.equal(v.t.bucle, undefined, 'quieto después de entrar: sin bucle')
   console.log('la entrada del texto ✓')
+
+  // Cómo se va (con --sale): la salida del editor, cuánto dura y cuándo se fue del todo («hasta»). Todas en 0.4 s desde 3 s.
+  const zonaV = ['--zona', '0.05,0.4,0.95,0.6', '--sin-red']
+  const salidas = ['fundido', 'encoger', 'agrandar', 'desenfoque', 'golpe']
+  const vanse = await Promise.all(salidas.map((s) => medir(`entrada/sale-${s}.mp4`, '--segundo', '2.5', '--texto', 'GRAN VENTA', '--sale', '2.9', ...zonaV)))
+  salidas.forEach((s, i) => {
+    const { t, salida } = vanse[i]
+    if (s === 'golpe') {
+      assert.equal(t.salida, undefined, `de golpe: sin salida (${JSON.stringify(salida)})`)
+      cerca(t.hasta, 3.0, 0.07, 'de golpe: se fue')
+      return
+    }
+    assert.equal(t.salida, s, `sale con ${s}: ${JSON.stringify(salida)}`)
+    cerca(t.dur_salida, 0.4, 0.12, `${s}: lo que dura`)
+    cerca(t.hasta, 3.4, 0.12, `${s}: cuándo se fue`)
+    assert.equal(t.bucle, undefined, `${s}: sin bucle`)
+  })
+  console.log('la salida del texto ✓')
+
+  // Si late, respira, se balancea o tiembla: el bucle del editor, con su periodo.
+  const bucles = { latido: 0.8, respirar: 2, balanceo: 1.4, temblor: 0.16 }
+  const laten = await Promise.all(Object.keys(bucles).map((b) => medir(`entrada/bucle-${b}.mp4`, '--segundo', '3', '--texto', 'GRAN VENTA', ...zonaV)))
+  Object.entries(bucles).forEach(([b, periodo], i) => {
+    const { t, bucle } = laten[i]
+    assert.equal(t.bucle, b, `${b}: ${JSON.stringify(bucle)}`)
+    cerca(bucle.periodo, periodo, periodo * 0.2, `${b}: su periodo`)
+    assert.equal(t.salida, undefined, `${b}: sin salida`)
+  })
+  console.log('el bucle del texto ✓')
 
   // Datos que no sirven: un error claro, no un texto inventado.
   const mal = await kit('entrada/contorno-sombra.png', '--segundo', '0', '--texto', 'X', '--zona', '0.5,0.5,0.4,0.6')

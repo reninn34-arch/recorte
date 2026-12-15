@@ -92,8 +92,17 @@ rótulos sueltos que el usuario mueve y cambia.
 ## Transiciones con movimiento
 Cada momento puede entrar con `"transicion"`: `fundido` (por defecto), `barrido-izquierda`, `barrido-derecha`, `barrido-arriba`,
 `barrido-abajo` (empuja lo de antes hacia ese lado, como un paneo rápido), `zoom`, `desenfoque`, `destello` (pasa por blanco) o
-`circulo`. Dura `entra` segundos (0.45 por defecto con estas). En el editor son las transiciones de cada corte. Úsalas con medida:
-en los cambios de tema o de escena; lo demás, cortes y fundidos (el «whoosh» solo si el usuario quiere efectos).
+`circulo`. Dura `entra` segundos (0.45 por defecto con estas; `"entra": 0` es un corte seco). En el editor son las
+transiciones de cada corte. Úsalas con medida: en los cambios de tema o de escena; lo demás, cortes y fundidos (el «whoosh»
+solo si el usuario quiere efectos). El editor tiene más: `a-negro`, `gris`, `tapar-*`, `destapar-*`, `cortina-*`, `suave-*`
+(cada una con `-izquierda`, `-derecha`, `-arriba` o `-abajo`), `reloj`, `circulo-cierra`, `abrir-vertical`,
+`cerrar-vertical`, `abrir-horizontal`, `cerrar-horizontal`, `iris-negro`, `cuadro-negro`, `aplastar-vertical` y
+`aplastar-horizontal`.
+**Con un video de referencia, copia las suyas:** `kit.py analizar` reconoce cómo entra cada toma (`entra_con` en
+`analisis.json`, la columna «entra con» de `tomas.md` y «Las transiciones» de `ANALISIS.md`). Pon su `tipo` en
+`"transicion"` y su `dura` en `"entra"` del momento que empieza en ese corte; un «corte seco», `"entra": 0`. Quedan como
+transiciones del editor: el usuario las cambia o las quita con un clic. Si dice «dudosa» o «sin reconocer», mira ese
+corte en `vistazo.jpg` antes.
 Los títulos (`titulo`) también entran `"entrada": "palabras"`: palabra a palabra, como una pregunta que se va armando.
 
 ## Reglas
@@ -133,7 +142,11 @@ aparte, solo para comparar), y mide sus efectos: color, caja, contorno, sombra, 
 grosor. Devuelve `"textos"` listo para la receta (añádele `desde` y `hasta`), con la letra que gana ya en `fuentes/` y en
 «Mis letras» del usuario, más `confianza`, `otras` (las que siguen) y `parecido` (0 a 1, en color: con 0.8 o más va
 bien). Con `--entra 2.6` (el segundo en que empieza a aparecer) también dice la animación de entrada del editor que más
-se le parece. Si se equivoca de texto, pasa `--zona x0,y0,x1,y1` (fracciones, con margen). Mira la hoja que deja en
+se le parece; con `--sale 5.1` (el segundo en que empieza a irse), su salida (`salida`: fundido, encoger, agrandar o
+desenfoque, con `dur_salida`) y `hasta` (cuándo se fue del todo). En un video mira además si, ya entero, late, respira,
+se balancea o tiembla, y lo pone en `bucle` (con `--entra` y `--sale` mira todo el tramo entre las dos; si no, unos
+4 s alrededor de `--segundo`). Todo queda como opciones del texto en el editor, que el usuario cambia o quita con un
+clic: cópialas tal cual. Si se equivoca de texto, pasa `--zona x0,y0,x1,y1` (fracciones, con margen). Mira la hoja que deja en
 `revision/letra-de.jpg` (arriba la referencia, debajo la que gana y las dos siguientes) antes de usarla. Un degradado
 dentro de la letra no lo tiene el texto del editor: te avisa y te sugiere un gráfico editable para ese caso.
 

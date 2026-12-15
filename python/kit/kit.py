@@ -5951,12 +5951,13 @@ def letra(nombre=None, buscar=None, peso=None, cursiva=False):
     return {**r, 'uso': 'Pon "fuente" con esta ruta en el texto, el rótulo, los subtítulos o el gráfico. Ya quedó en «Mis letras».'}
 
 
-def letra_de(video, segundo, texto, zona=None, entra=None, sin_red=False, cuantas=30):
+def letra_de(video, segundo, texto, zona=None, entra=None, sale=None, sin_red=False, cuantas=30):
     """La letra y los efectos de un texto de la referencia, MEDIDOS: recorta el texto del cuadro, lo dibuja con cada letra
     candidata (kit/fuentes/, tu carpeta fuentes/ y, con Obsicut abierto, las más usadas de Google Fonts en el grosor
     medido) y mide el contorno, la sombra, el brillo, el degradado, el giro y el espaciado. Devuelve la entrada de
     "textos" lista para la receta (texto editable, con su letra en «Mis letras») y un «parecido» en color con la
-    referencia. Con --entra (el segundo en que empieza a aparecer) dice también cómo entra."""
+    referencia. Con --entra (el segundo en que empieza a aparecer) dice también cómo entra; con --sale (el segundo en
+    que empieza a irse), cómo se va. En un video mira además si, ya quieto, late, respira, se balancea o tiembla."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import reconocer as rc
     if not os.path.isfile(video):
@@ -6038,6 +6039,33 @@ def letra_de(video, segundo, texto, zona=None, entra=None, sin_red=False, cuanta
                 estilo['animacion'] = anim['animacion']
             estilo['desde'] = round(entra, 2)
             medido['entrada'] = anim
+    if video.lower().endswith(('.mp4', '.mov', '.webm', '.mkv', '.m4v')) and rc.cv2 is not None:
+        # Para la salida y el bucle, el recorte con más margen: un texto que crece o se gira sale de su caja.
+        x0, y0, x1, y1 = medido['recorte_px']
+        H, W = cuadro.shape[:2]
+        mx, my = int((x1 - x0) * 0.2), int((y1 - y0) * 0.4)
+        ancho = (max(0, x0 - mx), max(0, y0 - my), min(W, x1 + mx), min(H, y1 + my))
+        final = np.ascontiguousarray(cuadro[ancho[1]:ancho[3], ancho[0]:ancho[2]])
+        fondo = medido['separado']['fondo']
+        if sale is not None and sale > segundo:
+            frames = rc.cuadros(FFMPEG, video, sale, sale + 1.2, ancho, fps=30)
+            fuera = rc.como_sale(frames, final, fondo, 30, sale)
+            if fuera:
+                medido['salida'] = fuera
+                if fuera.get('salida'):
+                    estilo['salida'] = fuera['salida']
+                    estilo['dur_salida'] = fuera['dur_salida']
+                if fuera.get('hasta'):
+                    estilo['hasta'] = fuera['hasta']
+        # El bucle: el texto ya entero, entre que termina de entrar y empieza a irse (o unos 4 s alrededor de --segundo).
+        lo = max(0.0, entra + 0.8 if entra is not None and entra < segundo else segundo - 2.0)
+        hi = sale if sale is not None and sale > segundo else segundo + 2.0
+        if hi - lo >= 0.8:
+            late = rc.como_late(rc.cuadros(FFMPEG, video, lo, hi, ancho, fps=30), final, fondo, 30)
+            if late:
+                medido['bucle'] = late
+                if late.get('bucle'):
+                    estilo['bucle'] = late['bucle']
     def ficha(x):
         return {'familia': x.get('familia'), **({'peso': x['peso']} if x.get('peso') else {}), 'de': x.get('de'),
                 'puntos': x['puntos'], **({'parecido': x['parecido']} if x.get('parecido') is not None else {})}
@@ -6048,10 +6076,13 @@ def letra_de(video, segundo, texto, zona=None, entra=None, sin_red=False, cuanta
         'otras': [ficha(x) for x in medido['otras']],
         'medido_px': {k: v for k, v in medido['efectos_px'].items()},
         **({'entrada': medido['entrada']} if medido.get('entrada') else {}),
+        **({'salida': medido['salida']} if medido.get('salida') else {}),
+        **({'bucle': medido['bucle']} if medido.get('bucle') else {}),
         'zona': medido['zona'],
         **({'hoja': os.path.relpath(medido['hoja'], _trabajo()).replace(os.sep, '/')} if medido.get('hoja') else {}),
         **({'avisos': avisos} if avisos else {}),
         'uso': ('Pon "textos" en la receta (con "desde" y "hasta"): es texto editable, con su letra y sus efectos. '
+                'Su "animacion", "salida", "dur_salida" y "bucle" (si los trae) son opciones del texto en el editor: déjalos. '
                 '"parecido" (0 a 1) compara en color el texto pintado así con el de la referencia: con 0.8 o más va bien; '
                 'entre 0.5 y 0.8 la letra suele estar bien y algún efecto no del todo (un brillo, un degradado); con menos, '
                 'mira la hoja (arriba la referencia, debajo la que gana y las dos siguientes) y prueba con --zona más '
@@ -6263,6 +6294,7 @@ def main():
     ld.add_argument('--texto', required=True, help='lo que dice, tal cual se ve; renglones separados por " | "')
     ld.add_argument('--zona', help='x0,y0,x1,y1 en fracciones del cuadro, con margen; sin ella, la busca sola')
     ld.add_argument('--entra', type=float, help='el segundo en que empieza a aparecer: mide cómo entra')
+    ld.add_argument('--sale', type=float, help='el segundo en que empieza a irse: mide cómo se va (y cuándo termina)')
     ld.add_argument('--sin-red', action='store_true', help='solo las letras del kit y de fuentes/ (sin Google Fonts)')
     gr = sub.add_parser('grafico', help='un gráfico editable (tarjeta, rótulo con caja, botón) a PNG, dibujado por Recorte')
     gr.add_argument('diseno', help='un .json con el diseño (o el JSON mismo)')
@@ -6282,7 +6314,7 @@ def main():
     elif x.orden == 'letra':
         print(json.dumps(letra(x.nombre, x.buscar, x.peso, x.cursiva), ensure_ascii=False, indent=1))
     elif x.orden == 'letra-de':
-        print(json.dumps(letra_de(x.video, x.segundo, x.texto, x.zona, x.entra, x.sin_red), ensure_ascii=False, indent=1))
+        print(json.dumps(letra_de(x.video, x.segundo, x.texto, x.zona, entra=x.entra, sale=x.sale, sin_red=x.sin_red), ensure_ascii=False, indent=1))
     elif x.orden == 'grafico':
         print(json.dumps(grafico(x.diseno, x.salida, x.ancho_video), ensure_ascii=False))
     elif x.orden == 'voz':

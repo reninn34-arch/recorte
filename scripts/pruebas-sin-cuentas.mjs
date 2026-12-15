@@ -67,6 +67,7 @@ const PRUEBAS = [
   'manual',
   'letras-kit',
   'letra-de',
+  'transiciones-referencia',
   'textos-editables',
   'habilidades',
   'sonidos-ia',
