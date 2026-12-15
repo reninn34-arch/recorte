@@ -92,8 +92,17 @@ rótulos sueltos que el usuario mueve y cambia.
 ## Transiciones con movimiento
 Cada momento puede entrar con `"transicion"`: `fundido` (por defecto), `barrido-izquierda`, `barrido-derecha`, `barrido-arriba`,
 `barrido-abajo` (empuja lo de antes hacia ese lado, como un paneo rápido), `zoom`, `desenfoque`, `destello` (pasa por blanco) o
-`circulo`. Dura `entra` segundos (0.45 por defecto con estas). En el editor son las transiciones de cada corte. Úsalas con medida:
-en los cambios de tema o de escena; lo demás, cortes y fundidos (el «whoosh» solo si el usuario quiere efectos).
+`circulo`. Dura `entra` segundos (0.45 por defecto con estas; `"entra": 0` es un corte seco). En el editor son las
+transiciones de cada corte. Úsalas con medida: en los cambios de tema o de escena; lo demás, cortes y fundidos (el «whoosh»
+solo si el usuario quiere efectos). El editor tiene más: `a-negro`, `gris`, `tapar-*`, `destapar-*`, `cortina-*`, `suave-*`
+(cada una con `-izquierda`, `-derecha`, `-arriba` o `-abajo`), `reloj`, `circulo-cierra`, `abrir-vertical`,
+`cerrar-vertical`, `abrir-horizontal`, `cerrar-horizontal`, `iris-negro`, `cuadro-negro`, `aplastar-vertical` y
+`aplastar-horizontal`.
+**Con un video de referencia, copia las suyas:** `kit.py analizar` reconoce cómo entra cada toma (`entra_con` en
+`analisis.json`, la columna «entra con» de `tomas.md` y «Las transiciones» de `ANALISIS.md`). Pon su `tipo` en
+`"transicion"` y su `dura` en `"entra"` del momento que empieza en ese corte; un «corte seco», `"entra": 0`. Quedan como
+transiciones del editor: el usuario las cambia o las quita con un clic. Si dice «dudosa» o «sin reconocer», mira ese
+corte en `vistazo.jpg` antes.
 Los títulos (`titulo`) también entran `"entrada": "palabras"`: palabra a palabra, como una pregunta que se va armando.
 
 ## Reglas

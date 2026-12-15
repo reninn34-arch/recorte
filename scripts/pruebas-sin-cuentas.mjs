@@ -65,6 +65,7 @@ const PRUEBAS = [
   'editor-receta',
   'letras-kit',
   'letra-de',
+  'transiciones-referencia',
   'textos-editables',
   'habilidades',
   'sonidos-ia',
