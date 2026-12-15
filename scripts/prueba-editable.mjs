@@ -136,11 +136,14 @@ try {
   const info = spawnSync(process.env.RECORTE_FFPROBE ?? 'ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,pix_fmt,nb_frames', '-of', 'csv=p=0', mov], { encoding: 'utf8' }).stdout.trim()
   assert.ok(info.startsWith('prores,yuva444p'), `video de textos con alfa: ${info}`)
   assert.ok(info.endsWith(',120'), `dura 4 s: ${info}`)
+  // El canal alfa crudo, en 8 bits: el más opaco de sus puntos (0 = todo transparente). Se lee como gris para que
+  // FFmpeg no lo pase a YUV de rango limitado (desde FFmpeg 8, ahí el 0 se vuelve 16).
   const alfa = (seg) => {
-    const salida = spawnSync(ffmpeg, ['-hide_banner', '-ss', String(seg), '-i', mov, '-vf', 'alphaextract,signalstats,metadata=print:key=lavfi.signalstats.YMAX', '-frames:v', '1', '-f', 'null', '-'], { encoding: 'utf8' }).stderr
-    return Number(/YMAX=(\d+)/.exec(salida)?.[1] ?? NaN)
+    const r = spawnSync(ffmpeg, ['-v', 'error', '-ss', String(seg), '-i', mov, '-vf', 'alphaextract', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 64 * 1024 * 1024 })
+    assert.equal(r.status, 0, String(r.stderr))
+    return r.stdout.reduce((m, v) => Math.max(m, v), 0)
   }
-  assert.ok(alfa(1) > 0, 'con texto: el alfa no es cero')
+  assert.ok(alfa(1) > 200, 'con texto: el texto es opaco')
   assert.equal(alfa(3.5), 0, 'sin texto: todo transparente')
 } finally {
   rmSync(dir, { recursive: true, force: true })
