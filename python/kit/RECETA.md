@@ -142,7 +142,11 @@ aparte, solo para comparar), y mide sus efectos: color, caja, contorno, sombra, 
 grosor. Devuelve `"textos"` listo para la receta (añádele `desde` y `hasta`), con la letra que gana ya en `fuentes/` y en
 «Mis letras» del usuario, más `confianza`, `otras` (las que siguen) y `parecido` (0 a 1, en color: con 0.8 o más va
 bien). Con `--entra 2.6` (el segundo en que empieza a aparecer) también dice la animación de entrada del editor que más
-se le parece. Si se equivoca de texto, pasa `--zona x0,y0,x1,y1` (fracciones, con margen). Mira la hoja que deja en
+se le parece; con `--sale 5.1` (el segundo en que empieza a irse), su salida (`salida`: fundido, encoger, agrandar o
+desenfoque, con `dur_salida`) y `hasta` (cuándo se fue del todo). En un video mira además si, ya entero, late, respira,
+se balancea o tiembla, y lo pone en `bucle` (con `--entra` y `--sale` mira todo el tramo entre las dos; si no, unos
+4 s alrededor de `--segundo`). Todo queda como opciones del texto en el editor, que el usuario cambia o quita con un
+clic: cópialas tal cual. Si se equivoca de texto, pasa `--zona x0,y0,x1,y1` (fracciones, con margen). Mira la hoja que deja en
 `revision/letra-de.jpg` (arriba la referencia, debajo la que gana y las dos siguientes) antes de usarla. Un degradado
 dentro de la letra no lo tiene el texto del editor: te avisa y te sugiere un gráfico editable para ese caso.
 
