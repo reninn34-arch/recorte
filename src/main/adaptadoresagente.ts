@@ -27,6 +27,8 @@ export type EventoAgente =
   | { t: 'uso'; info: unknown }
   /** Los servidores MCP que el agente anunció al arrancar (Claude Code, también los de sus plugins). */
   | { t: 'mcp'; servidores: string[] }
+  /** La versión del agente que anunció al arrancar (Claude Code: de ella depende cómo cuenta el costo al retomar). */
+  | { t: 'version'; version: string }
 
 export interface Adaptador {
   /** Con sesión: si el turno puede retomar una conversación anterior. */
@@ -194,6 +196,9 @@ const CLAUDE: Adaptador = {
     if (!ev) return linea.trim() ? [{ t: 'linea', texto: corto(linea, 200) }] : []
     const fuera: EventoAgente[] = []
     if (typeof ev.session_id === 'string' && ev.session_id) fuera.push({ t: 'sesion', id: ev.session_id })
+    if (ev.type === 'system' && ev.subtype === 'init' && typeof ev.claude_code_version === 'string' && ev.claude_code_version) {
+      fuera.push({ t: 'version', version: ev.claude_code_version })
+    }
     if (ev.type === 'system' && ev.subtype === 'init' && Array.isArray(ev.mcp_servers)) {
       const servidores = (ev.mcp_servers as { name?: unknown }[]).map((m) => (typeof m?.name === 'string' ? m.name : '')).filter(Boolean)
       if (servidores.length) fuera.push({ t: 'mcp', servidores })

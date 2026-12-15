@@ -126,7 +126,122 @@ export interface RegistroTurno {
   ms: number
   costoUsd?: number
   contexto?: number
+  /** La conversación del agente: al retomarla, Claude Code informa el costo acumulado de toda la conversación. */
+  sesion?: string
+  /** Lo que la conversación ya llevaba gastado al retomarla (lo guarda la creación): base para un registro viejo sin `sesion`. */
+  costoAntes?: number
+  /** `costoUsd` es solo de este turno, no el acumulado de la conversación (Claude Code anterior a 2.1.277). */
+  soloTurno?: boolean
   ok: boolean
+}
+
+/**
+ * Si el costo que informa esta versión de Claude Code al retomar una conversación es solo el de esa llamada: antes de
+ * 2.1.277 empezaba de cero en cada `--resume`. Sin versión (otro agente, o no la dijo) se da por acumulado, como hoy.
+ */
+export function costoSoloDelTurno(version: string | undefined): boolean {
+  const m = /^(\d+)\.(\d+)\.(\d+)/.exec((version ?? '').trim())
+  if (!m) return false
+  const [a, b, c] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  return a < 2 || (a === 2 && (b < 1 || (b === 1 && c < 277)))
+}
+
+/**
+ * Lo que costó cada turno por sí solo. Al retomar una conversación, Claude Code informa el total
+ * acumulado de esa conversación: dentro de una misma `sesion` se cuenta solo lo que subió desde el
+ * turno anterior. Una conversación nueva (o un registro sin `sesion`) cuenta entero.
+ */
+export function costosDeTurnos(regs: RegistroTurno[]): number[] {
+  return repasar(regs).costos
+}
+
+/**
+ * Lo que lleva gastado cada conversación según el registro (también los intentos que fallaron): con un Claude Code
+ * viejo, que informa solo cada turno, es la base que hay que guardar con la sesión.
+ */
+/**
+ * Lo gastado en toda la conversación con un Claude Code que informa solo el turno. El registro tiene también los intentos
+ * que fallaron, pero no los turnos que no se pudieron apuntar: esos se llevan aparte, con la sesión (`sinRegistro`), y se
+ * suman al registro. Nunca baja de lo que ya guardaba la sesión más este turno. Con un Claude Code que informa el acumulado,
+ * ese manda. `medido` es false si este turno no se mide (entonces no se apunta y no cuenta como perdido).
+ */
+export function costoDeSesion(p: {
+  turno?: number
+  soloTurno?: boolean
+  antes?: number
+  delRegistro?: number
+  anotado: boolean
+  sinRegistro?: number
+  medido?: boolean
+}): { costo?: number; sinRegistro?: number } {
+  // Un turno sin coste informado no cambia lo que la sesión ya llevaba sin apuntar: se conserva para el siguiente.
+  if (p.turno === undefined) return { costo: undefined, ...(p.sinRegistro ? { sinRegistro: p.sinRegistro } : {}) }
+  if (!p.soloTurno) return { costo: p.turno }
+  const sinRegistro = (p.sinRegistro ?? 0) + (p.medido !== false && !p.anotado ? p.turno : 0)
+  const cuentas = [p.antes !== undefined ? p.antes + p.turno : undefined, p.delRegistro !== undefined ? p.delRegistro + sinRegistro : undefined].filter(
+    (v): v is number => v !== undefined
+  )
+  return { costo: cuentas.length ? Math.max(...cuentas) : p.turno + (p.sinRegistro ?? 0), ...(sinRegistro > 0 ? { sinRegistro } : {}) }
+}
+
+export function acumuladoPorSesion(regs: RegistroTurno[]): Map<string, number> {
+  return repasar(regs).ultimo
+}
+
+function repasar(regs: RegistroTurno[]): { costos: number[]; ultimo: Map<string, number> } {
+  const ultimo = new Map<string, number>()
+  const orden = regs.map((r, i) => i).sort((a, b) => regs[a].ts - regs[b].ts || a - b)
+  const costos = regs.map(() => 0)
+  for (const i of orden) {
+    const r = regs[i]
+    if (r.costoUsd === undefined) continue
+    const antes = r.sesion ? (ultimo.get(r.sesion) ?? r.costoAntes) : undefined
+    if (r.soloTurno) {
+      // Claude Code viejo: lo que informó ya es solo este turno. La conversación lleva lo de antes más esto.
+      costos[i] = r.costoUsd
+      if (r.sesion) ultimo.set(r.sesion, (antes ?? 0) + r.costoUsd)
+      continue
+    }
+    costos[i] = antes !== undefined && r.costoUsd >= antes ? r.costoUsd - antes : r.costoUsd
+    if (r.sesion) ultimo.set(r.sesion, r.costoUsd)
+  }
+  return { costos, ultimo }
+}
+
+/** Lo que gastó una entrega: sus turnos desde `desde` y, aparte, todo lo de la creación (desde la charla del plan). */
+export interface GastoEntrega {
+  /** Minutos de esta versión, de principio a fin (el agente, Obsicut armando y revisando). */
+  minutos: number
+  /** Turnos del agente en esta versión. */
+  turnos: number
+  /** Costo de esta versión que informa el agente, en dólares (solo si lo informa). */
+  usd?: number
+  /** Costo de todo lo de esta creación hasta ahora (plan, versiones anteriores y esta), si el agente lo informa. */
+  usdTotal?: number
+}
+
+/** El gasto de una entrega a partir del registro: solo cuenta en dólares lo que el agente informó. */
+export function gastoEntrega(regs: RegistroTurno[], desde: number, hasta: number): GastoEntrega {
+  const costos = costosDeTurnos(regs)
+  const ronda = regs.filter((r) => r.ts >= desde)
+  const usd = costos.reduce((s, x, i) => (regs[i].ts >= desde ? s + x : s), 0)
+  const usdTotal = costos.reduce((s, x) => s + x, 0)
+  const redondo = (x: number): number => Math.round(x * 100) / 100
+  return {
+    minutos: Math.max(0, Math.round(((hasta - desde) / 60_000) * 10) / 10),
+    turnos: ronda.length,
+    ...(usd > 0 ? { usd: redondo(usd) } : {}),
+    ...(usdTotal > 0 && usdTotal - usd > 0.005 ? { usdTotal: redondo(usdTotal) } : {})
+  }
+}
+
+/** «Esta versión: 6 min · US$1.20 · todo el video: US$1.85». Sin costo informado, solo el tiempo. */
+export function textoGasto(g: GastoEntrega): string {
+  const min = g.minutos < 1 ? 'menos de 1 min' : `${g.minutos.toLocaleString('es', { maximumFractionDigits: 1 })} min`
+  const usd = (x: number): string => `US$${x.toFixed(2)}`
+  return [`Esta versión: ${min}`, g.usd !== undefined ? usd(g.usd) : null, g.usdTotal !== undefined ? `todo el video: ${usd(g.usdTotal)}` : null]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** Suma de un registro: lo que costó y tardó el video entero. */
@@ -134,12 +249,13 @@ export function resumirMedicion(regs: RegistroTurno[]): { turnos: number; ms: nu
   const porPaso: Record<string, { ms: number; costoUsd: number }> = {}
   let ms = 0
   let costoUsd = 0
-  for (const r of regs) {
+  const costos = costosDeTurnos(regs)
+  regs.forEach((r, i) => {
     ms += r.ms
-    costoUsd += r.costoUsd ?? 0
+    costoUsd += costos[i]
     const p = (porPaso[r.paso] ??= { ms: 0, costoUsd: 0 })
     p.ms += r.ms
-    p.costoUsd += r.costoUsd ?? 0
-  }
+    p.costoUsd += costos[i]
+  })
   return { turnos: regs.length, ms, costoUsd: Math.round(costoUsd * 10000) / 10000, porPaso }
 }

@@ -60,6 +60,10 @@ const de = (evs, t) => evs.filter((e) => e.t === t)
   // Los de sus plugins se ven al arrancar: se apuntan y desde la vez siguiente también se permiten.
   const init = leer('claude', [JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1', mcp_servers: [{ name: 'plugin:marketing:canva', status: 'connected' }, { name: 'recorte', status: 'connected' }, { name: 'claude.ai Google Drive', status: 'needs-auth' }] })])
   const vistos = de(init, 'mcp')[0].servidores
+  // La versión de Claude Code, para saber cómo cuenta el costo al retomar.
+  const conVersion = leer('claude', [JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1', claude_code_version: '2.1.250' })])
+  assert.equal(de(conVersion, 'version')[0].version, '2.1.250')
+  assert.equal(de(init, 'version').length, 0, 'sin versión, nada')
   assert.deepEqual(vistos, ['plugin:marketing:canva', 'recorte', 'claude.ai Google Drive'])
   const dir2 = mkdtempSync(join(tmpdir(), 'recorte-mcp-'))
   try {

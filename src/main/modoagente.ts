@@ -6,6 +6,7 @@ import { COSTO_CLIP, MAX_CLIPS_VEO, VOCES_GEMINI, type Creacion } from '../share
 import { audiosSubidos, clasificarAudio, subtitulosQueFaltan } from './subtitulosreceta'
 import { MODELO_CHATGPT, modelosImagenActuales, modelosVideoVigentes } from '../shared/flow'
 import { estiloPorId, PREFIJO_CATALOGO } from '../shared/estilos'
+import { acumuladoPorSesion, costoDeSesion } from '../shared/equipo'
 import {
   MAX_REGISTRO,
   clipsDelPlan,
@@ -28,7 +29,7 @@ import { resolverBinario } from './binarios'
 import { ejecutar } from './crear'
 import { probeVideo } from './ffmpeg'
 import { extraerJson, falloDeAgente, Parado, rechazoPorPolitica } from './ia'
-import { agenteConHerramientas, SesionPerdida, turnoAgente } from './turnoagente'
+import { agenteConHerramientas, gastoDeError, SesionPerdida, turnoAgente } from './turnoagente'
 import { apuntarTurno } from './uso'
 import { mediosDisponibles } from './mediosagente'
 import { buscarPython, rutaScriptPython, transcribirArchivo } from './transcribir'
@@ -37,7 +38,7 @@ import { traerModelos } from './modelos3d'
 import { seccionDirector } from './directorestilo'
 import { seccionExplicativo } from './explicativo'
 import { seccionCine } from './cine'
-import { apartarSalidaDelEquipo, hacerConEquipo, registrarTurno } from './equipo'
+import { apartarSalidaDelEquipo, hacerConEquipo, leerMedicion, registrarTurno } from './equipo'
 import { guardarHabilidadNueva, guardarLecciones, prepararHabilidades } from './habilidades'
 
 /**
@@ -409,6 +410,8 @@ export function comandoAgentico(base: string): { orden: string; agente: string; 
 export interface TurnoModoAgente {
   respuesta: string
   sesion?: SesionAgente
+  /** El costo de la sesión vino de un Claude Code que no lo acumula al retomar (solo para medir; no se guarda). */
+  soloTurno?: boolean
 }
 
 /**
@@ -645,18 +648,25 @@ async function turnoConSesion(
     }
   } else {
     const retomar = cmd.conSesion && sesion?.agente === cmd.agente ? sesion.id : undefined
+    let anotado = false
     const lanzar = async (conSesion?: string) => {
       const t0 = Date.now()
+      // Lo que ya llevaba gastado la conversación que se retoma (para medir solo lo de este turno, aunque el registro sea viejo).
+      // Lo que el registro ya tiene: sin los turnos que no se pudieron apuntar (si no, se contarían dos veces).
+      const antes = conSesion && sesion?.id === conSesion && sesion.costoUsd !== undefined ? { costoAntes: Math.max(0, sesion.costoUsd - (sesion.sinRegistro ?? 0)) } : {}
       let r
       try {
         r = await turnoAgente({ base: cmd.orden, cwd, prompt: conSesion ? prompt : promptCompleto, sesion: conSesion, onLinea, senal, timeoutMs, entregaLista, ...(opciones.ordenFinal ? { ordenFinal: opciones.ordenFinal } : {}) })
       } catch (e) {
         // También se apuntan los intentos que fallan o se paran: cuestan tiempo y plan.
-        if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ok: false })
+        if (!opciones.sinMedir) {
+          const g = gastoDeError(e)
+          registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(g.costoUsd !== undefined ? { costoUsd: g.costoUsd } : {}), ...(g.soloTurno ? { soloTurno: true } : {}), ...((g.sesion ?? conSesion) ? { sesion: g.sesion ?? conSesion } : {}), ...antes, ok: false })
+        }
         throw e
       }
       // Para comparar el gasto de hoy con el del modo equipo (el equipo apunta los suyos).
-      if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ok: true })
+      anotado = !opciones.sinMedir && registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.soloTurno ? { soloTurno: true } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ...((r.sesion ?? conSesion) ? { sesion: r.sesion ?? conSesion } : {}), ...antes, ok: true })
       return r
     }
     let r
@@ -669,15 +679,31 @@ async function turnoConSesion(
       r = await lanzar(undefined)
     }
     const id = r.sesion ?? retomar
+    // Lo que guarda la sesión es lo acumulado de la conversación: con un Claude Code que informa solo este turno, se suma a
+    // lo que ya llevaba (si es la misma conversación) y se compara con el registro, que tiene también los intentos fallidos.
+    const delRegistro = r.costoUsd !== undefined && r.soloTurno && id && !opciones.sinMedir ? acumuladoPorSesion(leerMedicion(cwd)).get(id) : undefined
+    const misma = Boolean(retomar && id === retomar && sesion?.id === retomar)
+    const cuenta = costoDeSesion({
+      turno: r.costoUsd,
+      soloTurno: r.soloTurno,
+      antes: misma ? sesion?.costoUsd : undefined,
+      delRegistro,
+      anotado,
+      sinRegistro: misma ? sesion?.sinRegistro : undefined,
+      medido: !opciones.sinMedir
+    })
+    const costoSesion = cuenta.costo
     turno = {
       respuesta: r.respuesta,
+      ...(r.soloTurno ? { soloTurno: true } : {}),
       ...(id
         ? {
             sesion: {
               agente: cmd.agente,
               id,
               ...(r.contexto ? { contexto: r.contexto } : {}),
-              ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : sesion?.costoUsd !== undefined ? { costoUsd: sesion.costoUsd } : {})
+              ...(costoSesion !== undefined ? { costoUsd: costoSesion } : sesion?.costoUsd !== undefined ? { costoUsd: sesion.costoUsd } : {}),
+              ...(cuenta.sinRegistro !== undefined ? { sinRegistro: cuenta.sinRegistro } : {})
             }
           }
         : {})
@@ -1127,6 +1153,7 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
         pedido: `${contexto(c)}${previos}`,
         ...(plan ? { plan: { entendi: plan.entendi, pasos: plan.pasos } } : {}),
         ...(sesionPlan ? { sesionPlan } : {}),
+        ...(sesionPlan && c.agente?.sesion?.costoUsd !== undefined ? { costoPlan: c.agente.sesion.costoUsd } : {}),
         modeloFijo: config.equipo.modeloFijo,
         buscarReferencia: pideCopiarEdicion(c),
         reglas: (() => {
@@ -1140,7 +1167,7 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
         entregaLista,
         lanzar: async (p) => {
           const t = await trabajarAgente(p.base, trabajo, p.prompt, onLinea, senal, 40 * 60_000, [], entregaLista, p.sesion ? { agente: 'claude', id: p.sesion } : undefined, p.prompt, { ...(p.ordenFinal ? { ordenFinal: p.ordenFinal } : {}), sinMedir: true })
-          return { respuesta: t.respuesta, ...(t.sesion?.costoUsd !== undefined ? { costoUsd: t.sesion.costoUsd } : {}), ...(t.sesion?.contexto ? { contexto: t.sesion.contexto } : {}) }
+          return { respuesta: t.respuesta, ...(t.sesion?.id ? { sesion: t.sesion.id } : {}), ...(t.sesion?.costoUsd !== undefined ? { costoUsd: t.sesion.costoUsd } : {}), ...(t.soloTurno ? { soloTurno: true } : {}), ...(t.sesion?.contexto ? { contexto: t.sesion.contexto } : {}) }
         }
       })
       // La conversación del plan no sabe lo que hizo el equipo: el próximo cambio empieza otra con sus archivos.

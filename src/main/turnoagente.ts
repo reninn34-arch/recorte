@@ -9,6 +9,7 @@ import { pathAmpliado } from './binarios'
 import { trabajoDeFondo } from './procesos'
 import { entornoParaAgente, falloDeAgente, matarArbol, Parado } from './ia'
 import { apuntarClaude, apuntarTurno } from './uso'
+import { costoSoloDelTurno } from '../shared/equipo'
 
 /**
  * Un turno de un agente que trabaja con herramientas en una carpeta, con los mismos
@@ -94,6 +95,18 @@ export interface ResultadoTurno {
   sesion?: string
   costoUsd?: number
   contexto?: number
+  /** `costoUsd` es solo de este turno aunque retome una conversación (Claude Code anterior a 2.1.277 no lo acumula). */
+  soloTurno?: boolean
+}
+
+/** Lo que el agente informó antes de fallar (su costo y su conversación), pegado al error para medirlo igual. */
+export function gastoDeError(e: unknown): { costoUsd?: number; sesion?: string; soloTurno?: boolean } {
+  const g = (e && typeof e === 'object' ? e : {}) as { costoUsd?: unknown; sesion?: unknown; soloTurno?: unknown }
+  return {
+    ...(typeof g.costoUsd === 'number' ? { costoUsd: g.costoUsd } : {}),
+    ...(g.soloTurno === true ? { soloTurno: true } : {}),
+    ...(typeof g.sesion === 'string' && g.sesion ? { sesion: g.sesion } : {})
+  }
 }
 
 /** Un fallo al retomar: la sesión ya no existe (se borró, otra carpeta, otra cuenta). */
@@ -138,6 +151,8 @@ export async function turnoAgente(p: PeticionTurno): Promise<ResultadoTurno> {
     let respuesta = ''
     let final: Extract<EventoAgente, { t: 'fin' }> | null = null
     let idSesion: string | undefined
+    /** La versión que anunció el agente: con Claude Code viejo, el costo de un turno retomado no es acumulado. */
+    let version = ''
     let error = ''
     // Todo lo que imprimió (lo último), para el registro del turno en su carpeta si algo falla.
     let salidaTodo = ''
@@ -172,10 +187,14 @@ export async function turnoAgente(p: PeticionTurno): Promise<ResultadoTurno> {
       if (graciaFinal) clearTimeout(graciaFinal)
       p.senal?.removeEventListener('abort', alParar)
       limpiar()
-      if (e) rechazar(e)
-      else {
+      if (e) {
+        // El costo informado se mide aunque el turno falle (puede haber dejado su entrega).
+        if (final?.costoUsd !== undefined) Object.assign(e, { costoUsd: final.costoUsd, ...(costoSoloDelTurno(version) ? { soloTurno: true } : {}) })
+        if (idSesion) Object.assign(e, { sesion: idSesion })
+        rechazar(e)
+      } else {
         apuntarTurno(agente, Date.now(), inicioTurno)
-        resolver({ respuesta: (final?.respuesta || respuesta).trim(), ...(idSesion ? { sesion: idSesion } : {}), ...(final?.costoUsd !== undefined ? { costoUsd: final.costoUsd } : {}), ...(final?.contexto ? { contexto: final.contexto } : {}) })
+        resolver({ respuesta: (final?.respuesta || respuesta).trim(), ...(idSesion ? { sesion: idSesion } : {}), ...(final?.costoUsd !== undefined ? { costoUsd: final.costoUsd, ...(costoSoloDelTurno(version) ? { soloTurno: true } : {}) } : {}), ...(final?.contexto ? { contexto: final.contexto } : {}) })
       }
     }
     const terminar = (codigo: number | null) => {
@@ -211,6 +230,7 @@ export async function turnoAgente(p: PeticionTurno): Promise<ResultadoTurno> {
         else if (ev.t === 'sesion') idSesion = ev.id
         else if (ev.t === 'uso') apuntarClaude(ev.info)
         else if (ev.t === 'mcp') recordarMcpClaude(ev.servidores)
+        else if (ev.t === 'version') version = ev.version
         else if (ev.t === 'respuesta') respuesta = ad.conSesion ? ev.texto : respuesta + ev.texto
         else if (ev.t === 'fin') {
           final = ev
