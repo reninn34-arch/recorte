@@ -142,7 +142,7 @@ import {
   CANALES_CURVA,
   type LutClip
 } from '../../../shared/timeline'
-import type { OpcionesExport } from '../../../shared/api'
+import type { OpcionesEditable, OpcionesExport } from '../../../shared/api'
 import type { TranscriptSegment } from '../../../shared/types'
 import type { Historial } from '../hooks/timeline'
 import { Icon, type IconName } from '../Icons'
@@ -190,6 +190,10 @@ export interface ControlExportar {
   /** Ir dejando hecha la exportación (null: parar). */
   onPreparar?: (timeline: Timeline | null, opciones: OpcionesExport | null) => void
   onAbrir: () => void
+  /** El proyecto editable para Premiere y DaVinci Resolve (sin él, no se ofrece). */
+  onExportarEditable?: (timeline: Timeline, opciones: OpcionesEditable) => void
+  /** Se está armando el proyecto editable. */
+  editableActivo?: boolean
   /** Dónde va a quedar el MP4. */
   destino?: string
 }
@@ -3625,6 +3629,23 @@ export function TimelineEditor({
                     <option value="mp3">MP3 (liviano)</option>
                   </select>
                 </label>
+                {exportar.onExportarEditable && (
+                  <button
+                    className="btn small"
+                    disabled={exportar.activo || exportar.editableActivo || total <= 0}
+                    title="Una carpeta con toda la timeline (XML), los textos con transparencia y un .srt, para seguir editando en Premiere Pro o DaVinci Resolve. Va la timeline entera, sin mirar la entrada y la salida."
+                    onClick={() =>
+                      exportar.onExportarEditable?.(timeline, {
+                        formato: exportar.vertical ? 'original' : formato,
+                        subtitulos: subtitulos && exportar.hayTranscripcion,
+                        ...(carpetaSalida ? { carpeta: carpetaSalida } : {}),
+                        ...(nombreSalida.trim() ? { nombre: nombreSalida.trim() } : {})
+                      })
+                    }
+                  >
+                    <Icon name="folder" size={14} /> {exportar.editableActivo ? 'Armando el editable…' : hayRango && soloEntradaSalida ? 'Editable (toda la timeline)' : 'Editable para Premiere y DaVinci'}
+                  </button>
+                )}
               </div>
               </div>
                   </div>

@@ -37,6 +37,7 @@ const PRUEBAS = [
   'motor3d-editor',
   // Exportar (FFmpeg 7).
   'exportar',
+  'editable',
   'capas-textos',
   'orden-larga',
   'zona',

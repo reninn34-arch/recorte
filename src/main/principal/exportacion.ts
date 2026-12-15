@@ -7,7 +7,8 @@ import { duracionesDeMedios, duracionTimeline, FUENTE_PRINCIPAL, normalizarTimel
 import { resolverBinario } from '../binarios'
 import { carpetaDelProyecto, nombreArchivo, rutaLibre } from '../carpetas'
 import { ejecutar } from '../crear'
-import { dejarDePreparar, exportarTimeline, prepararTimeline } from '../exportar'
+import { dejarDePreparar, enColaDeRender, exportarTimeline, prepararTimeline } from '../exportar'
+import { exportarEditable } from '../exportarEditable'
 import { carpetaVideos } from './ajustesapp'
 import { enviarProgreso, proyectos } from './estado'
 import { subtitulosListos } from './piezasgraficos'
@@ -25,6 +26,8 @@ export function nombreDeArchivo(texto: string): string {
     .slice(0, 120)
 }
 
+/** La última carpeta editable (Premiere y DaVinci) que se exportó de cada proyecto, para abrirla. */
+const ultimaEditable = new Map<string, string>()
 /** Los proyectos que están exportando ahora: uno a la vez por proyecto. */
 export const enRender = new Set<string>()
 export async function exportarProyecto(id: unknown, timeline: unknown, opciones: unknown): Promise<RenderResultado> {
@@ -123,6 +126,46 @@ export function registrarExportacion(): void {
     return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
   })
   ipcMain.handle('proyecto:exportar-timeline', (_evento, id: unknown, timeline: unknown, opciones: unknown) => exportarProyecto(id, timeline, opciones))
+  // El proyecto editable para Premiere y DaVinci: el XML de la timeline, los textos con transparencia y un .srt.
+  ipcMain.handle('proyecto:exportar-editable', async (_evento, id: unknown, timeline: unknown, opciones: unknown) => {
+    if (typeof id !== 'string') return { ok: false, error: 'Proyecto inválido.' }
+    if (enRender.has(id)) return { ok: false, error: 'Ya hay un render en marcha en este proyecto.' }
+    const proyecto = proyectos.abrir(id)
+    if (!proyecto) return { ok: false, error: 'El proyecto ya no existe.' }
+    if (!existsSync(proyecto.source.path)) return { ok: false, error: 'El video original ya no está en esa ruta.' }
+    const o = (opciones ?? {}) as { formato?: unknown; subtitulos?: unknown; carpeta?: unknown; nombre?: unknown }
+    const valida = normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios))
+    enRender.add(id)
+    try {
+      const destino =
+        typeof o.carpeta === 'string' && isAbsolute(o.carpeta) ? o.carpeta : carpetaDelProyecto(await carpetaVideos(), proyecto.name)
+      // En la fila de los renders: escribe los mismos .ass que una exportación o la preparación de fondo.
+      const r = await enColaDeRender(() => exportarEditable(
+        proyecto,
+        valida,
+        proyectos.carpeta(id),
+        {
+          formato: o.formato === 'vertical' ? 'vertical' : 'original',
+          subtitulos: o.subtitulos === true,
+          destino,
+          ...(typeof o.nombre === 'string' && nombreDeArchivo(o.nombre) ? { nombre: `${nombreDeArchivo(o.nombre)} editable` } : {})
+        },
+        (pct, texto) => enviarProgreso({ id, fase: 'exportar', pct, texto })
+      ))
+      if (r.ok && r.carpeta) ultimaEditable.set(id, r.carpeta)
+      return r
+    } catch (error) {
+      return { ok: false, error: `No pude exportar el proyecto editable: ${error instanceof Error ? error.message : String(error)}` }
+    } finally {
+      enRender.delete(id)
+    }
+  })
+  // Abre la última carpeta editable de ese proyecto (la que se acaba de hacer aquí, no una ruta cualquiera).
+  ipcMain.handle('proyecto:abrir-carpeta-editable', async (_evento, id: unknown) => {
+    const ruta = typeof id === 'string' ? ultimaEditable.get(id) : undefined
+    if (!ruta || !existsSync(ruta)) return false
+    return (await shell.openPath(ruta)) === ''
+  })
   // Exportar el cuadro del cabezal como imagen (la cámara de Premiere): con todo lo de encima, a la medida del video.
   ipcMain.handle('proyecto:exportar-cuadro', async (_evento, id: unknown, timeline: unknown, segundo: unknown) => {
     if (typeof id !== 'string' || typeof segundo !== 'number' || !Number.isFinite(segundo)) return { ok: false, error: 'Datos inválidos.' }
