@@ -2941,6 +2941,7 @@ button { cursor: pointer; }
 .chat-comprobado ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
 .chat-comprobado li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: #dcdde2; line-height: 1.45; }
 .chat-comprobado li svg { color: var(--accent); flex-shrink: 0; margin-top: 3px; }
+.chat-gasto { margin: 8px 0 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* La tarjeta del video: el reproductor reserva su alto desde el principio (9:16 o 16:9), así el chat baja hasta el
    final de verdad y la tarjeta no queda cortada cuando el video termina de cargar. */
 .conv-entrega-video { aspect-ratio: 9 / 16; height: auto; object-fit: contain; }

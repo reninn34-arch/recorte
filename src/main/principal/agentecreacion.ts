@@ -6,6 +6,8 @@ import { type Creacion, MAX_CLIPS_VEO, type MensajeCreacion } from '../../shared
 import { estiloPorId } from '../../shared/estilos'
 import { clipsDelPlan, duracionConPlan, esAprobacion, capitulosDe, esLargo, esPedidoVago, MAX_CLIPS_GUION, maxClipsDe, OPCIONES_QUE_CAMBIAR, pasoAnunciado, PASOS_CAMBIO, pasosAnunciados, PREGUNTA_QUE_CAMBIAR, ultimoPedidoDelUsuario } from '../../shared/modoagente'
 import { bloqueRetoques } from '../../shared/retoques'
+import { gastoEntrega } from '../../shared/equipo'
+import { leerMedicion } from '../equipo'
 import { estadoFlow, pedirFlow } from '../flow'
 import { empezarTrabajo, esParado, pararTrabajo, terminarTrabajo } from '../ia'
 import { estadoChatGPT, generarImagenChatGPT } from '../imagenchatgpt'
@@ -369,9 +371,12 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
       const copia = revisado.resultado.tipo === 'video' ? await copiarCreacion(c) : null
       // Lo comprobado va como lista aparte (no pegado al resumen con «;»); la carpeta, en el botón de la tarjeta.
       const comprobado = revisado.resultado.comprobaciones.map((x) => x.trim().replace(/[\s;.]+$/, '')).filter(Boolean)
+      // Lo que tardó y costó esta versión (y todo el video), para saber cuánto gasta cada creación.
+      const gasto = gastoEntrega(leerMedicion(join(carpeta, 'trabajo')), desdeHacer, Date.now())
       c.mensajes.push({
         ...mensaje('agente', revisado.resultado.resumen || (copia ? 'Listo: tu video está en tu carpeta de videos.' : 'Listo.')),
         ...(comprobado.length ? { comprobado } : {}),
+        gasto,
         // Los pasos quedan marcados en la entrega.
         ...(c.agente.pasos?.length ? { pasos: [...c.agente.pasos] } : {}),
         propuestas: []

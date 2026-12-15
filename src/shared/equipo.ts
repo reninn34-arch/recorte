@@ -129,6 +129,41 @@ export interface RegistroTurno {
   ok: boolean
 }
 
+/** Lo que gastó una entrega: sus turnos desde `desde` y, aparte, todo lo de la creación (desde la charla del plan). */
+export interface GastoEntrega {
+  /** Minutos de esta versión, de principio a fin (el agente, Obsicut armando y revisando). */
+  minutos: number
+  /** Turnos del agente en esta versión. */
+  turnos: number
+  /** Costo de esta versión que informa el agente, en dólares (solo si lo informa). */
+  usd?: number
+  /** Costo de todo lo de esta creación hasta ahora (plan, versiones anteriores y esta), si el agente lo informa. */
+  usdTotal?: number
+}
+
+/** El gasto de una entrega a partir del registro: solo cuenta en dólares lo que el agente informó. */
+export function gastoEntrega(regs: RegistroTurno[], desde: number, hasta: number): GastoEntrega {
+  const ronda = regs.filter((r) => r.ts >= desde)
+  const usd = ronda.reduce((s, r) => s + (r.costoUsd ?? 0), 0)
+  const usdTotal = regs.reduce((s, r) => s + (r.costoUsd ?? 0), 0)
+  const redondo = (x: number): number => Math.round(x * 100) / 100
+  return {
+    minutos: Math.max(0, Math.round(((hasta - desde) / 60_000) * 10) / 10),
+    turnos: ronda.length,
+    ...(usd > 0 ? { usd: redondo(usd) } : {}),
+    ...(usdTotal > 0 && usdTotal - usd > 0.005 ? { usdTotal: redondo(usdTotal) } : {})
+  }
+}
+
+/** «Esta versión: 6 min · US$1.20 · todo el video: US$1.85». Sin costo informado, solo el tiempo. */
+export function textoGasto(g: GastoEntrega): string {
+  const min = g.minutos < 1 ? 'menos de 1 min' : `${g.minutos.toLocaleString('es', { maximumFractionDigits: 1 })} min`
+  const usd = (x: number): string => `US$${x.toFixed(2)}`
+  return [`Esta versión: ${min}`, g.usd !== undefined ? usd(g.usd) : null, g.usdTotal !== undefined ? `todo el video: ${usd(g.usdTotal)}` : null]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 /** Suma de un registro: lo que costó y tardó el video entero. */
 export function resumirMedicion(regs: RegistroTurno[]): { turnos: number; ms: number; costoUsd: number; porPaso: Record<string, { ms: number; costoUsd: number }> } {
   const porPaso: Record<string, { ms: number; costoUsd: number }> = {}

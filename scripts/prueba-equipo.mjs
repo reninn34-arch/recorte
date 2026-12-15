@@ -131,3 +131,22 @@ console.log('sin entrega: falla para volver al agente único ✓')
   assert.match(actual, /"desenfoque"/)
   console.log('manual del editor (EDITOR.md) al día ✓')
 }
+
+// Lo que tardó y costó una entrega: solo la ronda cuenta en «esta versión»; el total, si hubo turnos antes.
+{
+  const { gastoEntrega, textoGasto } = await import('../src/shared/equipo.ts')
+  const regs = [
+    { ts: 1000, paso: 'agente-unico', agente: 'claude', ms: 60_000, costoUsd: 0.4, ok: true },
+    { ts: 200_000, paso: 'agente-unico', agente: 'claude', ms: 120_000, costoUsd: 0.75, ok: true },
+    { ts: 400_000, paso: 'agente-unico', agente: 'claude', ms: 30_000, costoUsd: 0.1, ok: true }
+  ]
+  const g = gastoEntrega(regs, 150_000, 150_000 + 6 * 60_000)
+  assert.deepEqual(g, { minutos: 6, turnos: 2, usd: 0.85, usdTotal: 1.25 })
+  assert.equal(textoGasto(g), 'Esta versión: 6 min · US$0.85 · todo el video: US$1.25')
+  // Sin costo informado (otros agentes), solo el tiempo; sin turnos anteriores, sin total.
+  const sinCosto = gastoEntrega([{ ts: 5, paso: 'agente-unico', agente: 'codex', ms: 1, ok: true }], 0, 30_000)
+  assert.deepEqual(sinCosto, { minutos: 0.5, turnos: 1 })
+  assert.equal(textoGasto(sinCosto), 'Esta versión: menos de 1 min')
+  assert.equal(textoGasto(gastoEntrega(regs.slice(1), 150_000, 150_000 + 90_000)), 'Esta versión: 1,5 min · US$0.85')
+  console.log('gasto de cada entrega ✓')
+}
