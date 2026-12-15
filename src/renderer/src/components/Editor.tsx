@@ -925,6 +925,7 @@ export function Editor({
         onPantallaCompleta={alternarPantalla}
         pantallaCompleta={pantallaCompleta}
         seguirZona={(fuente, pedido) => window.recorte.seguirZona(proyecto.id, fuente, pedido)}
+        buscarCaras={(tl, desde, hasta) => window.recorte.carasEnTramo(proyecto.id, tl, desde, hasta)}
         sacandoCuadro={sacandoCuadro}
         onEstabilizar={(clipId) => void estabilizar(clipId)}
         onEfectos={(clipId) => {

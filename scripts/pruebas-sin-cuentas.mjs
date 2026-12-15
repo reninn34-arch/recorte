@@ -44,6 +44,7 @@ const PRUEBAS = [
   'sonido',
   'ancla',
   'estabilizar',
+  'caras',
   'proxys',
   'medios',
   'archivos',

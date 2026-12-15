@@ -32,6 +32,7 @@ import type { AjustesCreacion, Creacion, EstiloPropio, MensajeCreacion, ModeloAg
 import type { EstadoFlow, PedidoFlow, ResultadoFlow } from './flow'
 import type { Efecto, EfectoPropio } from './efectos'
 import type { AjustesIA, Project, TranscriptSegment } from './types'
+import type { CajaEspacio } from './espacio'
 
 export interface OpcionesExport {
   formato: 'original' | 'vertical'
@@ -364,6 +365,8 @@ export interface RecorteApi {
   /** Guarda el cuadro del cabezal (con todo lo de encima) como PNG en la carpeta de videos del proyecto. */
   exportarCuadro: (id: string, timeline: unknown, segundo: number) => Promise<{ ok: boolean; archivo?: string; error?: string }>
   /** Sigue una zona de un video desde el segundo `en` (su centro en cada momento, en fracciones del cuadro). */
+  /** Dónde están las caras entre `desde` y `hasta` (segundos de la timeline), en fracciones del cuadro. */
+  carasEnTramo: (id: string, timeline: Timeline, desde: number, hasta: number) => Promise<{ caras: CajaEspacio[]; muestras: number }>
   seguirZona: (
     id: string,
     fuente: string,

@@ -13,6 +13,7 @@ import { desfasePorSonido } from '../multicam'
 import { picosDeArchivo } from '../onda'
 import { borrarObjetoDeClip, cambiarCieloDeClip, recortarObjetoDeClip, recortarPersonaDeClip, type ZonaObjeto } from '../persona'
 import { buscarPython, rutaScriptPython } from '../transcribir'
+import { carasEnTimeline } from '../caras'
 import { agregarRutas } from './bibliotecaproyecto'
 import { enviarProgreso, proyectos } from './estado'
 
@@ -247,6 +248,15 @@ export function registrarHerramientasClip(): void {
     const nums = [q.desde, q.hasta, q.en, q.x, q.y, q.ancho, q.alto]
     if (typeof id !== 'string' || typeof fuente !== 'string' || !nums.every((v) => typeof v === 'number' && Number.isFinite(v))) throw new Error('Datos inválidos.')
     return seguirZona(id, fuente, q as PedidoSeguir)
+  })
+  // Dónde están las caras en un tramo de la timeline (para que un texto o una capa no las tape), con OpenCV.
+  ipcMain.handle('proyecto:caras-en-tramo', async (_evento, id: unknown, timeline: unknown, desde: unknown, hasta: unknown) => {
+    if (typeof id !== 'string' || typeof desde !== 'number' || typeof hasta !== 'number' || !Number.isFinite(desde) || !Number.isFinite(hasta) || !(hasta > desde))
+      throw new Error('Datos inválidos.')
+    const p = proyectos.abrir(id)
+    if (!p) throw new Error('El proyecto ya no existe.')
+    const valida = normalizarTimeline(timeline, p.source.duration, duracionesDeMedios(p.medios))
+    return carasEnTimeline(p, valida, proyectos.carpeta(id), Math.max(0, desde), hasta)
   })
   // Anidar: los clips elegidos se renderizan en un solo video (con su color, sus efectos y su sonido) que entra a la
   // biblioteca; el editor pone ese clip en su lugar y guarda los de dentro para desanidar.

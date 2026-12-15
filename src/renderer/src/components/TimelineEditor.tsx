@@ -153,6 +153,8 @@ import { useMenuContextual, type OpcionMenu } from './MenuContextual'
 import { InspectorVoz, type GenerarVoz, type GrabarVoz } from './InspectorVoz'
 import { EstiloTexto, RomboTexto } from './EstiloTexto'
 import { alinearPiezas, cajaDePieza, moverPiezas, type Alineacion, type Pieza } from '../grupo'
+import { SinTaparCara } from './SinTaparCara'
+import type { CajaEspacio } from '../../../shared/espacio'
 import type { Caja } from '../guias'
 import { traducirTecla } from '../../../shared/atajos'
 import { duplicarCapa, duplicarTexto, estiloDeCapa, estiloDeTexto, ordenarCapa, pegarEstiloCapa, pegarEstiloTexto, type EstiloCapa, type TextoTL } from '../../../shared/timeline'
@@ -320,6 +322,7 @@ export function TimelineEditor({
   onPalabrasDeVoces,
   separando,
   seguirZona,
+  buscarCaras,
   fps = 30,
   vistaPrevia,
   portadaDe
@@ -329,6 +332,8 @@ export function TimelineEditor({
   /** La vista previa renderizada: se marca en la regla qué tramos pesados ya están listos. */
   vistaPrevia?: VistaPrevia | null
   /** Sigue una zona tapada por el video (una cara que se mueve). */
+  /** Dónde están las caras en un tramo de la timeline (en fracciones del cuadro), para no taparlas. */
+  buscarCaras?: (timeline: Timeline, desde: number, hasta: number) => Promise<{ caras: CajaEspacio[]; muestras: number }>
   seguirZona?: (
     fuente: string,
     pedido: { desde: number; hasta: number; en: number; x: number; y: number; ancho: number; alto: number }
@@ -4890,6 +4895,15 @@ export function TimelineEditor({
                 if (caja) historial.aplicar(moverPiezas(timeline, alinearPiezas([{ pieza: { tipo: 'capa', id: capaElegida.id }, caja }], como), tiempo, medidas))
               }}
             />
+            {buscarCaras && (
+              <SinTaparCara
+                pieza={{ tipo: 'capa', id: capaElegida.id }}
+                desde={capaElegida.inicio}
+                hasta={capaElegida.inicio + capaElegida.duracion}
+                buscar={(d, h) => buscarCaras(timeline, d, h)}
+                onMover={(dx, dy) => historial.aplicar(moverPiezas(timeline, [{ tipo: 'capa', id: capaElegida.id, dx, dy }], tiempo, medidas))}
+              />
+            )}
             <PanelOrden
               tipo="capa"
               x={capaElegida}
@@ -5383,6 +5397,15 @@ export function TimelineEditor({
                 if (caja) historial.aplicar(moverPiezas(timeline, alinearPiezas([{ pieza: { tipo: 'texto', id: textoElegido.id }, caja }], como), tiempo, medidas))
               }}
             />
+            {buscarCaras && (
+              <SinTaparCara
+                pieza={{ tipo: 'texto', id: textoElegido.id }}
+                desde={textoElegido.inicio}
+                hasta={textoElegido.inicio + textoElegido.duracion}
+                buscar={(d, h) => buscarCaras(timeline, d, h)}
+                onMover={(dx, dy) => historial.aplicar(moverPiezas(timeline, [{ tipo: 'texto', id: textoElegido.id, dx, dy }], tiempo, medidas))}
+              />
+            )}
             <PanelOrden
               tipo="texto"
               x={textoElegido}
