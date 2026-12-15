@@ -188,6 +188,25 @@ console.log('reparto: director → especialistas → revisor → un solo especia
     regs2.push({ ts: 1, paso: 'agente-unico', agente: 'claude', ms: 1, costoUsd: 0.2, soloTurno: true, sesion: 'q', costoAntes: yaApuntado(ses), ok: true })
     c = costoDeSesion({ turno: 0.2, soloTurno: true, antes: ses.costoUsd, delRegistro: acumuladoPorSesion(regs2).get('q'), anotado: true, sinRegistro: ses.sinRegistro })
     assert.equal(r2(c.costo), 0.7)
+    // Un turno sin coste informado en medio no hace olvidar lo que no se pudo apuntar.
+    {
+      const regs3 = []
+      const apuntar3 = (ts, costoUsd, costoAntes, ok) => regs3.push({ ts, paso: 'agente-unico', agente: 'claude', ms: 1, ...(costoUsd !== undefined ? { costoUsd } : {}), soloTurno: true, sesion: 'r', ...(costoAntes !== undefined ? { costoAntes } : {}), ok })
+      apuntar3(1, 0.4, undefined, true)
+      let s3 = { costoUsd: 0.4 }
+      let c3 = costoDeSesion({ turno: 0.5, soloTurno: true, antes: s3.costoUsd, delRegistro: acumuladoPorSesion(regs3).get('r'), anotado: false, sinRegistro: s3.sinRegistro })
+      s3 = { costoUsd: c3.costo, sinRegistro: c3.sinRegistro }
+      // Turno correcto sin coste: la sesión guarda lo que llevaba (como hace modoagente) y conserva lo no apuntado.
+      apuntar3(2, undefined, yaApuntado(s3), true)
+      c3 = costoDeSesion({ turno: undefined, soloTurno: true, antes: s3.costoUsd, anotado: true, sinRegistro: s3.sinRegistro })
+      assert.equal(c3.costo, undefined)
+      assert.equal(r2(c3.sinRegistro), 0.5)
+      s3 = { costoUsd: c3.costo ?? s3.costoUsd, sinRegistro: c3.sinRegistro }
+      apuntar3(3, 0.3, yaApuntado(s3), false)
+      apuntar3(4, 0.2, yaApuntado(s3), true)
+      c3 = costoDeSesion({ turno: 0.2, soloTurno: true, antes: s3.costoUsd, delRegistro: acumuladoPorSesion(regs3).get('r'), anotado: true, sinRegistro: s3.sinRegistro })
+      assert.equal(r2(c3.costo), 1.4)
+    }
     // Sin medir, no se apunta y no cuenta como perdido.
     assert.equal(costoDeSesion({ turno: 0.2, soloTurno: true, antes: 1, anotado: false, medido: false }).sinRegistro, undefined)
   }

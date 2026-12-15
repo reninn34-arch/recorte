@@ -174,7 +174,9 @@ export function costoDeSesion(p: {
   sinRegistro?: number
   medido?: boolean
 }): { costo?: number; sinRegistro?: number } {
-  if (p.turno === undefined || !p.soloTurno) return { costo: p.turno }
+  // Un turno sin coste informado no cambia lo que la sesión ya llevaba sin apuntar: se conserva para el siguiente.
+  if (p.turno === undefined) return { costo: undefined, ...(p.sinRegistro ? { sinRegistro: p.sinRegistro } : {}) }
+  if (!p.soloTurno) return { costo: p.turno }
   const sinRegistro = (p.sinRegistro ?? 0) + (p.medido !== false && !p.anotado ? p.turno : 0)
   const cuentas = [p.antes !== undefined ? p.antes + p.turno : undefined, p.delRegistro !== undefined ? p.delRegistro + sinRegistro : undefined].filter(
     (v): v is number => v !== undefined
