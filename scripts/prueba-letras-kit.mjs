@@ -3,7 +3,7 @@
 // npm run prueba:letras-kit
 import assert from 'node:assert/strict'
 import { execFile, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -94,8 +94,14 @@ try {
   assert.match(j.fuente, /^fuentes\/.+\.ttf$/)
   const todas = JSON.parse((await kit()).stdout)
   assert.ok(todas.en_kit.includes('BebasNeue') && todas.mis_letras.length === 2, 'la lista trae las del kit y «Mis letras»')
-  const fuera = await fetch(datos.url, { method: 'POST', headers: { authorization: `Bearer ${datos.token}` }, body: JSON.stringify({ base: tmpdir() }) })
+  const fuera = await fetch(datos.url, { method: 'POST', headers: { authorization: `Bearer ${datosServidorLetra(tmpdir()).token}` }, body: JSON.stringify({ base: tmpdir() }) })
   assert.equal(fuera.status, 400, 'no copia fuera de las creaciones')
+  // Sin contraseña no se sabe si una carpeta existe: la respuesta es la misma.
+  const sondeo = await fetch(datos.url, { method: 'POST', headers: { authorization: `Bearer ${datos.token}` }, body: JSON.stringify({ base: tmpdir() }) })
+  assert.equal(sondeo.status, 401, 'con otra contraseña, 401 aunque la carpeta esté fuera')
+  // Sin una contraseña con forma de las nuestras, ni se lee el cuerpo (aunque sea enorme).
+  const grande = await fetch(datos.url, { method: 'POST', headers: { authorization: 'Bearer x' }, body: 'x'.repeat(200_000) })
+  assert.equal(grande.status, 401)
   const sinClave = await fetch(datos.url, { method: 'POST', body: JSON.stringify({ base: trabajo }) })
   assert.equal(sinClave.status, 401)
   // La contraseña de esta creación no sirve para escribir letras en otra.
@@ -106,6 +112,12 @@ try {
   assert.ok(!existsSync(join(ajena, 'fuentes')), 'nada se copió en la otra creación')
   const suya = await fetch(datos.url, { method: 'POST', headers: { authorization: `Bearer ${datosServidorLetra(ajena).token}` }, body: JSON.stringify({ base: ajena, familia: 'Pacifico' }) })
   assert.equal(suya.status, 200, 'con la suya, sí')
+  // Si la carpeta autorizada ya no es la misma (la cambiaron por otra mientras bajaba la letra), no escribe en ella.
+  const c5 = join(raiz, 'c5', 'trabajo')
+  mkdirSync(c5, { recursive: true })
+  const otraCarpeta = await letraParaKit({ base: c5, raiz, familia: 'Pacifico', carpeta: statSync(ajena, { bigint: true }) }).catch((e) => ({ error: String(e) }))
+  assert.ok(otraCarpeta.error, 'con la identidad de otra carpeta, no copia')
+  assert.ok(!existsSync(join(c5, 'fuentes', readdirSync(join(ajena, 'fuentes'))[0])), 'nada quedó en la carpeta cambiada')
   // Si ya había esa letra, la nueva ocupa su sitio (la copia va aparte y luego cambia de nombre) y no deja restos.
   const otraVez = await fetch(datos.url, { method: 'POST', headers: { authorization: `Bearer ${datosServidorLetra(ajena).token}` }, body: JSON.stringify({ base: ajena, familia: 'Pacifico' }) })
   assert.equal(otraVez.status, 200)
