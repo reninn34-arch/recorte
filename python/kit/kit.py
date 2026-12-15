@@ -5762,7 +5762,9 @@ def _pedir_letra(cuerpo):
         except Exception:
             return {'error': str(e)}
     except urllib.error.URLError:
-        return {'error': 'Obsicut no responde (¿se cerró?).'}
+        return {'error': 'Obsicut no responde (¿se cerró?).', 'sin_conexion': True}
+    except OSError:  # El plazo de espera de la respuesta (no es URLError).
+        return {'error': 'Obsicut no respondió a tiempo.', 'sin_conexion': True}
 
 
 _PESOS_LETRA = (('extralight', 200), ('ultralight', 200), ('semibold', 600), ('demibold', 600), ('extrabold', 800),
@@ -5813,6 +5815,9 @@ def letra(nombre=None, buscar=None, peso=None, cursiva=False):
     if exacta:
         return {'fuente': rel(exacta), 'familia': nombre, 'de': 'Obsicut'}
     r = _pedir_letra({'familia': nombre, **({'peso': peso} if peso else {}), **({'cursiva': True} if cursiva else {})})
+    # Obsicut cerrado (o sin responder) cuenta como sin servidor: misma alternativa local. Un rechazo del servidor, no.
+    if r is not None and r.get('sin_conexion'):
+        r = None
     if r is None:
         if de_familia:
             # Sin Obsicut para traer el grosor pedido: la variante que hay de esa familia, dicha en claro.
@@ -5889,7 +5894,9 @@ def letra_de(video, segundo, texto, zona=None, entra=None, sin_red=False, cuanta
     avisos = list(medido['avisos'])
     # La que gana queda como letra del texto: de Google, se trae de verdad (entra en «Mis letras» y en fuentes/).
     if gana.get('de') == 'Google Fonts':
-        r = _pedir_letra({'familia': gana['familia'], 'peso': gana.get('peso', 400), **({'cursiva': True} if gana.get('cursiva') else {})})
+        # El mismo archivo que se midió (no otra de «Mis letras» con la misma familia y grosor).
+        r = _pedir_letra({'familia': gana['familia'], 'peso': gana.get('peso', 400), 'incorporar': True,
+                          **({'cursiva': True} if gana.get('cursiva') else {})})
         if r and r.get('fuente'):
             estilo['fuente'] = r['fuente']
         else:

@@ -26,7 +26,7 @@ type Dibujar = (g: Grafico, opciones: { base: string; salida: string; escala: nu
 type Armar = (pedido: { receta: string; trabajo: string; prueba?: number[] }, onProgreso: (pct: number, texto?: string) => void) => Promise<unknown>
 
 /** Trae una letra para el kit (`kit.py letra`): de «Mis letras» o de Google Fonts, copiada a la carpeta de trabajo. */
-type Letra = (pedido: { base: string; raiz?: string; consulta?: string; familia?: string; peso?: number; cursiva?: boolean; probar?: boolean }) => Promise<unknown>
+type Letra = (pedido: { base: string; raiz?: string; consulta?: string; familia?: string; peso?: number; cursiva?: boolean; probar?: boolean; incorporar?: boolean }) => Promise<unknown>
 
 /** Dónde pedir una letra (para `rutas.json` del kit), o null si no está andando. */
 export function datosServidorLetra(): { url: string; token: string } | null {
@@ -119,7 +119,7 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
         return
       }
       if (ruta === '/letra' && letra) {
-        const pedido = JSON.parse(await leer(req)) as { base?: unknown; consulta?: unknown; familia?: unknown; peso?: unknown; cursiva?: unknown; probar?: unknown }
+        const pedido = JSON.parse(await leer(req)) as { base?: unknown; consulta?: unknown; familia?: unknown; peso?: unknown; cursiva?: unknown; probar?: unknown; incorporar?: unknown }
         const base = typeof pedido.base === 'string' && isAbsolute(pedido.base) ? pedido.base : ''
         // La ruta real (con los enlaces resueltos) también tiene que estar dentro de las creaciones.
         if (!base || !dentroReal(raiz, base)) return responder(res, 400, { error: 'La letra se copia dentro de la carpeta de trabajo de la creación.' })
@@ -134,7 +134,8 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
             familia: texto(pedido.familia),
             peso: typeof pedido.peso === 'number' && Number.isFinite(pedido.peso) ? pedido.peso : undefined,
             cursiva: pedido.cursiva === true,
-            probar: pedido.probar === true
+            probar: pedido.probar === true,
+            incorporar: pedido.incorporar === true
           })
         )
       }

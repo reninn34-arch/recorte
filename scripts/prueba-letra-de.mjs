@@ -148,6 +148,8 @@ try {
   const c = await medir('entrada/girado.png', '--segundo', '0', '--texto', 'NUEVO LOOK', '--sin-red')
   assert.equal(c.letra.familia, 'BebasNeue', JSON.stringify(c.letra))
   cerca(c.t.giro, -6, 1, 'giro')
+  cerca(c.t.x, 540 / 1080, 0.02, 'centro con giro (x)')
+  cerca(c.t.y, 1300 / 1920, 0.02, 'centro con giro (y)')
   cerca(c.t.espaciado, 0.06, 0.02, 'espaciado')
   cerca(c.t.contorno, 5 / 140, 0.008, 'contorno')
   console.log('giro y espaciado ✓')

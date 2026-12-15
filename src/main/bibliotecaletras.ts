@@ -250,6 +250,8 @@ export interface PedidoLetraKit {
   cursiva?: boolean
   /** Solo para comparar (kit.py letra-de): la variante va a `<base>/fuentes/prueba/` y no entra en «Mis letras». */
   probar?: boolean
+  /** La que ganó la comparación: entra en «Mis letras» ese mismo archivo (no otra de la misma familia y grosor). */
+  incorporar?: boolean
 }
 
 /**
@@ -306,6 +308,20 @@ export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, un
       const info = leerLetra(ruta)
       const archivo = ruta.split(/[\\/]/).pop() as string
       return { fuente: copiarArchivo(ruta, archivo, 'prueba'), familia, peso: info?.peso ?? pesoPedido, ...(info?.cursiva ? { cursiva: true } : {}), prueba: true }
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) }
+    }
+  }
+  if (p.incorporar) {
+    // El archivo que se midió (ya está en la carpeta de pruebas, sin red): «Mis letras» lo reconoce por su contenido, así que
+    // solo reutiliza una entrada si es ese mismo archivo.
+    const pesoPedido = typeof p.peso === 'number' ? p.peso : 400
+    try {
+      const ruta = await probarGoogle(familia, pesoPedido, p.cursiva === true)
+      const info = leerLetra(ruta)
+      const l = agregarABiblioteca(ruta, info?.peso ?? pesoPedido)
+      if (!l) throw new Error('Lo que bajé no es una letra que se pueda usar.')
+      return { ...copiar(l, { peso: info?.peso ?? l.peso, cursiva: info ? info.cursiva : !!l.cursiva }), de: 'Google Fonts' }
     } catch (e) {
       return { error: e instanceof Error ? e.message : String(e) }
     }

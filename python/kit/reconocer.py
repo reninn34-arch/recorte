@@ -96,7 +96,7 @@ def cuadros(ffmpeg, ruta, desde, hasta, caja_px, fps=20):
     x0, y0, x1, y1 = caja_px
     w, h = x1 - x0, y1 - y0
     r = subprocess.run([ffmpeg, '-v', 'error', '-ss', f'{max(0.0, desde):.3f}', '-t', f'{max(0.05, hasta - desde):.3f}',
-                        '-i', ruta, '-vf', f'fps={fps},crop={w}:{h}:{x0}:{y0}', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'],
+                        '-i', ruta, '-vf', f'fps={fps},crop={w}:{h}:{x0}:{y0}:exact=1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'],
                        capture_output=True)
     n = len(r.stdout) // (w * h * 3)
     return [np.frombuffer(r.stdout, np.uint8, w * h * 3, i * w * h * 3).reshape(h, w, 3) for i in range(n)]
@@ -741,7 +741,7 @@ def reconocer(rgb_cuadro, zona, texto, candidatas, peso_ref=None, probar=None, c
     gana = resultados[0]
     eme = gana['eme']
     ef = efectos(recorte, sep, eme)
-    estilo = {'texto': ' | '.join(lineas) if len(lineas) > 1 else lineas[0]}
+    estilo = {'texto': '\n'.join(lineas) if len(lineas) > 1 else lineas[0]}
     # Dónde: el centro del bloque de texto, de vuelta al cuadro sin enderezar.
     ys = [o['y'] for o in objetivos]
     xs = [o['x'] for o in objetivos]
@@ -750,7 +750,8 @@ def reconocer(rgb_cuadro, zona, texto, candidatas, peso_ref=None, probar=None, c
     if grados:
         t = math.radians(grados)
         dx, dy = cx_r - wc / 2, cy_r - hc / 2
-        cx_r, cy_r = wc / 2 + dx * math.cos(t) + dy * math.sin(t), hc / 2 - dx * math.sin(t) + dy * math.cos(t)
+        # Al revés de `enderezar` (que gira `grados` en contra del reloj alrededor del centro del recorte).
+        cx_r, cy_r = wc / 2 + dx * math.cos(t) - dy * math.sin(t), hc / 2 + dx * math.sin(t) + dy * math.cos(t)
     estilo['x'] = round((px[0] + cx_r) / W, 3)
     estilo['y'] = round((px[1] + cy_r) / H, 3)
     estilo['tam'] = round(eme / W, 4)
@@ -833,8 +834,9 @@ def reconocer(rgb_cuadro, zona, texto, candidatas, peso_ref=None, probar=None, c
             for i in filas:
                 hoja_im.paste(i, (0, yy))
                 yy += i.height + 6
-            hoja = os.path.join(carpeta_hoja, 'letra-de.jpg')
-            hoja_im.save(hoja, quality=88)
+            destino = os.path.join(carpeta_hoja, 'letra-de.jpg')
+            hoja_im.save(destino, quality=88)
+            hoja = destino  # Solo si se guardó.
     except Exception as e:  # La comprobación no frena el resultado.
         avisos.append(f'No pude pintar la comprobación: {e}')
     segunda = resultados[1]['puntos'] if len(resultados) > 1 else 0.0
