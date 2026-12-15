@@ -168,9 +168,16 @@ try {
   // Con Obsicut: la letra que no está en el kit la busca en Google Fonts (bajada aparte, solo para comparar); la que gana
   // entra en «Mis letras» y en fuentes/ del trabajo, y las demás que probó no.
   rmSync(join(trabajo, 'kit', 'fuentes', 'Anton-Regular.ttf'))
-  await servirGraficos(raiz, async () => ({ ancho: 1, alto: 1 }), undefined, (p) => letraParaKit(p))
+  const pedidosLetra = []
+  await servirGraficos(raiz, async () => ({ ancho: 1, alto: 1 }), undefined, (p) => (pedidosLetra.push(p), letraParaKit(p)))
   writeFileSync(join(trabajo, 'kit', 'rutas.json'), JSON.stringify({ letra: datosServidorLetra(trabajo) }))
-  const g = await medir('entrada/contorno-sombra.png', '--segundo', '0', '--texto', 'OFERTA HOY')
+  // Corrido desde una subcarpeta: las rutas que responde Obsicut son de la carpeta de trabajo, no de donde se corre.
+  const desdeSub = await new Promise((ok) =>
+    execFile(python, ['../kit/kit.py', 'letra-de', 'contorno-sombra.png', '--segundo', '0', '--texto', 'OFERTA HOY'],
+      { cwd: entrada, encoding: 'utf8', env, maxBuffer: 1 << 24 }, (e, stdout, stderr) => ok({ status: e ? (e.code ?? 1) : 0, stdout, stderr }))
+  )
+  assert.equal(desdeSub.status, 0, desdeSub.stderr || desdeSub.stdout)
+  const g = { ...JSON.parse(desdeSub.stdout), t: JSON.parse(desdeSub.stdout).textos[0] }
   assert.equal(g.letra.familia, 'Anton', JSON.stringify(g.letra))
   assert.equal(g.letra.de, 'Google Fonts')
   assert.match(g.t.fuente, /^fuentes\/[^/]+\.ttf$/)
@@ -180,6 +187,10 @@ try {
   assert.match(mias[0].familia, /Anton/)
   assert.ok(readdirSync(join(dir, 'datos', 'letras-prueba')).some((n) => n.startsWith('anton-')), 'las de comparar, aparte')
   assert.ok(pedidosGoogle.length >= 1)
+  // Lo que entra es el mismo archivo que se midió: se pide con el grosor con que se bajó para comparar.
+  const probados = pedidosLetra.filter((p) => p.probar && p.familia === 'Anton').map((p) => p.peso)
+  const entra = pedidosLetra.find((p) => p.incorporar)
+  assert.ok(entra && probados.includes(entra.peso), JSON.stringify(pedidosLetra.map(({ base, raiz, carpeta, ...p }) => p)))
   console.log('la letra de Google: se compara aparte y solo la que gana entra en «Mis letras» ✓')
 } catch (e) {
   console.error(e)
