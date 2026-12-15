@@ -4902,9 +4902,13 @@ def revisar(video, referencia=None, salida=None, receta=None):
     resumen['mira'] = LISTA_REVISION
     # 5. Lo marcado: solo los segundos donde las medidas ven algo, en grande, para que el agente no abra todas las hojas.
     marcados = _marcados(vacios, destellos, cortes, dur)
+    hoja_marcados = os.path.join(carpeta, 'revisar-marcados.jpg')
     if marcados:
-        rutas['marcados'] = os.path.join(carpeta, 'revisar-marcados.jpg')
-        _hoja_marcados(video, info, [m['segundo'] for m in marcados], rutas['marcados'])
+        rutas['marcados'] = hoja_marcados
+        _hoja_marcados(video, info, [m['segundo'] for m in marcados], hoja_marcados)
+    elif os.path.exists(hoja_marcados):
+        # La de una revisión anterior ya no vale: que no se confunda con lo de este video.
+        os.remove(hoja_marcados)
     resumen['marcados'] = marcados
     resumen['imagenes'] = {k: os.path.relpath(v) for k, v in rutas.items()}
     with open(os.path.join(carpeta, 'revisar.md'), 'w', encoding='utf-8') as f:

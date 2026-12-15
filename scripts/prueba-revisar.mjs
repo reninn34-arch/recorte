@@ -39,6 +39,7 @@ try {
     '-filter_complex', '[0:v][1:v][2:v]concat=n=3:v=1:a=0,format=yuv420p', '-r', '24', 'parejo.mp4'])
   const p = json(correr(python, [kit, 'revisar', 'parejo.mp4']))
   if (p.marcados.length || p.imagenes.marcados) throw new Error(`Un video parejo no debería marcar nada: ${JSON.stringify(p.marcados)}`)
+  if (existsSync(join(dir, 'revision', 'revisar-marcados.jpg'))) throw new Error('Quedó la hoja de marcados de la revisión anterior.')
   if (!readFileSync(join(dir, 'revision', 'revisar.md'), 'utf8').includes('Las medidas no marcaron nada')) throw new Error('revisar.md no dice que no hay nada marcado.')
   console.log('un video parejo no marca nada ✓')
 } finally {
