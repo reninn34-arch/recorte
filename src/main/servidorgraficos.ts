@@ -160,17 +160,21 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
         const base = typeof pedido.base === 'string' && isAbsolute(pedido.base) ? pedido.base : ''
         // La contraseña tiene que ser la de esa carpeta (la de otra creación no sirve para escribir aquí). Se mira antes que
         // la ruta, para que sin contraseña no se sepa qué carpetas existen.
-        if (!base || !igual(Buffer.from(tokenLetra(base)))) return responder(res, 401, { error: 'Contraseña incorrecta para esta creación' })
-        // La ruta real (con los enlaces resueltos) también tiene que estar dentro de las creaciones.
-        if (!dentroReal(raiz, base)) return responder(res, 400, { error: 'La letra se copia dentro de la carpeta de trabajo de la creación.' })
-        // Qué carpeta es ahora mismo (disco e inodo): si durante la descarga la cambian por otra, no se escribe en ella.
-        const fija = statSync(canonica(base), { bigint: true })
+        // La contraseña se compara con la ruta real (enlaces resueltos) y desde ahí se trabaja con esa ruta, no con la que llegó.
+        const real = base ? canonica(base) : ''
+        if (!real || !igual(Buffer.from(createHmac('sha256', secretoLetra).update(real).digest('hex')))) return responder(res, 401, { error: 'Contraseña incorrecta para esta creación' })
+        // La ruta real también tiene que estar dentro de las creaciones.
+        if (!dentroReal(raiz, real)) return responder(res, 400, { error: 'La letra se copia dentro de la carpeta de trabajo de la creación.' })
+        // Qué carpeta es (disco e inodo), atada a la que pasó la contraseña: si entre medias la cambiaron por un enlace a otra,
+        // su ruta real ya no es la misma y no se sigue. Si la cambian después, la copia lo nota.
+        const fija = statSync(real, { bigint: true, throwIfNoEntry: false })
+        if (!fija || canonica(real) !== real) return responder(res, 400, { error: 'La carpeta de trabajo cambió: vuelve a pedir la letra.' })
         const texto = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : undefined)
         return responder(
           res,
           200,
           await letra({
-            base,
+            base: real,
             raiz,
             carpeta: { dev: fija.dev, ino: fija.ino },
             consulta: texto(pedido.consulta),
