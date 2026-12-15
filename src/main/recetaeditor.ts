@@ -27,6 +27,8 @@ import {
   FUENTES_TEXTO,
   LIMITE_TRAZO,
   SALIDAS_TEXTO,
+  BUCLES_TEXTO,
+  type BucleTexto,
   type CapaAjusteTL,
   type Timeline,
   type VozTL
@@ -567,6 +569,18 @@ export async function proyectoDesdeReceta(
       ...(hex(x.color_contorno) ? { colorContorno: hex(x.color_contorno) } : {}),
       ...(typeof x.sombra === 'number' ? { sombra: pinza(x.sombra, 0, LIMITE_TRAZO) } : {}),
       ...(hex(x.color_sombra) ? { colorSombra: hex(x.color_sombra) } : {}),
+      // El resto del estilo del editor, para que el texto copie una referencia sin volverse imagen: brillo, movimiento
+      // en bucle, espaciado, interlineado, alineación, giro, opacidad y el color de «pintar». El editor los normaliza.
+      ...(typeof x.brillo === 'number' && x.brillo > 0 ? { brillo: x.brillo } : {}),
+      ...(hex(x.color_brillo) ? { colorBrillo: hex(x.color_brillo) } : {}),
+      ...(typeof x.bucle === 'string' && BUCLES_TEXTO.some((z) => z.id === x.bucle) ? { bucle: x.bucle as BucleTexto } : {}),
+      ...(typeof x.espaciado === 'number' ? { espaciado: x.espaciado } : {}),
+      ...(typeof x.interlineado === 'number' ? { interlineado: x.interlineado } : {}),
+      ...(x.alineacion === 'izquierda' || x.alineacion === 'derecha' ? { alineacion: x.alineacion } : {}),
+      ...(typeof x.giro === 'number' && x.giro ? { giro: x.giro } : {}),
+      ...(typeof x.opacidad === 'number' ? { opacidad: x.opacidad } : {}),
+      ...(hex(x.pintado) ? { pintado: hex(x.pintado) } : {}),
+      ...(x.detras === true ? { detras: true } : {}),
       ...(salida ? { salida, ...(typeof x.dur_salida === 'number' ? { durSalida: pinza(x.dur_salida, 0.1, 2) } : {}) } : {})
     })
   }
