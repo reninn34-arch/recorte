@@ -3,7 +3,8 @@
 // npm run prueba:letras-kit
 import assert from 'node:assert/strict'
 import { execFile, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import fs, { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -73,6 +74,32 @@ try {
   symlinkSync(cB, cA, 'dir')
   await assert.rejects(letraParaKit({ base: cA, raiz, familia: 'pacifico', carpeta: statSync(cB, { bigint: true }) }), /cambió/)
   assert.deepEqual(readdirSync(join(cB, 'fuentes')), [], 'nada se escribió en la otra creación')
+  // Si la ruta de fuentes/ se cambia por un enlace a otra creación justo entre la copia y el cambio de nombre, la letra se
+  // queda en la carpeta en la que ya estaba (la que pasó las comprobaciones), no en la otra.
+  {
+    const cC = join(raiz, 'c9', 'trabajo')
+    mkdirSync(join(cC, 'fuentes'), { recursive: true })
+    const original = fs.copyFileSync
+    let cambiada = false
+    fs.copyFileSync = (...args) => {
+      original(...args)
+      if (!cambiada) {
+        cambiada = true
+        renameSync(join(cC, 'fuentes'), join(cC, 'fuentes-vieja'))
+        symlinkSync(join(cB, 'fuentes'), join(cC, 'fuentes'), 'dir')
+      }
+    }
+    syncBuiltinESMExports()
+    try {
+      await letraParaKit({ base: cC, raiz, familia: 'pacifico' })
+    } finally {
+      fs.copyFileSync = original
+      syncBuiltinESMExports()
+    }
+    assert.ok(cambiada, 'la ruta se cambió en medio de la copia')
+    assert.deepEqual(readdirSync(join(cB, 'fuentes')), [], 'nada se escribió en la otra creación')
+    assert.deepEqual(readdirSync(join(cC, 'fuentes-vieja')), [String(r.fuente).replace('fuentes/', '')], 'la letra quedó en su carpeta')
+  }
   console.log('no copia a través de un enlace que sale de las creaciones ✓')
 
   // El kit la pide por el servidor, con la contraseña de rutas.json; fuera de las creaciones, no.
