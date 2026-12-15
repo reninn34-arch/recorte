@@ -5700,6 +5700,22 @@ def _pedir_letra(cuerpo):
         return {'error': 'Obsicut no responde (¿se cerró?).'}
 
 
+_PESOS_LETRA = (('extralight', 200), ('ultralight', 200), ('semibold', 600), ('demibold', 600), ('extrabold', 800),
+                ('ultrabold', 800), ('thin', 100), ('hairline', 100), ('light', 300), ('regular', 400), ('book', 400),
+                ('normal', 400), ('medium', 500), ('bold', 700), ('black', 900), ('heavy', 900))
+
+
+def _estilo_archivo_letra(archivo):
+    """De «PlayfairDisplay-BoldItalic.ttf»: (familia normalizada, 700, True). Las variables («Figtree[wght].ttf») valen como 400."""
+    tallo = re.sub(r'\[[^\]]*\]', '', os.path.splitext(archivo)[0])
+    familia, _, estilo = tallo.partition('-')
+    e = estilo.lower()
+    cursiva = 'italic' in e or 'oblique' in e
+    e = e.replace('italic', '').replace('oblique', '')
+    peso = next((p for nombre, p in _PESOS_LETRA if e.startswith(nombre)), 400)
+    return _norm_letra(familia), peso, cursiva
+
+
 def letra(nombre=None, buscar=None, peso=None, cursiva=False):
     """La letra de una referencia, para que el texto siga siendo texto. Sin nada: las que hay (las libres que trae Obsicut
     en kit/fuentes/ y «Mis letras» del usuario). Con un nombre: la ruta para "fuente" (de kit/fuentes/, de «Mis letras» o
@@ -5718,13 +5734,20 @@ def letra(nombre=None, buscar=None, peso=None, cursiva=False):
         return {'en_kit': [re.sub(r'-(Regular|Book)$', '', os.path.splitext(n)[0], flags=re.I) for n in libres], 'mis_letras': r.get('mis_letras', []),
                 'uso': 'Con `kit.py letra "Nombre"` te doy la ruta para "fuente" (en "textos", rótulos, subtítulos o gráficos).'}
     clave = _norm_letra(nombre)
-    # Las libres que trae Obsicut: el archivo se llama como la familia («BebasNeue-Regular.ttf»).
-    if peso is None and not cursiva:
-        for n in libres:
-            if _norm_letra(re.sub(r'-(Regular|Book)$', '', os.path.splitext(n)[0], flags=re.I)) == clave:
-                return {'fuente': rel(n), 'familia': nombre, 'de': 'Obsicut'}
+    # Las libres que trae Obsicut: el archivo se llama como la familia y su estilo («PlayfairDisplay-BoldItalic.ttf»).
+    pedido_peso = int(round((peso or 400) / 100.0) * 100)
+    variantes = [(n, *_estilo_archivo_letra(n)) for n in libres]
+    de_familia = [v for v in variantes if v[1] == clave]
+    exacta = next((n for n, _f, p_, c in de_familia if p_ == pedido_peso and c == bool(cursiva)), None)
+    if exacta:
+        return {'fuente': rel(exacta), 'familia': nombre, 'de': 'Obsicut'}
     r = _pedir_letra({'familia': nombre, **({'peso': peso} if peso else {}), **({'cursiva': True} if cursiva else {})})
     if r is None:
+        if de_familia:
+            # Sin Obsicut para traer el grosor pedido: la variante que hay de esa familia, dicha en claro.
+            n = de_familia[0][0]
+            return {'fuente': rel(n), 'familia': nombre, 'de': 'Obsicut',
+                    'aviso': f'No hay ese grosor o estilo en kit/fuentes/ y Obsicut no está abierto para traerlo: te doy {n}.'}
         raise SystemExit(f'«{nombre}» no está en kit/fuentes/ y Obsicut no está abierto para traerla. Usa la más parecida de kit/fuentes/.')
     if r.get('error'):
         return {**r, 'uso': 'No la pude traer. Usa la más parecida de `parecidas` (o `kit.py letra --buscar "rasgos"`), nunca '

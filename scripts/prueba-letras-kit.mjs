@@ -3,11 +3,12 @@
 // npm run prueba:letras-kit
 import assert from 'node:assert/strict'
 import { execFile, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const dir = mkdtempSync(join(tmpdir(), 'letras-kit-'))
+// Con la ruta real: si TMPDIR es un enlace, Python manda la ruta física y el servidor la tiene que reconocer.
+const dir = realpathSync(mkdtempSync(join(tmpdir(), 'letras-kit-')))
 process.env.RECORTE_USERDATA = join(dir, 'datos')
 const { agregarABiblioteca, letraParaKit } = await import('../src/main/bibliotecaletras.ts')
 const { servirGraficos, datosServidorLetra } = await import('../src/main/servidorgraficos.ts')
@@ -29,6 +30,23 @@ try {
   assert.ok(Array.isArray(lista.mis_letras) && lista.mis_letras.some((l) => l.id === mia.id), 'sin nada: «Mis letras»')
   console.log('«Mis letras» se copia a la carpeta de trabajo ✓')
 
+  // Una letra importada con su estilo en el nombre («Playfair Display Bold Italic») es esa familia, en negrita cursiva.
+  const negrita = agregarABiblioteca(join('python', 'fuentes', 'PlayfairDisplay-BoldItalic.ttf'), 400, 'Mi equipo')
+  assert.ok(negrita)
+  const pf = await letraParaKit({ base: trabajo, familia: 'Playfair Display', peso: 700, cursiva: true })
+  assert.equal(pf.de, 'mis letras', JSON.stringify(pf))
+  assert.equal(pf.id, negrita.id)
+  console.log('reconoce la familia y el estilo de una letra importada ✓')
+
+  // Si fuentes/ apunta fuera de las creaciones, no copia.
+  const otra = join(raiz, 'c2', 'trabajo')
+  mkdirSync(otra, { recursive: true })
+  mkdirSync(join(dir, 'fuera'))
+  symlinkSync(join(dir, 'fuera'), join(otra, 'fuentes'), 'dir')
+  await assert.rejects(letraParaKit({ base: otra, raiz, familia: 'pacifico' }), /fuera de la creación/)
+  assert.ok(!existsSync(join(dir, 'fuera', String(r.fuente).replace('fuentes/', ''))), 'nada se copió fuera')
+  console.log('no copia a través de un enlace que sale de las creaciones ✓')
+
   // El kit la pide por el servidor, con la contraseña de rutas.json; fuera de las creaciones, no.
   await servirGraficos(raiz, async () => ({ ancho: 1, alto: 1 }), undefined, (p) => letraParaKit(p))
   const datos = datosServidorLetra()
@@ -44,13 +62,19 @@ try {
   const libre = await kit('Bebas Neue')
   assert.equal(libre.status, 0, libre.stderr)
   assert.equal(JSON.parse(libre.stdout).fuente, 'kit/fuentes/BebasNeue-Regular.ttf')
+  // Con grosor y cursiva también busca primero en kit/fuentes/.
+  const variante = await kit('Playfair Display', '--peso', '700', '--cursiva')
+  assert.equal(variante.status, 0, variante.stderr)
+  assert.equal(JSON.parse(variante.stdout).fuente, 'kit/fuentes/PlayfairDisplay-BoldItalic.ttf')
+  // Lo que no está en kit/fuentes/ lo pide al servidor, que la saca de «Mis letras».
+  rmSync(join(trabajo, 'kit', 'fuentes', 'Pacifico-Regular.ttf'))
   const deMias = await kit('Pacifico', '--peso', '400')
   assert.equal(deMias.status, 0, deMias.stderr)
   const j = JSON.parse(deMias.stdout)
   assert.equal(j.de, 'mis letras')
   assert.match(j.fuente, /^fuentes\/.+\.ttf$/)
   const todas = JSON.parse((await kit()).stdout)
-  assert.ok(todas.en_kit.includes('BebasNeue') && todas.mis_letras.length === 1, 'la lista trae las del kit y «Mis letras»')
+  assert.ok(todas.en_kit.includes('BebasNeue') && todas.mis_letras.length === 2, 'la lista trae las del kit y «Mis letras»')
   const fuera = await fetch(datos.url, { method: 'POST', headers: { authorization: `Bearer ${datos.token}` }, body: JSON.stringify({ base: tmpdir() }) })
   assert.equal(fuera.status, 400, 'no copia fuera de las creaciones')
   const sinClave = await fetch(datos.url, { method: 'POST', body: JSON.stringify({ base: trabajo }) })

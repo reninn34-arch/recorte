@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
-import { isAbsolute, resolve, sep } from 'node:path'
+import { realpathSync } from 'node:fs'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { ANCHO_DISENO, normalizarGrafico, type Grafico } from '../shared/grafico'
 
 /**
@@ -25,7 +26,7 @@ type Dibujar = (g: Grafico, opciones: { base: string; salida: string; escala: nu
 type Armar = (pedido: { receta: string; trabajo: string; prueba?: number[] }, onProgreso: (pct: number, texto?: string) => void) => Promise<unknown>
 
 /** Trae una letra para el kit (`kit.py letra`): de «Mis letras» o de Google Fonts, copiada a la carpeta de trabajo. */
-type Letra = (pedido: { base: string; consulta?: string; familia?: string; peso?: number; cursiva?: boolean }) => Promise<unknown>
+type Letra = (pedido: { base: string; raiz?: string; consulta?: string; familia?: string; peso?: number; cursiva?: boolean }) => Promise<unknown>
 
 /** Dónde pedir una letra (para `rutas.json` del kit), o null si no está andando. */
 export function datosServidorLetra(): { url: string; token: string } | null {
@@ -40,6 +41,16 @@ export function datosServidorArmar(): { url: string; token: string } | null {
 const dentroDe = (raiz: string, ruta: string): boolean => {
   const r = resolve(raiz)
   return resolve(ruta).startsWith(r + sep)
+}
+
+/** Como dentroDe, pero con los enlaces simbólicos resueltos (false si alguna de las dos no existe). */
+const dentroReal = (raiz: string, ruta: string): boolean => {
+  try {
+    const r = relative(realpathSync(raiz), realpathSync(ruta))
+    return Boolean(r) && !r.startsWith('..') && !isAbsolute(r)
+  } catch {
+    return false
+  }
 }
 
 function leer(req: IncomingMessage): Promise<string> {
@@ -110,13 +121,15 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
       if (ruta === '/letra' && letra) {
         const pedido = JSON.parse(await leer(req)) as { base?: unknown; consulta?: unknown; familia?: unknown; peso?: unknown; cursiva?: unknown }
         const base = typeof pedido.base === 'string' && isAbsolute(pedido.base) ? pedido.base : ''
-        if (!base || !dentroDe(raiz, base)) return responder(res, 400, { error: 'La letra se copia dentro de la carpeta de trabajo de la creación.' })
+        // La ruta real (con los enlaces resueltos) también tiene que estar dentro de las creaciones.
+        if (!base || !dentroReal(raiz, base)) return responder(res, 400, { error: 'La letra se copia dentro de la carpeta de trabajo de la creación.' })
         const texto = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : undefined)
         return responder(
           res,
           200,
           await letra({
             base,
+            raiz,
             consulta: texto(pedido.consulta),
             familia: texto(pedido.familia),
             peso: typeof pedido.peso === 'number' && Number.isFinite(pedido.peso) ? pedido.peso : undefined,

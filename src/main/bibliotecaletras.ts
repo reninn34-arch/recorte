@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { extname, join, relative, isAbsolute } from 'node:path'
 import type { LetraTL } from '../shared/timeline'
 import { guardar } from './disco'
 import { leerLetra, registrarLetra } from './letras'
@@ -199,10 +199,22 @@ export async function traerGoogle(familia: string, peso = 400, cursiva = false):
 
 // ===== Para el kit del agente =====
 
+/** Si `ruta` queda dentro de `raiz` una vez resueltos los enlaces de las dos (false si alguna no existe). */
+export function dentroReal(raiz: string, ruta: string): boolean {
+  try {
+    const r = relative(realpathSync(raiz), realpathSync(ruta))
+    return Boolean(r) && !r.startsWith('..') && !isAbsolute(r)
+  } catch {
+    return false
+  }
+}
+
 /** Lo que el kit pide (`kit.py letra`): sin nada, «Mis letras»; con `consulta`, familias de Google; con `familia`, esa letra. */
 export interface PedidoLetraKit {
   /** La carpeta de trabajo de la creación: ahí se copia la letra (en `fuentes/`). */
   base: string
+  /** Si se da, la copia tiene que quedar dentro de esta carpeta (las creaciones), con los enlaces ya resueltos. */
+  raiz?: string
   consulta?: string
   familia?: string
   peso?: number
@@ -222,16 +234,30 @@ export async function letraParaKit(p: PedidoLetraKit): Promise<Record<string, un
   const familia = p.familia?.trim()
   if (!familia) return { mis_letras: fichas() }
   const copiar = (l: LetraBiblioteca) => {
-    mkdirSync(join(p.base, 'fuentes'), { recursive: true })
-    copyFileSync(rutaLetraBiblioteca(l), join(p.base, 'fuentes', l.archivo))
+    // Con los enlaces resueltos, en el momento de escribir: la copia no puede salir de las creaciones.
+    if (p.raiz && !dentroReal(p.raiz, p.base)) throw new Error('La letra se copia dentro de la carpeta de trabajo de la creación.')
+    const dir = join(p.base, 'fuentes')
+    mkdirSync(dir, { recursive: true })
+    if (p.raiz && !dentroReal(p.raiz, dir)) throw new Error('La carpeta fuentes/ apunta fuera de la creación.')
+    const destino = join(p.raiz ? realpathSync(dir) : dir, l.archivo)
+    if (existsSync(destino) && lstatSync(destino).isSymbolicLink()) throw new Error('El destino de la letra es un enlace: no la copio ahí.')
+    copyFileSync(rutaLetraBiblioteca(l), destino)
     return { fuente: `fuentes/${l.archivo}`, familia: l.familia, id: l.id, peso: l.peso, en_mis_letras: true }
   }
   // Ya está en «Mis letras» (traída antes o del equipo del usuario): sin red. Con el grosor pedido si lo hay.
-  // El nombre que guarda el archivo puede traer el estilo («Pacifico Regular»): se compara sin él.
+  // El nombre que guarda el archivo puede traer el estilo («Pacifico Regular», «Playfair Display Bold Italic»): se compara
+  // con la familia que declara el archivo (sin el estilo) y con el grosor y la cursiva que declara.
   const base = (x: string) => norm(x).replace(/\s+(regular|book|normal|roman)$/, '').trim()
-  const mias = listarBiblioteca().filter((l) => base(l.familia) === base(familia))
+  const mias = listarBiblioteca()
+    .map((l) => {
+      const info = existsSync(rutaLetraBiblioteca(l)) ? leerLetra(rutaLetraBiblioteca(l)) : null
+      return { l, familias: [l.familia, info?.familiaBase].filter((x): x is string => Boolean(x)).map(base), peso: info?.peso ?? l.peso, cursiva: info ? info.cursiva : !!l.cursiva }
+    })
+    .filter((x) => x.familias.includes(base(familia)))
   const pesoPedido = typeof p.peso === 'number' ? Math.round(p.peso / 100) * 100 : 400
-  const mia = mias.find((l) => l.peso === pesoPedido && !!l.cursiva === !!p.cursiva) ?? (typeof p.peso === 'number' || p.cursiva ? undefined : mias[0])
+  const mia =
+    mias.find((x) => x.peso === pesoPedido && x.cursiva === !!p.cursiva)?.l ??
+    (typeof p.peso === 'number' || p.cursiva ? undefined : (mias.find((x) => !x.cursiva) ?? mias[0])?.l)
   if (mia) return { ...copiar(mia), de: 'mis letras' }
   try {
     return { ...copiar(await traerGoogle(familia, pesoPedido, p.cursiva === true)), de: 'Google Fonts' }
