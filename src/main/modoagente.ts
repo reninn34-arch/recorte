@@ -403,6 +403,8 @@ export function comandoAgentico(base: string): { orden: string; agente: string; 
 export interface TurnoModoAgente {
   respuesta: string
   sesion?: SesionAgente
+  /** El costo de la sesión vino de un Claude Code que no lo acumula al retomar (solo para medir; no se guarda). */
+  soloTurno?: boolean
 }
 
 /**
@@ -650,12 +652,12 @@ async function turnoConSesion(
         // También se apuntan los intentos que fallan o se paran: cuestan tiempo y plan.
         if (!opciones.sinMedir) {
           const g = gastoDeError(e)
-          registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(g.costoUsd !== undefined ? { costoUsd: g.costoUsd } : {}), ...((g.sesion ?? conSesion) ? { sesion: g.sesion ?? conSesion } : {}), ...antes, ok: false })
+          registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(g.costoUsd !== undefined ? { costoUsd: g.costoUsd } : {}), ...(g.soloTurno ? { soloTurno: true } : {}), ...((g.sesion ?? conSesion) ? { sesion: g.sesion ?? conSesion } : {}), ...antes, ok: false })
         }
         throw e
       }
       // Para comparar el gasto de hoy con el del modo equipo (el equipo apunta los suyos).
-      if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ...((r.sesion ?? conSesion) ? { sesion: r.sesion ?? conSesion } : {}), ...antes, ok: true })
+      if (!opciones.sinMedir) registrarTurno(cwd, { ts: t0, paso: 'agente-unico', agente: cmd.agente, ms: Date.now() - t0, ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : {}), ...(r.soloTurno ? { soloTurno: true } : {}), ...(r.contexto ? { contexto: r.contexto } : {}), ...((r.sesion ?? conSesion) ? { sesion: r.sesion ?? conSesion } : {}), ...antes, ok: true })
       return r
     }
     let r
@@ -668,15 +670,20 @@ async function turnoConSesion(
       r = await lanzar(undefined)
     }
     const id = r.sesion ?? retomar
+    // Lo que guarda la sesión es lo acumulado de la conversación: con un Claude Code que informa solo este turno, se suma a
+    // lo que ya llevaba (si es la misma conversación).
+    const costoSesion =
+      r.costoUsd !== undefined && r.soloTurno && retomar && id === retomar && sesion?.id === retomar && sesion.costoUsd !== undefined ? sesion.costoUsd + r.costoUsd : r.costoUsd
     turno = {
       respuesta: r.respuesta,
+      ...(r.soloTurno ? { soloTurno: true } : {}),
       ...(id
         ? {
             sesion: {
               agente: cmd.agente,
               id,
               ...(r.contexto ? { contexto: r.contexto } : {}),
-              ...(r.costoUsd !== undefined ? { costoUsd: r.costoUsd } : sesion?.costoUsd !== undefined ? { costoUsd: sesion.costoUsd } : {})
+              ...(costoSesion !== undefined ? { costoUsd: costoSesion } : sesion?.costoUsd !== undefined ? { costoUsd: sesion.costoUsd } : {})
             }
           }
         : {})
@@ -1140,7 +1147,7 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
         entregaLista,
         lanzar: async (p) => {
           const t = await trabajarAgente(p.base, trabajo, p.prompt, onLinea, senal, 40 * 60_000, [], entregaLista, p.sesion ? { agente: 'claude', id: p.sesion } : undefined, p.prompt, { ...(p.ordenFinal ? { ordenFinal: p.ordenFinal } : {}), sinMedir: true })
-          return { respuesta: t.respuesta, ...(t.sesion?.id ? { sesion: t.sesion.id } : {}), ...(t.sesion?.costoUsd !== undefined ? { costoUsd: t.sesion.costoUsd } : {}), ...(t.sesion?.contexto ? { contexto: t.sesion.contexto } : {}) }
+          return { respuesta: t.respuesta, ...(t.sesion?.id ? { sesion: t.sesion.id } : {}), ...(t.sesion?.costoUsd !== undefined ? { costoUsd: t.sesion.costoUsd } : {}), ...(t.soloTurno ? { soloTurno: true } : {}), ...(t.sesion?.contexto ? { contexto: t.sesion.contexto } : {}) }
         }
       })
       // La conversación del plan no sabe lo que hizo el equipo: el próximo cambio empieza otra con sus archivos.

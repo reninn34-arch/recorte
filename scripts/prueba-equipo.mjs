@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { conHerramientas, conModelo, costosDeTurnos, resumirMedicion, rolesActivos, seccionesDe, validarDevolucion, validarDireccion } from '../src/shared/equipo.ts'
+import { conHerramientas, conModelo, costoSoloDelTurno, costosDeTurnos, resumirMedicion, rolesActivos, seccionesDe, validarDevolucion, validarDireccion } from '../src/shared/equipo.ts'
 import { hacerConEquipo, leerMedicion } from '../src/main/equipo.ts'
 
 // Orden de Claude: modelo y herramientas por rol.
@@ -133,6 +133,26 @@ console.log('reparto: director → especialistas → revisor → un solo especia
   assert.equal(Math.round(costosDeTurnos([{ ts: 1, paso: 'plan', agente: 'claude', ms: 1, costoUsd: 0.4, ok: true }, dir])[1] * 100) / 100, 0.75)
   rmSync(t2, { recursive: true, force: true })
   console.log('equipo: el director retoma el plan y cuenta solo lo suyo ✓')
+}
+
+// Claude Code anterior a 2.1.277 informa al retomar solo lo de esa llamada: se cuenta entero, sin restar lo de antes.
+{
+  assert.equal(costoSoloDelTurno('2.1.276'), true)
+  assert.equal(costoSoloDelTurno('2.0.99'), true)
+  assert.equal(costoSoloDelTurno('1.9.0'), true)
+  assert.equal(costoSoloDelTurno('2.1.277'), false)
+  assert.equal(costoSoloDelTurno('2.2.0'), false)
+  assert.equal(costoSoloDelTurno(undefined), false, 'sin versión: como hoy (acumulado)')
+  const viejo = [
+    { ts: 1, paso: 'plan', agente: 'claude', ms: 1, costoUsd: 0.4, sesion: 's', soloTurno: true, ok: true },
+    { ts: 2, paso: 'agente-unico', agente: 'claude', ms: 1, costoUsd: 0.3, sesion: 's', costoAntes: 0.4, soloTurno: true, ok: true },
+    { ts: 3, paso: 'agente-unico', agente: 'claude', ms: 1, costoUsd: 0.5, sesion: 's', costoAntes: 0.7, soloTurno: true, ok: true }
+  ]
+  assert.deepEqual(costosDeTurnos(viejo).map((x) => Math.round(x * 100) / 100), [0.4, 0.3, 0.5])
+  // Si se actualiza a mitad de la conversación, el primer acumulado nuevo resta lo que ya se contó.
+  const mezcla = [...viejo, { ts: 4, paso: 'agente-unico', agente: 'claude', ms: 1, costoUsd: 1.5, sesion: 's', ok: true }]
+  assert.equal(Math.round(costosDeTurnos(mezcla)[3] * 100) / 100, 0.3)
+  console.log('costo: Claude Code viejo cuenta cada turno entero ✓')
 }
 
 // Sin entrega, falla (quien llama sigue con el agente único).

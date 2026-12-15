@@ -130,7 +130,20 @@ export interface RegistroTurno {
   sesion?: string
   /** Lo que la conversación ya llevaba gastado al retomarla (lo guarda la creación): base para un registro viejo sin `sesion`. */
   costoAntes?: number
+  /** `costoUsd` es solo de este turno, no el acumulado de la conversación (Claude Code anterior a 2.1.277). */
+  soloTurno?: boolean
   ok: boolean
+}
+
+/**
+ * Si el costo que informa esta versión de Claude Code al retomar una conversación es solo el de esa llamada: antes de
+ * 2.1.277 empezaba de cero en cada `--resume`. Sin versión (otro agente, o no la dijo) se da por acumulado, como hoy.
+ */
+export function costoSoloDelTurno(version: string | undefined): boolean {
+  const m = /^(\d+)\.(\d+)\.(\d+)/.exec((version ?? '').trim())
+  if (!m) return false
+  const [a, b, c] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  return a < 2 || (a === 2 && (b < 1 || (b === 1 && c < 277)))
 }
 
 /**
@@ -146,6 +159,12 @@ export function costosDeTurnos(regs: RegistroTurno[]): number[] {
     const r = regs[i]
     if (r.costoUsd === undefined) continue
     const antes = r.sesion ? (ultimo.get(r.sesion) ?? r.costoAntes) : undefined
+    if (r.soloTurno) {
+      // Claude Code viejo: lo que informó ya es solo este turno. La conversación lleva lo de antes más esto.
+      costos[i] = r.costoUsd
+      if (r.sesion) ultimo.set(r.sesion, (antes ?? 0) + r.costoUsd)
+      continue
+    }
     costos[i] = antes !== undefined && r.costoUsd >= antes ? r.costoUsd - antes : r.costoUsd
     if (r.sesion) ultimo.set(r.sesion, r.costoUsd)
   }
