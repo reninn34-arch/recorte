@@ -470,6 +470,7 @@ const PASOS: [RegExp, string][] = [
   [/congelar_cuadro/, 'congelando un cuadro'],
   [/estabilizar_clip/, 'estabilizando un clip'],
   [/seguir_zona/, 'siguiendo una zona'],
+  [/pegar_a_superficie/, 'pegando a una superficie'],
   [/cargar_lut/, 'cargando un LUT'],
   [/exportar/, 'exportando'],
   [/^Skill/, 'usando una de sus skills'],

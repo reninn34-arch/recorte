@@ -33,6 +33,7 @@ const PRUEBAS = [
   'bucles-capa',
   'transiciones-propias',
   'esquinas',
+  'pegar',
   'graficos',
   'catalogo',
   'receta-texto',

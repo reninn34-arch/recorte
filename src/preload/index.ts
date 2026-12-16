@@ -26,6 +26,7 @@ const api: RecorteApi = {
   exportarCuadro: (id, timeline, segundo) => ipcRenderer.invoke('proyecto:exportar-cuadro', id, timeline, segundo),
   carasEnTramo: (id, timeline, desde, hasta) => ipcRenderer.invoke('proyecto:caras-en-tramo', id, timeline, desde, hasta),
   seguirZona: (id, fuente, pedido) => ipcRenderer.invoke('proyecto:seguir-zona', id, fuente, pedido),
+  pegarSuperficie: (id, fuente, pedido) => ipcRenderer.invoke('proyecto:pegar-superficie', id, fuente, pedido),
   anidar: (id, clips) => ipcRenderer.invoke('proyecto:anidar', id, clips),
   sincronizar: (id, fuentes) => ipcRenderer.invoke('proyecto:sincronizar', id, fuentes),
   extraerAudio: (id, fuente, desde, hasta, velocidad) => ipcRenderer.invoke('proyecto:extraer-audio', id, fuente, desde, hasta, velocidad),

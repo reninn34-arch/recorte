@@ -9,6 +9,9 @@ import {
   ubicar,
   MODOS_FUSION,
   seguirConCapa,
+  esquinasIniciales,
+  pedidoSuperficie,
+  pegarConEsquinas,
   type ModoFusion,
   claveCapaEn,
   estadoCapa,
@@ -329,6 +332,7 @@ export function TimelineEditor({
   onPalabrasDeVoces,
   separando,
   seguirZona,
+  pegarSuperficie,
   buscarCaras,
   fps = 30,
   vistaPrevia,
@@ -345,6 +349,8 @@ export function TimelineEditor({
     fuente: string,
     pedido: { desde: number; hasta: number; en: number; x: number; y: number; ancho: number; alto: number }
   ) => Promise<{ recorrido: { f: number; x: number; y: number }[]; perdido: number }>
+  /** Sigue una superficie plana del video (sus cuatro esquinas en cada momento), para pegarle una capa. */
+  pegarSuperficie?: (fuente: string, pedido: { desde: number; hasta: number; en: number; esquinas: [number, number][] }) => Promise<{ recorrido: { f: number; c: [number, number][] }[]; perdido: number }>
   /** Separa el sonido del clip (lo pasa a la pista de sonidos). */
   /** Separa el sonido de uno o varios clips en la pista de sonidos. */
   onSepararAudio?: (ids: string | string[]) => void
@@ -441,7 +447,7 @@ export function TimelineEditor({
   /** Un aviso corto (por qué no se pudo pasar un clip de pista). */
   onAviso?: (texto: string) => void
   /** La biblioteca: lo que se puede poner encima del video. */
-  medios?: { id: string; nombre: string; tipo: 'video' | 'imagen'; conAudio?: boolean; generado?: 'ia' }[]
+  medios?: { id: string; nombre: string; tipo: 'video' | 'imagen'; conAudio?: boolean; generado?: 'ia'; ancho?: number; alto?: number }[]
   /** Lo que dura cada medio (para validar las capas). */
   duraciones?: Record<string, number>
   /** Copia un efecto de sonido al proyecto (uno incluido o, sin id, uno del equipo). */
@@ -730,6 +736,9 @@ export function TimelineEditor({
   // Una capa que se pone a seguir algo del video: cuál, mientras el seguidor trabaja, y lo que dijo.
   const [capaSiguiendo, setCapaSiguiendo] = useState<string | null>(null)
   const [avisoCapa, setAvisoCapa] = useState('')
+  // Pegar una capa a una superficie: cuál se está siguiendo y qué pasó.
+  const [capaPegando, setCapaPegando] = useState<string | null>(null)
+  const [avisoPegar, setAvisoPegar] = useState<{ id: string; texto: string } | null>(null)
   const niveles = useNiveles(reproduciendo || mezclador)
   const [sonoridad, reiniciarSonoridad] = useSonoridad(reproduciendo)
   const cuadro = 1 / Math.max(1, Math.round(fps))
@@ -4665,6 +4674,82 @@ export function TimelineEditor({
                 </button>
                 {avisoCapa && capaSiguiendo === null && <span className="tl-dim">{avisoCapa}</span>}
               </div>
+            )}
+            {!(capaElegida.persona || capaElegida.borrado || capaElegida.cielo || capaElegida.roto) && (
+            <div className="ed-seguir">
+              <span className="ed-seccion">Pegar a una superficie</span>
+              {capaElegida.esquinas ? (
+                <p className="tl-dim">
+                  {capaElegida.esquinas.puntos.length > 1
+                    ? 'Va pegada a la superficie y la sigue. Si en algún momento se corre, pon el cabezal ahí, arrastra sus esquinas en el monitor y sigue de nuevo desde ahí.'
+                    : 'Arrastra sus cuatro esquinas en el monitor hasta las de la pared, el cartel o la pantalla (desde adentro se mueven las cuatro). Si la cámara se mueve, toca «Seguir la superficie».'}
+                </p>
+              ) : (
+                <p className="tl-dim">Para ponerla sobre una pared, un cartel o una pantalla, en perspectiva, como si estuviera ahí.</p>
+              )}
+              {capaElegida.esquinas ? (
+                <>
+                  {pegarSuperficie && (
+                    <button
+                      className="btn small"
+                      disabled={capaPegando !== null || capaElegida.bloqueado}
+                      onClick={async () => {
+                        const c = capaElegida
+                        const q = pedidoSuperficie(timeline, c, tiempo)
+                        if (!q || !esVideo(q.clip.fuente)) {
+                          setAvisoPegar({ id: c.id, texto: 'Debajo de la capa, en el cabezal, tiene que haber un clip de video.' })
+                          return
+                        }
+                        setCapaPegando(c.id)
+                        setAvisoPegar(null)
+                        try {
+                          const r = await pegarSuperficie(q.clip.fuente, { desde: q.desde, hasta: q.hasta, en: q.en, esquinas: q.esquinas })
+                          const nueva = pegarConEsquinas(timeline, c.id, r.recorrido, { entrada: q.clip.entrada, inicio: q.inicio, velocidad: q.clip.velocidad }, medidas)
+                          if (nueva === timeline) setAvisoPegar({ id: c.id, texto: 'No encontré la superficie en el tramo de la capa.' })
+                          else {
+                            historial.aplicar(nueva)
+                            setAvisoPegar({
+                              id: c.id,
+                              texto: r.perdido > 0.2 ? `La perdí en el ${Math.round(r.perdido * 100)} % del tramo: ahí se queda quieta. Revísala.` : 'Listo: va pegada a la superficie y la sigue.'
+                            })
+                          }
+                        } catch (error) {
+                          setAvisoPegar({ id: c.id, texto: error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error) })
+                        } finally {
+                          setCapaPegando(null)
+                        }
+                      }}
+                    >
+                      {capaPegando === capaElegida.id ? 'Siguiendo la superficie…' : capaElegida.esquinas.puntos.length > 1 ? 'Seguir de nuevo desde aquí' : 'Seguir la superficie'}
+                    </button>
+                  )}
+                  <button
+                    className="btn small ghost"
+                    disabled={capaPegando !== null || capaElegida.bloqueado}
+                    onClick={() => historial.aplicar(cambiarCapa(timeline, capaElegida.id, { esquinas: undefined }, medidas))}
+                  >
+                    Quitar la perspectiva
+                  </button>
+                </>
+              ) : (
+                <button
+                  className="btn small"
+                  disabled={capaElegida.bloqueado}
+                  onClick={() => {
+                    const c = capaElegida
+                    const dt = Math.min(c.duracion, Math.max(0, tiempo - c.inicio))
+                    const m = medios?.find((x) => x.id === c.fuente)
+                    const aspectoMedio = m?.ancho && m.alto ? m.alto / m.ancho : 1
+                    const aspectoCuadro = portadaDe?.ancho && portadaDe.alto ? portadaDe.ancho / portadaDe.alto : 16 / 9
+                    const esquinas = esquinasIniciales(estadoCapa({ ...c, sigue: undefined }, dt, false), aspectoMedio, aspectoCuadro)
+                    historial.aplicar(cambiarCapa(timeline, c.id, { esquinas: { puntos: [{ f: 0, c: esquinas }] }, sigue: undefined }, medidas))
+                  }}
+                >
+                  Pegar a una superficie
+                </button>
+              )}
+              {avisoPegar?.id === capaElegida.id && capaPegando === null && <span className="tl-dim">{avisoPegar.texto}</span>}
+            </div>
             )}
             <label className="ed-campo"><span>Movimiento</span><select
               value={capaElegida.fin ? (MOVIMIENTOS_CAPA.find((m) => sinCambios(m.fin(capaElegida), capaElegida.fin!))?.id ?? 'propio') : 'quieta'}

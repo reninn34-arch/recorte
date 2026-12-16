@@ -21,7 +21,7 @@ import { dondeEsta, generarVocesDelChat } from './chateditor'
 import { creacionAlEditor } from './creacionaleditor'
 import { ajustes, carpetaMuestras, creaciones, enviarProgreso, inicioCreacion, proyectos, ultimoProgreso } from './estado'
 import { exportarProyecto } from './exportacion'
-import { animarImagen, borrarObjeto, cambiarCielo, congelarCuadro, estabilizarClip, quitarFondo, recortarObjeto, recortarPersona, seguirZona } from './herramientasclip'
+import { animarImagen, borrarObjeto, cambiarCielo, congelarCuadro, estabilizarClip, quitarFondo, recortarObjeto, recortarPersona, pegarSuperficie, seguirZona } from './herramientasclip'
 import { ingerir } from './ingesta'
 import { seguirCreacion } from './pausasagente'
 import { animarPieza, dibujarGraficoEn, estiloParaAgente, subtitulosListos } from './piezasgraficos'
@@ -95,6 +95,7 @@ export function registrarServidores(): void {
       congelar: (id, fuente, segundo) => congelarCuadro(id, fuente, segundo),
       estabilizar: (id, fuente, desde, hasta) => estabilizarClip(id, fuente, desde, hasta),
       seguirZona: (id, fuente, pedido) => seguirZona(id, fuente, pedido),
+      pegarSuperficie: (id, fuente, pedido) => pegarSuperficie(id, fuente, pedido),
       cargarLut: (id, ruta) => copiarLut(id, ruta)
     },
     piezas: { listar: listarPiezas, animar: animarPieza },

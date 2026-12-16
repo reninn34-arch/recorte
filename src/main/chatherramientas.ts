@@ -58,7 +58,7 @@ El usuario tiene abierto el proyecto «${p.name}» (id ${p.id}). Lo editas con l
 - Letras y plantillas de texto: buscar_letra (las 55 libres de Obsicut, o buscar en Google Fonts), traer_letra (baja una letra libre y la guarda para siempre; da su id para "fuente") y
   plantilla_texto (guardar y aplicar el estilo completo de un rótulo, para copiar el texto de un video con letra parecida). Solo letras libres: nada de CapCut ni de pago.
 - Y las demás que necesites: revisar_audio, quitar_fondo, animar_capa, anadir_pieza, poner_audio, transcribir, congelar_cuadro,
-  estabilizar_clip, seguir_zona (una zona tapada que sigue lo que tapa), cargar_lut… Las operaciones de editar_timeline cubren también el chroma key
+  estabilizar_clip, seguir_zona (una zona tapada que sigue lo que tapa), pegar_a_superficie (una capa pegada a una pared o un cartel que lo sigue en perspectiva), cargar_lut… Las operaciones de editar_timeline cubren también el chroma key
   (croma), difuminar o tapar zonas (tapar), rampas de velocidad, capas de ajuste, marcadores, el color por zonas y el audio fino (ecualizador, voz, compresor).
 Lo que cambias aparece al momento en su editor y él lo deshace con Ctrl+Z.
 

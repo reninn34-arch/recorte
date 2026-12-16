@@ -82,8 +82,8 @@ import {
   FUENTE_PRINCIPAL,
   type RecorteCapa
 } from '../../../shared/timeline'
-import { esquinasEn as esquinasCapaEn } from '../../../shared/timeline'
-import { matrizCss } from '../../../shared/perspectiva'
+import { esquinasEn as esquinasCapaEn, moverEsquinas } from '../../../shared/timeline'
+import { esquinasValidas, matrizCss, type Punto2 } from '../../../shared/perspectiva'
 import { useMusica, useSincronizar, useTamano, useVoces, type FuentesVista, type Historial, type Reproductor } from '../hooks/timeline'
 import type { Elegido } from './TimelineEditor'
 import { centroEnCuadro, estiloMedioCapa } from '../rotulos'
@@ -402,6 +402,46 @@ export function Monitor({
           ? { ...x, ancho: ultima.ancho, alto: ultima.alto, recorrido: x.recorrido.map((p) => ({ ...p, x: Math.max(0, Math.min(1, p.x + dx)), y: Math.max(0, Math.min(1, p.y + dy)) })) }
           : ultima
       historial.aplicar(cambiarZonas(timeline, clipId, clip.zonas.map((x, j) => (j === k ? nueva(x) : x))))
+    }
+    window.addEventListener('pointermove', mover)
+    window.addEventListener('pointerup', soltar)
+  }
+  // Las esquinas de una capa pegada a una superficie que se están arrastrando (se aplican al soltar).
+  const [esquinasMovidas, setEsquinasMovidas] = useState<{ id: string; c: Punto2[] } | null>(null)
+  /**
+   * Arrastra una esquina de una capa pegada (`cual` 0 a 3) o, desde adentro, las cuatro a la vez (`cual` -1). Si la capa
+   * sigue una superficie, la esquina se corre igual en todo el recorrido (moverEsquinas).
+   */
+  function arrastrarEsquina(e: React.PointerEvent, c: CapaTL, cual: number, base: Punto2[]) {
+    if (e.button !== 0 || !cw || !ch) return
+    e.preventDefault()
+    e.stopPropagation()
+    const x0 = e.clientX
+    const y0 = e.clientY
+    const dt = reproductor.tiempo - c.inicio
+    let ultima = base
+    let movido = false
+    const calcular = (ev: PointerEvent): Punto2[] => {
+      const dx = (ev.clientX - x0) / cw
+      const dy = (ev.clientY - y0) / ch
+      return base.map((p, j) => (cual < 0 || j === cual ? ([Math.max(-1, Math.min(2, p[0] + dx)), Math.max(-1, Math.min(2, p[1] + dy))] as Punto2) : p))
+    }
+    const mover = (ev: PointerEvent) => {
+      if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) > 2) movido = true
+      const nuevas = calcular(ev)
+      // Una esquina que cruzaría el cuadrilátero se queda donde estaba (no se puede dibujar).
+      if (!esquinasValidas(nuevas, 1e-5)) return
+      ultima = nuevas
+      setEsquinasMovidas({ id: c.id, c: nuevas })
+    }
+    const soltar = () => {
+      window.removeEventListener('pointermove', mover)
+      window.removeEventListener('pointerup', soltar)
+      setEsquinasMovidas(null)
+      const actual = timeline.capas?.find((x) => x.id === c.id)
+      if (!movido || !actual?.esquinas) return
+      const nuevas = moverEsquinas(actual.esquinas, dt, ultima)
+      if (nuevas) historial.aplicar(cambiarCapa(timeline, c.id, { esquinas: nuevas }, medios))
     }
     window.addEventListener('pointermove', mover)
     window.addEventListener('pointerup', soltar)
@@ -732,13 +772,15 @@ export function Monitor({
             const giroAhora = b && !b.fin && b.giro !== undefined ? b.giro : e.giro
             // Pegada a una superficie (4 esquinas): la imagen entera se deforma hasta ese cuadrilátero, con la misma
             // matriz que el motor y el MP4. Gana a x, y, ancho, giro y escala; la opacidad, la fusión y el desenfoque siguen.
-            const esquinas = c.esquinas ? esquinasCapaEn(c, reproductor.tiempo - c.inicio) : null
+            const esquinas = c.esquinas ? (esquinasMovidas?.id === c.id ? esquinasMovidas.c : esquinasCapaEn(c, reproductor.tiempo - c.inicio)) : null
             const altoPegada = cw * aspecto
             const matriz = esquinas ? matrizCss(cw, altoPegada, esquinas.map(([px, py]) => [px * cw, py * ch] as [number, number])) : null
             if (esquinas && matriz) {
+              // Elegida y en pausa: el contorno de la superficie y sus cuatro esquinas, para arrastrarlas.
+              const ajustable = editando && !c.bloqueado
               return (
+                <Fragment key={c.id}>
                 <div
-                  key={c.id}
                   className={`monitor-capa is-pegada ${elegida ? 'is-elegida' : ''}`}
                   data-capa={c.id}
                   style={{
@@ -755,6 +797,13 @@ export function Monitor({
                     ...(c.id === CAPA_SUBTITULOS ? { pointerEvents: 'none' } : {})
                   }}
                   onClick={(ev) => ev.stopPropagation()}
+                  onPointerDown={(ev) => {
+                    if (c.id === CAPA_SUBTITULOS) return
+                    if (!elegida) {
+                      ev.stopPropagation()
+                      onElegir({ tipo: 'capa', id: c.id })
+                    } else if (ajustable) arrastrarEsquina(ev, c, -1, esquinas)
+                  }}
                 >
                   <div className="monitor-capa-medio" style={{ ...estiloMedioCapa(c, b?.recorte, 0), height: '100%' }}>
                     {f.tipo === 'imagen' ? (
@@ -764,6 +813,24 @@ export function Monitor({
                     )}
                   </div>
                 </div>
+                {ajustable && (
+                  <>
+                    <svg className="monitor-superficie" viewBox="0 0 100 100" preserveAspectRatio="none">
+                      <polygon points={esquinas.map(([px, py]) => `${px * 100},${py * 100}`).join(' ')} />
+                    </svg>
+                    {esquinas.map(([px, py], j) => (
+                      <span
+                        key={j}
+                        className="monitor-superficie-esquina"
+                        title="Arrastra la esquina hasta la de la superficie"
+                        style={{ left: `${px * 100}%`, top: `${py * 100}%` }}
+                        onClick={(ev) => ev.stopPropagation()}
+                        onPointerDown={(ev) => arrastrarEsquina(ev, c, j, esquinas)}
+                      />
+                    ))}
+                  </>
+                )}
+                </Fragment>
               )
             }
             return (

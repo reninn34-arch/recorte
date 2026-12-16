@@ -2270,6 +2270,11 @@ button { cursor: pointer; }
 .monitor-filtros { position: absolute; inset: 0; pointer-events: none !important; overflow: hidden; }
 .monitor-filtro { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .monitor-capa-esquina { position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; border-radius: 3px; background: var(--accent, #7aa2ff); border: 2px solid #fff; cursor: nwse-resize; }
+/* Una capa pegada a una superficie, elegida: su contorno y sus cuatro esquinas para arrastrar. */
+.monitor-capa.is-pegada.is-elegida { cursor: move; }
+.monitor-superficie { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 4; }
+.monitor-superficie polygon { fill: none; stroke: var(--accent, #7aa2ff); stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-dasharray: 5 3; }
+.monitor-superficie-esquina { position: absolute; z-index: 5; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--accent, #7aa2ff); border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); cursor: crosshair; touch-action: none; }
 .monitor-guia { position: absolute; background: #ff4fd8; pointer-events: none !important; }
 .monitor-guia.v { left: 50%; top: 0; bottom: 0; width: 1px; }
 .monitor-guia.h { top: 50%; left: 0; right: 0; height: 1px; }

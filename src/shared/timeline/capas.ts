@@ -313,6 +313,84 @@ export function correrEsquinas(e: EsquinasCapa, corte: number): EsquinasCapa {
   return { puntos: [{ f: 0, c: enCorte.map((x) => [Math.round(x[0] * 10000) / 10000, Math.round(x[1] * 10000) / 10000] as Punto2) }, ...despues] }
 }
 
+/**
+ * Las cuatro esquinas de una capa tal como se ve ahora (con su giro), para empezar a pegarla a una superficie: `centro` y
+ * `ancho` en fracciones del cuadro, `aspectoMedio` alto/ancho de lo que muestra y `aspectoCuadro` ancho/alto del video.
+ */
+export function esquinasIniciales(e: { x: number; y: number; ancho: number; giro?: number }, aspectoMedio: number, aspectoCuadro: number): Punto2[] {
+  // En unidades del alto del cuadro, para que el giro no deforme.
+  const w = e.ancho * aspectoCuadro
+  const h = w * aspectoMedio
+  const cx = e.x * aspectoCuadro
+  const r = ((e.giro ?? 0) * Math.PI) / 180
+  const cos = Math.cos(r)
+  const sin = Math.sin(r)
+  return (
+    [
+      [-w / 2, -h / 2],
+      [w / 2, -h / 2],
+      [w / 2, h / 2],
+      [-w / 2, h / 2]
+    ] as Punto2[]
+  ).map(([px, py]) => [Math.round(((cx + px * cos - py * sin) / aspectoCuadro) * 10000) / 10000, Math.round((e.y + px * sin + py * cos) * 10000) / 10000] as Punto2)
+}
+
+/**
+ * Corrige a mano las esquinas de una capa pegada: `nuevas` son las cuatro que deben verse en su segundo `dt`. Quieta (un
+ * solo punto), quedan esas. Si sigue una superficie, cada esquina se corre lo mismo en todo el recorrido (como una
+ * zona tapada que sigue algo); para que lo vuelva a seguir desde ahí, se pide seguir de nuevo. null si no se puede dibujar.
+ */
+export function moverEsquinas(e: EsquinasCapa, dt: number, nuevas: Punto2[]): EsquinasCapa | null {
+  if (nuevas.length !== 4) return null
+  const r = (v: number) => Math.round(v * 10000) / 10000
+  if (e.puntos.length === 1) {
+    const c = nuevas.map(([x, y]) => [r(x), r(y)] as Punto2)
+    return esquinasValidas(c, 1e-5) ? { puntos: [{ f: e.puntos[0].f, c }] } : null
+  }
+  const ahora = esquinasEn({ esquinas: e }, dt)!
+  const d = nuevas.map((p, j) => [p[0] - ahora[j][0], p[1] - ahora[j][1]])
+  return normalizarEsquinas({ puntos: e.puntos.map((p) => ({ f: p.f, c: p.c.map((x, j) => [r(x[0] + d[j][0]), r(x[1] + d[j][1])]) })) }) ?? null
+}
+
+/** Lo más que se guarda de las esquinas de una capa pegada (unas 10 por segundo bastan: van rectas entre puntos). */
+export const MAX_PUNTOS_ESQUINAS = 600
+
+/**
+ * Pega una capa a una superficie que se sigue por el video: `recorrido` en segundos de la FUENTE del clip de debajo (el
+ * del seguidor), que se pasa a segundos de la capa. La capa deja de seguir un punto (`sigue`): la llevan sus esquinas.
+ */
+export function pegarConEsquinas(
+  tl: Timeline,
+  id: string,
+  recorrido: { f: number; c: Punto2[] }[],
+  clip: { entrada: number; inicio: number; velocidad?: number },
+  medios: Record<string, number>
+): Timeline {
+  const c = tl.capas?.find((x) => x.id === id)
+  if (!c || !recorrido.length) return tl
+  const vel = clip.velocidad ?? 1
+  const crudos = recorrido
+    .map((p) => ({ f: clip.inicio + (p.f - clip.entrada) / vel - c.inicio, c: p.c }))
+    .filter((p) => p.f >= -0.2 && p.f <= c.duracion + 0.2 && esquinasValidas(p.c, 1e-5))
+    .sort((a, b) => a.f - b.f)
+  // Lo de antes de que empiece la capa solo sirve para saber dónde está justo al empezar (en su segundo 0).
+  const antes = crudos.filter((p) => p.f < 0).pop()
+  const desde = crudos.filter((p) => p.f >= 0)
+  if (antes && desde.length && desde[0].f > 1e-3) {
+    const b = desde[0]
+    const k = -antes.f / Math.max(1e-6, b.f - antes.f)
+    desde.unshift({ f: 0, c: antes.c.map((x, j) => [x[0] + (b.c[j][0] - x[0]) * k, x[1] + (b.c[j][1] - x[1]) * k] as Punto2) })
+  } else if (antes && !desde.length) desde.push({ f: 0, c: antes.c })
+  if (!desde.length) return tl
+  const paso = Math.max(1, Math.ceil(desde.length / MAX_PUNTOS_ESQUINAS), Math.round(desde.length / Math.max(1, c.duracion * 10)))
+  const puntos = desde
+    .filter((_, i) => i % paso === 0 || i === desde.length - 1)
+    .map((p) => ({ f: Math.round(p.f * 1000) / 1000, c: p.c.map((x) => [Math.round(x[0] * 10000) / 10000, Math.round(x[1] * 10000) / 10000] as Punto2) }))
+  const esquinas = normalizarEsquinas({ puntos })
+  if (!esquinas) return tl
+  return cambiarCapa(tl, id, { esquinas, sigue: undefined }, medios)
+}
+
 export function normalizarEsquinas(entrada: unknown): EsquinasCapa | undefined {
   if (!entrada || typeof entrada !== 'object') return undefined
   const e = entrada as { puntos?: unknown }
@@ -328,7 +406,7 @@ export function normalizarEsquinas(entrada: unknown): EsquinasCapa | undefined {
     puntos.push({ f: Math.round(Math.max(0, p.f) * 1000) / 1000, c: c as Punto2[] })
   }
   puntos.sort((a, b) => a.f - b.f)
-  const unicos = puntos.filter((p, i) => i === 0 || p.f - puntos[i - 1].f > 1e-3).slice(0, MAX_PUNTOS_SIGUE)
+  const unicos = puntos.filter((p, i) => i === 0 || p.f - puntos[i - 1].f > 1e-3).slice(0, MAX_PUNTOS_ESQUINAS)
   return unicos.length ? { puntos: unicos } : undefined
 }
 

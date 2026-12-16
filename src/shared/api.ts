@@ -390,6 +390,8 @@ export interface RecorteApi {
     fuente: string,
     pedido: { desde: number; hasta: number; en: number; x: number; y: number; ancho: number; alto: number }
   ) => Promise<{ recorrido: { f: number; x: number; y: number }[]; perdido: number }>
+  /** Sigue una superficie plana desde el segundo `en`: sus cuatro esquinas en cada momento (en fracciones del cuadro). */
+  pegarSuperficie: (id: string, fuente: string, pedido: { desde: number; hasta: number; en: number; esquinas: [number, number][] }) => Promise<{ recorrido: { f: number; c: [number, number][] }[]; perdido: number }>
   /** Anida varios clips seguidos: los renderiza en un video de la biblioteca (para ponerlo como un solo clip). */
   anidar: (id: string, clips: unknown[]) => Promise<{ project: Project; medio: string; duracion: number }>
   /** Multicámara: cuánto está corrida cada toma respecto de la primera, por su sonido (y cuánto se parecen, 0 a 1). */

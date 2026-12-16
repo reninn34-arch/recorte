@@ -12,7 +12,7 @@ import { pedidoDeToma, planosDe } from '../shared/tomasimagen'
 import { MAX_DURACION_S, TOPE_PETICION, capitulosDe, duracionPedida, esLargo, maxClipsDe } from '../shared/modoagente'
 import { COSTO_CLIP, ID_SEGURO, MAX_CLIPS_VEO, textoMuestra, VOCES_GEMINI, type Creacion, type PeticionCreacion } from '../shared/creacion'
 import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, esNanoBanana3, MAX_REFERENCIAS_IMAGEN, MODELO_EDITAR_VIDEO, modeloImagenPrecision, modelosImagenActuales, modelosVideoVigentes, PARA_TRANSPARENTE, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
-import { cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, anclaDe, BUCLES_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, esIdLetra, LETRAS_LIBRES, movimientoDeTexto, pintaDeTexto, ponerPlantillaTexto, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
+import { cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, anclaDe, BUCLES_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, pedidoSuperficie, pegarConEsquinas, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, esIdLetra, LETRAS_LIBRES, movimientoDeTexto, pintaDeTexto, ponerPlantillaTexto, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
 import type { Project } from '../shared/types'
 import { prepararGraficos, type Grafico } from '../shared/grafico'
 import { ESTILOS } from '../shared/estilos'
@@ -114,6 +114,8 @@ export interface ContextoMcp {
     estabilizar: (id: string, fuente: string, desde: number, hasta: number) => Promise<{ project: Project; medio: string; desde: number }>
     /** Sigue una zona por el tramo: su centro en cada momento (y qué parte del tramo la perdió, de 0 a 1). */
     seguirZona: (id: string, fuente: string, pedido: { desde: number; hasta: number; en: number; x: number; y: number; ancho: number; alto: number }) => Promise<{ recorrido: { f: number; x: number; y: number }[]; perdido: number }>
+    /** Sigue una superficie plana por el tramo: sus cuatro esquinas en cada momento (y qué parte del tramo la perdió). */
+    pegarSuperficie?: (id: string, fuente: string, pedido: { desde: number; hasta: number; en: number; esquinas: [number, number][] }) => Promise<{ recorrido: { f: number; c: [number, number][] }[]; perdido: number }>
     /** Copia un LUT .cube al proyecto. */
     cargarLut: (id: string, ruta: string) => { ok: true; lut: { archivo: string; nombre: string; intensidad: number } } | { ok: false; error: string }
   }
@@ -1519,6 +1521,55 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           ctx.proyectos.save(actual)
           ctx.avisarCambio(actual, sesion.cliente, true)
           return ok(r.perdido > 0.2 ? `La zona ${k + 1} del clip ${n} sigue lo que tapa, pero la perdí en el ${Math.round(r.perdido * 100)} % del clip (ahí se queda quieta, y ahí NO tapa). Revísala con ver_cuadro antes de exportar.` : `Listo: la zona ${k + 1} del clip ${n} sigue lo que tapa.`)
+        } catch (e) {
+          return fallo(e instanceof Error ? e.message : String(e))
+        }
+      }
+    },
+    {
+      nombre: 'pegar_a_superficie',
+      descripcion:
+        'Hace que una capa PEGADA a una superficie (con "esquinas" en cambiar_capa: un texto o un logo sobre una pared, un cartel, una pantalla) SIGA esa superficie ' +
+        'cuando la cámara o la superficie se mueven, en perspectiva, como el seguidor plano de After Effects. Las esquinas tienen que estar bien puestas en el segundo «en» ' +
+        '(por defecto, cuando empieza la capa): míralas antes con ver_cuadro. Sigue la superficie en el clip de video que la capa tiene debajo. Tarda según lo largo del tramo; si la pierde, avisa.',
+      esquema: {
+        type: 'object',
+        properties: {
+          proyecto: proyectoArg,
+          capa: { type: 'number', description: 'El número de la capa (capa_n en ver_proyecto).' },
+          en: { type: 'number', description: 'Segundo de la timeline en que las esquinas calzan con la superficie (por defecto, el inicio de la capa).' }
+        },
+        required: ['proyecto', 'capa']
+      },
+      correr: async (args, sesion) => {
+        if (!ctx.clip?.pegarSuperficie) return fallo('Esta versión de Obsicut no sigue superficies.')
+        const p = buscar(args.proyecto)
+        const n = typeof args.capa === 'number' ? Math.round(args.capa) : 0
+        const tl = timelineDe(p)
+        const c = tl.capas?.[n - 1]
+        if (!c) return fallo(`No existe la capa ${args.capa}.`)
+        if (!c.esquinas) return fallo(`La capa ${n} no está pegada a una superficie: ponle antes "esquinas" con cambiar_capa.`)
+        const en = typeof args.en === 'number' && Number.isFinite(args.en) ? args.en : c.inicio
+        const q = pedidoSuperficie(tl, c, en)
+        if (!q) return fallo('Debajo de la capa, en ese segundo, tiene que haber un clip de video.')
+        try {
+          const r = await ctx.clip.pegarSuperficie(p.id, q.clip.fuente, { desde: q.desde, hasta: q.hasta, en: q.en, esquinas: q.esquinas })
+          const actual = ctx.proyectos.get(p.id) ?? p
+          const tl0 = timelineDe(actual)
+          const ahora = tl0.capas?.find((x) => x.id === c.id)
+          if (!ahora || ahora.inicio !== c.inicio || ahora.duracion !== c.duracion || JSON.stringify(ahora.esquinas) !== JSON.stringify(c.esquinas)) return fallo('La capa cambió mientras seguía la superficie: vuelve a pedirlo.')
+          const nueva = pegarConEsquinas(tl0, c.id, r.recorrido, { entrada: q.clip.entrada, inicio: q.inicio, velocidad: q.clip.velocidad }, duracionesDeMedios(actual.medios))
+          if (nueva === tl0) return fallo('No encontré la superficie en el tramo de la capa.')
+          actual.timeline = nueva
+          delete actual.timelinePendiente
+          actual.updatedAt = Date.now()
+          ctx.proyectos.save(actual)
+          ctx.avisarCambio(actual, sesion.cliente, true)
+          return ok(
+            r.perdido > 0.2
+              ? `La capa ${n} sigue la superficie, pero la perdí en el ${Math.round(r.perdido * 100)} % del tramo (ahí se queda quieta). Revísala con ver_cuadro antes de exportar.`
+              : `Listo: la capa ${n} va pegada a la superficie y la sigue.`
+          )
         } catch (e) {
           return fallo(e instanceof Error ? e.message : String(e))
         }

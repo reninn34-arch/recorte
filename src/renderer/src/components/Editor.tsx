@@ -965,6 +965,7 @@ export function Editor({
         onPantallaCompleta={alternarPantalla}
         pantallaCompleta={pantallaCompleta}
         seguirZona={(fuente, pedido) => window.recorte.seguirZona(proyecto.id, fuente, pedido)}
+        pegarSuperficie={(fuente, pedido) => window.recorte.pegarSuperficie(proyecto.id, fuente, pedido)}
         buscarCaras={(tl, desde, hasta) => window.recorte.carasEnTramo(proyecto.id, tl, desde, hasta)}
         sacandoCuadro={sacandoCuadro}
         onEstabilizar={(clipId) => void estabilizar(clipId)}
@@ -981,7 +982,7 @@ export function Editor({
         congelando={congelando}
         onAnimarCapa={(capaId, tipo) => void animarCapa(capaId, tipo)}
         quitandoFondo={quitandoFondo}
-        medios={(proyecto.medios ?? []).map((m) => ({ id: m.id, nombre: m.nombre, tipo: m.tipo, conAudio: m.conAudio, ...(m.generado ? { generado: m.generado } : {}) }))}
+        medios={(proyecto.medios ?? []).map((m) => ({ id: m.id, nombre: m.nombre, tipo: m.tipo, conAudio: m.conAudio, ...(m.ancho && m.alto ? { ancho: m.ancho, alto: m.alto } : {}), ...(m.generado ? { generado: m.generado } : {}) }))}
         duraciones={duraciones}
         ponerSonido={async (incluido) => {
           const r = await window.recorte.ponerSonido(proyecto.id, incluido)
