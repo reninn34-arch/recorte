@@ -1150,9 +1150,11 @@ async function exportarTimelineAhora(
           const D = d.toFixed(3)
           partes.push(
             `[vp${i}]split[vpa${i}][vpb${i}]`,
-            `[vpb${i}]trim=start=${acumulado.toFixed(3)},setpts=PTS-STARTPTS[tra${i}]`,
+            // Los dos con los mismos tiempos (cuadro a cuadro): con los que traen (33333 y 33334 µs) no coinciden,
+            // y blend y hstack sacarían un cuadro por cada uno (el doble: la transición, a media velocidad).
+            `[vpb${i}]trim=start=${acumulado.toFixed(3)},setpts=N/(${fps}*TB)[tra${i}]`,
             `[v${i}]split[vba${i}][vbb${i}]`,
-            `[vba${i}]trim=end=${D},setpts=PTS-STARTPTS[trb${i}]`,
+            `[vba${i}]trim=end=${D},setpts=N/(${fps}*TB)[trb${i}]`,
             `[vbb${i}]trim=start=${D},setpts=PTS-STARTPTS[vresto${i}]`,
             ...filtrosPropia(id as TransicionPropia, `[tra${i}]`, `[trb${i}]`, `[trh${i}]`, d, ancho, alto, String(i)),
             `[trh${i}][vresto${i}]concat=n=2:v=1:a=0[vnuevo${i}]`,
