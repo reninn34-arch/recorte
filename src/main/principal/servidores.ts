@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
-import { join } from 'node:path'
+import { existsSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 import type { Creacion } from '../../shared/creacion'
 import { MARCA_POR_DEFECTO } from '../../shared/timeline/subtitulosEstilo'
 import { armarConEditor } from '../armareditor'
@@ -62,6 +63,20 @@ const enSegundoPlano = (id: string, texto: string | undefined, turno: (c: Creaci
   }).catch(() => {})
 }
 
+/** La marca del proyecto del editor donde entrará la creación de esta carpeta de trabajo (si ya entró en uno). */
+function marcaDelProyectoDe(trabajo: string): { primary: string; secondary: string; logo?: string } | null {
+  const carpeta = dirname(resolve(trabajo))
+  const id = basename(carpeta)
+  try {
+    if (resolve(creaciones.carpeta(id)) !== carpeta) return null
+  } catch {
+    return null
+  }
+  const destino = creaciones.get(id)?.proyectoEditor
+  const brand = destino ? proyectos.abrir(destino)?.brand : undefined
+  return brand ? { primary: brand.primary, secondary: brand.secondary, ...(brand.logo ? { logo: brand.logo } : {}) } : null
+}
+
 /** Sus canales de la interfaz (y lo que arranca con ellos): una vez, al abrir la app. */
 export function registrarServidores(): void {
   // El kit del agente pide aquí el dibujo de sus gráficos editables (no tiene Chromium); solo dentro de las creaciones.
@@ -69,11 +84,13 @@ export function registrarServidores(): void {
     join(app.getPath('userData'), 'creaciones'),
     (g, o) => dibujarGrafico(o.base, g, { imagenes: {}, escala: o.escala, base: o.base, salida: o.salida }),
     // El video del agente lo arma el editor (`kit.py armar`): lo mismo que el usuario abre y exporta.
-    // Con la marca que llevará el proyecto al abrirlo (la de Ajustes de marca, o la de siempre): sus colores «marca» se
-    // ven igual en el video del agente que en el editor.
+    // Con la marca que llevará el proyecto al abrirlo: la del proyecto donde entra la versión, si ya lo tiene; si no, la
+    // de Ajustes de marca (o la de siempre). Así sus colores «marca» se ven igual en el video del agente que en el editor.
     async (pedido, onProgreso) => {
+      const delProyecto = marcaDelProyectoDe(pedido.trabajo)
+      if (delProyecto) return armarConEditor(pedido, onProgreso, undefined, delProyecto)
       const guardada = (await ajustes.preferencias().catch(() => null))?.marca
-      return armarConEditor(pedido, onProgreso, undefined, guardada ? { primary: guardada.primary, secondary: guardada.secondary } : MARCA_POR_DEFECTO)
+      return armarConEditor(pedido, onProgreso, undefined, guardada ? { primary: guardada.primary, secondary: guardada.secondary, ...(guardada.logo && existsSync(guardada.logo) ? { logo: guardada.logo } : {}) } : MARCA_POR_DEFECTO)
     },
     // La letra de una referencia (`kit.py letra`): de «Mis letras» o de Google Fonts, para que el texto siga siendo texto.
     (pedido) => letraParaKit(pedido)
