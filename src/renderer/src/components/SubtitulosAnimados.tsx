@@ -60,7 +60,7 @@ export function SubtitulosAnimados({
       historial.aplicar(resto)
       return
     }
-    historial.aplicar(conEstilo({ ...timeline, subtitulosHF: { pieza: p.id, valores: s?.pieza === p.id ? s.valores : valoresConDefectos(p) } }))
+    historial.aplicar(conEstilo({ ...timeline, subtitulosHF: { pieza: p.id, valores: valoresConDefectos(p, s?.pieza === p.id ? s.valores : {}) } }))
   }
   const cambiar = (id: string, valor: string | number | boolean) => {
     if (!s) return
@@ -95,7 +95,7 @@ export function SubtitulosAnimados({
       )
       await recargar()
       setPedido('')
-      if (nueva.subtitulos) historial.aplicar(conEstilo({ ...timeline, subtitulosHF: { pieza: nueva.id, valores: {} } }))
+      if (nueva.subtitulos) historial.aplicar(conEstilo({ ...timeline, subtitulosHF: { pieza: nueva.id, valores: valoresConDefectos(nueva) } }))
       onAviso(`Listo: «${nueva.nombre}» quedó entre tus estilos de subtítulos.`)
     } catch (e) {
       onAviso(sinPrefijo(e))

@@ -169,9 +169,10 @@ export function estiloActivoDeSubtitulos(tl: Timeline, marca: ColoresMarca, vert
   const s = tl.subtitulosHF
   if (!s) return null
   const calculado = estiloDeSubtitulosHF(s.pieza, s.valores, marca, vertical)
-  if (!calculado) return null
   // Con «colorFrases» cada frase trae su propio color (el motor 3D los elige según el fondo): ese no se toca.
   const propioColor = si(s.valores.colorFrases)
+  // Sin nada más que pasar, con colorFrases solo vuelve el color propio de cada frase.
+  if (!calculado) return propioColor ? { estilo: {}, cuales: [], propioColor } : null
   const estilo: Partial<TextoTL> = { ...calculado }
   if (propioColor) delete estilo.color
   // El tamaño, dentro de lo que admite un texto (como lo deja cambiarTexto): así no salta al cambiarle otra cosa.
@@ -180,8 +181,29 @@ export function estiloActivoDeSubtitulos(tl: Timeline, marca: ColoresMarca, vert
   const cuales = (estiloDeObsicut(s.pieza) ? CLAVES_ESTILO : (Object.keys(estilo) as (keyof TextoTL)[])).filter(
     (k) => !(propioColor && k === 'color')
   )
-  if (!Object.keys(estilo).length) return null
+  if (!Object.keys(estilo).length) return propioColor ? { estilo: {}, cuales: [], propioColor } : null
   return { estilo, cuales, propioColor }
+}
+
+/**
+ * Al cambiar la marca del proyecto: lo del estilo de los subtítulos que sale de la marca (una píldora «marca», por
+ * ejemplo) pasa a sus colores nuevos en las frases que aún lo tenían; lo que se cambió a mano en una frase se queda.
+ */
+export function conMarcaEnSubtitulos(tl: Timeline, antes: ColoresMarca, despues: ColoresMarca, vertical: boolean): Timeline {
+  if (!tl.subtitulosHF || !tl.textos.some((t) => t.subtitulo)) return tl
+  const a = estiloActivoDeSubtitulos(tl, antes, vertical)?.estilo ?? {}
+  const b = estiloActivoDeSubtitulos(tl, despues, vertical)?.estilo ?? {}
+  const cambian = (Object.keys(b) as (keyof TextoTL)[]).filter((k) => a[k] !== b[k])
+  if (!cambian.length) return tl
+  return {
+    ...tl,
+    textos: tl.textos.map((t) => {
+      if (!t.subtitulo) return t
+      const r = { ...t } as Record<string, unknown>
+      for (const k of cambian) if (t[k] === a[k]) r[k] = b[k]
+      return r as unknown as TextoTL
+    })
+  }
 }
 
 /** Lo que necesitan las operaciones del editor para copiar el estilo de los subtítulos: la marca y si es vertical. */
