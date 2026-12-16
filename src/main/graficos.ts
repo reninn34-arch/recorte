@@ -107,20 +107,10 @@ async function dibujar(carpetaProyecto: string, g: Grafico, opciones: OpcionesDi
   const huella = createHash('sha1').update(html).digest('hex').slice(0, 12)
   const ruta = opciones.salida ?? join(carpeta, `grafico-${huella}.png`)
   const paginaHtml = join(carpeta, `grafico-${huella}.html`)
-  // Ya dibujado (el mismo diseño): su tamaño sale de la cabecera del PNG, o de su nota si se dibujó más chico.
+  // Ya dibujado (el mismo diseño): su tamaño sale de la cabecera del PNG.
   if (!opciones.salida && existsSync(ruta)) {
-    const nota = notaDe(ruta)
-    if (existsSync(nota)) {
-      try {
-        const t = JSON.parse(readFileSync(nota, 'utf8')) as { ancho?: unknown; alto?: unknown }
-        if (typeof t.ancho === 'number' && typeof t.alto === 'number') return { ruta, ancho: t.ancho, alto: t.alto }
-      } catch {
-        // Una nota rota: se dibuja de nuevo.
-      }
-    } else {
-      const cab = readFileSync(ruta).subarray(16, 24)
-      if (cab.length === 8) return { ruta, ancho: cab.readUInt32BE(0), alto: cab.readUInt32BE(4) }
-    }
+    const cab = readFileSync(ruta).subarray(16, 24)
+    if (cab.length === 8) return { ruta, ancho: cab.readUInt32BE(0), alto: cab.readUInt32BE(4) }
   }
   writeFileSync(paginaHtml, html, 'utf8')
   try {
@@ -165,9 +155,6 @@ function ventanaOculta(): BrowserWindow {
   ventana.webContents.setFrameRate(60)
   return ventana
 }
-
-/** La nota de un PNG que se dibujó más chico que su tamaño (por el límite de la foto): su tamaño de verdad. */
-const notaDe = (ruta: string) => ruta.replace(/\.png$/i, '.tam.json')
 
 /** El lado más grande de la foto: la ventana oculta no pasa de aquí. */
 const LADO_MAXIMO = 4000
@@ -222,14 +209,10 @@ async function fotografiar(paginaHtml: string, ruta: string): Promise<GraficoDib
   const tam = foto.getSize()
   if (tam.width !== w || tam.height !== h) foto = foto.resize({ width: w, height: h, quality: 'best' })
   if (foto.isEmpty()) throw new Error('No pude dibujar el gráfico.')
+  // Dibujado más chico (por el límite de la foto): se agranda a lo que mide de verdad, así el PNG y lo que se dice de él
+  // coinciden (la biblioteca y el panel miden el archivo para ponerlo a su escala en el video).
+  if (caja.w !== w || caja.h !== h) foto = foto.resize({ width: caja.w, height: caja.h, quality: 'best' })
   writeFileSync(ruta, foto.toPNG())
-  const nota = notaDe(ruta)
-  if (caja.w !== w || caja.h !== h) {
-    // Dibujado más chico: lo que mide de verdad (para ponerlo a su escala en el video) queda en su nota.
-    writeFileSync(nota, JSON.stringify({ ancho: caja.w, alto: caja.h }))
-    return { ruta, ancho: caja.w, alto: caja.h }
-  }
-  if (existsSync(nota)) rmSync(nota, { force: true })
-  return { ruta, ancho: w, alto: h }
+  return { ruta, ancho: caja.w, alto: caja.h }
 }
 

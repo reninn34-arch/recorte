@@ -12,8 +12,10 @@ import {
   conEstiloDeSubtitulos,
   estiloDelProyecto,
   estiloDeSubtitulosHF,
+  huellaMarca,
   huellaSubtitulos,
   MARCA_POR_DEFECTO,
+  subtitulosAlDia,
   timelineVacia
 } from '../src/shared/timeline.ts'
 
@@ -102,6 +104,16 @@ const conFrases = conEstiloDeSubtitulos({ ...tl, subtitulosHF: { pieza: 'subtitu
 assert.equal(conFrases.textos[1].color, '#111111', 'con colorFrases cada frase guarda su color')
 assert.equal(conFrases.textos[0].color, undefined)
 assert.equal(conFrases.textos[1].animacion, 'palabras-desenfoque')
+// Quitar «cada frase con su color» y volver a ponerlo: cada frase recupera el suyo.
+const conColorFrases = (colorFrases) => ({ pieza: 'subtitulos-explicativo', valores: { colorFrases } })
+const dos = { ...tl, textos: [{ ...tl.textos[1], id: 'a', color: '#111111' }, { ...tl.textos[1], id: 'b', color: '#eeeeee' }] }
+const comun = conEstiloDeSubtitulos({ ...dos, subtitulosHF: conColorFrases(false) }, marca, true)
+assert.equal(comun.textos[0].color, comun.textos[1].color, 'sin colorFrases, el color de todas')
+const devuelta = conEstiloDeSubtitulos({ ...comun, subtitulosHF: conColorFrases(true) }, marca, true)
+assert.deepEqual(devuelta.textos.map((t) => t.color), ['#111111', '#eeeeee'], 'y al volver a ponerlo, el suyo')
+assert.equal(devuelta.textos[0].colorPropio, undefined)
+const chica = conEstiloDeSubtitulos({ ...tl, subtitulosHF: { pieza: 'pieza-de-otro', valores: { tamano: 30 } } }, marca, true)
+assert.ok(chica.textos[0].tamano >= 0.5, 'el tamaño, dentro de lo que admite un texto')
 assert.equal(conEstiloDeSubtitulos(base, marca, true), base, 'sin subtítulos, la misma timeline')
 console.log('timeline: el estilo va a las frases sin dejar viejo el render ✓')
 
@@ -157,6 +169,18 @@ assert.equal(giradoArriba.giro, 10, 'y conserva el giro')
 console.log('chat: el estilo elegido se ve en las frases ✓')
 
 // 4. La receta del agente: los subtítulos con pieza entran con su estilo (no blancos y abajo).
+// Un render animado con otra marca ya no está al día: sus colores «marca» serían los de antes.
+{
+  const base = { ...timelineVacia(), textos: [{ id: 's', inicio: 0, duracion: 1, texto: 'hola', posicion: 'abajo', subtitulo: true }], subtitulosHF: { pieza: 'subtitulos-pildora', valores: { colorPildora: 'marca' } } }
+  const hecho = { ...base, subtitulosHF: { ...base.subtitulosHF, medio: 'm1', huella: huellaSubtitulos(base), marca: huellaMarca(marca) } }
+  assert.equal(subtitulosAlDia(hecho, marca), true)
+  assert.equal(subtitulosAlDia(hecho, { primary: '#00ff00', secondary: marca.secondary }), false, 'con otra marca, hay que volver a animarlos')
+  assert.equal(subtitulosAlDia(hecho), true, 'sin marca a mano, solo cuentan los textos')
+  const { marca: _m, ...antiguo } = hecho.subtitulosHF
+  assert.equal(subtitulosAlDia({ ...hecho, subtitulosHF: antiguo }, { primary: '#00ff00', secondary: '#000000' }), true, 'los renders de antes se dan por buenos')
+  console.log('marca: un render con otra marca se vuelve a animar ✓')
+}
+
 const dir = mkdtempSync(join(tmpdir(), 'subtitulos-estilo-'))
 try {
   const trabajo = join(dir, 'trabajo')

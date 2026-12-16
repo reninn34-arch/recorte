@@ -567,6 +567,7 @@ export function Editor({
   }
   puente.current = {
     timeline,
+    proyecto,
     tiempo: reproductor.tiempo,
     elegido,
     aplicar: historial.aplicar,

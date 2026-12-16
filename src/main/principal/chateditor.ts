@@ -318,7 +318,7 @@ No pude borrar el objeto: ${e instanceof Error ? e.message : String(e)}`
             const actual = proyectos.abrir(id) ?? proyecto
             const base = normalizarTimeline(timeline, actual.source.duration, duracionesDeMedios(actual.medios))
             const despues = aplicarOperaciones(base, turno.operaciones, { duracionFuente: actual.source.duration, transcript: actual.transcript, medios: duracionesDeMedios(actual.medios), ...estiloDelProyecto(actual) }).timeline
-            if (despues.subtitulosHF && !subtitulosAlDia(despues) && frasesSubtitulos(despues).frases.length) {
+            if (despues.subtitulosHF && !subtitulosAlDia(despues, actual.brand) && frasesSubtitulos(despues).frases.length) {
               const r = await animarSubtitulos(id, despues)
               turno.operaciones.push({ op: 'subtitulos_animados', estilo: despues.subtitulosHF.pieza, valores: {}, render: r.timeline.subtitulosHF })
               const { transcript: _t, ...ligero } = r.project
