@@ -84,12 +84,12 @@ class L:
     def ruta(self, a): return os.path.join(self.base, a)
 l = L()
 l.capas = [{'video': True, 'archivo': n} for n in ('cristal-navidena.webm', 'entrada/mi-toma.mp4', 'medios/persona-recorte.webm',
-           'medios/clip-plaza.mp4', 'medios/emoji-balanceo.webm')] + [{'video': None, 'archivo': 'logo.png'}]
+           'medios/clip-plaza.mp4', 'medios/emoji-balanceo.webm', 'medios/clip-persona-respirar.webm', 'sub/../entrada/otra.webm')] + [{'video': None, 'archivo': 'logo.png'}]
 print('|'.join(a.split(':')[0] for a in kit.avisos_video_propio(l)))
 `
   const pyv = spawnSync(python, ['-c', codigoVideo, join(process.cwd(), 'python', 'kit'), trabajo], { encoding: 'utf8' })
   assert.equal(pyv.status, 0, pyv.stderr)
-  assert.equal(pyv.stdout.trim(), 'Capa 1 (cristal-navidena.webm)|Capa 5 (emoji-balanceo.webm)', 'solo los videos hechos por el agente')
+  assert.equal(pyv.stdout.trim(), 'Capa 1 (cristal-navidena.webm)|Capa 5 (emoji-balanceo.webm)|Capa 6 (clip-persona-respirar.webm)', 'solo los videos hechos por el agente')
   console.log('armar: avisa del video hecho por el agente encima (y no del material ni de los recortes) ✓')
 } finally {
   rmSync(dir, { recursive: true, force: true })

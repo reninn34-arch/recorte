@@ -931,7 +931,8 @@ export default function App() {
               onMedios={(medios) => setProyecto((p) => (p ? { ...p, medios } : p))}
               onPendienteAplicada={() => {
                 setProyecto((p) => (p ? { ...p, timelinePendiente: undefined } : p))
-                setVersionEnCamino(null)
+                // Solo el aviso de este proyecto: otro puede seguir esperando su versión nueva.
+                setVersionEnCamino((v) => (v === proyecto.id ? null : v))
               }}
               preparandoVersion={versionEnCamino === proyecto.id}
             />

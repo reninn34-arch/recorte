@@ -2731,28 +2731,31 @@ def avisos_video_propio(L):
     """Una capa que es un video hecho por el agente (no material del usuario ni un recorte del kit): en el editor se ve
     como un bloque que nadie puede cambiar (ni su texto, ni sus colores, ni su movimiento) y suele no verse igual."""
     avisos = []
-    entrada = os.path.realpath(os.path.join(L.base, 'entrada'))
+    # El material del usuario está en entrada/ de la carpeta de trabajo (la receta puede estar en una subcarpeta).
+    entradas = {os.path.realpath(os.path.join(b, 'entrada')) + os.sep for b in (L.base, os.getcwd())}
     animables = '|'.join(TIPOS_ANIMAR + GESTOS + GESTOS_PIERNAS)
     for j, c in enumerate(L.capas):
         if not c.get('video') or c.get('grafico'):
             continue
         archivo = str(c.get('archivo') or '')
         nombre = os.path.basename(archivo).lower()
-        if os.path.realpath(L.ruta(archivo)).startswith(entrada + os.sep):
+        if any(os.path.realpath(L.ruta(archivo)).startswith(e) for e in entradas):
             continue
-        if nombre.endswith(_VIDEO_DEL_KIT) or nombre.startswith('clip-'):
-            continue
+        # Antes que la excepción de las tomas: `animar medios/clip-x.png` también deja un «clip-x-respirar.webm».
         m = re.search(rf'-({animables})(-secuencia)?(-piezas)?\.webm$', nombre)
         if m:
+            como = ('"animar": [ … ] con la misma secuencia de gestos que usaste (el nombre solo lleva el primero)' if m.group(2)
+                    else f'"animar": "{m.group(1)}"') + (' y "piezas": true' if m.group(3) else '')
             avisos.append(f'Capa {j + 1} ({os.path.basename(archivo)}): es una imagen animada como video. Pon en la capa la imagen '
-                          f'(el PNG) con "animar": "{m.group(1)}": así llega al editor como imagen con su movimiento, y el '
-                          'usuario lo cambia o la deja quieta.')
+                          f'(el PNG) con {como}: así llega al editor como imagen con su movimiento, y el usuario lo cambia o '
+                          'la deja quieta.')
+            continue
+        if nombre.endswith(_VIDEO_DEL_KIT) or nombre.startswith('clip-'):
             continue
         avisos.append(f'Capa {j + 1} ({os.path.basename(archivo)}): es un video que hiciste tú, y en el editor el usuario no '
                       'puede cambiar lo que tiene dentro (textos, colores, movimiento); además suele verse distinto. Hazlo con '
                       'lo editable: un texto en "textos" (con contorno, brillo, sombra, "bucle" y animación), un gráfico '
-                      'editable (kit.py grafico), una imagen como capa con "animar", "fin" o claves, o una pieza animada '
-                      '(anadir_pieza en "editor"). Si de verdad no se puede, déjalo lo más parecido con lo editable y escribe '
+                      'editable (kit.py grafico) o una imagen como capa con "animar", "fin" o claves. Si de verdad no se puede, déjalo lo más parecido con lo editable y escribe '
                       'en tu nota «Falta en el editor: …» (qué querías y qué usaste). Si es una toma grabada o generada '
                       '(material, no un diseño), ignora este aviso.')
     return avisos

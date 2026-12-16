@@ -56,9 +56,8 @@ editor como algo que el usuario abre y cambia: un texto con su letra y su color,
 imagen que hiciste tú con eso dentro (un título con efecto de cristal, un emoji que se mece, un panel animado) llega como
 un bloque cerrado: el usuario no puede cambiar ni una letra, y en el editor suele verse distinto que en tu render. Por eso:
 1. **Acércate con lo editable**, aunque no quede idéntico: un texto de `textos` (contorno, sombra, brillo con su color,
-   `bucle`, entrada y salida), un gráfico editable (`kit.py grafico`: caja con degradado, barra de acento, sombra), una
-   imagen como capa con `animar` (respirar, balanceo, flotar…), `fin` o claves, o una pieza animada (`anadir_pieza` en
-   `editor`, cuyos datos el usuario cambia).
+   `bucle`, entrada y salida), un gráfico editable (`kit.py grafico`: caja con degradado, barra de acento, sombra) o una
+   imagen como capa con `animar` (respirar, balanceo, flotar…), `fin` o claves.
 2. **Si algo de verdad no se puede**, déjalo lo más parecido posible con lo editable y escríbelo en tu nota así:
    «Falta en el editor: <lo que querías> (usé <lo que pusiste en su lugar>)». Esa línea es la que se usa para agregarlo
    a Obsicut; no lo resuelvas por tu cuenta con un video.
