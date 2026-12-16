@@ -186,11 +186,15 @@ export function registrarChatEditor(): void {
         }
         // Un estilo de subtítulos nuevo entra con lo que trae su ficha: así las frases se ven como su render.
         if (turno.ok && turno.operaciones.some((o) => o.op === 'subtitulos_animados')) {
-          const ahora = normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios)).subtitulosHF?.pieza
+          // El estilo que va quedando (una segunda operación sobre la misma pieza solo cambia lo que pide).
+          let ahora = normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios)).subtitulosHF?.pieza
           for (const o of turno.operaciones) {
-            if (o.op !== 'subtitulos_animados' || o.estilo === 'ninguno' || ahora === o.estilo) continue
-            const pieza = listarPiezas().find((x) => x.id === o.estilo && x.subtitulos)
-            if (pieza) o.valores = valoresConDefectos(pieza, o.valores ?? {})
+            if (o.op !== 'subtitulos_animados') continue
+            if (o.estilo !== 'ninguno' && ahora !== o.estilo) {
+              const pieza = listarPiezas().find((x) => x.id === o.estilo && x.subtitulos)
+              if (pieza) o.valores = valoresConDefectos(pieza, o.valores ?? {})
+            }
+            ahora = o.estilo === 'ninguno' ? undefined : o.estilo
           }
         }
         // Las animaciones NUEVAS que pidió: el agente las crea (minutos) y pasan a ponerse como cualquier pieza.
