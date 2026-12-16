@@ -2447,6 +2447,7 @@ button { cursor: pointer; }
 .tl-carril.is-bloqueada > * { pointer-events: none; }
 .tl-carril.is-bloqueada { background-image: repeating-linear-gradient(135deg, transparent 0 7px, #ffffff08 7px 8px); }
 .tl-clip-vel { margin-left: 4px; padding: 0 4px; border-radius: 3px; background: var(--accent); color: var(--ink); font-style: normal; font-size: 11px; font-weight: 700; }
+.tl-generado { background: rgba(255, 255, 255, 0.22); color: inherit; font-weight: 600; text-transform: lowercase; }
 .ed-opciones { display: flex; flex-wrap: wrap; gap: 4px; }
 .ed-opciones .chip { padding: 2px 8px; font-size: 12px; }
 

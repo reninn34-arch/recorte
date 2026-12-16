@@ -21,6 +21,11 @@ export interface MedioProyecto {
    * sigue usando el original. Vacío: ya se revisó y no hace falta (un video chico, de un códec que el monitor lee bien).
    */
   proxy?: string
+  /**
+   * Hecho por una herramienta y no por la cámara del usuario: 'ia', un clip que generó la IA (Flow). No se puede
+   * editar por dentro (es video); la línea de tiempo lo marca «generado» para que se sepa.
+   */
+  generado?: 'ia'
 }
 
 export type TranscriptionStatus = 'pendiente' | 'transcribiendo' | 'lista' | 'error'

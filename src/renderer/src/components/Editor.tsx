@@ -18,7 +18,7 @@ const CLAVE_ALTO_TL = 'recorte.altoLineaDeTiempo'
 import { mediaUrl } from '../media'
 import { describirDonde } from '../donde'
 import { useVistaPrevia } from '../hooks/vistaprevia'
-import { tramos, ajustarClip, anadirCapa, borrarCapa, duracionesDeMedios, ponerMusica, anadirSonido, sobrescribirClip, separarAudio, audioDeCapa, sonidoUnicoMulticam, inicioEscenaMulticam, anidarClips, clipsSeguidos, cambiarATramo, ubicar, capaNueva, cambiarCapa, cambiarFuente, escalaAnimada, type TipoAnimar, duracionTimeline, DURACION_IMAGEN, insertarClip, MAX_IMAGEN, FUENTE_NEGRO, quitarFuente, timelineInicial, timelineVacia, timelineActiva, type Timeline } from '../../../shared/timeline'
+import { tramos, ajustarClip, anadirCapa, borrarCapa, duracionesDeMedios, ponerMusica, anadirSonido, sobrescribirClip, separarAudio, audioDeCapa, sonidoUnicoMulticam, inicioEscenaMulticam, anidarClips, clipsSeguidos, cambiarATramo, ubicar, capaNueva, cambiarCapa, cambiarFuente, escalaAnimada, type TipoAnimar, BUCLES_CAPA, type BucleCapa, anclaDe, duracionTimeline, DURACION_IMAGEN, insertarClip, MAX_IMAGEN, FUENTE_NEGRO, quitarFuente, timelineInicial, timelineVacia, timelineActiva, type Timeline } from '../../../shared/timeline'
 import { useHistorial, useReproductor, type FuentesVista } from '../hooks/timeline'
 import { Monitor } from './Monitor'
 import { MediosPanel } from './MediosPanel'
@@ -479,22 +479,29 @@ export function Editor({
    * Anima la imagen de una capa (o la devuelve quieta): la animación entra a la biblioteca y la capa pasa a
    * usarla, un poco más ancha porque la animación trae margen alrededor. La imagen original se guarda.
    */
-  async function animarCapa(capaId: string, tipo: TipoAnimar | null) {
+  async function animarCapa(capaId: string, tipo: TipoAnimar | BucleCapa | null) {
     const capa = timeline.capas?.find((c) => c.id === capaId)
     if (!capa || quitandoFondo) return
     const base = capa.animada?.base ?? capa.fuente
     const anchoBase = capa.animada ? capa.ancho / escalaAnimada(capa) : capa.ancho
+    const sinVideo = capa.animada ? { fuente: base, animada: undefined, ancho: anchoBase } : {}
     if (!tipo) {
-      if (capa.animada) historial.aplicar(cambiarCapa(timeline, capaId, { fuente: base, animada: undefined, ancho: anchoBase }, duraciones))
+      if (capa.animada || capa.bucle) historial.aplicar(cambiarCapa(timeline, capaId, { ...sinVideo, bucle: undefined }, duraciones))
+      return
+    }
+    // Flota, se balancea o late: en vivo, sobre la misma imagen (sin hacer un video). Se mece desde abajo, como alguien de pie.
+    if (BUCLES_CAPA.some((b) => b.id === tipo)) {
+      const desdeAbajo = tipo === 'balanceo' && !capa.ancla && anclaDe({ ...capa, ancla: { x: 0.5, y: 1 } }) ? { ancla: { x: 0.5, y: 1 } } : {}
+      historial.aplicar(cambiarCapa(timeline, capaId, { ...sinVideo, ...desdeAbajo, bucle: { tipo: tipo as BucleCapa, ...(capa.bucle?.fuerza !== undefined ? { fuerza: capa.bucle.fuerza } : {}) } }, duraciones))
       return
     }
     setQuitandoFondo(true)
     try {
-      const r = await window.recorte.animarImagen(proyecto.id, base, tipo)
+      const r = await window.recorte.animarImagen(proyecto.id, base, tipo as TipoAnimar)
       onMedios(r.project.medios ?? [])
       const largo = r.project.medios?.find((m) => m.id === r.medio)?.duracion ?? 4
       historial.aplicar(
-        cambiarCapa(timeline, capaId, { fuente: r.medio, animada: { tipo, base, escala: r.escala || escalaAnimada({}) }, ancho: Math.min(2, anchoBase * (r.escala || escalaAnimada({}))) }, { ...duraciones, [r.medio]: largo })
+        cambiarCapa(timeline, capaId, { fuente: r.medio, bucle: undefined, animada: { tipo: tipo as TipoAnimar, base, escala: r.escala || escalaAnimada({}) }, ancho: Math.min(2, anchoBase * (r.escala || escalaAnimada({}))) }, { ...duraciones, [r.medio]: largo })
       )
       onAviso(r.avisos?.length ? r.avisos.join(' ') : 'Listo: la capa ya se mueve. Vuelve a «Quieta» cuando quieras.')
     } catch (error) {
@@ -974,7 +981,7 @@ export function Editor({
         congelando={congelando}
         onAnimarCapa={(capaId, tipo) => void animarCapa(capaId, tipo)}
         quitandoFondo={quitandoFondo}
-        medios={(proyecto.medios ?? []).map((m) => ({ id: m.id, nombre: m.nombre, tipo: m.tipo, conAudio: m.conAudio }))}
+        medios={(proyecto.medios ?? []).map((m) => ({ id: m.id, nombre: m.nombre, tipo: m.tipo, conAudio: m.conAudio, ...(m.generado ? { generado: m.generado } : {}) }))}
         duraciones={duraciones}
         ponerSonido={async (incluido) => {
           const r = await window.recorte.ponerSonido(proyecto.id, incluido)

@@ -30,6 +30,9 @@ import {
   cambiarFiltros,
   cambiarFiltrosClip,
   ENTRADAS_CAPA,
+  BUCLES_CAPA,
+  type BucleCapa,
+  FUERZA_BUCLE,
   SALIDAS_CAPA,
   ordenarCapa,
   esIdLetra,
@@ -377,6 +380,9 @@ type CamposCapa = {
   color_borde?: string
   sombra?: number
   color_sombra?: string
+  /** Su movimiento en bucle, en vivo ('ninguno' lo quita), y cuánto se mueve (0 a 1,5; 0,5 natural). */
+  bucle?: BucleCapa | 'ninguno'
+  fuerza_bucle?: number
 }
 
 /** Lo que se puede cambiar de una capa, validado (sin `inicio`). `fin: null` quita el movimiento. */
@@ -421,6 +427,8 @@ function camposCapa(x: Record<string, unknown>): CamposCapa {
     ...(num(x.sombra) !== null ? { sombra: num(x.sombra)! } : {}),
     ...(typeof x.color_sombra === 'string' && /^#[0-9a-f]{6}$/i.test(x.color_sombra) ? { color_sombra: x.color_sombra } : {}),
     ...(typeof x.voltear_v === 'boolean' ? { voltear_v: x.voltear_v } : {}),
+    ...(x.bucle === 'ninguno' || BUCLES_CAPA.some((b) => b.id === x.bucle) ? { bucle: x.bucle as BucleCapa | 'ninguno' } : {}),
+    ...(num(x.fuerza_bucle) !== null ? { fuerza_bucle: num(x.fuerza_bucle)! } : {}),
     ...(x.entrada === 'corte' || (typeof x.entrada === 'string' && ENTRADAS_CAPA.includes(x.entrada as EntradaCapa)) ? { entrada: x.entrada as EntradaCapa | 'corte' } : {}),
     ...(x.fin === null || x.quieta === true
       ? { fin: null }
@@ -1773,6 +1781,15 @@ function cambioDeCapa(o: CamposCapa, actual?: CapaTL): Partial<Omit<CapaTL, 'id'
     ...(o.sombra !== undefined ? { sombraCapa: o.sombra } : {}),
     ...(o.color_sombra !== undefined ? { colorSombraCapa: o.color_sombra } : {}),
     ...(o.voltear_v !== undefined ? { voltearV: o.voltear_v } : {}),
+    // El bucle en vivo: el pedido, o el que ya tenía con otra fuerza. Se mece desde abajo si no tenía otro anclaje.
+    ...(o.bucle === 'ninguno'
+      ? { bucle: undefined }
+      : o.bucle || (o.fuerza_bucle !== undefined && actual?.bucle)
+        ? {
+            bucle: { tipo: (o.bucle as BucleCapa | undefined) ?? actual!.bucle!.tipo, ...(o.fuerza_bucle ?? actual?.bucle?.fuerza) !== undefined ? { fuerza: o.fuerza_bucle ?? actual?.bucle?.fuerza } : {} },
+            ...(o.bucle === 'balanceo' && !actual?.ancla && o.ancla_x === undefined && o.ancla_y === undefined ? { ancla: { x: 0.5, y: 1 } } : {})
+          }
+        : {}),
     ...(o.entrada !== undefined ? { entrada: o.entrada === 'corte' ? undefined : o.entrada } : {}),
     ...(o.fin === null ? { fin: undefined } : o.fin ? { fin: { ...base, ...o.fin } } : {})
   }
@@ -1895,6 +1912,8 @@ export function describirTimelineParaAgente(
             : '') +
           (c.voltearH ? ', volteada ↔' : '') +
           (c.voltearV ? ', volteada ↕' : '') +
+          (c.bucle ? `, bucle en vivo ${c.bucle.tipo} (fuerza ${c.bucle.fuerza ?? FUERZA_BUCLE})` : '') +
+          (c.animada ? `, animada como video («${c.animada.tipo}», generado)` : '') +
           (c.fin ? ` → termina en x ${c.fin.x} y ${c.fin.y}, ancho ${c.fin.ancho}${c.fin.giro ? `, giro ${c.fin.giro}°` : ''}` : '')
       )
     )
@@ -2053,7 +2072,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
 - {"op":"recortar_persona","clip":N}  SEPARA A LA PERSONA DEL FONDO en ese clip (tarda: unos 10 s por segundo de clip) y la pone encima de él, calzada. Con eso: (1) TEXTO DETRÁS DE LA PERSONA: un cambiar_texto o anadir_texto con "detras":true se ve por detrás de su cabeza y su cuerpo (el título grande que la persona tapa: úsalo con letra gruesa y grande, "tamano" 2 o más, sin caja, donde la persona lo tape en parte); (2) lo que pongas en las pistas 1 y 2 (anadir_pieza, anadir_capa) también queda detrás de ella; (3) FONDO DESENFOCADO O CAMBIADO: desenfoca el clip, o pon una imagen a pantalla completa en la pista 1, y la persona sigue nítida encima. Hazlo en clips donde se ve bien a la persona (no de muy lejos ni saliendo del cuadro). Si después cambias el recorte, el zoom o el color del clip, vuelve a pedirlo.
 - {"op":"subtitulos_animados","estilo":"subtitulos-rotulo","valores":{"colorClave":"#72f9fd"}}  SUBTÍTULOS ANIMADOS con HyperFrames: los textos de subtítulo (los que hiciste desde la voz) siguen siendo el guion y el estilo los dibuja encima, frase a frase y al ritmo de cada palabra; las palabras entre *asteriscos* van resaltadas. Estilos: subtitulos-rotulo (bloque oscuro, letra gruesa, la frase crece un poco; "colorCaja","colorTexto","colorClave","mayusculas","y","tamano"), subtitulos-pildora (palabra a palabra con la que suena sobre una píldora; "colorPildora","colorTexto","colorClave","mayusculas","y","tamano"), subtitulos-palabra (de a 1-3 palabras enormes al centro; "colorTexto","colorClave","porGrupo","y","tamano") y los que el usuario creó. "estilo":"ninguno" vuelve al texto simple. Si corriges un subtítulo con cambiar_texto, se vuelven a animar solos. Un texto que va con la voz pero no está marcado como subtítulo se marca con cambiar_texto "subtitulo":true (y anadir_texto acepta "subtitulo":true); "subtitulo":false lo saca.
 - {"op":"crear_pieza","peticion":"…","inicio":T,"duracion":S}  (solo en el chat de Obsicut) una animación NUEVA a medida cuando ninguna de las de arriba sirve o el usuario pide algo distinto: describe con detalle cómo debe verse y moverse (estilo, ritmo, colores, qué textos lleva). La crea tu agente con HyperFrames en unos minutos, queda puesta en el segundo T y guardada para reusarla.
-- {"op":"cambiar_capa","capa_n":N, …los mismos campos…}  y {"op":"borrar_capa","capa_n":N}. "ancla_x" y "ancla_y" (0 a 1 dentro de la capa; 0.5 es el centro) ponen el PUNTO DE ANCLAJE: la capa gira y crece desde él, no desde su centro (un brazo gira desde el hombro: ancla_x 0.5, ancla_y 0; una puerta, desde su bisagra). x e y siguen siendo donde va el centro; no vale con redondeo, borde o sombra. También "recorte":{"izq":0.1,"der":0,"arriba":0.2,"abajo":0} (lo que se oculta de cada lado del medio, en fracción; la capa no se mueve ni cambia de tamaño; null lo quita), "voltear_h":true (espejo) y "voltear_v":true. "salida":"fundido|encoger|izquierda|derecha|arriba|abajo|corte" es cómo se va al terminar (corte: de golpe), y "dur_entrada" / "dur_salida" lo que duran la entrada y la salida (0.1–2 s). "orden":"frente|atras|subir|bajar" la pone encima o debajo de las demás de su pista. "redondeo" 0–1 (esquinas redondeadas; 1 = un círculo o una píldora: ideal para una foto de perfil), "borde" 0–0.2 (grosor por dentro, en fracción de su ancho) con "color_borde", y "sombra" 0–1 con "color_sombra". "oculto":true la esconde sin borrarla y "bloqueado":true evita que el usuario la mueva sin querer (también en cambiar_texto). Respeta lo que el usuario dejó bloqueado: no lo cambies salvo que te lo pida.
+- {"op":"cambiar_capa","capa_n":N, …los mismos campos…}  y {"op":"borrar_capa","capa_n":N}. "ancla_x" y "ancla_y" (0 a 1 dentro de la capa; 0.5 es el centro) ponen el PUNTO DE ANCLAJE: la capa gira y crece desde él, no desde su centro (un brazo gira desde el hombro: ancla_x 0.5, ancla_y 0; una puerta, desde su bisagra). x e y siguen siendo donde va el centro; no vale con redondeo, borde o sombra. También "recorte":{"izq":0.1,"der":0,"arriba":0.2,"abajo":0} (lo que se oculta de cada lado del medio, en fracción; la capa no se mueve ni cambia de tamaño; null lo quita), "voltear_h":true (espejo) y "voltear_v":true. "salida":"fundido|encoger|izquierda|derecha|arriba|abajo|corte" es cómo se va al terminar (corte: de golpe), y "dur_entrada" / "dur_salida" lo que duran la entrada y la salida (0.1–2 s). "orden":"frente|atras|subir|bajar" la pone encima o debajo de las demás de su pista. "redondeo" 0–1 (esquinas redondeadas; 1 = un círculo o una píldora: ideal para una foto de perfil), "borde" 0–0.2 (grosor por dentro, en fracción de su ancho) con "color_borde", y "sombra" 0–1 con "color_sombra". "oculto":true la esconde sin borrarla y "bloqueado":true evita que el usuario la mueva sin querer (también en cambiar_texto). Respeta lo que el usuario dejó bloqueado: no lo cambies salvo que te lo pida. "bucle":"flotar|balanceo|latido" (con "fuerza_bucle" 0–1.5; 0.5 es natural) la mueve una y otra vez mientras está, EN VIVO sobre la misma imagen: un emoji o un logo que flota, se mece o late. Es lo editable: úsalo en vez de animar la imagen en un video; "bucle":"ninguno" lo quita.
 - {"op":"transicion","clip":N,"tipo":"${TRANSICIONES.map((x) => x.id).join('|')}|corte","duracion":0.45}  cómo entra el clip N sobre el anterior (sin "clip": en todos los cortes). Por familias: ${GRUPOS_TRANSICION.map((g) => `${g.toLowerCase()} (${TRANSICIONES.filter((x) => x.grupo === g).map((x) => `${x.id}: ${x.para}`).join('; ')})`).join('. ')}. corte = sin transición. Con medida: un documental rápido usa cortes secos y alguna transición en los cambios de tema.
 - {"op":"filtros","grano":0.3,"polvo":0.2,"trama":0.4,"vineta":0.5,"parpadeo":0.1}  filtros para TODO el video, de 0 (nada) a 1 (fuerte): grano de película, polvo y rayas, trama de puntos de imprenta, viñeta (bordes oscuros) y parpadeo de proyector. Un 0 quita ese filtro. Para un aire de documental o de archivo: grano 0.3, polvo 0.2, viñeta 0.5; trama 0.4 para un aire de revista. Con "clip":N son los filtros SOLO de ese clip (mandan en su tramo sobre los de todo el video; todos en 0 = ese clip limpio): un recuerdo en blanco y negro con grano, un archivo viejo entre tomas nuevas. "clip":N con "propios":false le quita los suyos.
 - {"op":"anadir_sonido","sonido":"ID","inicio":T,"volumen":0.6}  un efecto de sonido de los que trae Obsicut, por su id:

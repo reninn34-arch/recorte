@@ -1,7 +1,7 @@
 import { rutaSonidoPaquete } from './paquetesonidos'
 import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, extname, join, resolve, sep } from 'node:path'
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   duracionesDeMedios,
   FUENTE_PRINCIPAL,
@@ -9,6 +9,8 @@ import {
   nuevoId,
   palabrasDe,
   ANIMAR_CAPA,
+  BUCLES_CAPA,
+  normalizarBucleCapa,
   ENTRADAS_CAPA,
   MARGEN_ANIMAR,
   TRANSICIONES,
@@ -164,7 +166,9 @@ export async function proyectoDesdeReceta(
         duracion: tipo === 'imagen' ? 0 : info.duration,
         ancho: info.width,
         alto: info.height,
-        conAudio: tipo === 'video' && info.hasAudio
+        conAudio: tipo === 'video' && info.hasAudio,
+        // Los clips que pidió el agente a la IA (kit.py clip|medios) llegan a `medios/` de su carpeta de trabajo.
+        ...(tipo === 'video' && esGeneradoPorIA(trabajo, ruta) ? { generado: 'ia' as const } : {})
       }
       porRuta.set(ruta, m)
       medios.push(m)
@@ -672,8 +676,15 @@ export async function proyectoDesdeReceta(
           : x.animar && typeof x.animar === 'object'
             ? (x.animar as Record<string, unknown>).tipo
             : null
+    // Flotar y balancearse (sin secuencia ni muñeco por piezas) no hacen un video: son el bucle en vivo de la misma imagen,
+    // que el usuario cambia o quita al instante en el editor (un emoji que se mece sigue siendo el emoji).
+    const fuerzaAnimar = x.animar && typeof x.animar === 'object' && !secuencia ? (x.animar as Record<string, unknown>).fuerza : undefined
+    const bucle =
+      medio.tipo === 'imagen' && !secuencia && x.piezas !== true && BUCLES_CAPA.some((t) => t.id === tipoAnimar)
+        ? normalizarBucleCapa({ tipo: tipoAnimar, ...(typeof fuerzaAnimar === 'number' ? { fuerza: fuerzaAnimar } : {}) })
+        : undefined
     const animada =
-      medio.tipo === 'imagen' && typeof tipoAnimar === 'string' && ANIMAR_CAPA.some((t) => t.id === tipoAnimar) && ruta
+      !bucle && medio.tipo === 'imagen' && typeof tipoAnimar === 'string' && ANIMAR_CAPA.some((t) => t.id === tipoAnimar) && ruta
         ? await (() => {
             const base = secuencia ? { secuencia, duracion: b - a } : x.animar && typeof x.animar === 'object' ? (x.animar as Record<string, unknown>) : {}
             // «piezas»: el muñeco por piezas rígidas (también se puede poner en la capa).
@@ -709,6 +720,8 @@ export async function proyectoDesdeReceta(
       ...(grafico ? { grafico } : {}),
       fuente: medioAnimado?.id ?? medio.id,
       ...(medioAnimado && animada ? { animada: { tipo: tipoAnimar as TipoAnimar, base: medio.id, escala: animada.escala } } : {}),
+      // El balanceo se mece desde abajo (como alguien de pie, o un emoji apoyado).
+      ...(bucle ? { bucle, ...(bucle.tipo === 'balanceo' ? { ancla: { x: 0.5, y: 1 } } : {}) } : {}),
       inicio: a,
       duracion: b - a,
       x: pinza(num(x.x, 0.5), 0, 1),
@@ -798,6 +811,12 @@ export async function proyectoDesdeReceta(
   )
   if (!timeline.clips.length) return null
   return { medios, timeline, editables, fijos, tramosFijos }
+}
+
+/** Si un archivo está en `medios/` de la carpeta de trabajo, donde deja el kit lo que genera la IA (no lo que trae el usuario, en `entrada/`). */
+export function esGeneradoPorIA(trabajo: string, ruta: string): boolean {
+  const rel = relative(join(trabajo, 'medios'), ruta)
+  return Boolean(rel) && !rel.startsWith('..') && !isAbsolute(rel)
 }
 
 /**

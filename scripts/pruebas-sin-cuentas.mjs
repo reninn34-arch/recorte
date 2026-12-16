@@ -30,6 +30,7 @@ const PRUEBAS = [
   'curvas',
   'filtros-clip',
   'perillas',
+  'bucles-capa',
   'graficos',
   'catalogo',
   'receta-texto',

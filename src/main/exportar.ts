@@ -37,7 +37,10 @@ import {
   finReal,
   textoEn,
   letraDe,
+  AMPLITUD_BUCLE,
   anclaDe,
+  BUCLES_CAPA,
+  FUERZA_BUCLE,
   type LetraTL,
   marcoCapa,
   SOMBRA_CAPA,
@@ -1195,7 +1198,7 @@ async function exportarTimelineAhora(
     let capaBase = baseInicial
     // FFmpeg pone las capas en píxeles enteros: una que se mueve o crece despacio temblaría. Con alguna así,
     // se compone al doble de tamaño y luego se reduce (medio píxel de paso, imperceptible).
-    const sup = lista.some((c) => c.fin || c.claves || c.giro || c.profundidad != null || (c.entrada && !['pop', 'fundido'].includes(c.entrada))) ? 2 : 1
+    const sup = lista.some((c) => c.fin || c.claves || c.giro || c.bucle || c.profundidad != null || (c.entrada && !['pop', 'fundido'].includes(c.entrada))) ? 2 : 1
     const anchoC = ancho * sup
     const altoC = alto * sup
     if (sup > 1) {
@@ -1226,7 +1229,7 @@ async function exportarTimelineAhora(
       // Con giro, la capa va en un lienzo cuadrado fijo (lo que ocupa en su punto más grande y girada).
       // El punto de anclaje: la capa gira y crece alrededor de él, así que también va en el lienzo (aunque no gire).
       const ancla = anclaDe(c)
-      const gira = Boolean(c.giro) || Boolean(c.fin?.giro) || Boolean(c.claves?.giro) || Boolean(ancla)
+      const gira = Boolean(c.giro) || Boolean(c.fin?.giro) || Boolean(c.claves?.giro) || Boolean(ancla) || c.bucle?.tipo === 'balanceo'
       // Lo más grande que llega a ser (también por sus fotogramas clave).
       const anchoMax = Math.max(c.ancho, c.fin?.ancho ?? 0, ...(c.claves?.ancho ?? []).map((x) => x.v))
       // Esquinas, borde y sombra: la capa se trabaja a un tamaño fijo (el más grande que llega a tener) y luego se escala.
@@ -1887,6 +1890,11 @@ export function expresionesCapa(
   const P = `pow(1-clip((${n3(finReal(c))}-T)/${n3(durSalidaCapa(c) || 1)},0,1),3)`
   if (destino.x !== undefined) x = `(${x}+(${n3(destino.x)}-${x})*${P})`
   if (destino.y !== undefined) y = `(${y}+(${n3(destino.y)}-${y})*${P})`
+  // El movimiento en bucle (bucleCapaEn): flota, se mece o late, con una onda que empieza en cero.
+  const bu = c.bucle && BUCLES_CAPA.find((d) => d.id === c.bucle!.tipo)
+  const amp = bu ? AMPLITUD_BUCLE[bu.id] * (c.bucle!.fuerza ?? FUERZA_BUCLE) : 0
+  const onda = bu ? `(2*PI*T/${n3(bu.periodo)})` : '0'
+  if (bu?.id === 'flotar') y = `(${y}-${(Math.round(amp * c.ancho * 1e6) / 1e6).toString()}*sin(${onda}))`
   let ancho = k?.ancho ? `(${exprClave(k.ancho, 'T')})` : lerp(c.ancho, f?.ancho ?? c.ancho)
   if (ref) {
     // Escena 2.5D (aplicarParalaje): la cámara del clip de debajo, de cuando aparece la capa a ahora.
@@ -1952,10 +1960,10 @@ export function expresionesCapa(
     x,
     y,
     ancho,
-    giro: k?.giro ? `(${exprClave(k.giro, 'T')})` : lerp(c.giro ?? 0, f?.giro ?? c.giro ?? 0),
+    giro: `${k?.giro ? `(${exprClave(k.giro, 'T')})` : lerp(c.giro ?? 0, f?.giro ?? c.giro ?? 0)}${bu?.id === 'balanceo' ? `+${n3(amp)}*sin(${onda})` : ''}`,
     // El rebote del «pop»: entra al 45 %, se pasa al 117 % y se asienta en 0,24 s (o lo que dure su entrada); al
     // encogerse, se achica acelerando (animacionCapa).
-    escala: `(${c.entrada === 'pop' ? escalaPop(durEntradaCapa(c) / 0.24) : '1'})*(${c.salida === 'encoger' ? `1-pow(1-clip((${n3(finReal(c))}-T)/${n3(durSalidaCapa(c))},0,1),3)` : '1'})`
+    escala: `(${c.entrada === 'pop' ? escalaPop(durEntradaCapa(c) / 0.24) : '1'})*(${c.salida === 'encoger' ? `1-pow(1-clip((${n3(finReal(c))}-T)/${n3(durSalidaCapa(c))},0,1),3)` : '1'})${bu?.id === 'latido' ? `*(1+${(Math.round((amp / 2) * 1e6) / 1e6).toString()}*(1-cos(${onda})))` : ''}`
   }
 }
 

@@ -354,7 +354,7 @@ export function faltanEnCapas(tl: Timeline): string[] {
  * no tiemble al ir en píxeles enteros. Lo mismo que exportar.ts.
  */
 function superMuestreo(tl: Timeline): number {
-  return (tl.capas ?? []).some((c) => c.fin || c.claves || c.giro || c.profundidad != null || (c.entrada && !['pop', 'fundido'].includes(c.entrada))) ? 2 : 1
+  return (tl.capas ?? []).some((c) => c.fin || c.claves || c.giro || c.bucle || c.profundidad != null || (c.entrada && !['pop', 'fundido'].includes(c.entrada))) ? 2 : 1
 }
 
 /** Las capas que se ven en el segundo `t`, como las pone el MP4 (scale, pad, rotate y overlay de FFmpeg). */
@@ -375,7 +375,7 @@ function capasDeEscena(tl: Timeline, t: number, o: OpcionesEscena, duraciones: R
     const e = ref ? { ...e0, ...aplicarParalaje(ref, c.profundidad ?? 0, c.inicio, t, e0) } : e0
     const aspecto = m.h / m.w
     const ancla = anclaDe(c)
-    const gira = Boolean(c.giro) || Boolean(c.fin?.giro) || Boolean(c.claves?.giro) || Boolean(ancla)
+    const gira = Boolean(c.giro) || Boolean(c.fin?.giro) || Boolean(c.claves?.giro) || Boolean(ancla) || c.bucle?.tipo === 'balanceo'
     const anchoMax = Math.max(c.ancho, c.fin?.ancho ?? 0, ...(c.claves?.ancho ?? []).map((x) => x.v))
     // Esquinas, borde y sombra: el MP4 los dibuja a un tamaño de trabajo fijo (prepararMarco en exportar.ts), con un
     // margen alrededor para la sombra, y luego escala todo junto (por eso la capa con el margen es K veces más ancha).

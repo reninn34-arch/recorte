@@ -12,7 +12,7 @@ import { pedidoDeToma, planosDe } from '../shared/tomasimagen'
 import { MAX_DURACION_S, TOPE_PETICION, capitulosDe, duracionPedida, esLargo, maxClipsDe } from '../shared/modoagente'
 import { COSTO_CLIP, ID_SEGURO, MAX_CLIPS_VEO, textoMuestra, VOCES_GEMINI, type Creacion, type PeticionCreacion } from '../shared/creacion'
 import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, esNanoBanana3, MAX_REFERENCIAS_IMAGEN, MODELO_EDITAR_VIDEO, modeloImagenPrecision, modelosImagenActuales, modelosVideoVigentes, PARA_TRANSPARENTE, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
-import { cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, esIdLetra, LETRAS_LIBRES, movimientoDeTexto, pintaDeTexto, ponerPlantillaTexto, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
+import { cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, anclaDe, BUCLES_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, esIdLetra, LETRAS_LIBRES, movimientoDeTexto, pintaDeTexto, ponerPlantillaTexto, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
 import type { Project } from '../shared/types'
 import { prepararGraficos, type Grafico } from '../shared/grafico'
 import { ESTILOS } from '../shared/estilos'
@@ -1281,13 +1281,14 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         'se mece desde los pies), «ondear» (una bandera o tela), «flotar» (sube y baja) o «humo» (humo, nubes, fuego). Mejor con la ' +
         'imagen ya sin fondo (quitar_fondo). Una PERSONA se mueve además como marioneta por huesos (detecta su esqueleto): ' +
         '«hablar» (cabeza y manos al contar algo), «asentir», «ladear» (la cabeza), «peso» (de un pie al otro) y, con los brazos ' +
-        'separados del cuerpo, «saludar», «senalar» y «explicar». La capa pasa a usar la animación en bucle; «quieta» la devuelve a la imagen.',
+        'separados del cuerpo, «saludar», «senalar» y «explicar». La capa pasa a usar la animación en bucle; «quieta» la devuelve a la imagen. ' +
+        '«flotar», «balanceo» y «latido» (crece y vuelve) no hacen un video: son un bucle EN VIVO de la misma imagen, editable (lo mejor para un emoji o un logo).',
       esquema: {
         type: 'object',
         properties: {
           proyecto: proyectoArg,
           capa: { type: 'number', description: 'El número de la capa (ver_proyecto).' },
-          tipo: { type: 'string', enum: [...ANIMAR_CAPA.map((a) => a.id), 'quieta'] }
+          tipo: { type: 'string', enum: [...new Set([...ANIMAR_CAPA.map((a) => a.id), ...BUCLES_CAPA.map((b) => b.id)]), 'quieta'] }
         },
         required: ['proyecto', 'capa', 'tipo']
       },
@@ -1301,8 +1302,14 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         let avisos: string[] = []
         let nueva: Timeline
         let proyecto = p
+        const sinVideo = capa.animada ? { fuente: base, animada: undefined, ancho: anchoBase } : {}
+        const enVivo = BUCLES_CAPA.find((b) => b.id === args.tipo)
         if (args.tipo === 'quieta') {
-          nueva = cambiarCapa(tl, capa.id, { fuente: base, animada: undefined, ancho: anchoBase }, duracionesDeMedios(p.medios))
+          nueva = cambiarCapa(tl, capa.id, { ...sinVideo, bucle: undefined }, duracionesDeMedios(p.medios))
+        } else if (enVivo) {
+          // En vivo sobre la misma imagen (como en el editor): el balanceo se mece desde abajo si no tenía otro anclaje.
+          const desdeAbajo = enVivo.id === 'balanceo' && !capa.ancla && anclaDe({ ...capa, ancla: { x: 0.5, y: 1 } }) ? { ancla: { x: 0.5, y: 1 } } : {}
+          nueva = cambiarCapa(tl, capa.id, { ...sinVideo, ...desdeAbajo, bucle: { tipo: enVivo.id, ...(capa.bucle?.fuerza !== undefined ? { fuerza: capa.bucle.fuerza } : {}) } }, duracionesDeMedios(p.medios))
         } else {
           const r = await ctx.animarImagen(p.id, base, texto(args.tipo))
           proyecto = r.project
@@ -1310,7 +1317,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           nueva = cambiarCapa(
             tl,
             capa.id,
-            { fuente: r.medio, animada: { tipo: texto(args.tipo) as TipoAnimar, base, escala: r.escala || escalaAnimada({}) }, ancho: Math.min(2, anchoBase * (r.escala || escalaAnimada({}))) },
+            { fuente: r.medio, bucle: undefined, animada: { tipo: texto(args.tipo) as TipoAnimar, base, escala: r.escala || escalaAnimada({}) }, ancho: Math.min(2, anchoBase * (r.escala || escalaAnimada({}))) },
             duracionesDeMedios(r.project.medios)
           )
         }

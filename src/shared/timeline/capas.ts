@@ -84,6 +84,11 @@ export interface CapaTL {
    * bucle (un WebM con transparencia) y `base` la imagen de la que sale, para cambiarla o volver a ella.
    */
   animada?: { tipo: TipoAnimar; base: FuenteId; escala?: number }
+  /**
+   * Un movimiento que se repite mientras está (flota, se balancea, late), dibujado en vivo como su sitio y su giro: no es
+   * un video, así que la imagen sigue siendo la misma y se cambia o se quita al instante. `fuerza` de 0 a 1,5 (0,5 natural).
+   */
+  bucle?: { tipo: BucleCapa; fuerza?: number }
   /** Si es una pieza animada (HyperFrames): cuál y con qué datos, para cambiarlos y volver a animarla. */
   pieza?: { id: string; valores: Record<string, string | number | boolean> }
   /**
@@ -397,6 +402,41 @@ export const ANIMAR_CAPA: { id: TipoAnimar; nombre: string; para: string; marion
   { id: 'patear', nombre: 'Muñeco: patea', para: 'un personaje que da una patada (a un balón, a una puerta)', marioneta: true },
   { id: 'bailar', nombre: 'Muñeco: baila', para: 'un personaje que baila y celebra', marioneta: true }
 ]
+/** Los movimientos en bucle de una capa (bucleCapaEn): flota, se mece desde su punto de anclaje o late. */
+export type BucleCapa = 'flotar' | 'balanceo' | 'latido'
+export const BUCLES_CAPA: { id: BucleCapa; nombre: string; para: string; periodo: number }[] = [
+  { id: 'flotar', nombre: 'Flota', para: 'algo que sube y baja despacio (un emoji, un globo, un logo)', periodo: 3 },
+  { id: 'balanceo', nombre: 'Se balancea', para: 'algo que se mece de lado a lado (un emoji, una persona de pie)', periodo: 2 },
+  { id: 'latido', nombre: 'Late', para: 'algo que crece y vuelve, como un corazón o un botón que llama', periodo: 1 }
+]
+/**
+ * Con fuerza 1: cuánto sube y baja al flotar (en alto del cuadro por cada unidad de ancho de la capa), cuántos grados se
+ * mece y cuánto crece al latir. Lo mismo usan el monitor, el motor y el MP4 (expresionesCapa).
+ */
+export const AMPLITUD_BUCLE: Record<BucleCapa, number> = { flotar: 0.08, balanceo: 8, latido: 0.12 }
+export const FUERZA_BUCLE = 0.5
+
+/** El bucle limpio: uno de la lista, con su fuerza entre 0 y 1,5 (la de siempre no se guarda). */
+export function normalizarBucleCapa(b: unknown): CapaTL['bucle'] | undefined {
+  if (!b || typeof b !== 'object') return undefined
+  const x = b as Record<string, unknown>
+  if (!BUCLES_CAPA.some((d) => d.id === x.tipo)) return undefined
+  const fuerza = typeof x.fuerza === 'number' && Number.isFinite(x.fuerza) ? Math.round(pinza(x.fuerza, 0, 1.5) * 100) / 100 : FUERZA_BUCLE
+  return { tipo: x.tipo as BucleCapa, ...(Math.abs(fuerza - FUERZA_BUCLE) > 0.001 ? { fuerza } : {}) }
+}
+
+/** Cómo está el bucle de una capa `dt` segundos después de aparecer: cuánto sube (en alto del cuadro), cuánto gira y cuánto crece. */
+export function bucleCapaEn(c: Pick<CapaTL, 'bucle' | 'ancho'>, dt: number): { dy: number; giro: number; escala: number } {
+  const b = c.bucle
+  const d = b && BUCLES_CAPA.find((x) => x.id === b.tipo)
+  if (!b || !d) return { dy: 0, giro: 0, escala: 1 }
+  const a = AMPLITUD_BUCLE[b.tipo] * (b.fuerza ?? FUERZA_BUCLE)
+  const w = (2 * Math.PI * dt) / d.periodo
+  if (b.tipo === 'flotar') return { dy: -a * c.ancho * Math.sin(w), giro: 0, escala: 1 }
+  if (b.tipo === 'balanceo') return { dy: 0, giro: a * Math.sin(w), escala: 1 }
+  return { dy: 0, giro: 0, escala: 1 + (a * (1 - Math.cos(w))) / 2 }
+}
+
 /** La animación deja un margen del 8 % por lado: la capa animada mide esto más para que la imagen se vea igual. */
 export const MARGEN_ANIMAR = 1.16
 /** Cuánto más ancha que su imagen es una capa animada (la marioneta deja sitio a los brazos según el gesto). */
@@ -478,6 +518,7 @@ export function cambiarCapa(tl: Timeline, id: string, cambio: Partial<Omit<CapaT
       if ('salida' in cambio && !cambio.salida) delete nueva.salida
       if ('fin' in cambio && !cambio.fin) delete nueva.fin
       if ('animada' in cambio && !cambio.animada) delete nueva.animada
+      if ('bucle' in cambio && !cambio.bucle) delete nueva.bucle
       if ('profundidad' in cambio && cambio.profundidad == null) delete nueva.profundidad
       if ('claves' in cambio && !cambio.claves) delete nueva.claves
       if ('ancla' in cambio && !cambio.ancla) delete nueva.ancla
@@ -566,5 +607,7 @@ export function estadoCapa(c: CapaTL, dt: number, conEntrada = true): { x: numbe
     if (destino.y !== undefined) y = y + (destino.y - y) * k
   }
   const { escala, opacidad } = animacionCapa(c, dt)
-  return { x, y, ancho, giro, escala, opacidad: opacidad * vista, desenfoque }
+  // Su movimiento en bucle (flota, se balancea, late), encima de todo lo demás.
+  const bu = bucleCapaEn(c, dt)
+  return { x, y: y + bu.dy, ancho, giro: giro + bu.giro, escala: escala * bu.escala, opacidad: opacidad * vista, desenfoque }
 }

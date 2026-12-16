@@ -440,7 +440,7 @@ def leer_cristal(lista):
 # Animar una imagen recortada (como el «Puppet» o las deformaciones de After Effects, sin gastar créditos)
 # ---------------------------------------------------------------------------
 
-TIPOS_ANIMAR = ('respirar', 'balanceo', 'ondear', 'flotar', 'humo')
+TIPOS_ANIMAR = ('respirar', 'balanceo', 'ondear', 'flotar', 'humo', 'latido')
 # Lo que dura un ciclo: todo vuelve a como empezó, así el bucle no se nota.
 CICLO_S = 4.0
 
@@ -495,6 +495,12 @@ class Animada:
         elif self.tipo == 'flotar':
             sy += 0.025 * f * h * math.sin(fase)
             sx += 0.006 * f * w * math.sin(fase * 0.5 + 1)
+        elif self.tipo == 'latido':
+            # Crece y vuelve desde el centro, una vez por segundo (en el editor es el bucle en vivo «Late»).
+            k = 1 + 0.12 * f * (1 - math.cos(4 * fase)) / 2
+            cx, cy = self.W / 2, self.H / 2
+            sx = cx + (self.xx - cx) / k
+            sy = cy + (self.yy - cy) / k
         elif self.tipo == 'humo':
             # Se agita y sube: ondas lentas que se cruzan, más arriba más.
             sx += 0.03 * f * w * np.sin(2 * math.pi * self.v / 0.4 + fase) * np.sin(2 * math.pi * self.u / 0.7 + fase) * (0.4 + arriba)

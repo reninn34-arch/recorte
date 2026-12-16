@@ -414,7 +414,9 @@ Si el usuario eligió generar imágenes o clips (lo dice AGENTS.md), Obsicut los
   tela, desde el asta a la izquierda), `"flotar"` (sube y baja) o `"humo"` (humo, nubes, fuego); o
   `"animar": {"tipo": "ondear", "fuerza": 0.7}` (0 a 1; 0.5 es natural). Va en bucle y se combina con su recorrido (`fin`).
   Úsalo en casi todas las piezas recortadas: la bandera ondea, el personaje respira o se balancea, el humo se agita. En el
-  editor llega animada (el usuario cambia el movimiento o la deja quieta). `python kit/kit.py animar <png> --tipo ondear`
+  editor llega animada (el usuario cambia el movimiento o la deja quieta). `"flotar"` y `"balanceo"` no hacen un video: en el
+  editor son un bucle en vivo de la MISMA imagen (un emoji o un logo que flota o se mece sigue siendo el emoji, editable);
+  `"latido"` (crece y vuelve, como un corazón) también. Las demás deforman la imagen y llegan como video marcado «generado». `python kit/kit.py animar <png> --tipo ondear`
   la deja como WebM si la necesitas suelta.
 - **Marioneta (una persona que se mueve por huesos, SIN créditos)**: como el «Puppet» o Duik de After Effects. Un modelo
   local (134 MB, se baja una vez) encuentra el esqueleto (cabeza, cuello, hombros, codos, muñecas, manos, caderas,

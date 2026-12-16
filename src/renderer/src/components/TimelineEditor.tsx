@@ -92,6 +92,9 @@ import {
   GRUPOS_TRANSICION,
   COLOR_PINTADO,
   ANIMAR_CAPA,
+  BUCLES_CAPA,
+  type BucleCapa,
+  FUERZA_BUCLE,
   TOMAS_CAMARA,
   type TipoAnimar,
   type TransicionClip,
@@ -430,7 +433,7 @@ export function TimelineEditor({
   /** Quita el fondo liso de la imagen de una capa (la cambia por su recorte). */
   onQuitarFondo?: (capaId: string) => void
   /** Anima la imagen de una capa (respira, se balancea, ondea…) o la deja quieta (null). */
-  onAnimarCapa?: (capaId: string, tipo: TipoAnimar | null) => void
+  onAnimarCapa?: (capaId: string, tipo: TipoAnimar | BucleCapa | null) => void
   quitandoFondo?: boolean
   /** La capa a la que se le elige con el gotero el color a quitar (chroma key), y cómo empezar o dejar de elegir. */
   gotero?: string | null
@@ -438,7 +441,7 @@ export function TimelineEditor({
   /** Un aviso corto (por qué no se pudo pasar un clip de pista). */
   onAviso?: (texto: string) => void
   /** La biblioteca: lo que se puede poner encima del video. */
-  medios?: { id: string; nombre: string; tipo: 'video' | 'imagen'; conAudio?: boolean }[]
+  medios?: { id: string; nombre: string; tipo: 'video' | 'imagen'; conAudio?: boolean; generado?: 'ia' }[]
   /** Lo que dura cada medio (para validar las capas). */
   duraciones?: Record<string, number>
   /** Copia un efecto de sonido al proyecto (uno incluido o, sin id, uno del equipo). */
@@ -2224,7 +2227,18 @@ export function TimelineEditor({
           title={`${nombre} · ${c.duracion.toFixed(1)} s`}
         >
           <span className="tl-asa izquierda" onPointerDown={(e) => arrastrarCapa(e, c.id, 'inicio')} />
-          {anchoCapa > 30 && <span className="tl-clip-texto">{c.bloqueado ? '🔒 ' : ''}{c.oculto ? '(oculta) ' : ''}{nombre}</span>}
+          {anchoCapa > 30 && (
+            <span className="tl-clip-texto">
+              {c.bloqueado ? '🔒 ' : ''}
+              {c.oculto ? '(oculta) ' : ''}
+              {c.animada || medios?.find((m) => m.id === c.fuente)?.generado ? (
+                <i className="tl-clip-vel tl-generado" title={c.animada ? 'Es un video que hizo la animación: se cambia eligiendo otra en «Animación» o volviendo a la imagen quieta' : 'Lo generó la IA: es un video, no se edita por dentro'}>
+                  generado
+                </i>
+              ) : null}{' '}
+              {nombre}
+            </span>
+          )}
           {c.claves &&
             [...new Set(Object.values(c.claves).flatMap((l) => (l ?? []).map((x) => x.f)))].map((f) => (
               <span key={f} className="tl-clave" style={{ left: f * pps }} />
@@ -3178,6 +3192,11 @@ export function TimelineEditor({
                         <b>{t.indice + 1}</b>
                         {t.clip.rampa ? <i className="tl-clip-vel" title="Tiene una rampa de velocidad">rampa</i> : t.clip.velocidad ? <i className="tl-clip-vel">{t.clip.velocidad}×</i> : null}
                         {t.clip.claves ? <i className="tl-clip-vel tl-clip-anim" title="Tiene fotogramas clave">◆</i> : null}
+                        {medios?.find((m) => m.id === t.clip.fuente)?.generado ? (
+                          <i className="tl-clip-vel tl-generado" title="Lo generó la IA: es un video, no se edita por dentro">
+                            generado
+                          </i>
+                        ) : null}
                         {anchoClip > 120 &&
                           (t.clip.fuente !== 'principal' && nombreDe ? <> {nombreDe(t.clip.fuente)}</> : <> {tc(t.clip.entrada, false)}–{tc(t.clip.salida, false)}</>)}
                       </span>
@@ -4960,20 +4979,47 @@ export function TimelineEditor({
                 />
               </span>
             </div>
-            {onAnimarCapa && (capaElegida.animada || medios?.find((m) => m.id === capaElegida.fuente)?.tipo === 'imagen') && (
+            {onAnimarCapa && (capaElegida.animada || capaElegida.bucle || medios?.find((m) => m.id === capaElegida.fuente)?.tipo === 'imagen') && (
               <label className="ed-campo"><span>Animación</span><select
-                value={capaElegida.animada?.tipo ?? 'quieta'}
+                value={capaElegida.bucle?.tipo ?? capaElegida.animada?.tipo ?? 'quieta'}
                 disabled={quitandoFondo}
-                title="Anima la imagen como en After Effects (sin gastar créditos): mejor con la imagen ya sin fondo"
-                onChange={(e) => onAnimarCapa(capaElegida.id, e.target.value === 'quieta' ? null : (e.target.value as TipoAnimar))}
+                title="Flota, se balancea o late: en vivo, sobre la misma imagen (se cambia al instante). Las demás deforman la imagen como en After Effects y hacen un video (sin gastar créditos): mejor con la imagen ya sin fondo"
+                onChange={(e) => onAnimarCapa(capaElegida.id, e.target.value === 'quieta' ? null : (e.target.value as TipoAnimar | BucleCapa))}
               >
                 <option value="quieta">Imagen quieta</option>
-                {ANIMAR_CAPA.map((a) => (
-                  <option key={a.id} value={a.id} title={`Para ${a.para}`}>
-                    {a.nombre}
-                  </option>
-                ))}
+                <optgroup label="En vivo (editable)">
+                  {BUCLES_CAPA.map((a) => (
+                    <option key={a.id} value={a.id} title={`Para ${a.para}`}>
+                      {a.nombre}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Deforma la imagen (hace un video)">
+                  {ANIMAR_CAPA.filter((a) => !BUCLES_CAPA.some((b) => b.id === a.id)).map((a) => (
+                    <option key={a.id} value={a.id} title={`Para ${a.para}`}>
+                      {a.nombre}
+                    </option>
+                  ))}
+                </optgroup>
               </select></label>
+            )}
+            {capaElegida.bucle && (
+              <div className="tl-ajuste aj en-linea" title="Cuánto se mueve el bucle: 50 % es natural.">
+                <span>
+                  Fuerza del movimiento
+                  <ValorArrastrable
+                    nombre="Fuerza del movimiento"
+                    valor={capaElegida.bucle.fuerza ?? FUERZA_BUCLE}
+                    min={0}
+                    max={1.5}
+                    paso={0.05}
+                    formato={(v) => `${Math.round(v * 100)} %`}
+                    porDefecto={FUERZA_BUCLE}
+                    onEmpezar={empezarAjuste}
+                    onCambio={(v) => deslizar(cambiarCapa(timeline, capaElegida.id, { bucle: { ...capaElegida.bucle!, fuerza: v } }, medidas))}
+                  />
+                </span>
+              </div>
             )}
             {/* Chroma key: se elige el color con el gotero (clic en el monitor) y se quita al instante, sin esperar un render. */}
             {onGotero && medios?.find((m) => m.id === capaElegida.fuente) && (

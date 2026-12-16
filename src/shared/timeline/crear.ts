@@ -1,6 +1,6 @@
 import { normalizarGrafico } from '../grafico'
 import { DURACION_MINIMA, EPSILON, largo, LIMITES_VELOCIDAD, nuevoId, pinza } from './base'
-import { ANIMAR_CAPA, type CapaTL, DURACIONES_ANIMACION, ENTRADAS_CAPA, MODOS_FUSION, normalizarAncla, normalizarMarco, normalizarRecorte, normalizarSigue, PISTAS_ENCIMA, SALIDAS_CAPA } from './capas'
+import { ANIMAR_CAPA, type CapaTL, normalizarBucleCapa, DURACIONES_ANIMACION, ENTRADAS_CAPA, MODOS_FUSION, normalizarAncla, normalizarMarco, normalizarRecorte, normalizarSigue, PISTAS_ENCIMA, SALIDAS_CAPA } from './capas'
 import { normalizarClaves, normalizarClavesCapa, normalizarClavesTexto } from './claves'
 import { type AjustesClip, type ClipTL, FUENTE_PRINCIPAL, LIMITES_AJUSTES, MAX_FUNDIDO, normalizarZonas, TRANSICIONES } from './clips'
 import { normalizarCurvas, normalizarLut } from './color'
@@ -279,6 +279,7 @@ export function normalizarCapas(entrada: unknown, total: number, medios: Record<
             }
           }
         : {}),
+      ...(normalizarBucleCapa(c.bucle) ? { bucle: normalizarBucleCapa(c.bucle) } : {}),
       ...(c.pieza && typeof c.pieza.id === 'string' && /^[\w-]{1,60}$/.test(c.pieza.id) && c.pieza.valores && typeof c.pieza.valores === 'object'
         ? {
             pieza: {
