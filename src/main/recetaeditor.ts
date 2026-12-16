@@ -35,6 +35,7 @@ import {
   type Timeline,
   type VozTL
 } from '../shared/timeline'
+import { type ColoresMarca, estiloDeObsicut, estiloDeSubtitulosHF, MARCA_POR_DEFECTO } from '../shared/timeline/subtitulosEstilo'
 import type { MedioProyecto } from '../shared/types'
 import { resolverBinario } from './binarios'
 import { ejecutar } from './crear'
@@ -123,7 +124,9 @@ export async function proyectoDesdeReceta(
   rutaReceta: string,
   trabajo: string,
   carpetaProyecto: string,
-  duracionFinal: number
+  duracionFinal: number,
+  /** La marca del proyecto: los colores «marca» de un estilo de subtítulos se resuelven con ella (como en su render). */
+  marcaProyecto: ColoresMarca = MARCA_POR_DEFECTO
 ): Promise<ProyectoDeReceta | null> {
   let receta: Record<string, unknown>
   try {
@@ -493,8 +496,8 @@ export async function proyectoDesdeReceta(
   const posSub: PosicionTexto = num(subs.pos, 0.78) < 0.35 ? 'arriba' : num(subs.pos, 0.78) < 0.65 ? 'centro' : 'abajo'
   // Palabra por palabra: «pintar» (karaoke) o «palabras» (salen una a una), al ritmo de la voz si la frase trae los
   // segundos de cada palabra (`palabras`, del video); sin ellos el editor las reparte parejo, como el kit.
-  const animSub = subs.animacion === 'pintar' || subs.animacion === 'palabras' ? subs.animacion : undefined
-  const pintadoSub = animSub === 'pintar' ? hex(subs.pintado) : undefined
+  const animSub = subs.animacion === 'pintar' || subs.animacion === 'palabras' || subs.animacion === 'pildora' ? subs.animacion : undefined
+  const pintadoSub = animSub === 'pintar' || animSub === 'pildora' ? hex(subs.pintado) : undefined
   // Subtítulos animados con una pieza de estilo (`pieza`, como «subtitulos-explicativo» de los motores 3D): sus
   // valores van tal cual y el editor los anima (al exportar, o al abrirlos); las frases son su guion.
   const piezaSub =
@@ -505,6 +508,9 @@ export async function proyectoDesdeReceta(
       if (typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) valoresSub[k] = v
     }
   }
+  // Con una pieza, cada frase lleva su estilo (letra, colores, altura, tamaño, animación): mientras su render no esté al
+  // día (al corregir una frase, o antes de animarla), el editor la dibuja igual que la pieza y no con el estilo de siempre.
+  const estiloPieza = piezaSub ? estiloDeSubtitulosHF(piezaSub, valoresSub, marcaProyecto, altoReceta > anchoReceta) : null
   for (const f of Array.isArray(subs.frases) ? subs.frases : []) {
     if (!f || typeof f !== 'object') continue
     const x = f as Record<string, unknown>
@@ -527,11 +533,13 @@ export async function proyectoDesdeReceta(
       posicion: posSub,
       x: 0.5,
       y: pinza(num(subs.pos, 0.78), 0.05, 0.95),
-      ...estiloSub,
+      // Los estilos de Obsicut mandan enteros; de los que crea el agente, solo lo que se entiende de sus valores.
+      ...(estiloPieza && piezaSub && estiloDeObsicut(piezaSub) ? {} : estiloSub),
+      ...(estiloPieza ?? {}),
       // Una frase con su color (la de un capítulo claro de un motor 3D, en letra oscura).
       ...(hex(x.color) ? { color: hex(x.color) } : {}),
-      ...(animSub ? { animacion: animSub } : {}),
-      ...(pintadoSub ? { pintado: pintadoSub } : {}),
+      ...(animSub && !estiloPieza ? { animacion: animSub } : {}),
+      ...(pintadoSub && !estiloPieza ? { pintado: pintadoSub } : {}),
       ...(tiempos ? { tiempos } : {}),
       subtitulo: true
     })
