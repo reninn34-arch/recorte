@@ -72,6 +72,25 @@ print(kit.parece_texto(t), kit.parece_texto(g))
   assert.equal(py.status, 0, py.stderr)
   assert.equal(py.stdout.trim(), 'True False', 'el texto pintado se sospecha; la figura, no')
   console.log('armar: avisa del texto pintado en una imagen ✓')
+
+  // 4. `armar` avisa de un video hecho por el agente puesto encima (un título de cristal aplanado, un emoji que se mece),
+  // y no del material del usuario, de los recortes del kit ni de las tomas generadas.
+  const codigoVideo = `
+import os, sys
+sys.path.insert(0, sys.argv[1])
+import kit
+class L:
+    base = sys.argv[2]
+    def ruta(self, a): return os.path.join(self.base, a)
+l = L()
+l.capas = [{'video': True, 'archivo': n} for n in ('cristal-navidena.webm', 'entrada/mi-toma.mp4', 'medios/persona-recorte.webm',
+           'medios/clip-plaza.mp4', 'medios/emoji-balanceo.webm')] + [{'video': None, 'archivo': 'logo.png'}]
+print('|'.join(a.split(':')[0] for a in kit.avisos_video_propio(l)))
+`
+  const pyv = spawnSync(python, ['-c', codigoVideo, join(process.cwd(), 'python', 'kit'), trabajo], { encoding: 'utf8' })
+  assert.equal(pyv.status, 0, pyv.stderr)
+  assert.equal(pyv.stdout.trim(), 'Capa 1 (cristal-navidena.webm)|Capa 5 (emoji-balanceo.webm)', 'solo los videos hechos por el agente')
+  console.log('armar: avisa del video hecho por el agente encima (y no del material ni de los recortes) ✓')
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }

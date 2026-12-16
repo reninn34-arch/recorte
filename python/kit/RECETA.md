@@ -40,8 +40,8 @@ opacidad con curva, animaciones de entrada y salida de los textos (de borroso a 
 por clip, rampas, color, transiciones, filtros, capas de ajuste… TODO eso lo puedes pedir desde aquí con `"editor": [ … ]`,
 una lista de operaciones del editor que `armar` aplica sobre lo armado. El manual completo con cada operación y sus campos
 está en `kit/EDITOR.md`; la numeración de lo armado (clip 3, texto 2, capa 5), en `revision/inventario.txt` después de
-cada `armar`. Si lo que necesitas no está ni en la receta ni en el editor, créalo (código, FFmpeg) como pieza propia que el
-usuario pueda editar, y dilo en tu nota; no lo cambies por algo más simple.
+cada `armar`. Si lo que necesitas no está ni en la receta ni en el editor, mira «Si falta algo en el editor» (abajo):
+nunca lo entregues como un video o una imagen ya hecha encima del video.
 ```json
 "editor": [
   {"op": "clave_texto", "texto_n": 2, "parametro": "tamano", "en": 0, "valor": 1.0},
@@ -49,6 +49,21 @@ usuario pueda editar, y dilo en tu nota; no lo cambies por algo más simple.
   {"op": "cambiar_texto", "texto_n": 1, "animacion": "desenfoque"}
 ]
 ```
+
+## Si falta algo en el editor (NUNCA lo aplanes en un video)
+Todo lo que se VE encima del video (textos, rótulos, tarjetas, emojis, íconos, efectos, animaciones) tiene que llegar al
+editor como algo que el usuario abre y cambia: un texto con su letra y su color, una capa con su movimiento. Un video o una
+imagen que hiciste tú con eso dentro (un título con efecto de cristal, un emoji que se mece, un panel animado) llega como
+un bloque cerrado: el usuario no puede cambiar ni una letra, y en el editor suele verse distinto que en tu render. Por eso:
+1. **Acércate con lo editable**, aunque no quede idéntico: un texto de `textos` (contorno, sombra, brillo con su color,
+   `bucle`, entrada y salida), un gráfico editable (`kit.py grafico`: caja con degradado, barra de acento, sombra), una
+   imagen como capa con `animar` (respirar, balanceo, flotar…), `fin` o claves, o una pieza animada (`anadir_pieza` en
+   `editor`, cuyos datos el usuario cambia).
+2. **Si algo de verdad no se puede**, déjalo lo más parecido posible con lo editable y escríbelo en tu nota así:
+   «Falta en el editor: <lo que querías> (usé <lo que pusiste en su lugar>)». Esa línea es la que se usa para agregarlo
+   a Obsicut; no lo resuelvas por tu cuenta con un video.
+3. `armar` avisa cuando una capa es un video hecho por ti (no material del usuario, ni un recorte del kit, ni una toma):
+   haz caso al aviso antes de entregar.
 
 ## Las piezas (`tipo`)
 - **foto**: a pantalla completa, con acercamiento lento (`"acercar": false` lo quita). `encuadre`: `zoom` (1 = cubre
@@ -119,7 +134,9 @@ Los títulos (`titulo`) también entran `"entrada": "palabras"`: palabra a palab
 - Pon cada `desde` en un golpe de la música: `python kit/kit.py golpes <audio-o-video>` da los golpes y el tempo.
 - Para elegir el encuadre de una foto: `python kit/kit.py encuadre entrada/x.jpg --zoom 1.3 --cx .45 --cy .5`.
 - `fuente`: `fina`, `normal`, `negrita`, `gruesa` o la ruta de un .ttf. La letra de una referencia: `python kit/kit.py letra "Nombre"` te da su ruta (de `kit/fuentes/`, de «Mis letras» del usuario o bajada de Google Fonts, y queda en «Mis letras»); sin nombre, `kit.py letra --buscar "bold condensed"` da las parecidas. Si solo tienes el video, `kit.py letra-de` la reconoce (ver «Textos sueltos»).
-- Si algo no está en el kit, escríbelo tú (Python + FFmpeg) y usa el kit para lo demás.
+- Si algo no está en el kit, escríbelo tú (Python + FFmpeg) para PREPARAR el material (medir, recortar, limpiar una
+  imagen) y usa el kit para lo demás. Lo que se ve encima del video no lo entregues hecho video: mira «Si falta algo en
+  el editor».
 
 ## Textos sueltos (títulos copiados de una referencia)
 Un título con estilo va en `"textos"` de la receta y entra en la pista de texto del editor, con todo lo que el usuario
@@ -129,8 +146,8 @@ puede cambiar después: `{"texto": "OFERTA *HOY*", "desde": 0.2, "hasta": 2.8, "
 "alineacion": "izquierda", "giro": -6, "opacidad": 1, "mayusculas": true, "animacion": "pop", "salida": "fundido"}`
 (los mismos valores que `cambiar_texto` en `kit/EDITOR.md`; `tam` es la altura de la letra en fracción del ancho, 0.11 ≈ 120 px en 1080). **Nunca pintes un texto en una imagen ni en un clip**, ni
 aunque te falte la letra: usa la letra libre más parecida, o una caja con degradado como gráfico editable. Si una capa
-parece texto pintado, `armar` suele avisarlo, pero es una detección limitada (no mira `entrada/`, los videos, los
-gráficos editables ni las imágenes opacas): que no avise no prueba que el texto sea editable. Estos títulos los dibuja
+parece texto pintado, `armar` suele avisarlo, pero es una detección limitada (no mira `entrada/`, los
+gráficos editables ni las imágenes opacas; los videos que hiciste tú los avisa aparte): que no avise no prueba que el texto sea editable. Estos títulos los dibuja
 el editor de Recorte: arma con Recorte abierto y sin `--pintar`, y comprueba que el resultado de `armar` diga
 `"motor": "editor de Recorte"`. Si no lo dice (Recorte no respondió o usaste `--pintar`), ese video salió **sin** los
 `textos`: abre Recorte y vuelve a armar sin `--pintar` antes de entregar.
@@ -392,7 +409,7 @@ Si el usuario eligió generar imágenes o clips (lo dice AGENTS.md), Obsicut los
   `"animar": {"tipo": "ondear", "fuerza": 0.7}` (0 a 1; 0.5 es natural). Va en bucle y se combina con su recorrido (`fin`).
   Úsalo en casi todas las piezas recortadas: la bandera ondea, el personaje respira o se balancea, el humo se agita. En el
   editor llega animada (el usuario cambia el movimiento o la deja quieta). `python kit/kit.py animar <png> --tipo ondear`
-  la deja como WebM si la necesitas suelta.
+  la deja como WebM, pero solo para mirarla: en la receta pon siempre el PNG con `animar` (así sigue siendo editable).
 - **Marioneta (una persona que se mueve por huesos, SIN créditos)**: como el «Puppet» o Duik de After Effects. Un modelo
   local (134 MB, se baja una vez) encuentra el esqueleto (cabeza, cuello, hombros, codos, muñecas, manos, caderas,
   rodillas) y la figura se deforma por huesos. En la capa, `"animar"` con un gesto:
