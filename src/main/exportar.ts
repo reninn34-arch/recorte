@@ -566,10 +566,11 @@ async function exportarTimelineAhora(
     const m = proyecto.medios?.find((x) => x.id === f)
     return m?.ancho && m.alto ? m.alto / m.ancho : 1
   }
-  // Lo que se exporta es lo que se ve y suena: sin las pistas ocultas o silenciadas.
+  // Lo que se exporta es lo que se ve y suena: sin las pistas ocultas o silenciadas, y sin un render de subtítulos
+  // animado con otra marca (como en el monitor: se exportan las frases con su estilo).
   // La de entrada, tal cual: si hay que exportar otra vez sin el motor, se le vuelve a aplicar todo desde aquí.
   const timelineEntrada = timeline
-  timeline = timelineActiva(timeline)
+  timeline = timelineActiva(timeline, { marca: proyecto.brand })
   // Solo entre la entrada y la salida, si se pidió.
   const conTramo = opciones.desde !== undefined && opciones.hasta !== undefined && opciones.hasta - opciones.desde >= 0.1
   if (conTramo) timeline = soloTramo(timeline, opciones.desde!, opciones.hasta!)
