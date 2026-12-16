@@ -107,10 +107,20 @@ async function dibujar(carpetaProyecto: string, g: Grafico, opciones: OpcionesDi
   const huella = createHash('sha1').update(html).digest('hex').slice(0, 12)
   const ruta = opciones.salida ?? join(carpeta, `grafico-${huella}.png`)
   const paginaHtml = join(carpeta, `grafico-${huella}.html`)
-  // Ya dibujado (el mismo diseño): su tamaño sale de la cabecera del PNG.
+  // Ya dibujado (el mismo diseño): su tamaño sale de la cabecera del PNG, o de su nota si se dibujó más chico.
   if (!opciones.salida && existsSync(ruta)) {
-    const cab = readFileSync(ruta).subarray(16, 24)
-    if (cab.length === 8) return { ruta, ancho: cab.readUInt32BE(0), alto: cab.readUInt32BE(4) }
+    const nota = notaDe(ruta)
+    if (existsSync(nota)) {
+      try {
+        const t = JSON.parse(readFileSync(nota, 'utf8')) as { ancho?: unknown; alto?: unknown }
+        if (typeof t.ancho === 'number' && typeof t.alto === 'number') return { ruta, ancho: t.ancho, alto: t.alto }
+      } catch {
+        // Una nota rota: se dibuja de nuevo.
+      }
+    } else {
+      const cab = readFileSync(ruta).subarray(16, 24)
+      if (cab.length === 8) return { ruta, ancho: cab.readUInt32BE(0), alto: cab.readUInt32BE(4) }
+    }
   }
   writeFileSync(paginaHtml, html, 'utf8')
   try {
@@ -156,6 +166,12 @@ function ventanaOculta(): BrowserWindow {
   return ventana
 }
 
+/** La nota de un PNG que se dibujó más chico que su tamaño (por el límite de la foto): su tamaño de verdad. */
+const notaDe = (ruta: string) => ruta.replace(/\.png$/i, '.tam.json')
+
+/** El lado más grande de la foto: la ventana oculta no pasa de aquí. */
+const LADO_MAXIMO = 4000
+
 async function fotografiar(paginaHtml: string, ruta: string): Promise<GraficoDibujado> {
   const v = ventanaOculta()
   v.setContentSize(4000, 4000)
@@ -166,13 +182,38 @@ async function fotografiar(paginaHtml: string, ruta: string): Promise<GraficoDib
       await document.fonts.ready;
       await Promise.all([...document.images].map((i) => (i.complete ? null : new Promise((r) => { i.onload = r; i.onerror = r; }))));
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const b = document.getElementById('marco').getBoundingClientRect();
-      return { w: Math.ceil(b.width), h: Math.ceil(b.height) };
+      const marco = document.getElementById('marco');
+      const g = document.getElementById('grafico');
+      // Lo que de verdad ocupa cada capa (una imagen con su ancho real, un grupo girado) con sus efectos: si se sale del
+      // margen, el margen crece (igual por los cuatro lados, así el centro sigue siendo el centro).
+      const gr = g.getBoundingClientRect();
+      let pad = parseFloat(getComputedStyle(marco).paddingTop) || 0;
+      let falta = pad;
+      for (const el of g.querySelectorAll('[data-a]')) {
+        const r = el.getBoundingClientRect();
+        const a = Number(el.getAttribute('data-a')) || 0;
+        falta = Math.max(falta, gr.left - (r.left - a), r.right + a - gr.right, gr.top - (r.top - a), r.bottom + a - gr.bottom);
+      }
+      if (falta > pad + 0.5) {
+        marco.style.padding = Math.ceil(falta) + 'px';
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      }
+      let b = marco.getBoundingClientRect();
+      const w = Math.ceil(b.width);
+      const h = Math.ceil(b.height);
+      // Más grande que la foto: se dibuja todo más chico (nada se recorta) y se dice su tamaño de verdad.
+      const lado = Math.max(w, h);
+      if (lado > ${LADO_MAXIMO}) {
+        document.body.style.zoom = String(${LADO_MAXIMO} / lado);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        b = marco.getBoundingClientRect();
+      }
+      return { w, h, fw: Math.ceil(b.width), fh: Math.ceil(b.height) };
     })()`,
     true
-  )) as { w: number; h: number }
-  const w = Math.max(1, Math.min(4000, caja.w))
-  const h = Math.max(1, Math.min(4000, caja.h))
+  )) as { w: number; h: number; fw: number; fh: number }
+  const w = Math.max(1, Math.min(LADO_MAXIMO, caja.fw))
+  const h = Math.max(1, Math.min(LADO_MAXIMO, caja.fh))
   // Una ventana del tamaño justo: la foto sale sin bordes de más.
   v.setContentSize(w, h)
   await v.webContents.executeJavaScript('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))', true)
@@ -182,6 +223,13 @@ async function fotografiar(paginaHtml: string, ruta: string): Promise<GraficoDib
   if (tam.width !== w || tam.height !== h) foto = foto.resize({ width: w, height: h, quality: 'best' })
   if (foto.isEmpty()) throw new Error('No pude dibujar el gráfico.')
   writeFileSync(ruta, foto.toPNG())
+  const nota = notaDe(ruta)
+  if (caja.w !== w || caja.h !== h) {
+    // Dibujado más chico: lo que mide de verdad (para ponerlo a su escala en el video) queda en su nota.
+    writeFileSync(nota, JSON.stringify({ ancho: caja.w, alto: caja.h }))
+    return { ruta, ancho: caja.w, alto: caja.h }
+  }
+  if (existsSync(nota)) rmSync(nota, { force: true })
   return { ruta, ancho: w, alto: h }
 }
 

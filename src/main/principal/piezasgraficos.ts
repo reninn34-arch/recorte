@@ -1,7 +1,7 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { ANCHO_DISENO, elementosDeGrafico, type Grafico, normalizarGrafico } from '../../shared/grafico'
+import { ANCHO_DISENO, conMargen, elementosDeGrafico, type Grafico, normalizarGrafico } from '../../shared/grafico'
 import { type PiezaAnimada, valoresConMarca, type ValoresPieza } from '../../shared/piezas'
 import { duracionesDeMedios, frasesSubtitulos, huellaSubtitulos, type LetraTL, normalizarLetras, normalizarTimeline, subtitulosAlDia, type Timeline } from '../../shared/timeline'
 import type { Project } from '../../shared/types'
@@ -47,8 +47,9 @@ export async function animarPieza(id: string, piezaId: string, valores: ValoresP
 export async function dibujarGraficoEn(id: string, crudo: unknown, letras?: LetraTL[]): Promise<{ project: Project; medio: string; ancho: number; grafico: Grafico }> {
   const p = proyectos.abrir(id)
   if (!p) throw new Error('El proyecto ya no existe.')
-  const grafico = normalizarGrafico(crudo)
-  if (!grafico) throw new Error('El gráfico no lleva nada que se vea (ni un texto ni una imagen).')
+  const normal = normalizarGrafico(crudo)
+  if (!normal) throw new Error('El gráfico no lleva nada que se vea (ni un texto ni una imagen).')
+  let grafico = normal
   const imagenes: Record<string, string> = {}
   for (const e of elementosDeGrafico(grafico)) {
     if (e.tipo !== 'imagen') continue
@@ -60,6 +61,8 @@ export async function dibujarGraficoEn(id: string, crudo: unknown, letras?: Letr
   const escala = anchoVideo / ANCHO_DISENO
   const d = await dibujarGrafico(proyectos.carpeta(id), grafico, { letras: normalizarLetras(letras ?? p.timeline?.letras), imagenes, escala })
   const ancho = Math.min(1, Math.max(0.05, d.ancho / anchoVideo))
+  // Si el margen creció al dibujar, el gráfico lo lleva: los cristales que desenfocan caen así en su sitio.
+  grafico = conMargen(grafico, d.ancho, escala)
   const ya = p.medios?.find((m) => m.ruta === d.ruta)
   if (ya) return { project: p, medio: ya.id, ancho, grafico }
   const hecho = await agregarRutas(id, [d.ruta])
