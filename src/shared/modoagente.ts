@@ -291,11 +291,8 @@ export function charlaDelTurno(f: { archivo?: string | null; respuesta: string; 
       if (charla?.mensaje) conMensaje ??= charla
     }
   }
-  // Un plan sin mensaje toma el de otro JSON del mismo turno (y sus respuestas rápidas, si no trae las suyas).
-  if (conPlan) {
-    if (conPlan.mensaje || !conMensaje) return conPlan
-    return { ...conPlan, mensaje: conMensaje.mensaje, propuestas: conPlan.propuestas.length ? conPlan.propuestas : conMensaje.propuestas }
-  }
+  // El plan va con su propio mensaje y sus respuestas rápidas, nunca con los de otro JSON: podrían ser de otra idea.
+  if (conPlan) return conPlan
   if (conMensaje) return conMensaje
   const prosa = f.respuesta.trim() || [...(f.dichos ?? [])].reverse().find((d) => d.trim()) || ''
   return validarCharla(null, prosa)

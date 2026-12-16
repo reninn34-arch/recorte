@@ -4,23 +4,24 @@
  * un texto (un mensaje con párrafos) o una coma antes de cerrar. Esos dos se arreglan; lo demás sigue siendo un error.
  */
 
-/** El primer JSON (objeto o lista) que se pueda leer en el texto. */
+/** El primer JSON (objeto o lista) que se pueda leer en el texto, tal cual (sin arreglos: el chat del editor lo usa así). */
 export function extraerJson(texto: string): unknown {
-  for (const datos of jsonsEn(texto)) return datos
+  for (const datos of jsonsEn(texto, false)) return datos
   throw errorDe(texto)
 }
 
 /**
- * Todos los JSON que se puedan leer en el texto, en orden, sin contar los que van dentro de otro. Prueba cada «{» o «[»:
+ * Todos los JSON que se puedan leer en el texto, en orden, sin contar los que van dentro de otro (con los dos arreglos de
+ * arriba, salvo `tolerante: false`). Prueba cada «{» o «[»:
  * el texto de alrededor puede traer corchetes que no son JSON (un enlace en Markdown, «[nota]»…) y no por eso hay que
  * rendirse.
  */
-export function* jsonsEn(texto: string): Generator<unknown> {
+export function* jsonsEn(texto: string, tolerante = true): Generator<unknown> {
   const t = texto.replace(/^﻿/, '')
   for (let i = t.search(/[[{]/); i !== -1; ) {
     let fin = -1
     try {
-      const r = jsonDesde(t, i)
+      const r = jsonDesde(t, i, tolerante)
       fin = r.fin
       yield r.datos
     } catch {
@@ -35,7 +36,7 @@ export function* jsonsEn(texto: string): Generator<unknown> {
 function errorDe(texto: string): Error {
   for (let i = texto.search(/[[{]/); i !== -1; ) {
     try {
-      jsonDesde(texto, i)
+      jsonDesde(texto, i, false)
     } catch (e) {
       return e instanceof Error ? e : new Error(String(e))
     }
@@ -45,7 +46,7 @@ function errorDe(texto: string): Error {
   return new Error('La respuesta no contiene JSON.')
 }
 
-function jsonDesde(texto: string, inicio: number): { datos: unknown; fin: number } {
+function jsonDesde(texto: string, inicio: number, tolerante: boolean): { datos: unknown; fin: number } {
   // Recorre respetando cadenas para encontrar el cierre que empareja.
   const apertura = texto[inicio]
   const cierre = apertura === '{' ? '}' : ']'
@@ -64,7 +65,10 @@ function jsonDesde(texto: string, inicio: number): { datos: unknown; fin: number
     else if (c === apertura) profundidad++
     else if (c === cierre) {
       profundidad--
-      if (profundidad === 0) return { datos: parsearTolerante(texto.slice(inicio, i + 1)), fin: i }
+      if (profundidad === 0) {
+        const trozo = texto.slice(inicio, i + 1)
+        return { datos: tolerante ? parsearTolerante(trozo) : JSON.parse(trozo), fin: i }
+      }
     }
   }
   throw new Error('El JSON de la respuesta está incompleto.')

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { join } from 'node:path'
 import { extraerJson, jsonsEn } from '../src/shared/json.ts'
 import { charlaDelTurno, planDeMensaje } from '../src/shared/modoagente.ts'
 
@@ -65,6 +65,9 @@ const PROSA = '¡Hola! Ya vi tu video nuevo, IMG_7087 (46 s). Lo transcribo cuan
   assert.deepEqual(extraerJson('texto {"a": {"b": [1]}} más'), { a: { b: [1] } })
   assert.throws(() => extraerJson('nada aquí'), /no contiene JSON/)
   assert.throws(() => extraerJson('{"a": '), /incompleto/)
+  // El chat del editor lee como siempre: sin arreglar el JSON (sus operaciones no se aplican de una respuesta rota).
+  assert.throws(() => extraerJson('{"ops": [1,],}'))
+  assert.deepEqual([...jsonsEn('{"ops": [1,],}', false)], [])
   console.log('se elige el JSON que es plan, no el primero ✓')
 }
 
@@ -83,16 +86,18 @@ const PROSA = '¡Hola! Ya vi tu video nuevo, IMG_7087 (46 s). Lo transcribo cuan
   console.log('solo prosa: su mensaje y un plan para «Hazlo» ✓')
 }
 
-// 7. Un plan sin mensaje toma el mensaje de otro JSON del mismo turno.
+// 7. Un plan sin mensaje no toma el mensaje ni las respuestas de otro JSON (podrían ser de otra idea).
 {
-  const { mensaje, ...soloPlan } = PLAN
-  const ch = charlaDelTurno({ archivo: JSON.stringify(soloPlan), respuesta: JSON.stringify({ mensaje }) })
+  const { mensaje, propuestas, ...soloPlan } = PLAN
+  const otro = JSON.stringify({ mensaje: 'Otra idea distinta.', propuestas: ['Hazlo'] })
+  const ch = charlaDelTurno({ archivo: JSON.stringify(soloPlan), respuesta: otro })
   assert.equal(ch.plan.entendi, PLAN.entendi)
-  assert.equal(ch.mensaje, mensaje)
-  const ch2 = charlaDelTurno({ respuesta: JSON.stringify(soloPlan), dichos: [JSON.stringify({ mensaje })] })
+  assert.equal(ch.mensaje, '')
+  assert.deepEqual(ch.propuestas, [])
+  const ch2 = charlaDelTurno({ respuesta: JSON.stringify(soloPlan), dichos: [otro] })
   assert.equal(ch2.plan.entendi, PLAN.entendi)
-  assert.equal(ch2.mensaje, mensaje)
-  console.log('plan sin mensaje ✓')
+  assert.equal(ch2.mensaje, '')
+  console.log('plan sin mensaje: no se mezcla con otro ✓')
 }
 
 // 8. Claude Code: cada texto que dice en el turno sale como «dicho» (no solo el de su resultado final).
@@ -115,7 +120,6 @@ const PROSA = '¡Hola! Ya vi tu video nuevo, IMG_7087 (46 s). Lo transcribo cuan
   const dir = mkdtempSync(join(tmpdir(), 'recorte-charla-'))
   const bin = join(dir, 'bin')
   const trabajo = join(dir, 'trabajo')
-  const pathAntes = process.env.PATH
   try {
     mkdirSync(bin)
     mkdirSync(trabajo)
@@ -131,15 +135,18 @@ const PROSA = '¡Hola! Ya vi tu video nuevo, IMG_7087 (46 s). Lo transcribo cuan
     writeFileSync(js, `process.stdin.resume();process.stdin.on('end',()=>{require('fs').writeFileSync('notas.md','apuntes');process.stdout.write(${JSON.stringify(salida + '\n')})})`)
     writeFileSync(falso, process.platform === 'win32' ? `@node "${js}" %*\r\n` : `#!/bin/sh\nexec node "${js}" "$@"\n`)
     chmodSync(falso, 0o755)
-    process.env.PATH = `${bin}${delimiter}${pathAntes}`
-    const r = await turnoAgente({ base: 'claude -p', cwd: trabajo, prompt: 'hola', onLinea: () => {}, timeoutMs: 60_000 })
+    // La ruta del falso va en la orden misma: el turno antepone carpetas al PATH donde puede haber un Claude de verdad.
+    const ordenFinal = (c) => {
+      assert.match(c, /^claude\b/, c)
+      return c.replace(/^claude\b/, `"${falso}"`)
+    }
+    const r = await turnoAgente({ base: 'claude -p', cwd: trabajo, prompt: 'hola', onLinea: () => {}, timeoutMs: 60_000, ordenFinal })
     assert.equal(r.respuesta, PROSA, 'su texto final era solo la prosa')
     assert.equal(r.dichos?.length, 2, JSON.stringify(r.dichos))
     const ch = charlaDelTurno({ respuesta: r.respuesta, dichos: r.dichos })
     assert.equal(ch.plan?.entendi, PLAN.entendi)
     console.log('turno con «claude» falso: el plan llega aunque su texto final no lo traiga ✓')
   } finally {
-    process.env.PATH = pathAntes
     rmSync(dir, { recursive: true, force: true })
   }
 }

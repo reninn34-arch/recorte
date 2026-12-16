@@ -220,7 +220,9 @@ export async function charlaConAgente(c: Creacion, senal: AbortSignal): Promise<
       // La conversación queda viva: cada respuesta, «Hazlo» y cada cambio la retoman (no se vuelve a mirar todo).
       // Si el agente solo contó lo que hará (sin el plan en limpio), eso ya es su plan: el usuario nunca se queda sin
       // «Hazlo» ni tiene que volver a pedírselo (la conversación del agente sabe el resto de su idea).
-      const plan = charla.plan ?? c.agente?.plan ?? (charla.mensaje ? planDeMensaje(charla.mensaje) : undefined)
+      // Un plan que salió de un mensaje anterior (sin pasos) lo reemplaza el mensaje nuevo: «Hazlo» va con lo último que dijo.
+      const previo = c.agente?.plan
+      const plan = charla.plan ?? (previo?.pasos.length ? previo : charla.mensaje ? planDeMensaje(charla.mensaje) : previo)
       c.agente = { ...(c.agente ?? { registro: [], rondas: 0 }), ...(plan ? { plan } : {}), ...(sesion ? { sesion } : {}) }
       // «Hazlo directo»: sin preguntas pendientes, empieza sin esperar la aprobación.
       // «Hazlo directo»: con el plan listo empieza sin esperar, aunque el agente dude de algo (decide él).
