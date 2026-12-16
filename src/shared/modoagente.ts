@@ -8,6 +8,8 @@
  * Aquí van los tipos y lo que se valida de lo que devuelve el agente.
  */
 
+import { jsonsEn } from './json'
+
 export interface PlanAgente {
   /** Lo que entendió del pedido, en una o dos frases. */
   entendi: string
@@ -28,6 +30,8 @@ export interface PlanAgente {
    * las muestra con un botón «Activar» (nunca se usan sin que el usuario las active).
    */
   sugiere?: SugerenciaPlan
+  /** El plan lo armó Obsicut con el mensaje del agente (no lo entregó él en limpio): un mensaje nuevo lo reemplaza. */
+  deMensaje?: true
 }
 
 export interface SugerenciaPlan {
@@ -267,6 +271,52 @@ export function validarCharla(crudo: unknown, prosa: string): CharlaPlan | null 
   const propuestas = lista(p.propuestas, 4, 80)
   if (!mensaje && !plan) return null
   return { mensaje, propuestas, plan }
+}
+
+/**
+ * La respuesta de un turno de la charla del plan, de donde la haya dejado el agente. En orden:
+ * 1. El archivo del plan de este turno, si lo escribió (es donde se le pide: no depende de cómo termine su texto).
+ * 2. Su respuesta final (el texto con el que cerró el turno).
+ * 3. Lo que dijo durante el turno, del último texto al primero: un agente que escribe su respuesta y luego usa otra
+ *    herramienta (apuntar en notas.md) cierra con otro texto, o con ninguno, y la respuesta no estaba en el final.
+ * Vale el primer JSON que traiga un plan; si ninguno lo trae, el primero que traiga un mensaje; si no hay JSON, su texto
+ * final es su mensaje (y el plan sigue como estaba).
+ */
+export function charlaDelTurno(f: { archivo?: string | null; respuesta: string; dichos?: string[] }): CharlaPlan | null {
+  const fuentes = [f.archivo ?? '', f.respuesta, ...[...(f.dichos ?? [])].reverse()].filter((t) => t.trim())
+  let conPlan: CharlaPlan | null = null
+  let conMensaje: CharlaPlan | null = null
+  for (const t of fuentes) {
+    for (const datos of jsonsEn(t)) {
+      const charla = validarCharla(datos, '')
+      if (charla?.plan) conPlan ??= charla
+      if (charla?.mensaje) conMensaje ??= charla
+    }
+  }
+  // El plan va con su propio mensaje y sus respuestas rápidas, nunca con los de otro JSON: podrían ser de otra idea.
+  if (conPlan) return conPlan
+  if (conMensaje) return conMensaje
+  const prosa = f.respuesta.trim() || [...(f.dichos ?? [])].reverse().find((d) => d.trim()) || ''
+  return validarCharla(null, prosa)
+}
+
+/**
+ * El plan que queda cuando el agente contó su idea pero no dejó el plan en limpio: su mensaje es lo que entendió. Así el
+ * usuario puede decir «Hazlo» sin volver a pedirle nada (la conversación del agente sabe el resto).
+ */
+export function planDeMensaje(mensaje: string): PlanAgente {
+  return { entendi: mensaje.replace(/\s+/g, ' ').trim().slice(0, 400), pasos: [], preguntas: [], deMensaje: true }
+}
+
+/**
+ * El plan que queda vigente después de un turno de la charla: el que entregó el agente; si no entregó ninguno, el de antes;
+ * y si el de antes lo armó Obsicut con un mensaje (o no había), uno nuevo con lo que dijo ahora. Un plan que entregó el
+ * agente (con pasos, escenas o preguntas) nunca lo reemplaza un mensaje.
+ */
+export function planVigente(charla: Pick<CharlaPlan, 'plan' | 'mensaje'>, previo: PlanAgente | undefined): PlanAgente | undefined {
+  if (charla.plan) return charla.plan
+  if (previo && !previo.deMensaje) return previo
+  return charla.mensaje ? planDeMensaje(charla.mensaje) : previo
 }
 
 /**

@@ -19,46 +19,8 @@ export interface ConfigIA {
   clave: string
 }
 
-export function extraerJson(texto: string): unknown {
-  // Prueba cada «{» o «[» en orden: el texto de alrededor puede traer corchetes que no son JSON
-  // (un enlace en Markdown, «[nota]»…) y no por eso hay que rendirse.
-  let primerError: unknown = null
-  for (let i = texto.search(/[[{]/); i !== -1; ) {
-    try {
-      return jsonDesde(texto, i)
-    } catch (e) {
-      primerError ??= e
-    }
-    const siguiente = texto.slice(i + 1).search(/[[{]/)
-    i = siguiente === -1 ? -1 : i + 1 + siguiente
-  }
-  throw primerError ?? new Error('La respuesta no contiene JSON.')
-}
-
-function jsonDesde(texto: string, inicio: number): unknown {
-  // Recorre respetando cadenas para encontrar el cierre que empareja.
-  const apertura = texto[inicio]
-  const cierre = apertura === '{' ? '}' : ']'
-  let profundidad = 0
-  let enCadena = false
-  let escapado = false
-  for (let i = inicio; i < texto.length; i++) {
-    const c = texto[i]
-    if (enCadena) {
-      if (escapado) escapado = false
-      else if (c === '\\') escapado = true
-      else if (c === '"') enCadena = false
-      continue
-    }
-    if (c === '"') enCadena = true
-    else if (c === apertura) profundidad++
-    else if (c === cierre) {
-      profundidad--
-      if (profundidad === 0) return JSON.parse(texto.slice(inicio, i + 1))
-    }
-  }
-  throw new Error('El JSON de la respuesta está incompleto.')
-}
+// Leer el JSON de un agente (también el que escribe con un salto de línea sin escapar o una coma de más).
+export { extraerJson } from '../shared/json'
 
 // ---------------------------------------------------------------------------
 // Transporte: una sola implementación por camino, compartida por clips y receta

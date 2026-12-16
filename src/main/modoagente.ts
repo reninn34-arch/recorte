@@ -17,7 +17,7 @@ import {
   capitulosDe,
   esLargo,
   tramosDeCapitulos,
-  validarCharla,
+  charlaDelTurno,
   validarEntrega,
   type CharlaPlan,
   type EstadoModoAgente,
@@ -28,7 +28,7 @@ import {
 import { resolverBinario } from './binarios'
 import { ejecutar } from './crear'
 import { probeVideo } from './ffmpeg'
-import { extraerJson, falloDeAgente, Parado, rechazoPorPolitica } from './ia'
+import { falloDeAgente, Parado, rechazoPorPolitica } from './ia'
 import { agenteConHerramientas, gastoDeError, SesionPerdida, turnoAgente } from './turnoagente'
 import { apuntarTurno } from './uso'
 import { mediosDisponibles } from './mediosagente'
@@ -58,6 +58,14 @@ export interface ConfigModoAgente {
 }
 
 export const carpetaTrabajo = (carpeta: string): string => join(carpeta, 'trabajo')
+
+const leerSiSe = (ruta: string): string | null => {
+  try {
+    return readFileSync(ruta, 'utf8')
+  } catch {
+    return null
+  }
+}
 
 const EXT_VIDEO = ['.mp4', '.mov', '.webm', '.mkv', '.m4v']
 const EXT_IMAGEN = ['.png', '.jpg', '.jpeg', '.webp']
@@ -236,6 +244,7 @@ Eres el editor de video de Obsicut. Trabajas en ESTA carpeta y en ninguna otra. 
 - \`revision/\`: donde sacas fotogramas de tu resultado para comprobarlo.
 - \`vistazo/\`: lo que preparó Obsicut para mirar rápido (miniaturas, fotogramas, audio y LEEME.txt).
 - \`notas.md\`: tus apuntes del plan (lo que ya viste y mediste).
+- \`plan-….json\`: tu respuesta en la charla del plan (tu mensaje y el plan); cada turno te dice el nombre exacto y Obsicut la lee de ahí.
 ${conKit ? '- `kit/`: piezas probadas de Obsicut para hacer el video sin programarlo (empieza con `python kit/kit.py manual`: da lo esencial y el índice de partes; luego `python kit/kit.py manual "palabra"` trae solo la parte que necesites, del manual de la receta o del editor —claves con curva, animaciones de texto, cámara—, desde la clave `editor` de la receta).\n' : ''}- Cualquier otro archivo de trabajo (scripts, composiciones, temporales) va aquí mismo, en esta carpeta.
 
 Herramientas:
@@ -411,6 +420,8 @@ export interface TurnoModoAgente {
   sesion?: SesionAgente
   /** El costo de la sesión vino de un Claude Code que no lo acumula al retomar (solo para medir; no se guarda). */
   soloTurno?: boolean
+  /** Todo lo que dijo en el turno, texto por texto (si el agente lo informa): la respuesta puede no estar en el último. */
+  dichos?: string[]
 }
 
 /**
@@ -694,6 +705,7 @@ async function turnoConSesion(
     const costoSesion = cuenta.costo
     turno = {
       respuesta: r.respuesta,
+      ...(r.dichos?.length ? { dichos: r.dichos } : {}),
       ...(r.soloTurno ? { soloTurno: true } : {}),
       ...(id
         ? {
@@ -897,6 +909,24 @@ Lo que cambia es el CONTENIDO: el de este pedido. En el plan di en una línea qu
 
 const FORMATO_PLAN = `{"sugiere": {"voz": "Kore (solo si no eligió voz)", "imagenes": true, "clips": 3, "porque": "para qué, en una frase (solo lo conectado y NO elegido que mejoraría el video; si nada, omite sugiere)"}, "mensaje": "lo que le dices al usuario en el chat", "propuestas": ["respuestas cortas que puede tocar"], "entendi": "qué vas a hacer, en 1-2 frases, con los datos que mediste", "pasos": ["paso corto", "…"], "preguntas": ["lo que aún necesitas saber (vacío si nada)"], "herramienta": "Kit de Obsicut | FFmpeg | Python + FFmpeg | HyperFrames | …", "escenas": [{"texto": "lo que se dice en esta escena", "desde": 0.0, "hasta": 3.2, "medio": "clip | imagen | material | diseno", "visual": "qué se ve, en palabras del usuario", "prompt": "el prompt para el generador (si es clip o imagen)"}]}`
 
+/**
+ * Donde deja el agente su respuesta en un turno de la charla del plan (en su carpeta de trabajo). Cada turno tiene su
+ * nombre: lo que escriba tarde un turno cancelado va a su propio archivo y no se toma por la respuesta del siguiente.
+ */
+export const archivoPlanDe = (turno: string): string => `plan-${turno}.json`
+const ES_ARCHIVO_PLAN = /^plan(-[a-z0-9]+)?\.json$/
+
+/**
+ * Cómo entrega su respuesta en la charla del plan: en un archivo que Obsicut lee, como la entrega en resultado.json. Antes
+ * iba en el texto final de su respuesta, y un agente que escribe su respuesta y después usa otra herramienta (apuntar en
+ * notas.md) cerraba con otro texto: el usuario se quedaba sin plan ni «Hazlo» y había que volver a pedírselo.
+ */
+const entregaPlan = (archivo: string): string => `TU RESPUESTA VA EN EL ARCHIVO ${archivo} de esta carpeta (ese nombre exacto, es de este turno), no en el
+chat: antes de terminar este turno, escríbelo entero con este JSON válido, en UTF-8 (un salto de línea dentro de un texto va como \\n):
+${FORMATO_PLAN}
+Obsicut lo lee de ahí y se lo enseña al usuario: tu "mensaje", las "propuestas" y el plan con su botón «Hazlo». Después de
+escribirlo, termina con una línea corta (no repitas el JSON en el chat).`
+
 /** Cuándo y cómo arma el guion gráfico (las escenas) en el plan. */
 function comoGuionGrafico(c: Creacion): string {
   const m = mediosDisponibles(c.flow)
@@ -1026,6 +1056,10 @@ export async function pasoPlan(
   // Antes que el manual: el manual dice qué es cada audio subido (narración o música) según su transcripción.
   await prepararVistazo(c, carpeta)
   await escribirManual(carpeta, c, cmd.agente)
+  // La respuesta va en un archivo de este turno (como la entrega en resultado.json). Los de turnos anteriores se borran:
+  // así solo vale lo que escriba en ESTE turno, y lo que escriba tarde un turno cancelado no se confunde con esto.
+  const nombrePlan = archivoPlanDe(`${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`)
+  for (const f of existsSync(trabajo) ? readdirSync(trabajo) : []) if (ES_ARCHIVO_PLAN.test(f)) rmSync(join(trabajo, f), { force: true })
   const completo = `Lee AGENTS.md (tu manual). Esto es SOLO LA CHARLA DEL PLAN: un vistazo rápido, de pocos minutos.
 Mira vistazo/LEEME.txt y las hojas de vistazo/ (miniaturas y fotogramas), entiende el pedido y propón cómo lo harás.
 TODAVÍA NO HAGAS EL VIDEO: no midas el audio a fondo, no hagas pruebas ni renders y no crees nada en salida/.
@@ -1036,23 +1070,15 @@ ${comoGuionGrafico(c)}${avisoLargo(c)}
 
 ${contexto(c)}
 
-Responde SOLO con JSON, sin texto alrededor:
-${FORMATO_PLAN}`
+${entregaPlan(nombrePlan)}`
   // Con la conversación viva, basta con lo nuevo que dijo el usuario.
   const corto = `El usuario te contesta: «${ultimoPedidoDelUsuario(c.mensajes)}».
 Sigue la charla: respóndele y deja el plan al día con eso (sigue SIN hacer el video; ya miraste los archivos, no lo repitas salvo que te pida mirar algo nuevo).
 ${comoConversar(c)}
 ${comoGuionGrafico(c)}
-Responde SOLO con JSON, sin texto alrededor:
-${FORMATO_PLAN}`
+${entregaPlan(nombrePlan)}`
   const turno = await trabajarAgente(cmd.orden, trabajo, corto, onLinea, senal, 30 * 60_000, await imagenesDeEntrada(c, carpeta), undefined, c.agente?.sesion, completo)
-  let datos: unknown = null
-  try {
-    datos = extraerJson(turno.respuesta)
-  } catch {
-    // Sin JSON: contestó en prosa; eso es su mensaje y el plan sigue como estaba.
-  }
-  const charla = validarCharla(datos, datos ? '' : turno.respuesta)
+  const charla = charlaDelTurno({ archivo: leerSiSe(join(trabajo, nombrePlan)), respuesta: turno.respuesta, dichos: turno.dichos })
   if (!charla) throw new Error('El agente no respondió nada.')
   return { charla, ...(turno.sesion ? { sesion: turno.sesion } : {}) }
 }

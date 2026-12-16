@@ -21,6 +21,11 @@ export type EventoAgente =
   | { t: 'sesion'; id: string }
   /** Un trozo de su respuesta final (los agentes sin evento final la van soltando). */
   | { t: 'respuesta'; texto: string }
+  /**
+   * Un texto entero que dijo durante el turno (no solo el último). Si escribe su respuesta y después usa otra
+   * herramienta, el texto final ya no la trae: con estos se encuentra igual.
+   */
+  | { t: 'dicho'; texto: string }
   /** Terminó el turno. */
   | { t: 'fin'; ok: boolean; respuesta?: string; error?: string; costoUsd?: number; contexto?: number }
   /** Cuánto lleva usado de su plan (Claude Code lo cuenta en cada turno). */
@@ -219,6 +224,10 @@ const CLAUDE: Adaptador = {
     } else if (ev.type === 'assistant') {
       const l = lineaDeClaude(ev)
       if (l) fuera.push({ t: 'linea', texto: l })
+      const contenido = ((ev.message as { content?: unknown[] } | undefined)?.content ?? []) as Record<string, unknown>[]
+      for (const parte of contenido) {
+        if (parte.type === 'text' && typeof parte.text === 'string' && parte.text.trim()) fuera.push({ t: 'dicho', texto: parte.text })
+      }
     }
     return fuera
   }
@@ -265,6 +274,7 @@ const CODEX: Adaptador = {
       if (deItem === 'agent_message' && typeof item.text === 'string') {
         return [
           { t: 'respuesta', texto: item.text },
+          { t: 'dicho', texto: item.text },
           { t: 'linea', texto: corto(item.text, 200) }
         ]
       }
@@ -312,7 +322,7 @@ const OPENCODE: Adaptador = {
       const herramienta = String(parte.tool ?? 'herramienta')
       fuera.push({ t: 'linea', texto: `${herramienta.charAt(0).toUpperCase()}${herramienta.slice(1)}: ${corto(detalle)}` })
     } else if (ev.type === 'text' && typeof parte.text === 'string' && parte.text.trim()) {
-      fuera.push({ t: 'respuesta', texto: parte.text }, { t: 'linea', texto: corto(parte.text, 200) })
+      fuera.push({ t: 'respuesta', texto: parte.text }, { t: 'dicho', texto: parte.text }, { t: 'linea', texto: corto(parte.text, 200) })
     } else if (ev.type === 'step_finish' && parte.reason === 'stop') {
       fuera.push({ t: 'fin', ok: true })
     } else if (ev.type === 'error') {
