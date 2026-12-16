@@ -107,6 +107,7 @@ export function normalizarTimeline(entrada: unknown, duracionFuente: number, otr
       posicion: t.posicion === 'arriba' || t.posicion === 'centro' ? t.posicion : 'abajo',
       ...(t.subtitulo === true ? { subtitulo: true } : {}),
       ...(t.detras === true ? { detras: true } : {}),
+      ...(typeof t.colorPropio === 'string' && /^#[0-9a-f]{6}$/i.test(t.colorPropio) ? { colorPropio: t.colorPropio } : {}),
       ...(t.oculto === true ? { oculto: true } : {}),
       ...(t.bloqueado === true ? { bloqueado: true } : {}),
       ...(typeof t.pista === 'number' && Math.round(t.pista) >= 2 ? { pista: Math.min(PISTAS_TEXTO, Math.round(t.pista)) } : {}),
@@ -161,6 +162,7 @@ function normalizarSubtitulosHF(entrada: unknown, otras: Record<string, number>)
       ? {
           medio: x.medio,
           huella: x.huella,
+          ...(typeof x.marca === 'string' && x.marca ? { marca: x.marca } : {}),
           inicio: typeof x.inicio === 'number' && x.inicio >= 0 ? x.inicio : 0,
           duracion: typeof x.duracion === 'number' && x.duracion > 0 ? x.duracion : otras[x.medio as string]
         }
