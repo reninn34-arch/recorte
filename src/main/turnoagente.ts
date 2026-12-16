@@ -97,6 +97,8 @@ export interface ResultadoTurno {
   contexto?: number
   /** `costoUsd` es solo de este turno aunque retome una conversación (Claude Code anterior a 2.1.277 no lo acumula). */
   soloTurno?: boolean
+  /** Todo lo que dijo durante el turno, texto por texto (los agentes que lo informan: Claude Code, Codex, OpenCode). */
+  dichos?: string[]
 }
 
 /** Lo que el agente informó antes de fallar (su costo y su conversación), pegado al error para medirlo igual. */
@@ -149,6 +151,8 @@ export async function turnoAgente(p: PeticionTurno): Promise<ResultadoTurno> {
     let resto = ''
     let restoErr = ''
     let respuesta = ''
+    /** Cada texto que dijo en el turno (los últimos, sin pasarse de tamaño). */
+    const dichos: string[] = []
     let final: Extract<EventoAgente, { t: 'fin' }> | null = null
     let idSesion: string | undefined
     /** La versión que anunció el agente: con Claude Code viejo, el costo de un turno retomado no es acumulado. */
@@ -194,7 +198,7 @@ export async function turnoAgente(p: PeticionTurno): Promise<ResultadoTurno> {
         rechazar(e)
       } else {
         apuntarTurno(agente, Date.now(), inicioTurno)
-        resolver({ respuesta: (final?.respuesta || respuesta).trim(), ...(idSesion ? { sesion: idSesion } : {}), ...(final?.costoUsd !== undefined ? { costoUsd: final.costoUsd, ...(costoSoloDelTurno(version) ? { soloTurno: true } : {}) } : {}), ...(final?.contexto ? { contexto: final.contexto } : {}) })
+        resolver({ respuesta: (final?.respuesta || respuesta).trim(), ...(dichos.length ? { dichos: [...dichos] } : {}), ...(idSesion ? { sesion: idSesion } : {}), ...(final?.costoUsd !== undefined ? { costoUsd: final.costoUsd, ...(costoSoloDelTurno(version) ? { soloTurno: true } : {}) } : {}), ...(final?.contexto ? { contexto: final.contexto } : {}) })
       }
     }
     const terminar = (codigo: number | null) => {
@@ -232,6 +236,10 @@ export async function turnoAgente(p: PeticionTurno): Promise<ResultadoTurno> {
         else if (ev.t === 'mcp') recordarMcpClaude(ev.servidores)
         else if (ev.t === 'version') version = ev.version
         else if (ev.t === 'respuesta') respuesta = ad.conSesion ? ev.texto : respuesta + ev.texto
+        else if (ev.t === 'dicho') {
+          dichos.push(ev.texto.slice(0, 40_000))
+          if (dichos.length > 40) dichos.shift()
+        }
         else if (ev.t === 'fin') {
           final = ev
           finEn = Date.now()

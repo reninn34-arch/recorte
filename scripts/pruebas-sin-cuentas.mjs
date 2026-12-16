@@ -24,6 +24,7 @@ const PRUEBAS = [
   'migracion',
   'video-largo',
   'pedido-agente',
+  'charla-plan',
   'edicion',
   'recortes',
   'multicam',

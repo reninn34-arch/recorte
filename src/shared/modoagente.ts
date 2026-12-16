@@ -8,6 +8,8 @@
  * Aquí van los tipos y lo que se valida de lo que devuelve el agente.
  */
 
+import { jsonsEn } from './json'
+
 export interface PlanAgente {
   /** Lo que entendió del pedido, en una o dos frases. */
   entendi: string
@@ -267,6 +269,44 @@ export function validarCharla(crudo: unknown, prosa: string): CharlaPlan | null 
   const propuestas = lista(p.propuestas, 4, 80)
   if (!mensaje && !plan) return null
   return { mensaje, propuestas, plan }
+}
+
+/**
+ * La respuesta de un turno de la charla del plan, de donde la haya dejado el agente. En orden:
+ * 1. `plan.json`, si lo escribió en este turno (es donde se le pide: no depende de cómo termine su texto).
+ * 2. Su respuesta final (el texto con el que cerró el turno).
+ * 3. Lo que dijo durante el turno, del último texto al primero: un agente que escribe su respuesta y luego usa otra
+ *    herramienta (apuntar en notas.md) cierra con otro texto, o con ninguno, y la respuesta no estaba en el final.
+ * Vale el primer JSON que traiga un plan; si ninguno lo trae, el primero que traiga un mensaje; si no hay JSON, su texto
+ * final es su mensaje (y el plan sigue como estaba).
+ */
+export function charlaDelTurno(f: { archivo?: string | null; respuesta: string; dichos?: string[] }): CharlaPlan | null {
+  const fuentes = [f.archivo ?? '', f.respuesta, ...[...(f.dichos ?? [])].reverse()].filter((t) => t.trim())
+  let conPlan: CharlaPlan | null = null
+  let conMensaje: CharlaPlan | null = null
+  for (const t of fuentes) {
+    for (const datos of jsonsEn(t)) {
+      const charla = validarCharla(datos, '')
+      if (charla?.plan) conPlan ??= charla
+      if (charla?.mensaje) conMensaje ??= charla
+    }
+  }
+  // Un plan sin mensaje toma el de otro JSON del mismo turno (y sus respuestas rápidas, si no trae las suyas).
+  if (conPlan) {
+    if (conPlan.mensaje || !conMensaje) return conPlan
+    return { ...conPlan, mensaje: conMensaje.mensaje, propuestas: conPlan.propuestas.length ? conPlan.propuestas : conMensaje.propuestas }
+  }
+  if (conMensaje) return conMensaje
+  const prosa = f.respuesta.trim() || [...(f.dichos ?? [])].reverse().find((d) => d.trim()) || ''
+  return validarCharla(null, prosa)
+}
+
+/**
+ * El plan que queda cuando el agente contó su idea pero no dejó el plan en limpio: su mensaje es lo que entendió. Así el
+ * usuario puede decir «Hazlo» sin volver a pedirle nada (la conversación del agente sabe el resto).
+ */
+export function planDeMensaje(mensaje: string): PlanAgente {
+  return { entendi: mensaje.replace(/\s+/g, ' ').trim().slice(0, 400), pasos: [], preguntas: [] }
 }
 
 /**

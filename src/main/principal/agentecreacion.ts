@@ -4,7 +4,7 @@ import { cpSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'n
 import { join } from 'node:path'
 import { type Creacion, MAX_CLIPS_VEO, type MensajeCreacion } from '../../shared/creacion'
 import { estiloPorId } from '../../shared/estilos'
-import { clipsDelPlan, duracionConPlan, esAprobacion, capitulosDe, esLargo, esPedidoVago, MAX_CLIPS_GUION, maxClipsDe, OPCIONES_QUE_CAMBIAR, pasoAnunciado, PASOS_CAMBIO, pasosAnunciados, PREGUNTA_QUE_CAMBIAR, ultimoPedidoDelUsuario } from '../../shared/modoagente'
+import { clipsDelPlan, duracionConPlan, esAprobacion, planDeMensaje, capitulosDe, esLargo, esPedidoVago, MAX_CLIPS_GUION, maxClipsDe, OPCIONES_QUE_CAMBIAR, pasoAnunciado, PASOS_CAMBIO, pasosAnunciados, PREGUNTA_QUE_CAMBIAR, ultimoPedidoDelUsuario } from '../../shared/modoagente'
 import { bloqueRetoques } from '../../shared/retoques'
 import { gastoEntrega } from '../../shared/equipo'
 import { leerMedicion } from '../equipo'
@@ -218,11 +218,9 @@ export async function charlaConAgente(c: Creacion, senal: AbortSignal): Promise<
       const desde = desdeCharla
       const { charla, sesion } = await pasoPlan(c, creaciones.carpeta(c.id), await configParaTarea(c.tareas?.video), (l) => avisarAgente(c, l, pctPorTiempo(desde, 180)), senal)
       // La conversación queda viva: cada respuesta, «Hazlo» y cada cambio la retoman (no se vuelve a mirar todo).
-      // Con «Hazlo directo» el agente a veces solo cuenta lo que hará: eso ya es su plan.
-      const plan =
-        charla.plan ??
-        c.agente?.plan ??
-        (c.directo === true && charla.mensaje ? { entendi: charla.mensaje.slice(0, 400), pasos: [], preguntas: [] } : undefined)
+      // Si el agente solo contó lo que hará (sin el plan en limpio), eso ya es su plan: el usuario nunca se queda sin
+      // «Hazlo» ni tiene que volver a pedírselo (la conversación del agente sabe el resto de su idea).
+      const plan = charla.plan ?? c.agente?.plan ?? (charla.mensaje ? planDeMensaje(charla.mensaje) : undefined)
       c.agente = { ...(c.agente ?? { registro: [], rondas: 0 }), ...(plan ? { plan } : {}), ...(sesion ? { sesion } : {}) }
       // «Hazlo directo»: sin preguntas pendientes, empieza sin esperar la aprobación.
       // «Hazlo directo»: con el plan listo empieza sin esperar, aunque el agente dude de algo (decide él).
