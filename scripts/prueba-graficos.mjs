@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { arrastreEnCapa, cajasDeCapas, capaEnPunto, capaEnRuta, conCapaCambiada, conCapaLlevada, tamanoDibujo, capasDeGrupo, capasPlanas, zonasCristal, elementosDeGrafico, parteDeGrafico, partesDeGrafico, esDibujoGrafico, graficoCambiado, htmlDeGrafico, margenCapas, margenSombra, normalizarGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, prepararGraficos, resumenGrafico } from '../src/shared/grafico.ts'
 import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../src/shared/chat.ts'
 import { MAX_IMAGEN, normalizarTimeline } from '../src/shared/timeline.ts'
+import { buscarEstiloGrafico, graficoDeEstilo, letrasDeGrafico, limpiarEstiloGrafico, movimientoDeCapa, textosDeEstilo } from '../src/shared/estilografico.ts'
 
 let bien = 0
 const caso = (nombre, fn) => {
@@ -422,5 +423,56 @@ assert.deepEqual(partesC.map((c) => c.inicio), [2, 2.3, 2.6])
 assert.ok(partesC.every((c) => /^m-p[456]$/.test(c.fuente)), partesC.map((c) => c.fuente).join(','))
 bien++
 console.log('bien  por partes: cambiar_grafico en una parte cambia todas')
+
+caso('biblioteca de estilos: guardar limpio, con sus huecos de texto, marca y movimiento', () => {
+  assert.equal(limpiarEstiloGrafico({ id: 'x', grafico: { elementos: [] } }), null)
+  assert.equal(limpiarEstiloGrafico({ id: '../malo', grafico: CRISTAL }), null)
+  const e = limpiarEstiloGrafico({
+    id: 'estilo-1',
+    nombre: '  Cristal rosa  ',
+    para: 'título de temporada',
+    grafico: { ...CRISTAL, parte: { grupo: 'g', capa: 1 } },
+    marca: { primary: '#FF4FA3', secondary: 'nada' },
+    capa: { y: 0.3, escala: 1.5, duracion: 4, entrada: 'fundido', salida: 'raro' },
+    creado: 5
+  })
+  assert.equal(e.nombre, 'Cristal rosa')
+  assert.equal(e.grafico.parte, undefined)
+  assert.deepEqual(e.marca, { primary: '#ff4fa3' })
+  assert.deepEqual(e.capa, { y: 0.3, escala: 1.5, duracion: 4, entrada: 'fundido' })
+  assert.deepEqual(textosDeEstilo(e), ['NAVIDEÑA', 'feliz'])
+  // El tamaño se guarda sobre el del dibujo: la capa estaba al doble de su tamaño de diseño.
+  assert.equal(movimientoDeCapa({ y: 0.2, ancho: 0.8, duracion: 3, entrada: 'pop' }, 0.4).escala, 2)
+  assert.equal(buscarEstiloGrafico([e], 'CRISTAL ROSA')?.id, 'estilo-1')
+  assert.equal(buscarEstiloGrafico([e], 'estilo-1')?.id, 'estilo-1')
+  assert.equal(buscarEstiloGrafico([e], 'otro'), undefined)
+})
+
+caso('biblioteca de estilos: ponerlo en otro proyecto cambia textos, colores de la marca y quita lo que no hay', () => {
+  const e = limpiarEstiloGrafico({ id: 'estilo-1', grafico: CRISTAL, marca: { primary: '#ff4fa3', secondary: '#ff7ac0' } })
+  const g = graficoDeEstilo(e, { marca: { primary: '#00AA55', secondary: '#112233', logo: '/x/logo.png' }, textos: ['AÑO NUEVO', ' ', 'chao'] })
+  const planas = capasPlanas(g.capas)
+  // El tinte (era el principal de la marca) y el brillo (el secundario) toman los de la marca nueva; lo demás, igual.
+  assert.equal(planas[0].cristal.tinte, '#00aa55')
+  assert.equal(planas[1].colorBrillo, '#112233')
+  assert.equal(planas[1].color, '#ffffff')
+  // Un texto en blanco no cambia el hueco: se pasan los que traen algo, en orden.
+  assert.deepEqual(planas.filter((c) => c.tipo === 'texto').map((c) => c.texto), ['AÑO NUEVO', 'chao'])
+  assert.ok(planas.some((c) => c.tipo === 'imagen' && c.medio === 'logo'))
+  // Sin logo en el proyecto, la imagen se quita (y el estilo no cambia).
+  const sinLogo = graficoDeEstilo(e, { marca: {} })
+  assert.ok(!capasPlanas(sinLogo.capas).some((c) => c.tipo === 'imagen'))
+  assert.equal(capasPlanas(e.grafico.capas)[0].cristal.tinte, '#ff4fa3')
+  // Una imagen de otro proyecto solo queda si este proyecto la tiene.
+  const conFoto = limpiarEstiloGrafico({ id: 'estilo-2', grafico: { elementos: [{ tipo: 'texto', texto: 'Hola' }, { tipo: 'imagen', medio: 'm-foto', alto: 80 }] } })
+  assert.equal(graficoDeEstilo(conFoto, {}).elementos.length, 1)
+  assert.equal(graficoDeEstilo(conFoto, { medios: ['m-foto'] }).elementos.length, 2)
+  // Solo imágenes que no están: no queda nada que se vea.
+  assert.equal(graficoDeEstilo(limpiarEstiloGrafico({ id: 'estilo-3', grafico: { elementos: [{ tipo: 'imagen', medio: 'logo', alto: 80 }] } }), {}), null)
+  // Las letras propias que usa (para copiarlas de «Mis letras» al proyecto).
+  const conLetra = limpiarEstiloGrafico({ id: 'estilo-4', grafico: { ...CRISTAL, capas: [{ ...CRISTAL.capas[1], fuente: 'letra-0123abcd' }] } })
+  assert.deepEqual(letrasDeGrafico(conLetra.grafico), ['letra-0123abcd'])
+  assert.deepEqual(letrasDeGrafico(e.grafico), [])
+})
 
 console.log(`\n${bien} bien`)

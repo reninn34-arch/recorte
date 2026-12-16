@@ -18,6 +18,8 @@ import type { Historial } from '../hooks/timeline'
 import { Icon } from '../Icons'
 import { redibujarGrafico } from '../redibujarGrafico'
 import { CapasGrafico } from './CapasGrafico'
+import { GuardarEstiloGrafico, MisEstilosGrafico, useEstilosGrafico } from './EstilosGrafico'
+import type { EstiloGraficoVista } from '../../../shared/estilografico'
 
 /** El nombre de la capa del diseño que dibuja una parte. */
 const nombreDeParte = (g: Grafico): string => {
@@ -136,6 +138,73 @@ export function PanelGraficos({
     }
   }
 
+  const [estilos, setEstilos] = useEstilosGrafico()
+
+  // Un estilo de la biblioteca: con los colores de la marca de este proyecto, sus letras y cómo entraba y salía.
+  const ponerEstilo = async (e: EstiloGraficoVista) => {
+    if (dibujando) return
+    setDibujando(true)
+    try {
+      const r = await window.recorte.estiloGraficoPoner(proyecto.id, e.id, undefined, timeline.letras)
+      onMedios(r.project.medios ?? [])
+      const m = r.capa
+      const base = r.letras.length ? { ...timeline, letras: [...(timeline.letras ?? []), ...r.letras] } : timeline
+      const hecho = anadirCapa(
+        base,
+        {
+          fuente: r.medio,
+          inicio: tiempo,
+          duracion: m?.duracion ?? 3,
+          x: 0.5,
+          y: m?.y ?? 0.5,
+          ancho: Math.min(1, Math.max(0.05, r.ancho * (m?.escala ?? 1))),
+          pista: 3,
+          grafico: r.grafico,
+          entrada: m?.entrada ?? 'pop',
+          ...(m?.salida ? { salida: m.salida } : {}),
+          ...(m?.durEntrada ? { durEntrada: m.durEntrada } : {}),
+          ...(m?.durSalida ? { durSalida: m.durSalida } : {})
+        },
+        { principal: proyecto.source.duration, ...duracionesDeMedios(r.project.medios) }
+      )
+      if (hecho.timeline === base) {
+        onAviso('No cupo en el cabezal: mueve el cabezal antes del final del video.')
+        return
+      }
+      enviado.current = JSON.stringify(r.grafico)
+      historial.aplicar(hecho.timeline)
+      onElegirCapa(hecho.id)
+      onAviso(`Listo: «${r.nombre}» quedó en el cabezal con los colores de tu marca. Cambia sus textos aquí.`)
+    } catch (err) {
+      onAviso(sinPrefijo(err))
+    } finally {
+      setDibujando(false)
+    }
+  }
+
+  // Guardar el gráfico elegido (con cómo va su capa) en la biblioteca de estilos.
+  const guardarEstilo = async (nombre: string, para: string): Promise<boolean> => {
+    const capa = editando
+    if (!capa?.grafico || dibujando) return false
+    setDibujando(true)
+    try {
+      const r = await window.recorte.estiloGraficoGuardar(proyecto.id, capa.grafico, {
+        nombre,
+        ...(para ? { para } : {}),
+        letras: timeline.letras,
+        capa: { y: capa.y, ancho: capa.ancho, duracion: capa.duracion, entrada: capa.entrada, salida: capa.salida, durEntrada: capa.durEntrada, durSalida: capa.durSalida }
+      })
+      setEstilos(r.lista)
+      onAviso(`Guardado: «${r.estilo.nombre}» está en «Mis estilos» de Gráficos, para cualquier proyecto.`)
+      return true
+    } catch (err) {
+      onAviso(sinPrefijo(err))
+      return false
+    } finally {
+      setDibujando(false)
+    }
+  }
+
   // Partir un gráfico por capas en una capa del video por cada capa suya (en el mismo sitio), para que cada una entre
   // a su tiempo: con su entrada y su retraso si los tiene; si no, una detrás de otra.
   const partir = async () => {
@@ -226,10 +295,14 @@ export function PanelGraficos({
             </button>
           ))}
         </div>
+        <span className="ed-seccion">Mis estilos{estilos.length ? ` · ${estilos.length}` : ''}</span>
+        <MisEstilosGrafico lista={estilos} ocupado={dibujando} onPoner={(e) => void ponerEstilo(e)} onLista={setEstilos} />
         {dibujando && <p className="tl-dim">Dibujando…</p>}
       </div>
     )
   }
+
+  const guardarComoEstilo = <GuardarEstiloGrafico sugerido={resumenGrafico(borrador).slice(0, 40)} ocupado={dibujando} onGuardar={guardarEstilo} />
 
   const g = borrador
   const cambiar = (c: Partial<Grafico>) => setBorrador({ ...g, ...c })
@@ -287,6 +360,7 @@ export function PanelGraficos({
             </p>
           </>
         )}
+        {guardarComoEstilo}
       </div>
     )
   }
@@ -524,6 +598,7 @@ export function PanelGraficos({
         <input type="range" min={0} max={1} step={0.05} value={g.sombra ?? 0} onChange={(x) => cambiar({ sombra: Number(x.target.value) || undefined, colorSombra: Number(x.target.value) ? g.colorSombra : undefined })} />
       </label>
       <p className="tl-dim">Muévela, agrándala, anímala o dale entrada y salida como a cualquier capa.</p>
+      {guardarComoEstilo}
     </div>
   )
 }

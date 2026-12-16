@@ -649,6 +649,22 @@ export interface RecorteApi {
   animarPieza: (id: string, pieza: string, valores: ValoresPieza, duracion: number) => Promise<{ project: Project; medio: string; duracion: number }>
   /** Dibuja un gráfico editable a un PNG de la biblioteca: el medio y el ancho de capa que le toca a su tamaño de diseño. */
   dibujarGrafico: (id: string, grafico: Grafico, letras?: LetraTL[]) => Promise<{ project: Project; medio: string; ancho: number; grafico: Grafico }>
+  /** La biblioteca de estilos de gráfico (para todos los proyectos): verla, guardar el gráfico de una capa, nombrarlo y borrarlo. */
+  estilosGrafico: () => Promise<import('./estilografico').EstiloGraficoVista[]>
+  estiloGraficoGuardar: (
+    id: string,
+    grafico: Grafico,
+    datos: { nombre?: string; para?: string; letras?: LetraTL[]; capa?: Pick<import('./timeline').CapaTL, 'y' | 'ancho' | 'duracion' | 'entrada' | 'salida' | 'durEntrada' | 'durSalida'> }
+  ) => Promise<{ estilo: import('./estilografico').EstiloGrafico; lista: import('./estilografico').EstiloGraficoVista[] }>
+  estiloGraficoRenombrar: (estilo: string, nombre: string, para?: string) => Promise<import('./estilografico').EstiloGraficoVista[]>
+  estiloGraficoBorrar: (estilo: string) => Promise<import('./estilografico').EstiloGraficoVista[]>
+  /** Pone un estilo en el proyecto: lo dibuja con su marca y devuelve el medio, las letras nuevas y cómo va la capa. */
+  estiloGraficoPoner: (
+    id: string,
+    estilo: string,
+    textos?: string[],
+    letras?: LetraTL[]
+  ) => Promise<{ project: Project; medio: string; ancho: number; grafico: Grafico; letras: LetraTL[]; capa?: import('./estilografico').MovimientoEstilo; nombre: string }>
   /** Separa del fondo a la persona de un clip: el recorte (un medio con transparencia) y dónde va como capa. */
   recortarObjeto: (id: string, timeline: Timeline, clip: string) => Promise<{ project: Project; medio: string; inicio: number; duracion: number; clip: string }>
   cambiarCielo: (id: string, timeline: Timeline, clip: string, cielo: string) => Promise<{ project: Project; medio: string; inicio: number; duracion: number; clip: string }>
