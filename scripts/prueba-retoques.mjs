@@ -30,7 +30,8 @@ try {
       momentos: [{ tipo: 'foto', archivo: 'entrada/foto.jpg', desde: 0, hasta: 4, rotulo: 'Hola', encuadre: { zoom: 1.2, cx: 0.5 }, camara: { zoom: 1.32, cx: 0.6 } }],
       capas: [
         { archivo: 'entrada/logo.png', desde: 1, hasta: 3, x: 0.3, y: 0.2, ancho: 0.25, entrada: 'pop', profundidad: 0.5, desenfoque: 0.3 },
-        { archivo: 'entrada/logo.png', desde: 0, hasta: 4, x: 0.6, y: 0.5, ancho: 0.4, entrada: 'ninguna', animar: 'balanceo' }
+        { archivo: 'entrada/logo.png', desde: 0, hasta: 4, x: 0.6, y: 0.5, ancho: 0.4, entrada: 'ninguna', animar: 'ondear' },
+        { archivo: 'entrada/logo.png', desde: 0, hasta: 4, x: 0.7, y: 0.8, ancho: 0.2, entrada: 'ninguna', animar: 'balanceo' }
       ],
       filtros: { grano: 0.3, vineta: 0.5 },
       sonidos: [{ sonido: 'pop', en: 1 }, { sonido: 'no-existe', en: 2 }]
@@ -40,17 +41,23 @@ try {
   assert.ok(armado, 'la receta se convierte')
   const tl = armado.timeline
   // Las dos de la receta y el fundido a negro del final del kit (medio segundo), encima de todo.
-  assert.equal(tl.capas?.length, 3, 'las capas entran en «Encima»')
+  assert.equal(tl.capas?.length, 4, 'las capas entran en «Encima»')
   const aNegro = tl.capas.find((x) => x.inicio === 3.5)
   assert.ok(aNegro && aNegro.duracion === 0.5 && aNegro.entrada === 'fundido' && aNegro.ancho === 1 && aNegro.pista === 3, `el fundido a negro del final: ${JSON.stringify(aNegro)}`)
   tl.capas = tl.capas.filter((x) => x !== aNegro)
   const animadaTl = tl.capas.find((x) => x.animada)
   assert.ok(animadaTl, 'la capa con «animar» llega animada')
-  assert.equal(animadaTl.animada.tipo, 'balanceo')
+  assert.equal(animadaTl.animada.tipo, 'ondear')
   assert.ok(armado.medios.some((m) => m.id === animadaTl.fuente && m.tipo === 'video'), 'su animación es un video de la biblioteca')
   assert.ok(armado.medios.some((m) => m.id === animadaTl.animada.base && m.tipo === 'imagen'), 'y guarda su imagen de base')
   assert.ok(Math.abs(animadaTl.ancho - 0.4 * 1.16) < 0.01, 'un poco más ancha por el margen de la animación')
   tl.capas = tl.capas.filter((x) => !x.animada)
+  // Balancearse no hace un video: es el bucle en vivo de la misma imagen (etapa 6b), meciéndose desde abajo.
+  const enBucle = tl.capas.find((x) => x.bucle)
+  assert.deepEqual(enBucle?.bucle, { tipo: 'balanceo' }, 'la capa que se balancea llega con su bucle en vivo')
+  assert.deepEqual(enBucle.ancla, { x: 0.5, y: 1 }, 'y se mece desde abajo')
+  assert.ok(armado.medios.some((m) => m.id === enBucle.fuente && m.tipo === 'imagen') && Math.abs(enBucle.ancho - 0.2) < 1e-6, 'sigue siendo la misma imagen, del mismo ancho')
+  tl.capas = tl.capas.filter((x) => !x.bucle)
   assert.deepEqual([tl.capas[0].x, tl.capas[0].y, tl.capas[0].ancho, tl.capas[0].entrada, tl.capas[0].inicio, tl.capas[0].duracion], [0.3, 0.2, 0.25, 'pop', 1, 2])
   assert.ok(armado.medios.some((m) => m.id === tl.capas[0].fuente && m.tipo === 'imagen'), 'su imagen queda en la biblioteca')
   assert.deepEqual([tl.capas[0].profundidad, tl.capas[0].desenfoque], [0.5, 0.3], 'la escena 2.5D llega: profundidad y desenfoque')
