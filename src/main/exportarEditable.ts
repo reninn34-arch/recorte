@@ -76,7 +76,7 @@ export async function exportarEditable(
   onProgreso: (pct: number, texto: string) => void
 ): Promise<ResultadoEditable> {
   // Lo que se ve y suena: sin las pistas ocultas o silenciadas.
-  const timeline = timelineActiva(entrada)
+  const timeline = timelineActiva(entrada, { marca: proyecto.brand })
   if (!timeline.clips.length) return { ok: false, error: 'La timeline está vacía: no hay nada que exportar.' }
   const duracion = duracionTimeline(timeline)
   const { ancho, alto } = dimensiones(proyecto, opciones.formato, 'original')
