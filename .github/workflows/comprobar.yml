@@ -25,12 +25,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # BtbN vuelve a publicar «latest» cada día y, mientras sube los archivos, la versión sale vacía: se espera.
-          for intento in 1 2 3 4 5 6 7 8 9 10; do
-            url=$(gh api repos/BtbN/FFmpeg-Builds/releases/latest --jq '
-              [.assets[] | select(.name | test("^ffmpeg-n[0-9]+\\.[0-9]+(\\.[0-9]+)?-latest-linux64-gpl-[0-9.]+\\.tar\\.xz$"))]
-              | sort_by(.name | capture("^ffmpeg-n(?<a>[0-9]+)\\.(?<b>[0-9]+)") | [(.a | tonumber), (.b | tonumber)])
-              | last | .browser_download_url // empty' || true)
+          # BtbN vuelve a publicar «latest» cada día y, mientras sube los archivos, la versión sale vacía. Se busca el
+          # estable más nuevo primero en «latest» y, si no está, en las compilaciones diarias más recientes (mismo
+          # FFmpeg estable). Si tampoco, la compilación «master», como hace la app en Windows.
+          elegir='[.assets[] | select(.name | test("^ffmpeg-n[0-9]+\\.[0-9]+.*-linux64-gpl-[0-9.]+\\.tar\\.xz$"))]
+            | sort_by(.name | capture("^ffmpeg-n(?<a>[0-9]+)\\.(?<b>[0-9]+)") | [(.a | tonumber), (.b | tonumber)])
+            | last | .browser_download_url // empty'
+          maestro='[.assets[] | select(.name | test("^ffmpeg-(master-latest|N-.*)-linux64-gpl\\.tar\\.xz$"))] | first | .browser_download_url // empty'
+          url=""
+          for intento in 1 2 3 4 5; do
+            url=$(gh api repos/BtbN/FFmpeg-Builds/releases/latest --jq "$elegir") || echo "No se pudo leer «latest» de BtbN."
+            [ -n "$url" ] && break
+            url=$(gh api "repos/BtbN/FFmpeg-Builds/releases?per_page=8" --jq ".[] | ($elegir)" | head -1) || echo "No se pudo leer la lista de BtbN."
+            [ -n "$url" ] && break
+            url=$(gh api "repos/BtbN/FFmpeg-Builds/releases?per_page=8" --jq ".[] | ($maestro)" | head -1) || true
             [ -n "$url" ] && break
             echo "Todavía no está el FFmpeg de BtbN (intento $intento); espero un minuto."
             sleep 60
