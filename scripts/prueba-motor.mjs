@@ -81,6 +81,8 @@ const CASOS = [
   { nombre: 'brillo, contraste y saturación', clips: [clip({ ajustes: { brillo: 0.08, contraste: 1.3, saturacion: 0.5 } })] },
   { nombre: 'sepia y tono', clips: [clip({ ajustes: { sepia: 0.6, tono: 40 } })] },
   { nombre: 'negativo', clips: [clip({ ajustes: { invertir: 1 } })] },
+  { nombre: 'separación RGB', clips: [clip({ ajustes: { rgb: 0.7 } })] },
+  { nombre: 'separación RGB con cámara que se acerca', clips: [clip({ ajustes: { rgb: 0.5, zoom: 1.3, acercar: 0.1, cx: 0.3 } })] },
   { nombre: 'color tipo Lumetri', clips: [clip({ ajustes: { exposicion: 0.4, temperatura: 0.5, sombras: 0.3 } })] },
   { nombre: 'curvas a mano', clips: [clip({ curvas: { rgb: [[0.3, 0.2], [0.7, 0.85]], b: [[0.5, 0.6]] } })] },
   { nombre: 'zoom hacia una esquina', clips: [clip({ ajustes: { zoom: 1.6, cx: 0.25, cy: 0.75 } })] },
@@ -117,13 +119,17 @@ const CASOS = [
   ...[
     'a-negro', 'gris', 'desenfoque', 'nube', 'barrido-izquierda', 'barrido-abajo', 'tapar-derecha', 'destapar-arriba', 'cortina-izquierda',
     'suave-abajo', 'reloj', 'circulo', 'circulo-cierra', 'abrir-vertical', 'cerrar-horizontal', 'iris-negro', 'cuadro-negro', 'zoom',
-    'aplastar-vertical', 'aplastar-horizontal'
+    'aplastar-vertical', 'aplastar-horizontal',
+    // Etapa 6c: las propias hechas con filtros (giro, empujar rápido) y con expresión (onda).
+    'giro-derecha', 'giro-izquierda', 'onda', 'borroso-izquierda', 'borroso-derecha', 'borroso-arriba', 'borroso-abajo'
   ].map((transicion) => ({
     nombre: `transición «${transicion}»`,
     clips: [clip({ salida: 1.5 }), { id: 'c2', fuente: 'cuatro', entrada: 0.2, salida: 2, fundido: 0.8, transicion, mudo: true }],
     // En cuadros justos (38 y 47 a 30 por segundo): una transición que se mueve cambia mucho de un cuadro a otro.
     // (En «zoom», de la mitad al final el que sale es solo su píxel del centro: se mira la primera mitad.)
-    tiempos: transicion === 'zoom' ? [34 / 30, 38 / 30] : [38 / 30, 47 / 30]
+    tiempos: transicion === 'zoom' ? [34 / 30, 38 / 30] : [38 / 30, 47 / 30],
+    // El giro pasa por rotate, que calcula el seno a su manera (int_sin): los bordes finos quedan medio píxel corridos.
+    ...(transicion.startsWith('giro') ? { minimo: 25 } : {})
   }))
 ]
 
@@ -432,6 +438,14 @@ const CAPAS = [
     capas: [
       { id: 'p3', fuente: 'logo', inicio: 0, duracion: 2.4, x: 0.3, y: 0.4, ancho: 0.3, profundidad: 0.1 },
       { id: 'p4', fuente: 'cuatro', inicio: 0.1, duracion: 2.3, x: 0.65, y: 0.6, ancho: 0.32, profundidad: 0.8, desde: 1, pista: 2 }
+    ]
+  },
+  // Etapa 7a: pegada a una superficie (4 esquinas que se mueven; la imagen entera, en perspectiva).
+  {
+    nombre: 'pegadas a una superficie con 4 esquinas',
+    capas: [
+      { id: 's1', fuente: 'cuatro', inicio: 0, duracion: 2.4, x: 0.5, y: 0.5, ancho: 0.3, desde: 0.5, esquinas: { puntos: [{ f: 0, c: [[0.1, 0.15], [0.5, 0.22], [0.48, 0.8], [0.08, 0.7]] }, { f: 2, c: [[0.18, 0.1], [0.6, 0.18], [0.55, 0.85], [0.15, 0.78]] }] } },
+      { id: 's2', fuente: 'logo', inicio: 0.2, duracion: 2.2, x: 0.5, y: 0.5, ancho: 0.3, entrada: 'fundido', esquinas: { puntos: [{ f: 0, c: [[0.6, 0.3], [0.92, 0.2], [0.95, 0.75], [0.62, 0.66]] }] }, pista: 2 }
     ]
   },
   {

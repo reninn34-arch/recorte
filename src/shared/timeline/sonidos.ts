@@ -1,6 +1,6 @@
 import { DURACION_MINIMA, nuevoId } from './base'
 import { LIMITE_PISTAS } from './limites'
-import { type CapaTL, estadoCapa } from './capas'
+import { type CapaTL, correrEsquinas, estadoCapa } from './capas'
 import { type ClavesCapa, type ClaveTL, valorClave } from './claves'
 import type { FuenteId } from './clips'
 import { normalizarSonidos } from './crear'
@@ -255,7 +255,7 @@ export function ventanaTimeline(tl: Timeline, desde: number, hasta: number): Tim
           })
         ) as ClavesCapa)
       : undefined
-    return { ...d, ...recorrido, desde: (c.desde ?? 0) + corrido, entrada: undefined, ...(claves ? { claves } : {}) }
+    return { ...d, ...recorrido, desde: (c.desde ?? 0) + corrido, entrada: undefined, ...(claves ? { claves } : {}), ...(c.esquinas ? { esquinas: correrEsquinas(c.esquinas, corrido) } : {}) }
   })
   const { musica: _m, ...resto } = corta
   return {

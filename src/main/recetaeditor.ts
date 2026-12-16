@@ -1,7 +1,7 @@
 import { rutaSonidoPaquete } from './paquetesonidos'
 import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, extname, join, resolve, sep } from 'node:path'
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   duracionesDeMedios,
   FUENTE_PRINCIPAL,
@@ -9,6 +9,8 @@ import {
   nuevoId,
   palabrasDe,
   ANIMAR_CAPA,
+  BUCLES_CAPA,
+  normalizarBucleCapa,
   ENTRADAS_CAPA,
   MARGEN_ANIMAR,
   TRANSICIONES,
@@ -33,6 +35,7 @@ import {
   type Timeline,
   type VozTL
 } from '../shared/timeline'
+import { type ColoresMarca, estiloDeObsicut, estiloDeSubtitulosHF, MARCA_POR_DEFECTO } from '../shared/timeline/subtitulosEstilo'
 import type { MedioProyecto } from '../shared/types'
 import { resolverBinario } from './binarios'
 import { ejecutar } from './crear'
@@ -40,7 +43,7 @@ import { buscarPython, rutaScriptPython } from './transcribir'
 import { duracionMedio, probeVideo } from './ffmpeg'
 import { registrarLetra } from './letras'
 import { listarPiezas } from './piezas'
-import { normalizarGrafico } from '../shared/grafico'
+import { elementosDeGrafico, grupoNuevo, normalizarGrafico } from '../shared/grafico'
 import { ajustesOscurecer, apiladas, camaraFoto, collage, comparar, encuadreDe, marca, objeto, pngLiso, ultimoCuadro, zonasDeClip, type ContextoPiezas, type Momento } from './recetapiezas'
 import type { LetraTL } from '../shared/timeline'
 
@@ -121,7 +124,9 @@ export async function proyectoDesdeReceta(
   rutaReceta: string,
   trabajo: string,
   carpetaProyecto: string,
-  duracionFinal: number
+  duracionFinal: number,
+  /** La marca del proyecto: los colores «marca» de un estilo de subtítulos se resuelven con ella (como en su render). */
+  marcaProyecto: ColoresMarca = MARCA_POR_DEFECTO
 ): Promise<ProyectoDeReceta | null> {
   let receta: Record<string, unknown>
   try {
@@ -164,7 +169,9 @@ export async function proyectoDesdeReceta(
         duracion: tipo === 'imagen' ? 0 : info.duration,
         ancho: info.width,
         alto: info.height,
-        conAudio: tipo === 'video' && info.hasAudio
+        conAudio: tipo === 'video' && info.hasAudio,
+        // Los clips que pidió el agente a la IA (kit.py clip|medios) llegan a `medios/` de su carpeta de trabajo.
+        ...(tipo === 'video' && esGeneradoPorIA(trabajo, ruta) ? { generado: 'ia' as const } : {})
       }
       porRuta.set(ruta, m)
       medios.push(m)
@@ -489,8 +496,8 @@ export async function proyectoDesdeReceta(
   const posSub: PosicionTexto = num(subs.pos, 0.78) < 0.35 ? 'arriba' : num(subs.pos, 0.78) < 0.65 ? 'centro' : 'abajo'
   // Palabra por palabra: «pintar» (karaoke) o «palabras» (salen una a una), al ritmo de la voz si la frase trae los
   // segundos de cada palabra (`palabras`, del video); sin ellos el editor las reparte parejo, como el kit.
-  const animSub = subs.animacion === 'pintar' || subs.animacion === 'palabras' ? subs.animacion : undefined
-  const pintadoSub = animSub === 'pintar' ? hex(subs.pintado) : undefined
+  const animSub = subs.animacion === 'pintar' || subs.animacion === 'palabras' || subs.animacion === 'pildora' ? subs.animacion : undefined
+  const pintadoSub = animSub === 'pintar' || animSub === 'pildora' ? hex(subs.pintado) : undefined
   // Subtítulos animados con una pieza de estilo (`pieza`, como «subtitulos-explicativo» de los motores 3D): sus
   // valores van tal cual y el editor los anima (al exportar, o al abrirlos); las frases son su guion.
   const piezaSub =
@@ -501,6 +508,9 @@ export async function proyectoDesdeReceta(
       if (typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) valoresSub[k] = v
     }
   }
+  // Con una pieza, cada frase lleva su estilo (letra, colores, altura, tamaño, animación): mientras su render no esté al
+  // día (al corregir una frase, o antes de animarla), el editor la dibuja igual que la pieza y no con el estilo de siempre.
+  const estiloPieza = piezaSub ? estiloDeSubtitulosHF(piezaSub, valoresSub, marcaProyecto, altoReceta > anchoReceta) : null
   for (const f of Array.isArray(subs.frases) ? subs.frases : []) {
     if (!f || typeof f !== 'object') continue
     const x = f as Record<string, unknown>
@@ -523,11 +533,14 @@ export async function proyectoDesdeReceta(
       posicion: posSub,
       x: 0.5,
       y: pinza(num(subs.pos, 0.78), 0.05, 0.95),
-      ...estiloSub,
-      // Una frase con su color (la de un capítulo claro de un motor 3D, en letra oscura).
-      ...(hex(x.color) ? { color: hex(x.color) } : {}),
+      // Los estilos de Obsicut mandan enteros; de los que crea el agente, solo lo que se entiende de sus valores.
+      ...(estiloPieza && piezaSub && estiloDeObsicut(piezaSub) ? {} : estiloSub),
+      // La animación y el pintado de la receta, salvo que el estilo de la pieza traiga los suyos.
       ...(animSub ? { animacion: animSub } : {}),
       ...(pintadoSub ? { pintado: pintadoSub } : {}),
+      ...(estiloPieza ?? {}),
+      // Una frase con su color (la de un capítulo claro de un motor 3D, en letra oscura).
+      ...(hex(x.color) ? { color: hex(x.color) } : {}),
       ...(tiempos ? { tiempos } : {}),
       subtitulo: true
     })
@@ -645,12 +658,14 @@ export async function proyectoDesdeReceta(
   const capas: CapaTL[] = [...capasMomento]
   // La misma imagen con el mismo movimiento en varias capas (un personaje que sale en varias escenas) se anima UNA vez.
   const animadas = new Map<string, Promise<{ ruta: string; escala: number } | null>>()
+  const gruposPartes = new Map<string, string>()
   for (const c of Array.isArray(receta.capas) ? receta.capas : []) {
     if (!c || typeof c !== 'object') continue
     const x = c as Record<string, unknown>
     const ruta = dentro(trabajo, x.archivo)
     const medio = ruta ? await medioDe(ruta) : null
-    const a = pinza(num(x.desde, -1), 0, total)
+    // Una parte de un gráfico animado por partes entra `retraso` segundos después que el gráfico (como en el render del kit).
+    const a = pinza(num(x.desde, -1) >= 0 ? num(x.desde, -1) + Math.max(0, num(x.retraso, 0)) : -1, 0, total)
     const b = pinza(num(x.hasta, -1), 0, total)
     // Una imagen o un clip (un personaje que se mueve, en WebM con transparencia).
     if (!medio || b - a < MIN) continue
@@ -670,8 +685,15 @@ export async function proyectoDesdeReceta(
           : x.animar && typeof x.animar === 'object'
             ? (x.animar as Record<string, unknown>).tipo
             : null
+    // Flotar y balancearse (sin secuencia ni muñeco por piezas) no hacen un video: son el bucle en vivo de la misma imagen,
+    // que el usuario cambia o quita al instante en el editor (un emoji que se mece sigue siendo el emoji).
+    const fuerzaAnimar = x.animar && typeof x.animar === 'object' && !secuencia ? (x.animar as Record<string, unknown>).fuerza : undefined
+    const bucle =
+      medio.tipo === 'imagen' && !secuencia && x.piezas !== true && BUCLES_CAPA.some((t) => t.id === tipoAnimar)
+        ? normalizarBucleCapa({ tipo: tipoAnimar, ...(typeof fuerzaAnimar === 'number' ? { fuerza: fuerzaAnimar } : {}) })
+        : undefined
     const animada =
-      medio.tipo === 'imagen' && typeof tipoAnimar === 'string' && ANIMAR_CAPA.some((t) => t.id === tipoAnimar) && ruta
+      !bucle && medio.tipo === 'imagen' && typeof tipoAnimar === 'string' && ANIMAR_CAPA.some((t) => t.id === tipoAnimar) && ruta
         ? await (() => {
             const base = secuencia ? { secuencia, duracion: b - a } : x.animar && typeof x.animar === 'object' ? (x.animar as Record<string, unknown>) : {}
             // «piezas»: el muñeco por piezas rígidas (también se puede poner en la capa).
@@ -685,7 +707,7 @@ export async function proyectoDesdeReceta(
     // Un gráfico editable del kit (`kit.py grafico`): sus letras e imágenes por archivo pasan a ser del proyecto.
     let grafico = normalizarGrafico(x.grafico)
     if (grafico) {
-      for (const e of grafico.elementos) {
+      for (const e of elementosDeGrafico(grafico)) {
         if (e.tipo === 'texto' && e.fuente && /\.(ttf|otf)$/i.test(e.fuente)) e.fuente = letraPropia(e.fuente)
         if (e.tipo === 'imagen' && e.medio !== 'logo') {
           const r = dentro(trabajo, e.medio)
@@ -694,12 +716,21 @@ export async function proyectoDesdeReceta(
         }
       }
       grafico = normalizarGrafico(grafico)
+      // Las partes de un mismo gráfico puesto en un mismo sitio y momento van juntas (el mismo gráfico puesto dos veces,
+      // no): cada vez, su grupo.
+      if (grafico?.parte) {
+        const clave = `${grafico.parte.grupo}|${num(x.desde, 0)}|${num(x.x, 0.5)}|${num(x.y, 0.5)}`
+        if (!gruposPartes.has(clave)) gruposPartes.set(clave, grupoNuevo())
+        grafico.parte = { ...grafico.parte, grupo: gruposPartes.get(clave)! }
+      }
     }
     capas.push({
       id: nuevoId('capa'),
       ...(grafico ? { grafico } : {}),
       fuente: medioAnimado?.id ?? medio.id,
       ...(medioAnimado && animada ? { animada: { tipo: tipoAnimar as TipoAnimar, base: medio.id, escala: animada.escala } } : {}),
+      // El balanceo se mece desde abajo (como alguien de pie, o un emoji apoyado).
+      ...(bucle ? { bucle, ...(bucle.tipo === 'balanceo' ? { ancla: { x: 0.5, y: 1 } } : {}) } : {}),
       inicio: a,
       duracion: b - a,
       x: pinza(num(x.x, 0.5), 0, 1),
@@ -789,6 +820,12 @@ export async function proyectoDesdeReceta(
   )
   if (!timeline.clips.length) return null
   return { medios, timeline, editables, fijos, tramosFijos }
+}
+
+/** Si un archivo está en `medios/` de la carpeta de trabajo, donde deja el kit lo que genera la IA (no lo que trae el usuario, en `entrada/`). */
+export function esGeneradoPorIA(trabajo: string, ruta: string): boolean {
+  const rel = relative(join(trabajo, 'medios'), ruta)
+  return Boolean(rel) && !rel.startsWith('..') && !isAbsolute(rel)
 }
 
 /**

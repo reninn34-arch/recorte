@@ -3,6 +3,7 @@ import { carpetaVistas } from './efectospropios'
 import { carpetaEstiloCatalogo } from './estiloscatalogo'
 import { rutaScriptPython } from './transcribir'
 import { rutaSonidoPorId } from './sonidosia'
+import { vistaDeEstilo } from './estilosgraficos'
 import { protocol } from 'electron'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { extname, join, resolve, sep } from 'node:path'
@@ -77,6 +78,14 @@ export function registrarMedia(proyectos: Proyectos, creaciones: Creaciones, car
       const carpeta = m ? (carpetaEstiloCatalogo(m[1]) ?? (existsSync(join(basico, m[2])) ? basico : null)) : null
       if (!m || !carpeta) return new Response('No encontrado', { status: 404 })
       return servirArchivo(join(carpeta, m[2]), request)
+    }
+
+    // `estilos-graficos/<id>.png`: la vista previa de un estilo de gráfico guardado (la biblioteca de «Gráficos»).
+    if (id === 'estilos-graficos') {
+      if (!/^estilo-[\w-]{1,52}\.png$/.test(relativo)) return new Response('Prohibido', { status: 403 })
+      const archivo = vistaDeEstilo(relativo.replace(/\.png$/, ''))
+      if (!existsSync(archivo)) return new Response('No encontrado', { status: 404 })
+      return servirArchivo(archivo, request)
     }
 
     // `sonidos/<id>.wav`: un efecto de sonido de la biblioteca de Obsicut, para oírlo antes de ponerlo.

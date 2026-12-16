@@ -110,8 +110,10 @@ Cada momento puede entrar con `"transicion"`: `fundido` (por defecto), `barrido-
 transiciones de cada corte. Úsalas con medida: en los cambios de tema o de escena; lo demás, cortes y fundidos (el «whoosh»
 solo si el usuario quiere efectos). El editor tiene más: `a-negro`, `gris`, `tapar-*`, `destapar-*`, `cortina-*`, `suave-*`
 (cada una con `-izquierda`, `-derecha`, `-arriba` o `-abajo`), `reloj`, `circulo-cierra`, `abrir-vertical`,
-`cerrar-vertical`, `abrir-horizontal`, `cerrar-horizontal`, `iris-negro`, `cuadro-negro`, `aplastar-vertical` y
-`aplastar-horizontal`.
+`cerrar-vertical`, `abrir-horizontal`, `cerrar-horizontal`, `iris-negro`, `cuadro-negro`, `aplastar-vertical`,
+`aplastar-horizontal`, `nube`, y las de redes: `giro-derecha` y `giro-izquierda` (da una vuelta encogiéndose),
+`borroso-izquierda`, `borroso-derecha`, `borroso-arriba` y `borroso-abajo` (empuja con estela de movimiento) y `onda`
+(ondula como agua). Todas quedan editables en el editor (tipo y duración), nunca como video.
 **Con un video de referencia, copia las suyas:** `kit.py analizar` reconoce cómo entra cada toma (`entra_con` en
 `analisis.json`, la columna «entra con» de `tomas.md` y «Las transiciones» de `ANALISIS.md`). Pon su `tipo` en
 `"transicion"` y su `dura` en `"entra"` del momento que empieza en ese corte; un «corte seco», `"entra": 0`. Quedan como
@@ -209,6 +211,29 @@ NUNCA los pegues con un script aparte: así quedan en las pistas «Encima» y «
   "sombra":0.5,"elementos":[{"tipo":"texto","texto":"PALABRA","tamano":88,"peso":900,"color":"#ffffff","fuente":"fuentes/Marca.ttf",
   "mayusculas":true},{"tipo":"texto","texto":"la frase","tamano":40,"peso":400,"color":"#ffffff","caja":{"color":"#ffd60a","radio":12,"margenX":18,"margenY":4}},
   {"tipo":"imagen","medio":"entrada/logo.png","alto":120}]}`. `fuente`: `normal`, `gruesa`, `titular`… o un .ttf de tu carpeta.
+- **Un look con cristal, brillos, degradados o piezas sueltas: GRÁFICO POR CAPAS, nunca un video ni una imagen con el texto
+  dentro.** En vez de `elementos`, `"lienzo":{"ancho":760,"alto":220}` y `"capas"` de abajo arriba, cada una con su centro
+  `x`, `y` (px del lienzo): `{"tipo":"forma","forma":"pildora","x":380,"y":110,"ancho":720,"alto":180,
+  "cristal":{"tinte":"#ff4fa3","opacidad":0.4,"reflejo":0.5},"brilloDentro":0.5,"sombra":0.4}`, `{"tipo":"texto","texto":"NAVIDEÑA",
+  "x":380,"y":110,"tamano":110,"peso":900,"color":"#ffffff","color2":"#ffb3d9","angulo":180,"brillo":0.6,"colorBrillo":"#ff7ac0"}`.
+  Formas: `rectangulo` (con `radio`), `pildora`, `circulo`, `linea`, con `relleno` y `relleno2` (degradado, con `angulo`).
+  En cualquier capa: `giro`, `opacidad`, `borde`, `colorBorde`, `sombra` (0–1), `colorSombra`, `sombraX`, `sombraY`, `brillo`
+  (resplandor, 0–1), `colorBrillo`, `brilloDentro` (formas e imágenes), `desenfoque` (px), `fusion` (`multiplicar`,
+  `pantalla`, `superponer`, `aclarar`, `oscurecer`, `luz-suave`) y `cristal` (formas). `{"tipo":"grupo","capas":[…]}` junta
+  varias. Se pone igual que cualquier gráfico (`kit.py grafico`), y en el editor cada capa se cambia por separado.
+  El cristal desenfoca el video que tiene detrás (`"desenfoque"` en `cristal`, px de diseño; 24 si no lo pones, 0 lo quita):
+  `kit.py grafico` devuelve la capa con su `"cristal"` (las zonas); déjalo tal cual en la receta.
+  **Animado por partes** (el cristal entra y luego la palabra): en las capas de arriba del todo pon `"entrada"` (`pop`,
+  `fundido`, `izquierda`, `derecha`, `arriba`, `abajo`) y `"retraso"` (segundos). `kit.py grafico` devuelve entonces
+  `"capas"`: ponlas TODAS en `"capas"` de la receta, con el mismo `desde`, `hasta`, `x` e `y`; cada una entra a su tiempo, y en
+  el editor siguen siendo un solo diseño que se cambia junto.
+- **Mira primero la biblioteca de estilos del usuario**: `python kit/kit.py estilos` lista sus gráficos guardados (nombre,
+  para qué sirve, sus textos). Si uno sirve, ponlo con sus palabras y la marca de este video: `python kit/kit.py estilos
+  --poner "Nombre" --textos "PALABRA|la frase" --marca "#ff4fa3,#ffffff" --logo entrada/logo.png --salida graficos/x.png
+  --ancho-video 1080` (devuelve la capa como `kit.py grafico`, ya con su tamaño, altura y entrada; `"duracion"` es lo que
+  suele durar). Si compones uno nuevo que sale bien y sirve para otros videos, guárdalo: `python kit/kit.py estilos
+  --guardar graficos/x.json --nombre "Rótulo cristal rosa" --para "palabra clave" --marca "#ff4fa3,#ffffff"` (los colores
+  de la marca quedan como huecos y el usuario lo ve en «Mis estilos»).
 - `sonido`: uno de los 34 que trae Obsicut (`python kit/kit.py sonidos` da la lista con para qué sirve cada uno y lo que
   dura; `--tipo` filtra). O `archivo` con uno propio. `volumen` por defecto 0.6. Los hay de seis tipos:
   - **transiciones**: `whoosh` (un cambio rápido), `swish` (algo corto que pasa), `reversa` (el aire que se recoge antes de
@@ -407,7 +432,9 @@ Si el usuario eligió generar imágenes o clips (lo dice AGENTS.md), Obsicut los
   tela, desde el asta a la izquierda), `"flotar"` (sube y baja) o `"humo"` (humo, nubes, fuego); o
   `"animar": {"tipo": "ondear", "fuerza": 0.7}` (0 a 1; 0.5 es natural). Va en bucle y se combina con su recorrido (`fin`).
   Úsalo en casi todas las piezas recortadas: la bandera ondea, el personaje respira o se balancea, el humo se agita. En el
-  editor llega animada (el usuario cambia el movimiento o la deja quieta). `python kit/kit.py animar <png> --tipo ondear`
+  editor llega animada (el usuario cambia el movimiento o la deja quieta). `"flotar"` y `"balanceo"` no hacen un video: en el
+  editor son un bucle en vivo de la MISMA imagen (un emoji o un logo que flota o se mece sigue siendo el emoji, editable);
+  `"latido"` (crece y vuelve, como un corazón) también. Las demás deforman la imagen y llegan como video marcado «generado». `python kit/kit.py animar <png> --tipo ondear`
   la deja como WebM, pero solo para mirarla: en la receta pon siempre el PNG con `animar` (así sigue siendo editable).
 - **Marioneta (una persona que se mueve por huesos, SIN créditos)**: como el «Puppet» o Duik de After Effects. Un modelo
   local (134 MB, se baja una vez) encuentra el esqueleto (cabeza, cuello, hombros, codos, muñecas, manos, caderas,

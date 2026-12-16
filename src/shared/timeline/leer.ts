@@ -47,6 +47,8 @@ export function ajustesDe(clip: ClipTL | undefined): Required<AjustesClip> {
     sepia: clip?.ajustes?.sepia ?? 0,
     tono: clip?.ajustes?.tono ?? 0,
     invertir: clip?.ajustes?.invertir ?? 0,
+    rgb: clip?.ajustes?.rgb ?? 0,
+    resplandor: clip?.ajustes?.resplandor ?? 0,
     exposicion: clip?.ajustes?.exposicion ?? 0,
     altas: clip?.ajustes?.altas ?? 0,
     sombras: clip?.ajustes?.sombras ?? 0,

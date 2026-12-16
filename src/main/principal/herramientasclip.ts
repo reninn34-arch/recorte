@@ -235,6 +235,63 @@ export async function seguirZona(id: string, fuente: string, q: PedidoSeguir): P
   return datos
 }
 
+/** Lo que se pide para pegar algo a una superficie: el tramo del video (en su fuente), el segundo de las esquinas y ellas. */
+export interface PedidoPegar {
+  desde: number
+  hasta: number
+  en: number
+  /** Las cuatro esquinas de la superficie en ese segundo, en fracciones del cuadro, de arriba-izq en sentido del reloj. */
+  esquinas: [number, number][]
+}
+
+export interface RecorridoEsquinas {
+  recorrido: { f: number; c: [number, number][] }[]
+  perdido: number
+}
+
+/** Si un pedido de pegar viene bien formado (lo usan la interfaz y el agente). */
+export function pedidoPegarValido(q: unknown): q is PedidoPegar {
+  const p = (q ?? {}) as { desde?: unknown; hasta?: unknown; en?: unknown; esquinas?: unknown }
+  const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+  return (
+    num(p.desde) &&
+    num(p.hasta) &&
+    num(p.en) &&
+    p.hasta > p.desde &&
+    Array.isArray(p.esquinas) &&
+    p.esquinas.length === 4 &&
+    p.esquinas.every((x) => Array.isArray(x) && x.length === 2 && num(x[0]) && num(x[1]))
+  )
+}
+
+/** Sigue una superficie plana (una pared, un cartel): sus cuatro esquinas en cada momento del tramo, con OpenCV. */
+export async function pegarSuperficie(id: string, fuente: string, q: PedidoPegar): Promise<RecorridoEsquinas> {
+  const p = proyectos.abrir(id)
+  if (!p) throw new Error('El proyecto ya no existe.')
+  const ruta = fuente === 'principal' ? p.source.path : p.medios?.find((m) => m.id === fuente && m.tipo === 'video')?.ruta
+  if (!ruta) throw new Error('Solo se sigue una superficie dentro de un video.')
+  const py = await buscarPython()
+  const script = rutaScriptPython('pegar.py')
+  if (!py || !existsSync(script)) throw new Error('Hace falta Python para seguir una superficie (Ajustes › Sistema).')
+  const carpeta = join(proyectos.carpeta(id), 'seguimiento')
+  mkdirSync(carpeta, { recursive: true })
+  const salida = join(carpeta, `superficie-${randomUUID().slice(0, 8)}.json`)
+  const arg = (n: string, v: unknown) => [`--${n}`, String(v)]
+  const r = await ejecutarSinShell(
+    py.cmd,
+    [...py.args, script, ruta, salida, ...arg('desde', q.desde), ...arg('hasta', q.hasta), ...arg('en', q.en), ...arg('esquinas', JSON.stringify(q.esquinas))],
+    carpeta,
+    900_000
+  )
+  if (r.codigo !== 0 || !existsSync(salida)) {
+    const motivo = r.salida.trim().split('\n').filter(Boolean).pop() ?? ''
+    throw new Error(motivo && motivo.length < 300 ? motivo : 'No pude seguir esa superficie.')
+  }
+  const datos = JSON.parse(readFileSync(salida, 'utf8')) as RecorridoEsquinas
+  rmSync(salida, { force: true })
+  return datos
+}
+
 /** Sus canales de la interfaz (y lo que arranca con ellos): una vez, al abrir la app. */
 export function registrarHerramientasClip(): void {
   // Estabilizar: el tramo que usa el clip sale estabilizado a la biblioteca (el original no se toca).
@@ -248,6 +305,11 @@ export function registrarHerramientasClip(): void {
     const nums = [q.desde, q.hasta, q.en, q.x, q.y, q.ancho, q.alto]
     if (typeof id !== 'string' || typeof fuente !== 'string' || !nums.every((v) => typeof v === 'number' && Number.isFinite(v))) throw new Error('Datos inválidos.')
     return seguirZona(id, fuente, q as PedidoSeguir)
+  })
+  // Pegar una capa a una superficie (una pared, un cartel): sus cuatro esquinas en cada momento del tramo, con OpenCV.
+  ipcMain.handle('proyecto:pegar-superficie', async (_evento, id: unknown, fuente: unknown, pedido: unknown) => {
+    if (typeof id !== 'string' || typeof fuente !== 'string' || !pedidoPegarValido(pedido)) throw new Error('Datos inválidos.')
+    return pegarSuperficie(id, fuente, pedido)
   })
   // Dónde están las caras en un tramo de la timeline (para que un texto o una capa no las tape), con OpenCV.
   ipcMain.handle('proyecto:caras-en-tramo', async (_evento, id: unknown, timeline: unknown, desde: unknown, hasta: unknown) => {

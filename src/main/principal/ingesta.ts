@@ -6,6 +6,7 @@ import type { IngestaResultado } from '../../shared/api'
 import type { Project } from '../../shared/types'
 import { crearMiniatura, crearProxy, probeVideo } from '../ffmpeg'
 import { ajustes, enviarProgreso, proyectos } from './estado'
+import { MARCA_POR_DEFECTO } from '../../shared/timeline/subtitulosEstilo'
 
 /** Un proyecto nuevo a partir de un video (el de «Nuevo proyecto» o el que entrega una creación). */
 
@@ -35,7 +36,7 @@ export const ingerir = async (ruta: unknown, nombreDado?: string): Promise<Inges
     // Tu marca (Ajustes de marca) si la guardaste; si no, la de siempre.
     brand: marcaGuardada
       ? { name: marcaGuardada.name || nombre, primary: marcaGuardada.primary, secondary: marcaGuardada.secondary, font: marcaGuardada.font, ...(marcaGuardada.logo && existsSync(marcaGuardada.logo) ? { logo: marcaGuardada.logo } : {}) }
-      : { name: nombre, primary: '#c9f26a', secondary: '#ff8a5c', font: 'Inter' },
+      : { name: nombre, primary: MARCA_POR_DEFECTO.primary, secondary: MARCA_POR_DEFECTO.secondary, font: 'Inter' },
     createdAt: Date.now(),
     updatedAt: Date.now(),
     transcription: 'pendiente'

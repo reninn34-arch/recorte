@@ -9,6 +9,9 @@ import {
   ubicar,
   MODOS_FUSION,
   seguirConCapa,
+  esquinasIniciales,
+  pedidoSuperficie,
+  pegarConEsquinas,
   type ModoFusion,
   claveCapaEn,
   estadoCapa,
@@ -92,6 +95,9 @@ import {
   GRUPOS_TRANSICION,
   COLOR_PINTADO,
   ANIMAR_CAPA,
+  BUCLES_CAPA,
+  type BucleCapa,
+  FUERZA_BUCLE,
   TOMAS_CAMARA,
   type TipoAnimar,
   type TransicionClip,
@@ -161,7 +167,7 @@ import { duplicarCapa, duplicarTexto, estiloDeCapa, estiloDeTexto, ordenarCapa, 
 import { cambiarTextoEn, textoEn } from '../../../shared/timeline'
 import { CROMA_INICIAL, LIMITE_BORDE_CAPA, CURVAS_CLAVE, bezierClaveCapa, curvaClaveCapa, type CurvaClave } from '../../../shared/timeline'
 import { CurvaLibre } from './CurvaLibre'
-import { DURACIONES_ANIMACION, durEntradaCapa, durSalidaCapa, durSalidaTexto, porPalabras, type SalidaCapa } from '../../../shared/timeline'
+import { conPalabraQueSuena, DURACIONES_ANIMACION, durEntradaCapa, durSalidaCapa, durSalidaTexto, porPalabras, type SalidaCapa } from '../../../shared/timeline'
 import { reanclarTexto, rotuloEnMonitor } from '../rotulos'
 import { resumenGrafico } from '../../../shared/grafico'
 import { ValorArrastrable } from './ValorArrastrable'
@@ -326,6 +332,7 @@ export function TimelineEditor({
   onPalabrasDeVoces,
   separando,
   seguirZona,
+  pegarSuperficie,
   buscarCaras,
   fps = 30,
   vistaPrevia,
@@ -342,6 +349,8 @@ export function TimelineEditor({
     fuente: string,
     pedido: { desde: number; hasta: number; en: number; x: number; y: number; ancho: number; alto: number }
   ) => Promise<{ recorrido: { f: number; x: number; y: number }[]; perdido: number }>
+  /** Sigue una superficie plana del video (sus cuatro esquinas en cada momento), para pegarle una capa. */
+  pegarSuperficie?: (fuente: string, pedido: { desde: number; hasta: number; en: number; esquinas: [number, number][] }) => Promise<{ recorrido: { f: number; c: [number, number][] }[]; perdido: number }>
   /** Separa el sonido del clip (lo pasa a la pista de sonidos). */
   /** Separa el sonido de uno o varios clips en la pista de sonidos. */
   onSepararAudio?: (ids: string | string[]) => void
@@ -430,7 +439,7 @@ export function TimelineEditor({
   /** Quita el fondo liso de la imagen de una capa (la cambia por su recorte). */
   onQuitarFondo?: (capaId: string) => void
   /** Anima la imagen de una capa (respira, se balancea, ondea…) o la deja quieta (null). */
-  onAnimarCapa?: (capaId: string, tipo: TipoAnimar | null) => void
+  onAnimarCapa?: (capaId: string, tipo: TipoAnimar | BucleCapa | null) => void
   quitandoFondo?: boolean
   /** La capa a la que se le elige con el gotero el color a quitar (chroma key), y cómo empezar o dejar de elegir. */
   gotero?: string | null
@@ -438,7 +447,7 @@ export function TimelineEditor({
   /** Un aviso corto (por qué no se pudo pasar un clip de pista). */
   onAviso?: (texto: string) => void
   /** La biblioteca: lo que se puede poner encima del video. */
-  medios?: { id: string; nombre: string; tipo: 'video' | 'imagen'; conAudio?: boolean }[]
+  medios?: { id: string; nombre: string; tipo: 'video' | 'imagen'; conAudio?: boolean; generado?: 'ia'; ancho?: number; alto?: number }[]
   /** Lo que dura cada medio (para validar las capas). */
   duraciones?: Record<string, number>
   /** Copia un efecto de sonido al proyecto (uno incluido o, sin id, uno del equipo). */
@@ -727,6 +736,9 @@ export function TimelineEditor({
   // Una capa que se pone a seguir algo del video: cuál, mientras el seguidor trabaja, y lo que dijo.
   const [capaSiguiendo, setCapaSiguiendo] = useState<string | null>(null)
   const [avisoCapa, setAvisoCapa] = useState('')
+  // Pegar una capa a una superficie: cuál se está siguiendo y qué pasó.
+  const [capaPegando, setCapaPegando] = useState<string | null>(null)
+  const [avisoPegar, setAvisoPegar] = useState<{ id: string; texto: string } | null>(null)
   const niveles = useNiveles(reproduciendo || mezclador)
   const [sonoridad, reiniciarSonoridad] = useSonoridad(reproduciendo)
   const cuadro = 1 / Math.max(1, Math.round(fps))
@@ -2224,7 +2236,18 @@ export function TimelineEditor({
           title={`${nombre} · ${c.duracion.toFixed(1)} s`}
         >
           <span className="tl-asa izquierda" onPointerDown={(e) => arrastrarCapa(e, c.id, 'inicio')} />
-          {anchoCapa > 30 && <span className="tl-clip-texto">{c.bloqueado ? '🔒 ' : ''}{c.oculto ? '(oculta) ' : ''}{nombre}</span>}
+          {anchoCapa > 30 && (
+            <span className="tl-clip-texto">
+              {c.bloqueado ? '🔒 ' : ''}
+              {c.oculto ? '(oculta) ' : ''}
+              {c.animada || medios?.find((m) => m.id === c.fuente)?.generado ? (
+                <i className="tl-clip-vel tl-generado" title={c.animada ? 'Es un video que hizo la animación: se cambia eligiendo otra en «Animación» o volviendo a la imagen quieta' : 'Lo generó la IA: es un video, no se edita por dentro'}>
+                  generado
+                </i>
+              ) : null}{' '}
+              {nombre}
+            </span>
+          )}
           {c.claves &&
             [...new Set(Object.values(c.claves).flatMap((l) => (l ?? []).map((x) => x.f)))].map((f) => (
               <span key={f} className="tl-clave" style={{ left: f * pps }} />
@@ -3178,6 +3201,11 @@ export function TimelineEditor({
                         <b>{t.indice + 1}</b>
                         {t.clip.rampa ? <i className="tl-clip-vel" title="Tiene una rampa de velocidad">rampa</i> : t.clip.velocidad ? <i className="tl-clip-vel">{t.clip.velocidad}×</i> : null}
                         {t.clip.claves ? <i className="tl-clip-vel tl-clip-anim" title="Tiene fotogramas clave">◆</i> : null}
+                        {medios?.find((m) => m.id === t.clip.fuente)?.generado ? (
+                          <i className="tl-clip-vel tl-generado" title="Lo generó la IA: es un video, no se edita por dentro">
+                            generado
+                          </i>
+                        ) : null}
                         {anchoClip > 120 &&
                           (t.clip.fuente !== 'principal' && nombreDe ? <> {nombreDe(t.clip.fuente)}</> : <> {tc(t.clip.entrada, false)}–{tc(t.clip.salida, false)}</>)}
                       </span>
@@ -4213,7 +4241,9 @@ export function TimelineEditor({
                       ['desenfoque', 'Desenfoque', 0, 1, 0.01, (v: number) => (v ? `${Math.round(v * 100)} %` : 'no')],
                       ['sepia', 'Sepia', 0, 1, 0.01, (v: number) => (v ? `${Math.round(v * 100)} %` : 'no')],
                       ['tono', 'Tono', -180, 180, 1, (v: number) => (v ? `${v > 0 ? '+' : ''}${Math.round(v)}°` : 'no')],
-                      ['invertir', 'Negativo', 0, 1, 1, (v: number) => (v >= 0.5 ? 'sí' : 'no')]
+                      ['invertir', 'Negativo', 0, 1, 1, (v: number) => (v >= 0.5 ? 'sí' : 'no')],
+                      ['rgb', 'Separación RGB', 0, 1, 0.01, (v: number) => (v ? `${Math.round(v * 100)} %` : 'no')],
+                      ['resplandor', 'Resplandor', 0, 1, 0.01, (v: number) => (v ? `${Math.round(v * 100)} %` : 'no')]
                     ]
                   ],
                   [
@@ -4645,6 +4675,132 @@ export function TimelineEditor({
                 {avisoCapa && capaSiguiendo === null && <span className="tl-dim">{avisoCapa}</span>}
               </div>
             )}
+            {!(capaElegida.persona || capaElegida.borrado || capaElegida.cielo || capaElegida.roto) && (
+            <div className="ed-seguir">
+              <span className="ed-seccion">Pegar a una superficie</span>
+              {capaElegida.esquinas ? (
+                <p className="tl-dim">
+                  {capaElegida.esquinas.puntos.length > 1
+                    ? 'Va pegada a la superficie y la sigue. Si en algún momento se corre, pon el cabezal ahí, arrastra sus esquinas en el monitor y sigue de nuevo desde ahí.'
+                    : 'Arrastra sus cuatro esquinas en el monitor hasta las de la pared, el cartel o la pantalla (desde adentro se mueven las cuatro). Si la cámara se mueve, toca «Seguir la superficie».'}
+                </p>
+              ) : (
+                <p className="tl-dim">Para ponerla sobre una pared, un cartel o una pantalla, en perspectiva, como si estuviera ahí.</p>
+              )}
+              {capaElegida.esquinas ? (
+                <>
+                  {pegarSuperficie && (
+                    <button
+                      className="btn small"
+                      disabled={capaPegando !== null || capaElegida.bloqueado}
+                      onClick={async () => {
+                        const c = capaElegida
+                        const q = pedidoSuperficie(timeline, c, tiempo)
+                        if (!q || !esVideo(q.clip.fuente)) {
+                          setAvisoPegar({ id: c.id, texto: 'Debajo de la capa, en el cabezal, tiene que haber un clip de video.' })
+                          return
+                        }
+                        setCapaPegando(c.id)
+                        setAvisoPegar(null)
+                        try {
+                          const r = await pegarSuperficie(q.clip.fuente, { desde: q.desde, hasta: q.hasta, en: q.en, esquinas: q.esquinas })
+                          const nueva = pegarConEsquinas(timeline, c.id, r.recorrido, { entrada: q.clip.entrada, inicio: q.inicio, velocidad: q.clip.velocidad }, medidas)
+                          if (nueva === timeline) setAvisoPegar({ id: c.id, texto: 'No encontré la superficie en el tramo de la capa.' })
+                          else {
+                            historial.aplicar(nueva)
+                            setAvisoPegar({
+                              id: c.id,
+                              texto: r.perdido > 0.2 ? `La perdí en el ${Math.round(r.perdido * 100)} % del tramo: ahí se queda quieta. Revísala.` : 'Listo: va pegada a la superficie y la sigue.'
+                            })
+                          }
+                        } catch (error) {
+                          setAvisoPegar({ id: c.id, texto: error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error) })
+                        } finally {
+                          setCapaPegando(null)
+                        }
+                      }}
+                    >
+                      {capaPegando === capaElegida.id ? 'Siguiendo la superficie…' : capaElegida.esquinas.puntos.length > 1 ? 'Seguir de nuevo desde aquí' : 'Seguir la superficie'}
+                    </button>
+                  )}
+                  <button
+                    className="btn small ghost"
+                    disabled={capaPegando !== null || capaElegida.bloqueado}
+                    onClick={() => historial.aplicar(cambiarCapa(timeline, capaElegida.id, { esquinas: undefined }, medidas))}
+                  >
+                    Quitar la perspectiva
+                  </button>
+                  {(() => {
+                    // Que se vea real: cómo se mezcla con la pared y si las personas pasan por delante.
+                    const c = capaElegida
+                    const bajo = pedidoSuperficie(timeline, c, tiempo)?.clip
+                    const conPersona = bajo ? (timeline.capas ?? []).some((x) => x.persona?.clip === bajo.id) : false
+                    const pista = pistaDeCapa(c)
+                    return (
+                      <>
+                        <span className="tl-dim">Que se vea real:</span>
+                        <div className="chips">
+                          {(
+                            [
+                              [undefined, 'Encima', 'Tal cual, tapando la superficie'],
+                              ['multiplicar', 'Pintada', 'Se ven las sombras y la textura de la pared (va mejor en paredes claras)'],
+                              ['superponer', 'Con la textura', 'Se funde con la superficie y su luz (paredes oscuras o con mucho dibujo)']
+                            ] as const
+                          ).map(([fusion, nombre, para]) => (
+                            <button
+                              key={nombre}
+                              className={`chip ${(c.fusion ?? undefined) === fusion ? 'is-active' : ''}`}
+                              title={para}
+                              disabled={c.bloqueado}
+                              onClick={() => historial.aplicar(cambiarCapa(timeline, c.id, { fusion }, medidas))}
+                            >
+                              {nombre}
+                            </button>
+                          ))}
+                        </div>
+                        {bajo && conPersona && pista >= 3 && (
+                          <button className="btn small ghost" disabled={c.bloqueado} onClick={() => historial.aplicar(cambiarCapa(timeline, c.id, { pista: 2 }, medidas))}>
+                            Pasar detrás de la persona
+                          </button>
+                        )}
+                        {bajo && conPersona && pista < 3 && pista > 0 && <span className="tl-dim">Si alguien pasa por delante, la tapa: va detrás de la persona del clip.</span>}
+                        {bajo && !conPersona && onSepararPersona && esVideo(bajo.fuente) && (
+                          <button
+                            className="btn small ghost"
+                            disabled={Boolean(separandoPersona) || c.bloqueado}
+                            title="Separa a la persona del clip de debajo y la capa queda detrás de ella: si alguien pasa por delante, la tapa."
+                            onClick={() => {
+                              if (pista >= 3) historial.aplicar(cambiarCapa(timeline, c.id, { pista: 2 }, medidas))
+                              onSepararPersona(bajo.id)
+                            }}
+                          >
+                            {separandoPersona?.clip === bajo.id ? `Separando a la persona… ${Math.round(separandoPersona.pct * 100)} %` : 'Que la tapen las personas que pasan'}
+                          </button>
+                        )}
+                      </>
+                    )
+                  })()}
+                </>
+              ) : (
+                <button
+                  className="btn small"
+                  disabled={capaElegida.bloqueado}
+                  onClick={() => {
+                    const c = capaElegida
+                    const dt = Math.min(c.duracion, Math.max(0, tiempo - c.inicio))
+                    const m = medios?.find((x) => x.id === c.fuente)
+                    const aspectoMedio = m?.ancho && m.alto ? m.alto / m.ancho : 1
+                    const aspectoCuadro = portadaDe?.ancho && portadaDe.alto ? portadaDe.ancho / portadaDe.alto : 16 / 9
+                    const esquinas = esquinasIniciales(estadoCapa({ ...c, sigue: undefined }, dt, false), aspectoMedio, aspectoCuadro)
+                    historial.aplicar(cambiarCapa(timeline, c.id, { esquinas: { puntos: [{ f: 0, c: esquinas }] }, sigue: undefined }, medidas))
+                  }}
+                >
+                  Pegar a una superficie
+                </button>
+              )}
+              {avisoPegar?.id === capaElegida.id && capaPegando === null && <span className="tl-dim">{avisoPegar.texto}</span>}
+            </div>
+            )}
             <label className="ed-campo"><span>Movimiento</span><select
               value={capaElegida.fin ? (MOVIMIENTOS_CAPA.find((m) => sinCambios(m.fin(capaElegida), capaElegida.fin!))?.id ?? 'propio') : 'quieta'}
               title="Cómo se mueve mientras está (paralaje, cruzar, subir…). Para afinar, arrastra en el monitor su silueta punteada: es dónde termina."
@@ -4958,20 +5114,47 @@ export function TimelineEditor({
                 />
               </span>
             </div>
-            {onAnimarCapa && (capaElegida.animada || medios?.find((m) => m.id === capaElegida.fuente)?.tipo === 'imagen') && (
+            {onAnimarCapa && (capaElegida.animada || capaElegida.bucle || medios?.find((m) => m.id === capaElegida.fuente)?.tipo === 'imagen') && (
               <label className="ed-campo"><span>Animación</span><select
-                value={capaElegida.animada?.tipo ?? 'quieta'}
+                value={capaElegida.bucle?.tipo ?? capaElegida.animada?.tipo ?? 'quieta'}
                 disabled={quitandoFondo}
-                title="Anima la imagen como en After Effects (sin gastar créditos): mejor con la imagen ya sin fondo"
-                onChange={(e) => onAnimarCapa(capaElegida.id, e.target.value === 'quieta' ? null : (e.target.value as TipoAnimar))}
+                title="Flota, se balancea o late: en vivo, sobre la misma imagen (se cambia al instante). Las demás deforman la imagen como en After Effects y hacen un video (sin gastar créditos): mejor con la imagen ya sin fondo"
+                onChange={(e) => onAnimarCapa(capaElegida.id, e.target.value === 'quieta' ? null : (e.target.value as TipoAnimar | BucleCapa))}
               >
                 <option value="quieta">Imagen quieta</option>
-                {ANIMAR_CAPA.map((a) => (
-                  <option key={a.id} value={a.id} title={`Para ${a.para}`}>
-                    {a.nombre}
-                  </option>
-                ))}
+                <optgroup label="En vivo (editable)">
+                  {BUCLES_CAPA.map((a) => (
+                    <option key={a.id} value={a.id} title={`Para ${a.para}`}>
+                      {a.nombre}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Deforma la imagen (hace un video)">
+                  {ANIMAR_CAPA.filter((a) => !BUCLES_CAPA.some((b) => b.id === a.id)).map((a) => (
+                    <option key={a.id} value={a.id} title={`Para ${a.para}`}>
+                      {a.nombre}
+                    </option>
+                  ))}
+                </optgroup>
               </select></label>
+            )}
+            {capaElegida.bucle && (
+              <div className="tl-ajuste aj en-linea" title="Cuánto se mueve el bucle: 50 % es natural.">
+                <span>
+                  Fuerza del movimiento
+                  <ValorArrastrable
+                    nombre="Fuerza del movimiento"
+                    valor={capaElegida.bucle.fuerza ?? FUERZA_BUCLE}
+                    min={0}
+                    max={1.5}
+                    paso={0.05}
+                    formato={(v) => `${Math.round(v * 100)} %`}
+                    porDefecto={FUERZA_BUCLE}
+                    onEmpezar={empezarAjuste}
+                    onCambio={(v) => deslizar(cambiarCapa(timeline, capaElegida.id, { bucle: { ...capaElegida.bucle!, fuerza: v } }, medidas))}
+                  />
+                </span>
+              </div>
             )}
             {/* Chroma key: se elige el color con el gotero (clic en el monitor) y se quita al instante, sin esperar un render. */}
             {onGotero && medios?.find((m) => m.id === capaElegida.fuente) && (
@@ -5333,9 +5516,9 @@ export function TimelineEditor({
                 />
               </div>
             </div>
-            {textoElegido.animacion === 'pintar' && (
-              <label className="ed-campo" title="El color con que se pinta cada palabra cuando se dice">
-                <span>Se pinta de</span>
+            {(textoElegido.animacion === 'pintar' || textoElegido.animacion === 'pildora') && (
+              <label className="ed-campo" title={textoElegido.animacion === 'pildora' ? 'El color de la píldora de la palabra que suena' : 'El color con que se pinta cada palabra cuando se dice'}>
+                <span>{textoElegido.animacion === 'pildora' ? 'Píldora' : 'Se pinta de'}</span>
                 <ColorBoton
                   titulo="El color con que se pinta cada palabra"
                   valor={textoElegido.pintado ?? COLOR_PINTADO}
@@ -5372,7 +5555,7 @@ export function TimelineEditor({
                 />
               }
             />
-            {(textoElegido.animacion === 'pintar' || porPalabras(textoElegido.animacion)) && (
+            {(conPalabraQueSuena(textoElegido.animacion) || porPalabras(textoElegido.animacion)) && (
               <span className="tl-dim" title="Los subtítulos hechos desde la voz saben cuándo se dice cada palabra">
                 {textoElegido.tiempos ? 'Al ritmo de la voz' : 'Repartidas en lo que dura (hazlo desde la voz para que vaya con ella)'}
               </span>

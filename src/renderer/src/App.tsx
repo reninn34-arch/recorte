@@ -26,7 +26,7 @@ import { Toast } from './components/Toast'
 import { TopBar } from './components/TopBar'
 import { Icon } from './Icons'
 import { MarcaObsicut } from './components/Marca'
-import { timelineInicial, type Timeline } from '../../shared/timeline'
+import { conMarcaEnSubtitulos, estiloDelProyecto, timelineInicial, type Timeline } from '../../shared/timeline'
 
 /** La transcripción no entra en la huella: es grande y el guardado la omite. */
 function huella(proyecto: Project): string {
@@ -719,7 +719,16 @@ export default function App() {
   }
 
   function cambiarMarca(cambio: Partial<BrandKit>) {
-    setProyecto((p) => (p ? { ...p, brand: { ...p.brand, ...cambio } } : p))
+    setProyecto((p) => {
+      if (!p) return p
+      const nuevo = { ...p, brand: { ...p.brand, ...cambio } }
+      // Las frases de subtítulo con colores de la marca (los de su estilo) pasan a los nuevos.
+      if (p.timeline) {
+        const { marca: antes, vertical } = estiloDelProyecto(p)
+        nuevo.timeline = conMarcaEnSubtitulos(p.timeline, antes, estiloDelProyecto(nuevo).marca, vertical)
+      }
+      return nuevo
+    })
   }
 
   function guardarMarca() {

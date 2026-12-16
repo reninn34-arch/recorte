@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { OpcionesEditable, OpcionesExport, Progreso } from '../../../shared/api'
 import type { MedioProyecto, Project } from '../../../shared/types'
+import type { RutaCapa } from '../../../shared/grafico'
 import { SourceCard } from './SourceCard'
 import { Icon } from '../Icons'
 import { PanelMulticam } from './Multicam'
@@ -18,7 +19,7 @@ const CLAVE_ALTO_TL = 'recorte.altoLineaDeTiempo'
 import { mediaUrl } from '../media'
 import { describirDonde } from '../donde'
 import { useVistaPrevia } from '../hooks/vistaprevia'
-import { tramos, ajustarClip, anadirCapa, borrarCapa, duracionesDeMedios, ponerMusica, anadirSonido, sobrescribirClip, separarAudio, audioDeCapa, sonidoUnicoMulticam, inicioEscenaMulticam, anidarClips, clipsSeguidos, cambiarATramo, ubicar, capaNueva, cambiarCapa, cambiarFuente, escalaAnimada, type TipoAnimar, duracionTimeline, DURACION_IMAGEN, insertarClip, MAX_IMAGEN, FUENTE_NEGRO, quitarFuente, timelineInicial, timelineVacia, timelineActiva, type Timeline } from '../../../shared/timeline'
+import { tramos, ajustarClip, anadirCapa, borrarCapa, duracionesDeMedios, ponerMusica, anadirSonido, sobrescribirClip, separarAudio, audioDeCapa, sonidoUnicoMulticam, inicioEscenaMulticam, anidarClips, clipsSeguidos, cambiarATramo, ubicar, capaNueva, cambiarCapa, cambiarFuente, escalaAnimada, type TipoAnimar, BUCLES_CAPA, type BucleCapa, anclaDe, duracionTimeline, DURACION_IMAGEN, insertarClip, MAX_IMAGEN, FUENTE_NEGRO, quitarFuente, timelineInicial, timelineVacia, timelineActiva, type Timeline } from '../../../shared/timeline'
 import { useHistorial, useReproductor, type FuentesVista } from '../hooks/timeline'
 import { Monitor } from './Monitor'
 import { MediosPanel } from './MediosPanel'
@@ -111,6 +112,14 @@ export function Editor({
   // La capa a la que se le está eligiendo el color del chroma key con el gotero.
   const [goteroCapa, setGoteroCapa] = useState<string | null>(null)
   const elegir = useCallback((e: Elegido) => setElegido(e), [])
+  // La capa elegida dentro de un gráfico por capas (la comparten el panel «Gráficos» y el monitor). Vale solo para la
+  // capa del video que estaba elegida: al elegir otra cosa, se olvida.
+  const [capaDeGrafico, setCapaDeGrafico] = useState<{ capa: string; ruta: RutaCapa } | null>(null)
+  const rutaGrafico = capaDeGrafico && elegido?.tipo === 'capa' && elegido.id === capaDeGrafico.capa ? capaDeGrafico.ruta : null
+  const elegirRutaGrafico = useCallback(
+    (r: RutaCapa | null) => setCapaDeGrafico(r && elegido?.tipo === 'capa' ? { capa: elegido.id, ruta: r } : null),
+    [elegido]
+  )
   const timeline = proyecto.timeline ?? timelineVacia()
   const historial = useHistorial(timeline, onCambiarTimeline, proyecto.id)
   /** La timeline de ahora, para lo que termina después de esperar (no la que había al empezar). */
@@ -124,7 +133,7 @@ export function Editor({
     return lista
   }, [proyecto.id, proyecto.proxy, proyecto.medios, proyecto.source.width, proyecto.source.height])
   // Lo que suena y se ve es la timeline sin las pistas silenciadas (los clips no cambian de sitio).
-  const activa = useMemo(() => timelineActiva(timeline, { conSolo: true }), [timeline])
+  const activa = useMemo(() => timelineActiva(timeline, { conSolo: true, marca: proyecto.brand }), [timeline, proyecto.brand])
   const reproductor = useReproductor(activa, proyecto.id, fuentes)
   // Los tramos pesados ya renderizados: el monitor los reproduce sin componerlos en vivo.
   const vistaPrevia = useVistaPrevia(proyecto, timeline, reproductor.reproduciendo, reproductor.tiempo)
@@ -474,22 +483,29 @@ export function Editor({
    * Anima la imagen de una capa (o la devuelve quieta): la animación entra a la biblioteca y la capa pasa a
    * usarla, un poco más ancha porque la animación trae margen alrededor. La imagen original se guarda.
    */
-  async function animarCapa(capaId: string, tipo: TipoAnimar | null) {
+  async function animarCapa(capaId: string, tipo: TipoAnimar | BucleCapa | null) {
     const capa = timeline.capas?.find((c) => c.id === capaId)
     if (!capa || quitandoFondo) return
     const base = capa.animada?.base ?? capa.fuente
     const anchoBase = capa.animada ? capa.ancho / escalaAnimada(capa) : capa.ancho
+    const sinVideo = capa.animada ? { fuente: base, animada: undefined, ancho: anchoBase } : {}
     if (!tipo) {
-      if (capa.animada) historial.aplicar(cambiarCapa(timeline, capaId, { fuente: base, animada: undefined, ancho: anchoBase }, duraciones))
+      if (capa.animada || capa.bucle) historial.aplicar(cambiarCapa(timeline, capaId, { ...sinVideo, bucle: undefined }, duraciones))
+      return
+    }
+    // Flota, se balancea o late: en vivo, sobre la misma imagen (sin hacer un video). Se mece desde abajo, como alguien de pie.
+    if (BUCLES_CAPA.some((b) => b.id === tipo)) {
+      const desdeAbajo = tipo === 'balanceo' && !capa.ancla && anclaDe({ ...capa, ancla: { x: 0.5, y: 1 } }) ? { ancla: { x: 0.5, y: 1 } } : {}
+      historial.aplicar(cambiarCapa(timeline, capaId, { ...sinVideo, ...desdeAbajo, bucle: { tipo: tipo as BucleCapa, ...(capa.bucle?.fuerza !== undefined ? { fuerza: capa.bucle.fuerza } : {}) } }, duraciones))
       return
     }
     setQuitandoFondo(true)
     try {
-      const r = await window.recorte.animarImagen(proyecto.id, base, tipo)
+      const r = await window.recorte.animarImagen(proyecto.id, base, tipo as TipoAnimar)
       onMedios(r.project.medios ?? [])
       const largo = r.project.medios?.find((m) => m.id === r.medio)?.duracion ?? 4
       historial.aplicar(
-        cambiarCapa(timeline, capaId, { fuente: r.medio, animada: { tipo, base, escala: r.escala || escalaAnimada({}) }, ancho: Math.min(2, anchoBase * (r.escala || escalaAnimada({}))) }, { ...duraciones, [r.medio]: largo })
+        cambiarCapa(timeline, capaId, { fuente: r.medio, bucle: undefined, animada: { tipo: tipo as TipoAnimar, base, escala: r.escala || escalaAnimada({}) }, ancho: Math.min(2, anchoBase * (r.escala || escalaAnimada({}))) }, { ...duraciones, [r.medio]: largo })
       )
       onAviso(r.avisos?.length ? r.avisos.join(' ') : 'Listo: la capa ya se mueve. Vuelve a «Quieta» cuando quieras.')
     } catch (error) {
@@ -555,6 +571,7 @@ export function Editor({
   }
   puente.current = {
     timeline,
+    proyecto,
     tiempo: reproductor.tiempo,
     elegido,
     aplicar: historial.aplicar,
@@ -737,6 +754,9 @@ export function Editor({
               onVarios={setVarios}
               gotero={goteroCapa}
               onGotero={setGoteroCapa}
+              rutaGrafico={rutaGrafico}
+              onRutaGrafico={elegirRutaGrafico}
+              onMedios={onMedios}
             />
           </div>
           <div className="ed-transporte" ref={setPanelTransporte} />
@@ -871,6 +891,8 @@ export function Editor({
                 onMedios={onMedios}
                 onElegirCapa={(id) => elegir({ tipo: 'capa', id })}
                 onAviso={onAviso}
+                rutaGrafico={rutaGrafico}
+                onRutaGrafico={elegirRutaGrafico}
               />
             )
           },
@@ -949,6 +971,7 @@ export function Editor({
         onPantallaCompleta={alternarPantalla}
         pantallaCompleta={pantallaCompleta}
         seguirZona={(fuente, pedido) => window.recorte.seguirZona(proyecto.id, fuente, pedido)}
+        pegarSuperficie={(fuente, pedido) => window.recorte.pegarSuperficie(proyecto.id, fuente, pedido)}
         buscarCaras={(tl, desde, hasta) => window.recorte.carasEnTramo(proyecto.id, tl, desde, hasta)}
         sacandoCuadro={sacandoCuadro}
         onEstabilizar={(clipId) => void estabilizar(clipId)}
@@ -965,7 +988,7 @@ export function Editor({
         congelando={congelando}
         onAnimarCapa={(capaId, tipo) => void animarCapa(capaId, tipo)}
         quitandoFondo={quitandoFondo}
-        medios={(proyecto.medios ?? []).map((m) => ({ id: m.id, nombre: m.nombre, tipo: m.tipo, conAudio: m.conAudio }))}
+        medios={(proyecto.medios ?? []).map((m) => ({ id: m.id, nombre: m.nombre, tipo: m.tipo, conAudio: m.conAudio, ...(m.ancho && m.alto ? { ancho: m.ancho, alto: m.alto } : {}), ...(m.generado ? { generado: m.generado } : {}) }))}
         duraciones={duraciones}
         ponerSonido={async (incluido) => {
           const r = await window.recorte.ponerSonido(proyecto.id, incluido)

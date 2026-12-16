@@ -43,7 +43,7 @@ export interface TextoTL {
   /** Sin caja: un brillo alrededor de la letra (lo lejos que llega, en fracción del tamaño de la letra) y su color. */
   brillo?: number
   colorBrillo?: string
-  /** El color con que se pintan las palabras en «pintar» (`#rrggbb`); sin él, amarillo. */
+  /** El color con que se pintan las palabras en «pintar», o el de la píldora en «pildora» (`#rrggbb`); sin él, amarillo. */
   pintado?: string
   /** El color de las palabras resaltadas (las que van entre asteriscos: «No es *timidez*»); sin él, amarillo. */
   colorClave?: string
@@ -56,6 +56,8 @@ export interface TextoTL {
   subtitulo?: boolean
   /** Va DETRÁS de lo que hay encima del video (de la persona recortada, sobre todo): el título por detrás de la cabeza. */
   detras?: boolean
+  /** El color propio de una frase de subtítulo mientras lleva el color de todas (lo recupera con «cada frase con su color»). */
+  colorPropio?: string
   /**
    * Sin caja: el grosor del contorno de la letra, en fracción de su tamaño (0 a LIMITE_TRAZO). Con él o con `sombra`, la
    * letra deja el halo negro de siempre y lleva solo esto (0 = sin contorno).
@@ -160,13 +162,27 @@ export function palabrasMarcadas(texto: string): { w: string; k: boolean; c: boo
   return res
 }
 
-export type AnimacionTexto = 'palabras' | 'maquina' | 'pop' | 'subir' | 'pintar' | 'rotulo' | 'desenfoque' | 'palabras-desenfoque' | 'zoom' | 'izquierda' | 'derecha' | 'juntar'
+export type AnimacionTexto =
+  | 'palabras'
+  | 'maquina'
+  | 'pop'
+  | 'subir'
+  | 'pintar'
+  | 'pildora'
+  | 'rotulo'
+  | 'desenfoque'
+  | 'palabras-desenfoque'
+  | 'zoom'
+  | 'izquierda'
+  | 'derecha'
+  | 'juntar'
 export const ANIMACIONES_TEXTO: { id: AnimacionTexto; nombre: string }[] = [
   { id: 'rotulo', nombre: 'Rótulo (aparece y crece un poco)' },
   { id: 'palabras', nombre: 'Palabra a palabra' },
   { id: 'palabras-desenfoque', nombre: 'Palabra a palabra, de borrosa a nítida' },
   { id: 'desenfoque', nombre: 'De borroso a nítido' },
   { id: 'pintar', nombre: 'Pintar palabras' },
+  { id: 'pildora', nombre: 'Palabra a palabra, la que suena sobre una píldora' },
   { id: 'maquina', nombre: 'Letra a letra' },
   { id: 'pop', nombre: 'Con rebote' },
   { id: 'subir', nombre: 'Subiendo' },
@@ -267,6 +283,12 @@ export function letraOscura(t: Pick<TextoTL, 'color'>): boolean {
   const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16) / 255)
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.35
 }
+
+/**
+ * Las que siguen la voz palabra a palabra mientras el rótulo está (pintar, píldora): la palabra que suena cambia, así
+ * que van al ritmo de sus `tiempos` o repartidas en lo que dura (no con el paso corto de «palabra a palabra»).
+ */
+export const conPalabraQueSuena = (a: AnimacionTexto | undefined): boolean => a === 'pintar' || a === 'pildora'
 
 /** Las animaciones que sacan las palabras una a una, al ritmo de la voz si se sabe (con sus `tiempos`). */
 export const porPalabras = (a: AnimacionTexto | undefined): boolean => a === 'palabras' || a === 'palabras-desenfoque'

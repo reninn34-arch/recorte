@@ -1,4 +1,5 @@
-import { normalizarGrafico, resumenGrafico, type Grafico } from './grafico'
+import { elementosDeGrafico, normalizarGrafico, resumenGrafico, textosOcultos, type Grafico, type ParteDibujada } from './grafico'
+import { esquinasValidas, type Punto2 } from './perspectiva'
 import {
   ajustarClip,
   ajustesDe,
@@ -30,6 +31,9 @@ import {
   cambiarFiltros,
   cambiarFiltrosClip,
   ENTRADAS_CAPA,
+  BUCLES_CAPA,
+  type BucleCapa,
+  FUERZA_BUCLE,
   SALIDAS_CAPA,
   ordenarCapa,
   esIdLetra,
@@ -69,6 +73,7 @@ import {
   tramos,
   type PosicionTexto,
   type Timeline,
+  type LetraTL,
   cambiarPista,
   cambiarVelocidad,
   COLOR_NEUTRO,
@@ -115,6 +120,7 @@ import {
   type ColorMarcador,
   type ZonaTL
 } from './timeline'
+import { type ColoresMarca, conEstiloDeSubtitulo, conEstiloDeSubtitulos, estiloActivoDeSubtitulos, MARCA_POR_DEFECTO } from './timeline/subtitulosEstilo'
 import { INSTRUCCIONES_CRITERIO } from './gustos'
 import type { TranscriptSegment } from './types'
 
@@ -126,7 +132,7 @@ import type { TranscriptSegment } from './types'
  */
 
 /** Lo que la op «color» puede cambiar de un clip (el color tipo Lumetri incluido). */
-const CAMPOS_COLOR = ['brillo', 'contraste', 'saturacion', 'desenfoque', 'sepia', 'tono', 'invertir', 'exposicion', 'altas', 'sombras', 'blancos', 'negros', 'temperatura', 'tinte', 'zonaMatiz', 'zonaAncho', 'zonaSuave', 'zonaGiro', 'zonaSat', 'zonaLuz'] as const
+const CAMPOS_COLOR = ['brillo', 'contraste', 'saturacion', 'desenfoque', 'sepia', 'tono', 'invertir', 'rgb', 'resplandor', 'exposicion', 'altas', 'sombras', 'blancos', 'negros', 'temperatura', 'tinte', 'zonaMatiz', 'zonaAncho', 'zonaSuave', 'zonaGiro', 'zonaSat', 'zonaLuz'] as const
 /** Lo que la op «zoom» puede cambiar: la cámara, y transformar y recortar la imagen. */
 const CAMPOS_CAMARA = ['zoom', 'acercar', 'cx', 'cy', 'panx', 'pany', 'temblor', 'campo', 'foco', 'escala', 'posx', 'posy', 'giro', 'recorteIzq', 'recorteDer', 'recorteArr', 'recorteAba'] as const
 
@@ -194,12 +200,22 @@ export type OperacionTL =
    * Un gráfico editable (tarjeta, rótulo con caja, botón: src/shared/grafico.ts). El proceso principal lo dibuja antes de
    * aplicar y deja aquí su medio y el ancho que le toca a su tamaño de diseño; sin medio, no se pudo dibujar.
    */
-  | ({ op: 'anadir_grafico'; inicio: number; grafico: Grafico; medio?: string; anchoReal?: number } & CamposCapa)
+  | ({ op: 'anadir_grafico'; inicio: number; grafico: Grafico; medio?: string; anchoReal?: number; partes?: ParteDibujada[]; estilo?: string; textos?: string[]; letras?: LetraTL[] } & CamposCapa)
   /**
    * Cambia el diseño de un gráfico ya puesto: `grafico` con lo que cambia (lo demás se queda) o `textos` con los textos
    * nuevos en orden. El proceso principal arma el diseño final (`final`), lo dibuja y deja el medio y cuánto cambió su ancho.
    */
-  | ({ op: 'cambiar_grafico'; capa_n: number; grafico?: Record<string, unknown>; textos?: string[]; final?: Grafico; medio?: string; escalaAncho?: number } & CamposCapa)
+  | ({
+      op: 'cambiar_grafico'
+      capa_n: number
+      grafico?: Record<string, unknown>
+      textos?: string[]
+      final?: Grafico
+      medio?: string
+      escalaAncho?: number
+      /** Si es una parte de un gráfico animado por partes: las otras partes, ya dibujadas con el diseño nuevo. */
+      hermanas?: { id: string; medio: string; grafico: Grafico }[]
+    } & CamposCapa)
   /**
    * Una pieza animada (HyperFrames) con la marca. El proceso principal la anima antes de aplicar y deja aquí su medio
    * y lo que dura de verdad; sin medio, no se pudo animar.
@@ -366,6 +382,19 @@ type CamposCapa = {
   color_borde?: string
   sombra?: number
   color_sombra?: string
+  /** Su movimiento en bucle, en vivo ('ninguno' lo quita), y cuánto se mueve (0 a 1,5; 0,5 natural). */
+  bucle?: BucleCapa | 'ninguno'
+  fuerza_bucle?: number
+  /** Pegada a una superficie quieta: sus cuatro esquinas en el cuadro (de arriba-izq en sentido del reloj); null la despega. */
+  esquinas?: Punto2[] | null
+}
+
+/** Cuatro esquinas pedidas por el agente, si forman una superficie que se puede dibujar (convexa, sin cruzarse). */
+function esquinasPedidas(v: unknown): Punto2[] | null {
+  if (!Array.isArray(v) || v.length !== 4) return null
+  const c = v.map((p) => (Array.isArray(p) && num(p[0]) !== null && num(p[1]) !== null ? ([num(p[0])!, num(p[1])!] as Punto2) : null))
+  if (c.some((p) => !p)) return null
+  return esquinasValidas(c as Punto2[], 1e-5) ? (c as Punto2[]) : null
 }
 
 /** Lo que se puede cambiar de una capa, validado (sin `inicio`). `fin: null` quita el movimiento. */
@@ -410,6 +439,9 @@ function camposCapa(x: Record<string, unknown>): CamposCapa {
     ...(num(x.sombra) !== null ? { sombra: num(x.sombra)! } : {}),
     ...(typeof x.color_sombra === 'string' && /^#[0-9a-f]{6}$/i.test(x.color_sombra) ? { color_sombra: x.color_sombra } : {}),
     ...(typeof x.voltear_v === 'boolean' ? { voltear_v: x.voltear_v } : {}),
+    ...(x.bucle === 'ninguno' || BUCLES_CAPA.some((b) => b.id === x.bucle) ? { bucle: x.bucle as BucleCapa | 'ninguno' } : {}),
+    ...(num(x.fuerza_bucle) !== null ? { fuerza_bucle: num(x.fuerza_bucle)! } : {}),
+    ...(x.esquinas === null ? { esquinas: null } : esquinasPedidas(x.esquinas) ? { esquinas: esquinasPedidas(x.esquinas)! } : {}),
     ...(x.entrada === 'corte' || (typeof x.entrada === 'string' && ENTRADAS_CAPA.includes(x.entrada as EntradaCapa)) ? { entrada: x.entrada as EntradaCapa | 'corte' } : {}),
     ...(x.fin === null || x.quieta === true
       ? { fin: null }
@@ -537,9 +569,13 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
       }
       case 'anadir_grafico': {
         const i = num(x.inicio)
-        const g = normalizarGrafico(x.grafico)
+        // Uno de la biblioteca de estilos ("estilo" y sus "textos"): Obsicut lo busca y lo dibuja antes de aplicar.
+        const estilo = typeof x.estilo === 'string' && x.estilo.trim() ? x.estilo.trim().slice(0, 80) : undefined
+        const textos = Array.isArray(x.textos) ? x.textos.filter((t): t is string => typeof t === 'string').map((t) => t.slice(0, 400)) : undefined
+        const g = normalizarGrafico(x.grafico) ?? (estilo ? normalizarGrafico({ elementos: [{ tipo: 'texto', texto: textos?.[0] || estilo }] }) : null)
         if (i === null || !g) break
-        ops.push({ op: 'anadir_grafico', inicio: i, grafico: g, ...camposCapa(x) })
+        delete g.parte // las partes las arma Obsicut (con "entrada"/"retraso" en sus capas)
+        ops.push({ op: 'anadir_grafico', inicio: i, grafico: g, ...(estilo ? { estilo } : {}), ...(estilo && textos?.length ? { textos } : {}), ...camposCapa(x) })
         break
       }
       case 'cambiar_grafico': {
@@ -846,7 +882,14 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
 export function aplicarOperaciones(
   inicial: Timeline,
   ops: OperacionTL[],
-  contexto: { duracionFuente: number; transcript?: TranscriptSegment[]; medios?: Record<string, number> }
+  contexto: {
+    duracionFuente: number
+    transcript?: TranscriptSegment[]
+    medios?: Record<string, number>
+    /** La marca del proyecto y si es vertical: con ellas, el estilo de los subtítulos animados se copia a sus frases. */
+    marca?: ColoresMarca
+    vertical?: boolean
+  }
 ): { timeline: Timeline; cambios: string[]; fallos: string[] } {
   const medios = { [FUENTE_PRINCIPAL]: contexto.duracionFuente, ...(contexto.medios ?? {}) }
   let tl = inicial
@@ -877,6 +920,11 @@ export function aplicarOperaciones(
     const o = lista[i]
     const clipEn = (n: number) => tl.clips[Math.round(n) - 1]
     const textoEn = (n: number) => tl.textos[Math.round(n) - 1]
+    /** La timeline con el estilo de sus subtítulos animados puesto en el texto `id` (si hay pieza; si no, igual). */
+    const conEstiloActivo = (t0: Timeline, id: string): Timeline => {
+      const e = estiloActivoDeSubtitulos(t0, contexto.marca ?? MARCA_POR_DEFECTO, contexto.vertical ?? true)
+      return e ? { ...t0, textos: t0.textos.map((x) => (x.id === id ? conEstiloDeSubtitulo(x, e.estilo, e.cuales, e.propioColor) : x)) } : t0
+    }
 
     switch (o.op) {
       case 'quitar_pausas': {
@@ -934,7 +982,12 @@ export function aplicarOperaciones(
           fallos.push('No pude añadir el texto: la timeline está vacía.')
           break
         }
-        tl = cambiarTexto(r.timeline, r.id, { duracion: o.duracion ?? 3, posicion: o.posicion ?? 'abajo', ...(o.subtitulo ? { subtitulo: true } : {}), ...(o.detras ? { detras: true } : {}) })
+        // Una frase de subtítulo nueva se ve como las demás (el estilo de sus subtítulos animados); la posición que pide va encima.
+        tl = cambiarTexto(r.timeline, r.id, { duracion: o.duracion ?? 3, ...(o.subtitulo ? { subtitulo: true } : { posicion: o.posicion ?? 'abajo' }), ...(o.detras ? { detras: true } : {}) })
+        if (o.subtitulo) {
+          tl = conEstiloActivo(tl, r.id)
+          if (o.posicion !== undefined) tl = cambiarTexto(tl, r.id, { posicion: o.posicion })
+        }
         cambios.push(`Añadí el texto «${o.texto}» en ${mmss(o.inicio)}`)
         break
       }
@@ -981,10 +1034,15 @@ export function aplicarOperaciones(
         if (o.bucle !== undefined) cambio.bucle = o.bucle === 'ninguno' ? undefined : o.bucle
         if (o.oculto !== undefined) cambio.oculto = o.oculto
         if (o.bloqueado !== undefined) cambio.bloqueado = o.bloqueado
-        // Girar o alinear pide un sitio propio: si no lo tiene, el del centro de su posición de siempre.
-        if ((o.giro || (o.alineacion && o.alineacion !== 'centro')) && typeof t.x !== 'number' && cambio.x === undefined) {
+        // Un texto que pasa a ser subtítulo toma primero el estilo de los demás; lo que pide este mismo cambio va encima.
+        if (o.subtitulo === true && !t.subtitulo) tl = conEstiloActivo(tl, t.id)
+        // Girar o alinear pide un sitio propio: si no lo tiene, el del centro de su posición de siempre (ya con ese estilo);
+        // si este cambio pide una posición, el de esa posición.
+        const ya = tl.textos.find((x) => x.id === t.id) ?? t
+        if ((o.giro || (o.alineacion && o.alineacion !== 'centro')) && (typeof ya.x !== 'number' || cambio.posicion !== undefined) && cambio.x === undefined) {
+          const pos = cambio.posicion ?? ya.posicion
           cambio.x = 0.5
-          cambio.y = t.posicion === 'arriba' ? 0.12 : t.posicion === 'centro' ? 0.5 : 0.86
+          cambio.y = pos === 'arriba' ? 0.12 : pos === 'centro' ? 0.5 : 0.86
         }
         tl = cambiarTexto(tl, t.id, cambio)
         cambios.push(`Cambié el texto ${o.texto_n}`)
@@ -1021,6 +1079,44 @@ export function aplicarOperaciones(
           fallos.push(`No pude dibujar el gráfico «${resumenGrafico(o.grafico)}».`)
           break
         }
+        // Las letras de «Mis letras» que trae un estilo y el proyecto aún no tiene (las copió Obsicut al dibujarlo).
+        const faltan = (o.letras ?? []).filter((l) => !(tl.letras ?? []).some((x) => x.id === l.id))
+        if (faltan.length) tl = { ...tl, letras: [...(tl.letras ?? []), ...faltan] }
+        if (o.partes?.length) {
+          // Animado por partes: una capa del video por cada capa del diseño, en el mismo sitio, cada una con su entrada.
+          const { op: _op, inicio, grafico, medio: _m, anchoReal, partes, entrada: _e, duracion, ...campos } = o
+          const largo = duracion ?? 3
+          const ancho = campos.ancho ?? anchoReal
+          let puestas = 0
+          for (const [k, p] of partes.entries()) {
+            const capaDiseno = grafico.capas?.[p.capa]
+            const retraso = Math.min(capaDiseno?.retraso ?? 0, Math.max(0, largo - 0.3))
+            if (medios[p.medio] === undefined) medios[p.medio] = MAX_IMAGEN
+            const r = anadirCapa(
+              tl,
+              {
+                fuente: p.medio,
+                inicio: inicio + retraso,
+                duracion: largo - retraso,
+                x: campos.x ?? 0.5,
+                y: campos.y ?? 0.5,
+                ancho,
+                pista: campos.pista ?? 3,
+                grafico: p.grafico,
+                orden: k,
+                ...(capaDiseno?.entrada ? { entrada: capaDiseno.entrada } : o.entrada === 'corte' ? {} : { entrada: o.entrada ?? 'pop' })
+              },
+              medios
+            )
+            if (r.timeline === tl) continue
+            const nueva = r.timeline.capas?.find((c) => c.id === r.id)
+            tl = cambiarCapa(r.timeline, r.id, cambioDeCapa(campos, nueva), medios)
+            puestas++
+          }
+          if (!puestas) fallos.push('El gráfico cae fuera del video.')
+          else cambios.push(`Puse el gráfico «${resumenGrafico(grafico)}» en ${mmss(inicio)}, animado por partes (${puestas} capas)`)
+          break
+        }
         if (medios[o.medio] === undefined) medios[o.medio] = MAX_IMAGEN
         const { op: _op, inicio, grafico, medio, anchoReal, ...campos } = o
         const r = anadirCapa(
@@ -1048,11 +1144,20 @@ export function aplicarOperaciones(
           break
         }
         if (medios[o.medio] === undefined) medios[o.medio] = MAX_IMAGEN
-        const { op: _op, capa_n: _n, grafico: _g, textos: _t, final, medio, escalaAncho, ...campos } = o
+        const { op: _op, capa_n: _n, grafico: _g, textos: _t, final, medio, escalaAncho, hermanas: _h, ...campos } = o
         const ancho = campos.ancho ?? Math.min(1, Math.max(0.05, c.ancho * (escalaAncho ?? 1)))
         tl = cambiarCapa(tl, c.id, { fuente: medio, grafico: final, ancho }, medios)
+        const sobran = final.capas?.length ? Object.keys(_g ?? {}).filter((k) => !DE_CAPAS.has(k)) : []
+        if (sobran.length) fallos.push(`El gráfico de la capa ${o.capa_n} es por capas: ${sobran.join(', ')} no se usa ahí (cambia sus "capas").`)
         const ya = tl.capas?.find((x) => x.id === c.id)
         if (Object.keys(campos).length) tl = cambiarCapa(tl, c.id, cambioDeCapa(campos, ya), medios)
+        // Las otras partes del mismo gráfico: su dibujo nuevo, a la misma escala.
+        for (const h of o.hermanas ?? []) {
+          const vieja = tl.capas?.find((x) => x.id === h.id)
+          if (!vieja) continue
+          if (medios[h.medio] === undefined) medios[h.medio] = MAX_IMAGEN
+          tl = cambiarCapa(tl, h.id, { fuente: h.medio, grafico: h.grafico, ancho: Math.min(1, Math.max(0.05, vieja.ancho * (escalaAncho ?? 1))) }, medios)
+        }
         cambios.push(`Cambié el gráfico de la capa ${o.capa_n}: «${resumenGrafico(final)}»`)
         break
       }
@@ -1172,8 +1277,14 @@ export function aplicarOperaciones(
           fallos.push('No hay subtítulos: créalos primero desde la voz.')
           break
         }
-        const antes = tl.subtitulosHF?.pieza === o.estilo ? tl.subtitulosHF.valores : {}
+        const mismo = tl.subtitulosHF?.pieza === o.estilo
+        const antes = mismo ? tl.subtitulosHF!.valores : {}
+        // Solo el render de la misma pieza, sin valores nuevos: las frases ya tienen su estilo (y lo que se cambió a mano
+        // después, como la posición de una frase nueva, se queda).
+        const soloRender = Boolean(o.render) && mismo && !Object.keys(o.valores ?? {}).length
         tl = { ...tl, subtitulosHF: { pieza: o.estilo, valores: { ...antes, ...(o.valores ?? {}) } } }
+        // Las frases con el estilo elegido: mientras no estén animadas, el editor las dibuja como la pieza.
+        if (!soloRender) tl = conEstiloDeSubtitulos(tl, contexto.marca ?? MARCA_POR_DEFECTO, contexto.vertical ?? true)
         // Con el render hecho para esta misma timeline, quedan animados al día.
         if (o.render?.medio && o.render.huella === huellaSubtitulos(tl)) {
           tl = { ...tl, subtitulosHF: { ...tl.subtitulosHF!, ...o.render } }
@@ -1713,8 +1824,19 @@ function cambioDeCapa(o: CamposCapa, actual?: CapaTL): Partial<Omit<CapaTL, 'id'
     ...(o.sombra !== undefined ? { sombraCapa: o.sombra } : {}),
     ...(o.color_sombra !== undefined ? { colorSombraCapa: o.color_sombra } : {}),
     ...(o.voltear_v !== undefined ? { voltearV: o.voltear_v } : {}),
+    // El bucle en vivo: el pedido, o el que ya tenía con otra fuerza. Se mece desde abajo si no tenía otro anclaje.
+    ...(o.bucle === 'ninguno'
+      ? { bucle: undefined }
+      : o.bucle || (o.fuerza_bucle !== undefined && actual?.bucle)
+        ? {
+            bucle: { tipo: (o.bucle as BucleCapa | undefined) ?? actual!.bucle!.tipo, ...(o.fuerza_bucle ?? actual?.bucle?.fuerza) !== undefined ? { fuerza: o.fuerza_bucle ?? actual?.bucle?.fuerza } : {} },
+            ...(o.bucle === 'balanceo' && !actual?.ancla && o.ancla_x === undefined && o.ancla_y === undefined ? { ancla: { x: 0.5, y: 1 } } : {})
+          }
+        : {}),
     ...(o.entrada !== undefined ? { entrada: o.entrada === 'corte' ? undefined : o.entrada } : {}),
-    ...(o.fin === null ? { fin: undefined } : o.fin ? { fin: { ...base, ...o.fin } } : {})
+    ...(o.fin === null ? { fin: undefined } : o.fin ? { fin: { ...base, ...o.fin } } : {}),
+    // Pegada a una superficie quieta: las esquinas la llevan (ya no sigue un punto).
+    ...(o.esquinas === null ? { esquinas: undefined } : o.esquinas ? { esquinas: { puntos: [{ f: 0, c: o.esquinas }] }, sigue: undefined } : {})
   }
 }
 
@@ -1830,11 +1952,18 @@ export function describirTimelineParaAgente(
           (c.durEntrada || c.durSalida ? `, dura la entrada ${c.durEntrada ?? 'normal'} y la salida ${c.durSalida ?? 'normal'}` : '') +
           (c.grafico
             ? opciones.compacto
-              ? `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico; textos: ${(c.grafico.elementos ?? []).filter((e) => e.tipo === 'texto').map((e) => `«${String((e as { texto?: unknown }).texto ?? '').replace(/\n/g, ' / ')}»`).join(', ') || 'ninguno'}; el diseño completo, con secciones ["capas"])`
+              ? `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico; ${c.grafico.parte ? `PARTE ${c.grafico.parte.capa + 1} de un gráfico animado por partes «${c.grafico.parte.grupo}» (cambiar_grafico en una cambia el diseño de todas); ` : ''}${c.grafico.capas?.length ? `por capas: ${c.grafico.capas.length}; ` : ''}textos: ${listaTextos(c.grafico) || 'ninguno'}; el diseño completo, con secciones ["capas"])`
               : `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico): ${JSON.stringify(c.grafico)}`
             : '') +
           (c.voltearH ? ', volteada ↔' : '') +
           (c.voltearV ? ', volteada ↕' : '') +
+          (c.bucle ? `, bucle en vivo ${c.bucle.tipo} (fuerza ${c.bucle.fuerza ?? FUERZA_BUCLE})` : '') +
+          (c.esquinas
+            ? c.esquinas.puntos.length > 1
+              ? `, PEGADA a una superficie que se mueve (la sigue: ${c.esquinas.puntos.length} posiciones; al empezar, esquinas ${JSON.stringify(c.esquinas.puntos[0].c)})`
+              : `, PEGADA a una superficie quieta: esquinas ${JSON.stringify(c.esquinas.puntos[0].c)}`
+            : '') +
+          (c.animada ? `, animada como video («${c.animada.tipo}», generado)` : '') +
           (c.fin ? ` → termina en x ${c.fin.x} y ${c.fin.y}, ancho ${c.fin.ancho}${c.fin.giro ? `, giro ${c.fin.giro}°` : ''}` : '')
       )
     )
@@ -1926,10 +2055,10 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
 - {"op":"zoom","clip":N,"zoom":Z}  acercamiento centrado del clip N, de 1 (nada) a 2 (el doble). Sin "clip", a todos. Para enfatizar una frase: divide antes y después y pon zoom 1.15–1.3 a ese clip (punch-in).
   La misma op mueve la CÁMARA del clip (lo que no pongas no cambia): "acercar" (acercamiento lento durante el clip, 0 a 0.3; negativo se ALEJA, hasta -0.3, con zoom 1.3 o más), "cx","cy" (hacia qué punto, 0 a 1) y "panx","pany" (paneo: cuánto se desplaza ese punto al acabar, -0.5 a 0.5; necesita zoom 1.15 o más para tener imagen de sobra). "temblor" (cámara en mano, 0 a 1; 0.3 es sutil) y "campo" + "foco" (profundidad de campo: "foco" es la distancia nítida, 0 el fondo a 1 lo más cercano; lo demás se desenfoca según "campo", 0 a 1). Con capas con profundidad encima, todo esto se ve en 3D. Ej.: {"op":"zoom","clip":3,"zoom":1.2,"acercar":0.06,"panx":0.2,"temblor":0.3,"campo":0.6,"foco":0.6}. Y transforma la imagen como en Premiere: "escala" (0.1 a 1, achica con negro alrededor; para agrandar, "zoom"), "posx","posy" (-1 a 1, la corre en fracción del cuadro), "giro" (grados) y "recorteIzq","recorteDer","recorteArr","recorteAba" (0 a 0.45, recorta ese borde a negro).
 - {"op":"color","clip":N,"brillo":B,"contraste":C,"saturacion":S}  brillo -0.3 a 0.3 (0 neutro), contraste 0.5 a 1.8 (1 neutro), saturación 0 (blanco y negro) a 2 (1 neutro). Sin "clip", a todos. Pon solo lo que cambies. También corrige el color como en Lumetri: "exposicion" (-2 a 2 pasos), "altas", "sombras", "blancos", "negros" (-1 a 1; sombras +0.3 abre una cara oscura), "temperatura" (-1 frío a 1 cálido) y "tinte" (-1 verde a 1 magenta).
-  La misma op pone EFECTOS al clip: "desenfoque" 0 a 1 (0.35 para un fondo bajo un texto), "sepia" 0 a 1 (foto antigua), "tono" -180 a 180 (gira los colores), "invertir" 1 (negativo; 0 lo quita).
+  La misma op pone EFECTOS al clip: "desenfoque" 0 a 1 (0.35 para un fondo bajo un texto), "sepia" 0 a 1 (foto antigua), "tono" -180 a 180 (gira los colores), "invertir" 1 (negativo; 0 lo quita), "rgb" 0 a 1 (separación RGB: el rojo y el azul se abren a los lados, look de glitch o de videoclip; 0.3 se nota, 1 es fuerte) y "resplandor" 0 a 1 (las luces brillan hacia afuera, glow; 0.4 es suave). Son perillas del clip, no un video aparte: se cambian después y se animan con claves.
   COLOR POR ZONAS (cambia solo un color, como el secundario de DaVinci): "zonaMatiz" 0 a 360 (el color que eliges: 0 rojo, 30 piel o naranja, 60 amarillo, 120 verde, 180 cian, 220 azul, 300 magenta; sin él no hace nada), "zonaAncho" 5 a 90 (cuánto tono entra), "zonaSuave" 0 a 1, y lo que le haces: "zonaGiro" -180 a 180 (cambia su tono), "zonaSat" -1 a 1 (más o menos color) y "zonaLuz" -1 a 1. Ej.: un cielo más azul = {"zonaMatiz":220,"zonaSat":0.5}.
   Y un LOOK de color completo con "look" (sustituye al color y los efectos que tuviera): ${LOOKS.map((l) => `${l.id} (${l.para})`).join(', ')}. Para un flash en negativo: divide medio segundo y ponle "invertir":1.
-- {"op":"clave","clip":N,"parametro":"zoom|cx|cy|brillo|contraste|saturacion|escala|posx|posy|giro|exposicion|altas|sombras|blancos|negros|temperatura|tinte|desenfoque|sepia|tono","en":S,"valor":V}  FOTOGRAMA CLAVE: ese ajuste del clip N vale V en el segundo S (contado desde que empieza el clip) y cambia suave hasta la siguiente clave. Con dos o más claves animas a mano: un zoom que entra y vuelve a salir (zoom 1 en 0, 1.4 en 1.5, 1 en 3), el encuadre que va de una cara a otra (cx, cy), un fundido a oscuro (brillo 0 → -0.3), el color que se apaga (saturacion 1 → 0), la imagen que se achica a una esquina (escala 1 → 0.4 con posx/posy) o que gira (giro). Hasta 12 claves por ajuste. "quitar":true en vez de "valor" borra la de ese segundo.
+- {"op":"clave","clip":N,"parametro":"zoom|cx|cy|brillo|contraste|saturacion|escala|posx|posy|giro|exposicion|altas|sombras|blancos|negros|temperatura|tinte|desenfoque|sepia|tono|rgb|resplandor","en":S,"valor":V}  FOTOGRAMA CLAVE: ese ajuste del clip N vale V en el segundo S (contado desde que empieza el clip) y cambia suave hasta la siguiente clave. Con dos o más claves animas a mano: un zoom que entra y vuelve a salir (zoom 1 en 0, 1.4 en 1.5, 1 en 3), el encuadre que va de una cara a otra (cx, cy), un fundido a oscuro (brillo 0 → -0.3), el color que se apaga (saturacion 1 → 0), la imagen que se achica a una esquina (escala 1 → 0.4 con posx/posy) o que gira (giro), un golpe de glitch (rgb 0 → 0.8 → 0 en medio segundo) o un destello de luz (resplandor 0 → 0.9 → 0). Hasta 12 claves por ajuste. "quitar":true en vez de "valor" borra la de ese segundo.
 - {"op":"clave_capa","capa_n":N,"parametro":"x|y|ancho|giro|opacidad","en":S,"valor":V}  FOTOGRAMA CLAVE de una capa encima: en el segundo S (desde que aparece la capa) vale V, y cambia suave hasta la siguiente. x, y de -0.5 a 1.5 (fuera del cuadro para entrar o salir volando), ancho 0.05 a 2, giro en grados, opacidad 0 a 1. Así se hace un recorrido con curvas (varias claves de x e y), algo que crece y se encoge, un logo que aparece y se desvanece (opacidad 0 → 1 → 0). Mandan sobre "fin_x"… de anadir_capa. "quitar":true borra la de ese segundo. "curva" dice cómo va de esa clave a la siguiente: "suave" (la de siempre), "lineal", "acelera" (para salir), "frena" (para entrar) o "rebote" (llega, se pasa un poco y vuelve). O una curva libre con "bezier":[x1,y1,x2,y2] (como cubic-bezier de CSS: x de 0 a 1, y de -1 a 2; [0.34,1.56,0.64,1] se pasa y vuelve, [0.1,0.9,0.2,1] frena fuerte al final).
 - {"op":"clave_texto","texto_n":N,"parametro":"x|y|tamano|giro|opacidad","en":S,"valor":V,"curva":"…"}  FOTOGRAMA CLAVE de un texto: en el segundo S (desde que aparece el texto) vale V. x, y su sitio (-0.5 a 1.5: puede entrar o salir volando), tamano 0.5 a 6, giro en grados, opacidad 0 a 1. Así un título cruza la pantalla, crece mientras se lee o gira y se desvanece. Con la misma "curva" que las capas. "quitar":true borra la de ese segundo.
 - {"op":"audio_clip","clip":N,"volumen":V,"entra":S,"sale":S,"limpio":L}  el sonido de un clip de VIDEO: «volumen» 0 a 1.5 (1 como viene), «entra» y «sale» segundos de fundido de entrada y de salida (0 a 5), «limpio» 0 a 1 para quitar el ruido de fondo (zumbido, aire, siseo; 0.5 suele bastar). También: «realce» 0 a 1 (mejora la voz como «Diálogo» de Premiere: quita graves que retumban y la aclara), «graves», «medios», «agudos» (ecualizador, -12 a 12 dB) y «comprimir» 0 a 1 (empareja lo fuerte y lo suave). Solo los campos que cambian.
@@ -1960,6 +2089,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
   FUSIÓN: "fusion" mezcla la capa con lo de debajo, como en Premiere: ${MODOS_FUSION.map((m) => `${m.id} (${m.para})`).join(', ')}; "normal" lo quita. Así una textura de papel con multiplicar, o luz, fuego y polvo sobre fondo negro con pantalla, se funden sin recortarlos.
   PISTAS: "pista" (1 en adelante, sin límite) es en qué pista de video de «Encima» va la capa (sin ella, la 1): las de una pista más alta tapan a las de abajo. "pista" 0 o negativa (0, -1, -2…) es «Debajo»: va por detrás del video principal y solo se ve donde este deja hueco (un clip achicado, girado o movido con Transformar), como el fondo en CapCut. Úsalo para apilar varias cosas a la vez (una toma de apoyo en la 1, un marco en la 2 y el logo en la 3).
 - {"op":"anadir_grafico","inicio":T,"duracion":S,"x":0.5,"y":0.5,"grafico":{…}}  pone un GRÁFICO EDITABLE: una tarjeta con palabra clave, un rótulo con su caja, un botón de llamada a la acción, un dato, el logo con un texto. Es TEXTO DE VERDAD con su caja diseñada (como los gráficos de Premiere o los textos de CapCut): el usuario cambia después las palabras, la letra y los colores en la pestaña «Gráficos». Úsalo en vez de una imagen hecha con el texto dentro. Entra con pop; lleva "entrada", "salida", "ancho" (sin él, su tamaño de diseño), claves… como cualquier capa.
+- {"op":"anadir_grafico","inicio":T,"estilo":"NOMBRE","textos":["PALABRA","la frase"]}  pone uno de los GRÁFICOS GUARDADOS del usuario («Mis estilos», si los hay te los digo con su nombre) con sus palabras: un texto por cada texto del estilo, en su orden (los que no pongas quedan como estaban). Lleva los colores de la marca del proyecto, y su tamaño, altura, entrada y duración (pon "x", "y", "ancho", "duracion" o "entrada" solo para cambiarlos). Si uno encaja, úsalo antes que componer otro.
   "grafico": {"disposicion":"columna|fila","alinear":"izquierda|centro|derecha","separacion":12,"margenX":40,"margenY":28,"ancho":PX opcional,
     "fondo":{"color":"#rrggbb","color2":"#rrggbb" (degradado, opcional),"angulo":90,"radio":24,"opacidad":1,"borde":0,"colorBorde":"#ffffff"} (sin fondo, solo los textos),
     "acento":{"lado":"izquierda|arriba|abajo","color":"#rrggbb","grosor":12} (una barra de color, como en un rótulo de nombre),
@@ -1967,7 +2097,14 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
     "elementos":[{"tipo":"texto","texto":"PALABRA","tamano":84,"peso":900,"color":"#ffffff","fuente":"normal|gruesa|titular|… o el id de una letra propia","mayusculas":true,"espaciado":0.02,"contorno":3,"colorContorno":"#000000","caja":{"color":"#ffd60a","radio":12,"margenX":18,"margenY":4},"anchoMax":PX},
                  {"tipo":"imagen","medio":"ID de una imagen de la biblioteca o logo","alto":120}]}
   Las medidas van en píxeles de un cuadro de 1080 de ancho (un texto grande, 80–110; uno chico, 36–48). Usa los colores y la letra de la marca.
-- {"op":"cambiar_grafico","capa_n":N,"textos":["NUEVA","Otra línea"]}  cambia los textos de un gráfico ya puesto, en orden; o "grafico":{…} con solo lo que cambia (fondo, acento, sombra, alinear… o "elementos" enteros). Se vuelve a dibujar y queda en su sitio y a su escala.
+  POR CAPAS (un look con cristal, brillos, degradados o piezas sueltas, como un gráfico esencial de Premiere): en vez de "elementos", "lienzo":{"ancho":PX,"alto":PX} y "capas" de abajo arriba, cada una con su centro "x","y" (px del lienzo; en un grupo, "x","y" es solo el punto sobre el que gira: sus capas no se mueven con él) y su aspecto:
+    {"tipo":"forma","forma":"rectangulo|pildora|circulo|linea","ancho":PX,"alto":PX,"radio":PX,"relleno":"#rrggbb","relleno2":"#rrggbb" (degradado),"angulo":90},
+    {"tipo":"texto",…lo de un texto…,"color2":"#rrggbb" (letra con degradado),"angulo":90}, {"tipo":"imagen","medio":"ID o logo","alto":PX}, {"tipo":"grupo","capas":[…]};
+    y en cualquiera: "nombre","giro","opacidad","sombra":0-1,"colorSombra","sombraX","sombraY","brillo":0-1 (resplandor),"colorBrillo","borde","colorBorde","brilloDentro":0-1,"colorBrilloDentro" (estos cuatro, solo en formas e imágenes),"desenfoque":PX,"fusion":"multiplicar|pantalla|superponer|aclarar|oscurecer|luz-suave","cristal":{"tinte":"#rrggbb","opacidad":0.35,"reflejo":0.5,"desenfoque":24} (vidrio tintado con su reflejo que desenfoca el video de detrás, "desenfoque" en px, 0 sin desenfocar; en formas).
+    Ej. un cristal rosado con texto brillante: {"lienzo":{"ancho":760,"alto":220},"capas":[{"tipo":"forma","forma":"pildora","x":380,"y":110,"ancho":720,"alto":180,"cristal":{"tinte":"#ff4fa3","opacidad":0.4},"brilloDentro":0.5,"sombra":0.4},{"tipo":"texto","texto":"NAVIDEÑA","x":380,"y":110,"tamano":110,"peso":900,"color":"#ffffff","color2":"#ffb3d9","angulo":180,"brillo":0.6,"colorBrillo":"#ff7ac0"}]}.
+  Un look así va SIEMPRE como gráfico por capas, nunca como un video o una imagen con el texto dentro: así el usuario cambia cada parte en el editor.
+  ANIMADO POR PARTES (el cristal entra y luego la palabra): en las capas de arriba del todo pon "entrada":"pop|fundido|izquierda|derecha|arriba|abajo" y "retraso":S (segundos después de que empiece el gráfico). Obsicut pone cada una como su capa del video, en el mismo sitio, con su entrada; cambiar_grafico en cualquiera de ellas cambia el diseño de todas. Ej.: la forma sin retraso y el texto con {"entrada":"abajo","retraso":0.3}.
+- {"op":"cambiar_grafico","capa_n":N,"textos":["NUEVA","Otra línea"]}  cambia los textos de un gráfico ya puesto, en orden; o "grafico":{…} con solo lo que cambia (en uno de caja: fondo, acento, sombra, alinear… o "elementos" enteros; en uno por capas: "capas" enteras o "lienzo", y los textos van en el orden de la lista de capas; un texto «(oculto)» también cuenta). Se vuelve a dibujar y queda en su sitio y a su escala.
 - {"op":"anadir_pieza","pieza":"ID","inicio":T,"duracion":S,"valores":{…}}  pone una PIEZA ANIMADA de diseño en movimiento (con los colores y el logo de la marca; se anima sola en unos segundos). Es lo que hace que un video se vea hecho por un editor de motion: úsalas con criterio, una por momento importante. "valores" cambia sus datos (colores #rrggbb, "marca" o "marca2"; sin ellos, los de la marca). Las piezas:
   titulo-impacto (2.6 s: abrir o cambiar de tema; "texto", "etiqueta" arriba opcional, "conFondo" true/false)
   rotulo-inferior (4 s: presentar a alguien o un lugar; "nombre", "cargo")
@@ -1985,7 +2122,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
 - {"op":"recortar_persona","clip":N}  SEPARA A LA PERSONA DEL FONDO en ese clip (tarda: unos 10 s por segundo de clip) y la pone encima de él, calzada. Con eso: (1) TEXTO DETRÁS DE LA PERSONA: un cambiar_texto o anadir_texto con "detras":true se ve por detrás de su cabeza y su cuerpo (el título grande que la persona tapa: úsalo con letra gruesa y grande, "tamano" 2 o más, sin caja, donde la persona lo tape en parte); (2) lo que pongas en las pistas 1 y 2 (anadir_pieza, anadir_capa) también queda detrás de ella; (3) FONDO DESENFOCADO O CAMBIADO: desenfoca el clip, o pon una imagen a pantalla completa en la pista 1, y la persona sigue nítida encima. Hazlo en clips donde se ve bien a la persona (no de muy lejos ni saliendo del cuadro). Si después cambias el recorte, el zoom o el color del clip, vuelve a pedirlo.
 - {"op":"subtitulos_animados","estilo":"subtitulos-rotulo","valores":{"colorClave":"#72f9fd"}}  SUBTÍTULOS ANIMADOS con HyperFrames: los textos de subtítulo (los que hiciste desde la voz) siguen siendo el guion y el estilo los dibuja encima, frase a frase y al ritmo de cada palabra; las palabras entre *asteriscos* van resaltadas. Estilos: subtitulos-rotulo (bloque oscuro, letra gruesa, la frase crece un poco; "colorCaja","colorTexto","colorClave","mayusculas","y","tamano"), subtitulos-pildora (palabra a palabra con la que suena sobre una píldora; "colorPildora","colorTexto","colorClave","mayusculas","y","tamano"), subtitulos-palabra (de a 1-3 palabras enormes al centro; "colorTexto","colorClave","porGrupo","y","tamano") y los que el usuario creó. "estilo":"ninguno" vuelve al texto simple. Si corriges un subtítulo con cambiar_texto, se vuelven a animar solos. Un texto que va con la voz pero no está marcado como subtítulo se marca con cambiar_texto "subtitulo":true (y anadir_texto acepta "subtitulo":true); "subtitulo":false lo saca.
 - {"op":"crear_pieza","peticion":"…","inicio":T,"duracion":S}  (solo en el chat de Obsicut) una animación NUEVA a medida cuando ninguna de las de arriba sirve o el usuario pide algo distinto: describe con detalle cómo debe verse y moverse (estilo, ritmo, colores, qué textos lleva). La crea tu agente con HyperFrames en unos minutos, queda puesta en el segundo T y guardada para reusarla.
-- {"op":"cambiar_capa","capa_n":N, …los mismos campos…}  y {"op":"borrar_capa","capa_n":N}. "ancla_x" y "ancla_y" (0 a 1 dentro de la capa; 0.5 es el centro) ponen el PUNTO DE ANCLAJE: la capa gira y crece desde él, no desde su centro (un brazo gira desde el hombro: ancla_x 0.5, ancla_y 0; una puerta, desde su bisagra). x e y siguen siendo donde va el centro; no vale con redondeo, borde o sombra. También "recorte":{"izq":0.1,"der":0,"arriba":0.2,"abajo":0} (lo que se oculta de cada lado del medio, en fracción; la capa no se mueve ni cambia de tamaño; null lo quita), "voltear_h":true (espejo) y "voltear_v":true. "salida":"fundido|encoger|izquierda|derecha|arriba|abajo|corte" es cómo se va al terminar (corte: de golpe), y "dur_entrada" / "dur_salida" lo que duran la entrada y la salida (0.1–2 s). "orden":"frente|atras|subir|bajar" la pone encima o debajo de las demás de su pista. "redondeo" 0–1 (esquinas redondeadas; 1 = un círculo o una píldora: ideal para una foto de perfil), "borde" 0–0.2 (grosor por dentro, en fracción de su ancho) con "color_borde", y "sombra" 0–1 con "color_sombra". "oculto":true la esconde sin borrarla y "bloqueado":true evita que el usuario la mueva sin querer (también en cambiar_texto). Respeta lo que el usuario dejó bloqueado: no lo cambies salvo que te lo pida.
+- {"op":"cambiar_capa","capa_n":N, …los mismos campos…}  y {"op":"borrar_capa","capa_n":N}. "ancla_x" y "ancla_y" (0 a 1 dentro de la capa; 0.5 es el centro) ponen el PUNTO DE ANCLAJE: la capa gira y crece desde él, no desde su centro (un brazo gira desde el hombro: ancla_x 0.5, ancla_y 0; una puerta, desde su bisagra). x e y siguen siendo donde va el centro; no vale con redondeo, borde o sombra. También "recorte":{"izq":0.1,"der":0,"arriba":0.2,"abajo":0} (lo que se oculta de cada lado del medio, en fracción; la capa no se mueve ni cambia de tamaño; null lo quita), "voltear_h":true (espejo) y "voltear_v":true. "salida":"fundido|encoger|izquierda|derecha|arriba|abajo|corte" es cómo se va al terminar (corte: de golpe), y "dur_entrada" / "dur_salida" lo que duran la entrada y la salida (0.1–2 s). "orden":"frente|atras|subir|bajar" la pone encima o debajo de las demás de su pista. "redondeo" 0–1 (esquinas redondeadas; 1 = un círculo o una píldora: ideal para una foto de perfil), "borde" 0–0.2 (grosor por dentro, en fracción de su ancho) con "color_borde", y "sombra" 0–1 con "color_sombra". "oculto":true la esconde sin borrarla y "bloqueado":true evita que el usuario la mueva sin querer (también en cambiar_texto). Respeta lo que el usuario dejó bloqueado: no lo cambies salvo que te lo pida. "bucle":"flotar|balanceo|latido" (con "fuerza_bucle" 0–1.5; 0.5 es natural) la mueve una y otra vez mientras está, EN VIVO sobre la misma imagen: un emoji o un logo que flota, se mece o late. Es lo editable: úsalo en vez de animar la imagen en un video; "bucle":"ninguno" lo quita. PEGAR A UNA SUPERFICIE (un texto, un logo o una imagen sobre una pared, un cartel o una pantalla, en perspectiva, como si estuviera ahí): "esquinas":[[x,y],[x,y],[x,y],[x,y]] son las cuatro esquinas de esa superficie en el cuadro (fracciones; arriba-izq, arriba-der, abajo-der, abajo-izq), medidas con ver_cuadro; queda ahí en perspectiva aunque x, y, ancho y giro digan otra cosa. Si la cámara se mueve, después usa pegar_a_superficie con esa capa: la sigue sola. "esquinas":null la despega. Para que se vea REAL y no pegada encima: "fusion":"multiplicar" la deja pintada (toma la luz y las sombras de la pared; para texto o logo oscuro sobre pared clara) o "superponer" (deja ver la textura); y si una persona pasa por delante, recortar_persona en ese clip y la capa en "pista" 1 o 2: la persona la tapa.
 - {"op":"transicion","clip":N,"tipo":"${TRANSICIONES.map((x) => x.id).join('|')}|corte","duracion":0.45}  cómo entra el clip N sobre el anterior (sin "clip": en todos los cortes). Por familias: ${GRUPOS_TRANSICION.map((g) => `${g.toLowerCase()} (${TRANSICIONES.filter((x) => x.grupo === g).map((x) => `${x.id}: ${x.para}`).join('; ')})`).join('. ')}. corte = sin transición. Con medida: un documental rápido usa cortes secos y alguna transición en los cambios de tema.
 - {"op":"filtros","grano":0.3,"polvo":0.2,"trama":0.4,"vineta":0.5,"parpadeo":0.1}  filtros para TODO el video, de 0 (nada) a 1 (fuerte): grano de película, polvo y rayas, trama de puntos de imprenta, viñeta (bordes oscuros) y parpadeo de proyector. Un 0 quita ese filtro. Para un aire de documental o de archivo: grano 0.3, polvo 0.2, viñeta 0.5; trama 0.4 para un aire de revista. Con "clip":N son los filtros SOLO de ese clip (mandan en su tramo sobre los de todo el video; todos en 0 = ese clip limpio): un recuerdo en blanco y negro con grano, un archivo viejo entre tomas nuevas. "clip":N con "propios":false le quita los suyos.
 - {"op":"anadir_sonido","sonido":"ID","inicio":T,"volumen":0.6}  un efecto de sonido de los que trae Obsicut, por su id:
@@ -2021,3 +2158,15 @@ Usa los textos reales del video (sin inventar datos, precios ni usuarios). Si fa
 la pieza sin ese dato y dile al usuario en el mensaje qué poner.
 
 ${INSTRUCCIONES_CRITERIO}`
+
+/** Los textos de un gráfico en el orden en que los cambia cambiar_grafico, con los que no se ven marcados. */
+function listaTextos(g: Grafico): string {
+  const ocultos = textosOcultos(g)
+  return elementosDeGrafico(g)
+    .filter((e) => e.tipo === 'texto')
+    .map((e, i) => `«${String((e as { texto?: unknown }).texto ?? '').replace(/\n/g, ' / ')}»${ocultos[i] ? ' (oculto)' : ''}`)
+    .join(', ')
+}
+
+/** Lo que pide cambiar_grafico que no va con un gráfico por capas (se queda sin usar). */
+const DE_CAPAS = new Set(['capas', 'lienzo', 'parte'])
