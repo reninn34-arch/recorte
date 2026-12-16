@@ -158,7 +158,7 @@ export interface ResultadoAgente {
    * Los subtítulos animados con su pieza (los del Explicativo de un video 3D), ya renderizados al armar
    * (`salidas/…-subtitulos.webm`): el editor los pone sin volver a animarlos si sus textos son los mismos (`huella`).
    */
-  subtitulos?: { archivo: string; huella: string; inicio: number; duracion: number }
+  subtitulos?: { archivo: string; huella: string; inicio: number; duracion: number; marca?: string }
   /**
    * Un video largo hecho por capítulos: cada uno con su video (o el limpio, sin textos) y su receta, copiados junto a la
    * entrega (`salidas/…`). El editor los abre uno tras otro, cada recurso suelto en su pista, con una sola música.

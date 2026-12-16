@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import type { Creacion } from '../../shared/creacion'
 import { describirRetoques } from '../../shared/retoques'
-import { frasesSubtitulos, FUENTE_PRINCIPAL, huellaSubtitulos, insertarClip, subtitulosAlDia, type Timeline, timelineInicial, timelineVacia, unirTimelines } from '../../shared/timeline'
+import { frasesSubtitulos, FUENTE_PRINCIPAL, huellaMarca, huellaSubtitulos, insertarClip, subtitulosAlDia, type Timeline, timelineInicial, timelineVacia, unirTimelines } from '../../shared/timeline'
 import type { MedioProyecto, Project } from '../../shared/types'
 import type { ColoresMarca } from '../../shared/timeline/subtitulosEstilo'
 import { guardar } from '../disco'
@@ -130,11 +130,12 @@ const armarLargo = async (c: Creacion, carpetaProyecto: string, marca: ColoresMa
 const tramosDe = (tl: Timeline, fuente: string): Timeline => ({ ...tl, clips: tl.clips.map((x) => (x.fuente === FUENTE_PRINCIPAL ? { ...x, fuente } : x)) })
 /**
  * Los subtítulos animados que trajo la entrega (los del Explicativo de un video 3D, animados al armar): si sus textos
- * son los mismos, entran como el render de los subtítulos del proyecto, sin volver a animarlos.
+ * son los mismos y se animaron con la marca del proyecto, entran como el render de sus subtítulos, sin volver a animarlos.
  */
-const subtitulosDeEntrega = async (c: Creacion, tl: Timeline, carpetaProyecto: string): Promise<{ timeline: Timeline; medio: MedioProyecto } | null> => {
+const subtitulosDeEntrega = async (c: Creacion, tl: Timeline, carpetaProyecto: string, marca: { primary: string; secondary: string; logo?: string }): Promise<{ timeline: Timeline; medio: MedioProyecto } | null> => {
   const s = c.agente?.resultado?.subtitulos
   if (!s || !tl.subtitulosHF || s.huella !== huellaSubtitulos(tl)) return null
+  if (s.marca && s.marca !== huellaMarca(marca)) return null
   const origen = join(creaciones.carpeta(c.id), s.archivo)
   if (!existsSync(origen)) return null
   try {
@@ -143,7 +144,7 @@ const subtitulosDeEntrega = async (c: Creacion, tl: Timeline, carpetaProyecto: s
     copyFileSync(origen, destino)
     const info = await probeVideo(destino)
     const medio: MedioProyecto = { id: `m-${randomUUID().slice(0, 8)}`, ruta: destino, nombre: 'Subtítulos animados', tipo: 'video', duracion: info.duration || s.duracion, ancho: info.width, alto: info.height, conAudio: false }
-    return { timeline: { ...tl, subtitulosHF: { ...tl.subtitulosHF, medio: medio.id, huella: s.huella, inicio: s.inicio, duracion: s.duracion } }, medio }
+    return { timeline: { ...tl, subtitulosHF: { ...tl.subtitulosHF, medio: medio.id, huella: s.huella, ...(s.marca ? { marca: s.marca } : {}), inicio: s.inicio, duracion: s.duracion } }, medio }
   } catch {
     return null
   }
@@ -245,7 +246,7 @@ async function versionNuevaAlEditor(c: Creacion, previo: Project): Promise<Proje
             const limpio = await medioLimpio(c)
             if (limpio) medios.push(limpio)
             timeline = tramosDe(armado.timeline, limpio?.id ?? mid)
-            const subs = await subtitulosDeEntrega(c, timeline, proyectos.carpeta(previo.id))
+            const subs = await subtitulosDeEntrega(c, timeline, proyectos.carpeta(previo.id), previo.brand)
             if (subs) {
               medios.push(subs.medio)
               timeline = subs.timeline
@@ -296,7 +297,7 @@ async function ingerirCreacion(c: Creacion): Promise<Project> {
         const limpio = await medioLimpio(c)
         p.medios = [...armado.medios, ...(limpio ? [limpio] : [])]
         p.timeline = limpio ? tramosDe(armado.timeline, limpio.id) : armado.timeline
-        const subs = await subtitulosDeEntrega(c, p.timeline, proyectos.carpeta(p.id))
+        const subs = await subtitulosDeEntrega(c, p.timeline, proyectos.carpeta(p.id), p.brand)
         if (subs) {
           p.medios.push(subs.medio)
           p.timeline = subs.timeline
@@ -311,7 +312,7 @@ async function ingerirCreacion(c: Creacion): Promise<Project> {
   const abierto = proyectos.abrir(ingesta.project.id) ?? ingesta.project
   guardarEntregada(c, abierto.timeline ?? timelineInicial(abierto.source.duration))
   // Subtítulos con su estilo que no llegaron animados: se animan sin esperar (hasta entonces se ven como texto).
-  if (abierto.timeline?.subtitulosHF && !subtitulosAlDia(abierto.timeline) && frasesSubtitulos(abierto.timeline).frases.length) {
+  if (abierto.timeline?.subtitulosHF && !subtitulosAlDia(abierto.timeline, abierto.brand) && frasesSubtitulos(abierto.timeline).frases.length) {
     void subtitulosListos(abierto.id, abierto.timeline).catch((e) => console.warn('[subtitulos] no pude animarlos al abrir', e))
   }
   if (!abierto.timeline?.voces?.length) {
