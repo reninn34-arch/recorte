@@ -141,7 +141,11 @@ export function conEstiloDeSubtitulo(t: TextoTL, estilo: Partial<TextoTL>, cuale
   if (propioColor) {
     if (t.colorPropio) r.color = t.colorPropio
     delete r.colorPropio
-  } else if (estilo.color !== undefined && !t.colorPropio && t.color && t.color !== estilo.color) r.colorPropio = t.color
+  } else if (estilo.color !== undefined && !t.colorPropio) {
+    // Sin color, la frase se ve blanca: ese blanco también es el suyo.
+    const suyo = t.color ?? '#ffffff'
+    if (suyo !== estilo.color) r.colorPropio = suyo
+  }
   return r
 }
 
