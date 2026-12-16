@@ -1529,15 +1529,13 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     {
       nombre: 'pegar_a_superficie',
       descripcion:
-        'Hace que una capa PEGADA a una superficie (con "esquinas" en cambiar_capa: un texto o un logo sobre una pared, un cartel, una pantalla) SIGA esa superficie ' +
-        'cuando la cámara o la superficie se mueven, en perspectiva, como el seguidor plano de After Effects. Las esquinas tienen que estar bien puestas en el segundo «en» ' +
-        '(por defecto, cuando empieza la capa): míralas antes con ver_cuadro. Sigue la superficie en el clip de video que la capa tiene debajo. Tarda según lo largo del tramo; si la pierde, avisa.',
+        'Hace que una capa pegada ("esquinas" en cambiar_capa) siga su superficie si la cámara se mueve. Las esquinas deben calzar en «en»; míralas con ver_cuadro.',
       esquema: {
         type: 'object',
         properties: {
           proyecto: proyectoArg,
-          capa: { type: 'number', description: 'El número de la capa (capa_n en ver_proyecto).' },
-          en: { type: 'number', description: 'Segundo de la timeline en que las esquinas calzan con la superficie (por defecto, el inicio de la capa).' }
+          capa: { type: 'number', description: 'capa_n en ver_proyecto.' },
+          en: { type: 'number', description: 'Segundo en que las esquinas calzan (por defecto, el inicio de la capa).' }
         },
         required: ['proyecto', 'capa']
       },
