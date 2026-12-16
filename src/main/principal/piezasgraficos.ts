@@ -1,7 +1,7 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { ANCHO_DISENO, type Grafico, normalizarGrafico } from '../../shared/grafico'
+import { ANCHO_DISENO, elementosDeGrafico, type Grafico, normalizarGrafico } from '../../shared/grafico'
 import { type PiezaAnimada, valoresConMarca, type ValoresPieza } from '../../shared/piezas'
 import { duracionesDeMedios, frasesSubtitulos, huellaSubtitulos, type LetraTL, normalizarLetras, normalizarTimeline, subtitulosAlDia, type Timeline } from '../../shared/timeline'
 import type { Project } from '../../shared/types'
@@ -50,7 +50,7 @@ export async function dibujarGraficoEn(id: string, crudo: unknown, letras?: Letr
   const grafico = normalizarGrafico(crudo)
   if (!grafico) throw new Error('El gráfico no lleva nada que se vea (ni un texto ni una imagen).')
   const imagenes: Record<string, string> = {}
-  for (const e of grafico.elementos) {
+  for (const e of elementosDeGrafico(grafico)) {
     if (e.tipo !== 'imagen') continue
     const medio = p.medios?.find((m) => m.id === e.medio && m.tipo === 'imagen')
     const ruta = e.medio === 'logo' ? p.brand.logo : medio?.ruta

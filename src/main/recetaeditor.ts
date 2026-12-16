@@ -40,7 +40,7 @@ import { buscarPython, rutaScriptPython } from './transcribir'
 import { duracionMedio, probeVideo } from './ffmpeg'
 import { registrarLetra } from './letras'
 import { listarPiezas } from './piezas'
-import { normalizarGrafico } from '../shared/grafico'
+import { elementosDeGrafico, normalizarGrafico } from '../shared/grafico'
 import { ajustesOscurecer, apiladas, camaraFoto, collage, comparar, encuadreDe, marca, objeto, pngLiso, ultimoCuadro, zonasDeClip, type ContextoPiezas, type Momento } from './recetapiezas'
 import type { LetraTL } from '../shared/timeline'
 
@@ -685,7 +685,7 @@ export async function proyectoDesdeReceta(
     // Un gráfico editable del kit (`kit.py grafico`): sus letras e imágenes por archivo pasan a ser del proyecto.
     let grafico = normalizarGrafico(x.grafico)
     if (grafico) {
-      for (const e of grafico.elementos) {
+      for (const e of elementosDeGrafico(grafico)) {
         if (e.tipo === 'texto' && e.fuente && /\.(ttf|otf)$/i.test(e.fuente)) e.fuente = letraPropia(e.fuente)
         if (e.tipo === 'imagen' && e.medio !== 'logo') {
           const r = dentro(trabajo, e.medio)

@@ -193,6 +193,16 @@ NUNCA los pegues con un script aparte: así quedan en las pistas «Encima» y «
   "sombra":0.5,"elementos":[{"tipo":"texto","texto":"PALABRA","tamano":88,"peso":900,"color":"#ffffff","fuente":"fuentes/Marca.ttf",
   "mayusculas":true},{"tipo":"texto","texto":"la frase","tamano":40,"peso":400,"color":"#ffffff","caja":{"color":"#ffd60a","radio":12,"margenX":18,"margenY":4}},
   {"tipo":"imagen","medio":"entrada/logo.png","alto":120}]}`. `fuente`: `normal`, `gruesa`, `titular`… o un .ttf de tu carpeta.
+- **Un look con cristal, brillos, degradados o piezas sueltas: GRÁFICO POR CAPAS, nunca un video ni una imagen con el texto
+  dentro.** En vez de `elementos`, `"lienzo":{"ancho":760,"alto":220}` y `"capas"` de abajo arriba, cada una con su centro
+  `x`, `y` (px del lienzo): `{"tipo":"forma","forma":"pildora","x":380,"y":110,"ancho":720,"alto":180,
+  "cristal":{"tinte":"#ff4fa3","opacidad":0.4,"reflejo":0.5},"brilloDentro":0.5,"sombra":0.4}`, `{"tipo":"texto","texto":"NAVIDEÑA",
+  "x":380,"y":110,"tamano":110,"peso":900,"color":"#ffffff","color2":"#ffb3d9","angulo":180,"brillo":0.6,"colorBrillo":"#ff7ac0"}`.
+  Formas: `rectangulo` (con `radio`), `pildora`, `circulo`, `linea`, con `relleno` y `relleno2` (degradado, con `angulo`).
+  En cualquier capa: `giro`, `opacidad`, `borde`, `colorBorde`, `sombra` (0–1), `colorSombra`, `sombraX`, `sombraY`, `brillo`
+  (resplandor, 0–1), `colorBrillo`, `brilloDentro` (formas e imágenes), `desenfoque` (px), `fusion` (`multiplicar`,
+  `pantalla`, `superponer`, `aclarar`, `oscurecer`, `luz-suave`) y `cristal` (formas). `{"tipo":"grupo","capas":[…]}` junta
+  varias. Se pone igual que cualquier gráfico (`kit.py grafico`), y en el editor cada capa se cambia por separado.
 - `sonido`: uno de los 34 que trae Obsicut (`python kit/kit.py sonidos` da la lista con para qué sirve cada uno y lo que
   dura; `--tipo` filtra). O `archivo` con uno propio. `volumen` por defecto 0.6. Los hay de seis tipos:
   - **transiciones**: `whoosh` (un cambio rápido), `swish` (algo corto que pasa), `reversa` (el aire que se recoge antes de

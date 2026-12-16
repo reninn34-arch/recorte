@@ -2,7 +2,7 @@
 // El dibujo con Chromium se prueba en la app (scripts/vista-capas-textos.mjs).
 // node scripts/prueba-graficos.mjs
 import assert from 'node:assert/strict'
-import { esDibujoGrafico, graficoCambiado, htmlDeGrafico, margenSombra, normalizarGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, prepararGraficos } from '../src/shared/grafico.ts'
+import { capasPlanas, elementosDeGrafico, esDibujoGrafico, graficoCambiado, htmlDeGrafico, margenCapas, margenSombra, normalizarGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, prepararGraficos, resumenGrafico } from '../src/shared/grafico.ts'
 import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../src/shared/chat.ts'
 import { MAX_IMAGEN, normalizarTimeline } from '../src/shared/timeline.ts'
 
@@ -143,6 +143,106 @@ caso('aplicar cambiar_grafico: texto nuevo, dibujo nuevo y su escala', () => {
 caso('cambiar_grafico en una capa que no es gráfico avisa', () => {
   const r = aplicarOperaciones(base, validarOperaciones([{ op: 'cambiar_grafico', capa_n: 3, textos: ['x'] }]), { duracionFuente: 10, medios })
   assert.equal(r.fallos.length, 1)
+})
+
+// ===== Gráficos por capas =====
+const CRISTAL = {
+  lienzo: { ancho: 760, alto: 220 },
+  capas: [
+    { tipo: 'forma', forma: 'pildora', x: 380, y: 110, ancho: 720, alto: 180, cristal: { tinte: '#FF4FA3', opacidad: 0.4 }, brilloDentro: 0.5, sombra: 0.4 },
+    { tipo: 'texto', texto: 'NAVIDEÑA', x: 380, y: 110, tamano: 110, peso: 900, color: '#ffffff', color2: '#ffb3d9', angulo: 180, brillo: 0.6, colorBrillo: '#ff7ac0', contorno: 2 },
+    { tipo: 'grupo', x: 380, y: 200, giro: 4, capas: [{ tipo: 'texto', texto: 'feliz', x: 380, y: 200, tamano: 40 }, { tipo: 'imagen', medio: 'logo', x: 700, y: 30, alto: 60 }] }
+  ]
+}
+
+caso('por capas: normaliza el lienzo, las capas y su aspecto', () => {
+  const g = normalizarGrafico(CRISTAL)
+  assert.deepEqual(g.elementos, [])
+  assert.deepEqual(g.lienzo, { ancho: 760, alto: 220 })
+  assert.equal(g.capas.length, 3)
+  const [forma, texto, grupo] = g.capas
+  assert.equal(forma.cristal.tinte, '#ff4fa3')
+  assert.equal(forma.cristal.opacidad, 0.4)
+  assert.equal(forma.relleno, undefined)
+  assert.equal(forma.brilloDentro, 0.5)
+  assert.equal(texto.color2, '#ffb3d9')
+  assert.equal(texto.brillo, 0.6)
+  assert.equal(texto.brilloDentro, undefined)
+  assert.equal(grupo.capas.length, 2)
+  // Normalizar dos veces da lo mismo (se guarda y se vuelve a leer).
+  assert.deepEqual(normalizarGrafico(g), g)
+})
+
+caso('por capas: vacío o sin nada que se vea no vale, y el lienzo sale de sus capas', () => {
+  assert.equal(normalizarGrafico({ capas: [] }), null)
+  assert.equal(normalizarGrafico({ capas: [{ tipo: 'texto', texto: '  ' }, { tipo: 'forma', relleno: null }] }), null)
+  const g = normalizarGrafico({ capas: [{ tipo: 'forma', x: 300, y: 100, ancho: 400, alto: 120 }] })
+  assert.deepEqual(g.lienzo, { ancho: 500, alto: 160 })
+  assert.equal(g.capas[0].relleno, '#ffffff')
+})
+
+caso('por capas: no pasa de 40 capas ni de tres grupos dentro de otros', () => {
+  const muchas = normalizarGrafico({ lienzo: { ancho: 100, alto: 100 }, capas: Array.from({ length: 60 }, (_, i) => ({ tipo: 'texto', texto: `t${i}` })) })
+  assert.equal(muchas.capas.length, 40)
+  let hondo = { tipo: 'texto', texto: 'abajo' }
+  for (let i = 0; i < 6; i++) hondo = { tipo: 'grupo', capas: [hondo] }
+  assert.equal(normalizarGrafico({ lienzo: { ancho: 100, alto: 100 }, capas: [hondo, { tipo: 'texto', texto: 'arriba' }] }).capas.length, 1)
+})
+
+caso('por capas: el HTML pone cada capa en su sitio con su aspecto', () => {
+  const g = normalizarGrafico(CRISTAL)
+  const html = htmlDeGrafico(g, { familia: () => undefined, fuentesCss: '', imagen: (m) => (m === 'logo' ? 'file:///logo.png' : undefined) })
+  assert.ok(html.includes('id="grafico"'))
+  assert.ok(html.includes('width:760px;height:220px'))
+  assert.ok(html.includes('NAVIDEÑA'))
+  assert.ok(html.includes('background-clip:text'), 'el texto con degradado')
+  assert.ok(html.includes('rgba(255,79,163,0.4)'), 'el tinte del cristal')
+  assert.ok(html.includes('inset 0 0'), 'el brillo por dentro')
+  assert.ok(html.includes('drop-shadow(0 0'), 'el brillo por fuera')
+  assert.ok(html.includes('rotate(4deg)'), 'el giro del grupo')
+  assert.ok(html.includes('file:///logo.png'))
+  // El margen deja ver el brillo y la sombra sin cortarlos.
+  const m = margenCapas(g.capas, g.lienzo)
+  assert.ok(m > 0)
+  assert.ok(html.includes(`#marco{display:inline-block;padding:${m}px;}`))
+  // Al doble de escala, todo al doble.
+  assert.ok(htmlDeGrafico(g, { familia: () => undefined, fuentesCss: '', imagen: () => undefined }, 2).includes('width:1520px;height:440px'))
+  // Una capa oculta no se dibuja.
+  const oculta = normalizarGrafico({ ...CRISTAL, capas: [CRISTAL.capas[0], { ...CRISTAL.capas[1], oculta: true }] })
+  assert.ok(!htmlDeGrafico(oculta, { familia: () => undefined, fuentesCss: '', imagen: () => undefined }).includes('NAVIDEÑA'))
+})
+
+caso('por capas: los textos, el resumen y cambiar textos en orden', () => {
+  const g = normalizarGrafico(CRISTAL)
+  assert.equal(capasPlanas(g.capas).length, 5)
+  assert.deepEqual(
+    elementosDeGrafico(g).map((e) => e.tipo),
+    ['texto', 'texto', 'imagen']
+  )
+  assert.equal(resumenGrafico(g), 'NAVIDEÑA · feliz')
+  const c = graficoCambiado(g, undefined, ['FELIZ AÑO', 'nuevo'])
+  assert.equal(c.capas[1].texto, 'FELIZ AÑO')
+  assert.equal(c.capas[2].capas[0].texto, 'nuevo')
+  assert.equal(c.capas[0].cristal.tinte, '#ff4fa3')
+})
+
+caso('por capas: la plantilla de cristal toma los colores de la marca', () => {
+  const p = PLANTILLAS_GRAFICO.find((x) => x.id === 'cristal')
+  const g = plantillaConMarca(p.grafico, { primary: '#ff4fa3', secondary: '#ffe0f0' })
+  assert.equal(g.capas[0].cristal.tinte, '#ff4fa3')
+  assert.equal(g.capas[1].color2, '#ffe0f0')
+  assert.equal(g.capas[1].colorBrillo, '#ff4fa3')
+})
+
+caso('por capas: el agente lo pone y lo ve como gráfico por capas', () => {
+  const ops = validarOperaciones([{ op: 'anadir_grafico', inicio: 1, duracion: 3, grafico: CRISTAL }])
+  assert.equal(ops.length, 1)
+  assert.equal(ops[0].grafico.capas.length, 3)
+  const tl = normalizarTimeline({ ...base, capas: [{ id: 'k1', fuente: 'm-g1', inicio: 0, duracion: 3, x: 0.5, y: 0.5, ancho: 0.5, pista: 3, grafico: CRISTAL }] }, 10, medios)
+  assert.equal(tl.capas[0].grafico.capas.length, 3)
+  const texto = describirTimelineParaAgente(tl, [], 10, 30_000, {}, { compacto: true })
+  assert.ok(texto.includes('por capas: 3'), texto)
+  assert.ok(texto.includes('«NAVIDEÑA»'), texto)
 })
 
 console.log(`\n${bien} bien`)

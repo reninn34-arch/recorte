@@ -55,6 +55,95 @@ export interface ImagenGrafico {
 
 export type ElementoGrafico = TextoGrafico | ImagenGrafico
 
+// ===== Gráficos por capas (como un gráfico esencial de Premiere) =====
+//
+// Un gráfico puede ser, en vez de una caja con elementos en fila o columna, un lienzo con capas sueltas apiladas de abajo
+// arriba: formas, textos, imágenes y grupos, cada una con su sitio y su aspecto (relleno con degradado, borde, sombra,
+// brillo por fuera y por dentro, desenfoque, modo de fusión y cristal). Así un look como un cristal rosado con un texto
+// brillante encima queda editable parte por parte, sin convertirlo en video.
+
+/** Cómo se mezcla una capa con las de debajo (dentro del gráfico). */
+export type FusionCapa = 'normal' | 'multiplicar' | 'pantalla' | 'superponer' | 'aclarar' | 'oscurecer' | 'luz-suave'
+
+/** Un cristal: la capa como un vidrio tintado, con su reflejo arriba y un filo de luz. */
+export interface CristalCapa {
+  /** El color del vidrio. */
+  tinte: string
+  /** Cuánto se ve el tinte: 0 a 1 (sin ella, 0,35). */
+  opacidad?: number
+  /** El reflejo de luz de arriba: 0 a 1 (sin él, 0,5). */
+  reflejo?: number
+  /** Cuánto desenfoca lo que hay detrás (píxeles de diseño; sin él, 24). */
+  desenfoque?: number
+}
+
+/** El aspecto que comparten todas las capas de un gráfico. Los colores, #rrggbb. Las medidas, en píxeles de diseño. */
+export interface AspectoCapa {
+  /** Un nombre para encontrarla en la lista de capas. */
+  nombre?: string
+  /** El centro de la capa en el lienzo (píxeles de diseño, desde arriba a la izquierda). */
+  x: number
+  y: number
+  /** Giro en grados (a favor del reloj), alrededor de su centro. */
+  giro?: number
+  /** 0 a 1. */
+  opacidad?: number
+  /** No se dibuja, sin borrarla. */
+  oculta?: boolean
+  /** Un borde (de una forma o una imagen) y su color. */
+  borde?: number
+  colorBorde?: string
+  /** Una sombra debajo: 0 a 1, su color, y hacia dónde cae (píxeles; sin ellos, hacia abajo). */
+  sombra?: number
+  colorSombra?: string
+  sombraX?: number
+  sombraY?: number
+  /** Un brillo alrededor (resplandor): 0 a 1, y su color. */
+  brillo?: number
+  colorBrillo?: string
+  /** Un brillo por dentro, desde los bordes hacia el centro (en formas e imágenes): 0 a 1, y su color. */
+  brilloDentro?: number
+  colorBrilloDentro?: string
+  /** La capa desenfocada (píxeles de diseño). */
+  desenfoque?: number
+  fusion?: FusionCapa
+  cristal?: CristalCapa
+}
+
+/** Una forma: un rectángulo (con sus esquinas), una píldora, un círculo o una línea. */
+export interface FormaCapa extends AspectoCapa {
+  tipo: 'forma'
+  forma: 'rectangulo' | 'pildora' | 'circulo' | 'linea'
+  ancho: number
+  alto: number
+  /** Las esquinas del rectángulo (píxeles). */
+  radio?: number
+  /** Su color, y un segundo para un degradado con su ángulo (grados; 90 = de izquierda a derecha). Sin relleno: solo el borde. */
+  relleno?: string
+  relleno2?: string
+  angulo?: number
+}
+
+/** Un texto suelto: lo mismo que un texto de gráfico, con su sitio y su aspecto. `color2` lo rellena con un degradado. */
+export type TextoCapa = Omit<TextoGrafico, 'tipo'> &
+  AspectoCapa & {
+    tipo: 'texto'
+    color2?: string
+    angulo?: number
+    alineacion?: AlineacionGrafico
+  }
+
+/** Una imagen suelta (un medio de la biblioteca o el logo). */
+export type ImagenCapa = Omit<ImagenGrafico, 'tipo'> & AspectoCapa & { tipo: 'imagen' }
+
+/** Varias capas que van juntas: su aspecto (opacidad, sombra, giro alrededor de x, y…) vale para todas. */
+export interface GrupoCapa extends AspectoCapa {
+  tipo: 'grupo'
+  capas: CapaGrafico[]
+}
+
+export type CapaGrafico = FormaCapa | TextoCapa | ImagenCapa | GrupoCapa
+
 export interface FondoGrafico {
   color: string
   /** Un segundo color: degradado del primero a este, con su ángulo (grados; 90 = de izquierda a derecha). */
@@ -86,7 +175,14 @@ export interface Grafico {
   colorSombra?: string
   /** Un ancho fijo (píxeles); sin él, el de lo que lleva dentro. */
   ancho?: number
+  /** Los elementos de la caja. En un gráfico por capas, vacío. */
   elementos: ElementoGrafico[]
+  /**
+   * Un gráfico por capas: el lienzo (su tamaño en píxeles de diseño) y sus capas, de abajo arriba. Con ellas no se usan la
+   * caja ni los elementos (disposición, márgenes, fondo, acento y sombra de la caja).
+   */
+  lienzo?: { ancho: number; alto: number }
+  capas?: CapaGrafico[]
 }
 
 const HEX = /^#[0-9a-f]{6}$/i
@@ -137,10 +233,156 @@ function normalizarElemento(e: unknown): ElementoGrafico | null {
  */
 const GRANO_DEGRADADO = `url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAFl0lEQVR42qVbW3LkIAwExve/MvsTZ7HcL02mKrXJjo1BCKm7Jc8xxmf8fPbeY4wx5pxj7z3mnI//Pz/3d/VTx0DjoTHP69H96Dl1vDoGe/Z5z9p7j/un3lAnMOf8/bkHOB9431cfVq9BRjyfdc6hLqrOCS3YLf6c91VvRLuNdqEaqd7HrH5eyxZTvU8Z5NwctAHIK87vlrqI7eQ5QbVDaudOb0LfIfevC7+vu3/q38l6Fjtz50DIzU9XOieOHogmg847Ox4q5rhjhI7FwwPqhS74qGCF/q1uWY3JjIPGYl7HjI6uq5u8mKtUV2XXIQ9gHoF2AAUqFzuQx1YDo2AOY4BaoApKKEChXVRGqDudHAUWcNki3WfuvT/OeuhYKOsid3f5mO2QwwvqvgSLXCrYJEHJGQSlODWOA15uk5Sh0TUPD0AurhaZ7AYLTm4xCG+wZ3fS+Gsjxxgf5+YOwalrEsir7k2PY3Ik0N/LuT8DKYkX1BRY0RoydLJrafxAsLyOeTGr1sWqLJAeAUWIXMpK8n5Kyh6bw9ggs1oCUZN4wWC2iz/p0XTx48EGlQWTqM4wPCMwCtvTYAUMixAs4wII5o8x/kNhdE5TssPADFrENziAGdtxEoY6H0jQ7aTaUQV5lWu7uOFcXR09FqzZ51JWRIFJ4XalJDlqnKBGNicXYOXRuoMgi5osfaTylVJsuvDbeZWbN/KGhdzELSJhjY6LK1VHxQHHUBX4Qsdk7r0/Xdyd8nCF2rpxQ+F55ZGOVT5wgHP1jkaoaHKiAjsVuTsP9pwrZVLJxyE7pgylwqxil05PZF6wmLSVxAaWPRKMj2ICcn0kq7m5qOP0+r1mgQ6uT/N7Ip4kR0/R5ZTOv8aqQbBDOzt4XgWpVNzoaAFu0x50GFFH5UqMNqOJpmUtJ6Elx6Cm5SSuLIa31UBo0Wn1B+FztQGKe6TiC8Iq9++Xk6KRUdw5dItgKY/BbKdBJPcxyH51dL4ExKTKcaL+suORZCerBf4882Jkp6vNK3KUVG8TEUYZ7RuS9MIBKOCwc6c4vhNZlBG/rVSl1eHX9wgKu1JUp4bgUqFjfwlCTaV8iAdYXSAVP1mpLK3uJAtXJK3LX+p1Kzk3qsrqYoLL007ecuCJqdZMIXqNc3vAt3QyodIuVaa1vFQudx523rOSsrRLiapBogInFvg6ZMmpymrOFRus2l6SVlacwVgVyOX8BHG6vgBnkHO917fkJnE7JW46QOOM67JUIsW9jgBqmas6f9I4lfJ/5J7suChDdhBk/X4lZ70agkFTNXnG+BjTcylSFWgVWIKiaAI3UxEzFUM7EV5B2q5ga7lAgrpUd0eSjhTfd2iT9RV2ydj93aqROlGDXEla9QekHRyuHVdVm1BmY1nhIYklnWBJBUjVFRKa/FcQpDhEffZy5S9VcVVZw9ULaaUG0FyWHRLw44x7OZjbbXNHpfLkPpfzXUBLyBniBSvJuYp7qxSWSuCO7LBUitJzAo3PZ69Oo0LiLSgQdc65KqchL0hEFcY0X7XBRAZTmn0agNIA5mp+icfaXmHmOq65AXWEq9SoVBvUpe5a9ROG6JjmrwcksnNSrnbMy5Ekl2rVuKki/OoR+lZkcI0NCIwwoNMteKbEihVUznuXKm8nrqREh6Qt1i20Ywz3FgoyyNWhk85QSXem0/Tdq3uO97uSfPWCy2n5sL20IZEn8NTFmU4qZoyRekDCmFJW5gqZaf9AJwgqj0xabFZKONDraclLDihtJRWnTlxIWCY7Pgtxe0ZSXA9BUllOCp7qTc/OM1HbTR17KSDBVFpHVJj3UFmq6BHqWsZHXBElSoNpmnPEyLm1Y5Kuvu94BjIaQ5FLoatOsQJlCnWsmGrj4lAS6dNmrN8OEddakvQCuP58xRXcy5NpgZUFV2Wkfx0tDkVDi/6GAAAAAElFTkSuQmCC)`
 
+const FUSIONES: FusionCapa[] = ['normal', 'multiplicar', 'pantalla', 'superponer', 'aclarar', 'oscurecer', 'luz-suave']
+/** Hasta cuántas capas lleva un gráfico (contando las de dentro de los grupos) y cuántos grupos dentro de grupos. */
+const MAX_CAPAS = 40
+const MAX_HONDURA = 3
+
+/** El aspecto común de una capa, limpio. */
+function normalizarAspecto(x: Record<string, unknown>, lienzo: { ancho: number; alto: number }): AspectoCapa {
+  const a: AspectoCapa = {
+    x: redondo(num(x.x, lienzo.ancho / 2, -4000, 8000), 1),
+    y: redondo(num(x.y, lienzo.alto / 2, -4000, 8000), 1)
+  }
+  if (typeof x.nombre === 'string' && x.nombre.trim()) a.nombre = x.nombre.trim().slice(0, 40)
+  if (typeof x.giro === 'number' && Math.abs(x.giro) > 0.05) a.giro = redondo(num(x.giro, 0, -360, 360), 10)
+  if (typeof x.opacidad === 'number' && x.opacidad < 0.995) a.opacidad = redondo(num(x.opacidad, 1, 0, 1))
+  if (x.oculta === true) a.oculta = true
+  if (typeof x.borde === 'number' && x.borde > 0) {
+    a.borde = redondo(num(x.borde, 0, 0, 60), 10)
+    a.colorBorde = colorLibre(x.colorBorde, '#ffffff')
+  }
+  if (typeof x.sombra === 'number' && x.sombra > 0.005) {
+    a.sombra = redondo(num(x.sombra, 0, 0, 1))
+    a.colorSombra = colorLibre(x.colorSombra, '#000000')
+    if (typeof x.sombraX === 'number') a.sombraX = redondo(num(x.sombraX, 0, -200, 200), 1)
+    if (typeof x.sombraY === 'number') a.sombraY = redondo(num(x.sombraY, 0, -200, 200), 1)
+  }
+  if (typeof x.brillo === 'number' && x.brillo > 0.005) {
+    a.brillo = redondo(num(x.brillo, 0, 0, 1))
+    a.colorBrillo = colorLibre(x.colorBrillo, '#ffffff')
+  }
+  if (typeof x.brilloDentro === 'number' && x.brilloDentro > 0.005) {
+    a.brilloDentro = redondo(num(x.brilloDentro, 0, 0, 1))
+    a.colorBrilloDentro = colorLibre(x.colorBrilloDentro, '#ffffff')
+  }
+  if (typeof x.desenfoque === 'number' && x.desenfoque > 0.05) a.desenfoque = redondo(num(x.desenfoque, 0, 0, 200), 10)
+  if (typeof x.fusion === 'string' && FUSIONES.includes(x.fusion as FusionCapa) && x.fusion !== 'normal') a.fusion = x.fusion as FusionCapa
+  if (x.cristal && typeof x.cristal === 'object') {
+    const c = x.cristal as Record<string, unknown>
+    a.cristal = { tinte: colorLibre(c.tinte, '#ffffff') }
+    if (typeof c.opacidad === 'number') a.cristal.opacidad = redondo(num(c.opacidad, 0.35, 0, 1))
+    if (typeof c.reflejo === 'number') a.cristal.reflejo = redondo(num(c.reflejo, 0.5, 0, 1))
+    if (typeof c.desenfoque === 'number') a.cristal.desenfoque = redondo(num(c.desenfoque, 24, 0, 200), 1)
+  }
+  return a
+}
+
+/** Una capa limpia, o null si no se entiende o no lleva nada. `cuenta` lleva las capas que van (para el máximo). */
+function normalizarCapa(c: unknown, lienzo: { ancho: number; alto: number }, hondura: number, cuenta: { n: number }): CapaGrafico | null {
+  if (!c || typeof c !== 'object' || cuenta.n >= MAX_CAPAS) return null
+  const x = c as Record<string, unknown>
+  const aspecto = normalizarAspecto(x, lienzo)
+  if (x.tipo === 'forma') {
+    const forma = x.forma === 'pildora' || x.forma === 'circulo' || x.forma === 'linea' ? x.forma : 'rectangulo'
+    const ancho = redondo(num(x.ancho, 200, 1, 8000), 1)
+    const alto = redondo(num(x.alto, forma === 'linea' ? 6 : forma === 'circulo' ? ancho : 120, 1, 8000), 1)
+    const f: FormaCapa = { tipo: 'forma', forma, ancho, alto: forma === 'circulo' && x.alto === undefined ? ancho : alto, ...aspecto }
+    if (forma === 'rectangulo' && typeof x.radio === 'number' && x.radio > 0) f.radio = redondo(num(x.radio, 0, 0, 4000), 1)
+    if (x.relleno !== undefined && x.relleno !== null && x.relleno !== '') f.relleno = colorLibre(x.relleno, '#ffffff')
+    else if (!f.borde && !f.cristal && x.relleno === undefined) f.relleno = '#ffffff'
+    if (f.relleno && x.relleno2 !== undefined && x.relleno2 !== null && x.relleno2 !== '') {
+      f.relleno2 = colorLibre(x.relleno2, f.relleno)
+      f.angulo = Math.round(num(x.angulo, 90, -360, 360))
+    }
+    if (!f.relleno && !f.borde && !f.cristal) return null
+    cuenta.n++
+    return f
+  }
+  if (x.tipo === 'grupo') {
+    if (hondura >= MAX_HONDURA || !Array.isArray(x.capas)) return null
+    const dentro = x.capas.map((y) => normalizarCapa(y, lienzo, hondura + 1, cuenta)).filter((y): y is CapaGrafico => y !== null)
+    if (!dentro.length) return null
+    const { cristal: _c, brilloDentro: _b, colorBrilloDentro: _cb, borde: _bo, colorBorde: _cbo, ...resto } = aspecto
+    cuenta.n++
+    return { tipo: 'grupo', ...resto, capas: dentro }
+  }
+  const e = normalizarElemento(x)
+  if (!e) return null
+  const { cristal: _c, ...sinCristal } = aspecto
+  cuenta.n++
+  if (e.tipo === 'imagen') return { ...e, ...sinCristal, tipo: 'imagen' }
+  const { brilloDentro: _b, colorBrilloDentro: _cb, borde: _bo, colorBorde: _cbo, ...deTexto } = sinCristal
+  const t: TextoCapa = { ...e, ...deTexto, tipo: 'texto' }
+  if (x.color2 !== undefined && x.color2 !== null && x.color2 !== '') {
+    t.color2 = colorLibre(x.color2, t.color)
+    t.angulo = Math.round(num(x.angulo, 90, -360, 360))
+  }
+  if (x.alineacion === 'izquierda' || x.alineacion === 'derecha') t.alineacion = x.alineacion
+  return t
+}
+
+/** Lo que ocupa una capa desde su centro (mitad del ancho y del alto), aproximado para los textos. */
+function mitades(c: CapaGrafico): { w: number; h: number } {
+  if (c.tipo === 'forma') return { w: c.ancho / 2, h: c.alto / 2 }
+  if (c.tipo === 'imagen') return { w: c.alto / 2, h: c.alto / 2 }
+  if (c.tipo === 'texto') {
+    const lineas = c.texto.split('\n')
+    const largo = Math.max(...lineas.map((l) => l.length))
+    const w = Math.min(c.anchoMax ?? Infinity, largo * c.tamano * 0.62) + (c.caja ? 2 * c.caja.margenX : 0)
+    return { w: w / 2, h: (lineas.length * c.tamano * (c.interlinea ?? 1.15) + (c.caja ? 2 * c.caja.margenY : 0)) / 2 }
+  }
+  return { w: 0, h: 0 }
+}
+
+/** El lienzo que abarca todas las capas, si el gráfico no dice el suyo. */
+function lienzoDe(capas: CapaGrafico[]): { ancho: number; alto: number } {
+  let ancho = 40
+  let alto = 40
+  const ver = (l: CapaGrafico[]) => {
+    for (const c of l) {
+      if (c.tipo === 'grupo') ver(c.capas)
+      else {
+        const m = mitades(c)
+        ancho = Math.max(ancho, c.x + m.w)
+        alto = Math.max(alto, c.y + m.h)
+      }
+    }
+  }
+  ver(capas)
+  return { ancho: Math.ceil(Math.min(4000, ancho)), alto: Math.ceil(Math.min(4000, alto)) }
+}
+
+/** Todas las capas de un gráfico, con las de dentro de los grupos (en orden, de abajo arriba). */
+export function capasPlanas(capas: CapaGrafico[] | undefined): CapaGrafico[] {
+  const r: CapaGrafico[] = []
+  for (const c of capas ?? []) {
+    r.push(c)
+    if (c.tipo === 'grupo') r.push(...capasPlanas(c.capas))
+  }
+  return r
+}
+
+/** Los textos y las imágenes de un gráfico, de la caja o de sus capas (los mismos objetos: cambiarlos cambia el gráfico). */
+export function elementosDeGrafico(g: Grafico): (TextoGrafico | ImagenGrafico | TextoCapa | ImagenCapa)[] {
+  if (g.capas?.length) return capasPlanas(g.capas).filter((c): c is TextoCapa | ImagenCapa => c.tipo === 'texto' || c.tipo === 'imagen')
+  return g.elementos
+}
+
 /** Un gráfico limpio (lo que no se entiende se queda en lo de siempre). Null si no lleva nada que se vea. */
 export function normalizarGrafico(g: unknown): Grafico | null {
   if (!g || typeof g !== 'object') return null
   const x = g as Record<string, unknown>
+  // Por capas: el lienzo (el que dice, o el que abarca sus capas) y las capas que se entienden.
+  if (Array.isArray(x.capas) && x.capas.length) {
+    const l = x.lienzo && typeof x.lienzo === 'object' ? (x.lienzo as Record<string, unknown>) : null
+    const provisional = { ancho: num(l?.ancho, 1080, 40, 4000), alto: num(l?.alto, 1080, 40, 4000) }
+    const cuenta = { n: 0 }
+    const capas = x.capas.map((c) => normalizarCapa(c, provisional, 0, cuenta)).filter((c): c is CapaGrafico => c !== null)
+    if (!capas.length) return null
+    const lienzo = l ? { ancho: redondo(provisional.ancho, 1), alto: redondo(provisional.alto, 1) } : lienzoDe(capas)
+    return { disposicion: 'columna', alinear: 'centro', separacion: 0, margenX: 0, margenY: 0, elementos: [], lienzo, capas }
+  }
   const elementos = (Array.isArray(x.elementos) ? x.elementos : []).map(normalizarElemento).filter((e): e is ElementoGrafico => e !== null).slice(0, 12)
   if (!elementos.length) return null
   const r: Grafico = {
@@ -204,6 +446,7 @@ export interface RecursosGrafico {
  * escala (`escala`) agranda todo para un video de más de 1080 de ancho, así sale nítido.
  */
 export function htmlDeGrafico(g: Grafico, recursos: RecursosGrafico, escala = 1): string {
+  if (g.capas?.length && g.lienzo) return htmlDeCapas(g.capas, g.lienzo, recursos, escala)
   const px = (v: number) => `${redondo(v * escala, 100)}px`
   const pad = margenSombra(g)
   const alineado = g.alinear === 'izquierda' ? 'flex-start' : g.alinear === 'derecha' ? 'flex-end' : 'center'
@@ -276,6 +519,151 @@ body{display:inline-block;}
 </style></head><body><div id="marco"><div id="sombra"><div id="grafico">${elementos}</div></div></div></body></html>`
 }
 
+const MEZCLA: Record<FusionCapa, string> = {
+  normal: 'normal',
+  multiplicar: 'multiply',
+  pantalla: 'screen',
+  superponer: 'overlay',
+  aclarar: 'lighten',
+  oscurecer: 'darken',
+  'luz-suave': 'soft-light'
+}
+
+/** Cuánto se difumina la sombra, el brillo y el desenfoque de una capa (píxeles de diseño). */
+const radioSombra = (s: number) => 6 + 20 * s
+const radioBrillo = (b: number) => 4 + 26 * b
+
+/** Hasta dónde llega lo que se ve de una capa más allá de su caja (sombra, brillo, desenfoque), en píxeles de diseño. */
+function alcance(c: CapaGrafico): number {
+  let r = 0
+  if (c.sombra) r = Math.max(r, Math.hypot(c.sombraX ?? 0, c.sombraY ?? 3 + 10 * c.sombra) + 3 * radioSombra(c.sombra))
+  if (c.brillo) r = Math.max(r, 3 * radioBrillo(c.brillo))
+  if (c.desenfoque) r = Math.max(r, 3 * c.desenfoque)
+  if (c.tipo === 'grupo') r += Math.max(0, ...c.capas.map(alcance))
+  return r
+}
+
+/**
+ * El margen transparente alrededor de un lienzo de capas (píxeles de diseño): lo que se sale cada capa del lienzo más su
+ * sombra y su brillo, igual por los cuatro lados para que el centro del dibujo sea el centro del lienzo.
+ */
+export function margenCapas(capas: CapaGrafico[], lienzo: { ancho: number; alto: number }): number {
+  let m = 0
+  for (const c of capasPlanas(capas)) {
+    if (c.oculta) continue
+    const h = mitades(c)
+    const fuera = Math.max(0, h.w - c.x, c.x + h.w - lienzo.ancho, h.h - c.y, c.y + h.h - lienzo.alto)
+    m = Math.max(m, fuera + alcance(c))
+  }
+  return Math.ceil(Math.min(800, m))
+}
+
+/** El HTML de un gráfico por capas: el lienzo (#grafico) con cada capa en su sitio, dentro de un marco con margen. */
+function htmlDeCapas(capas: CapaGrafico[], lienzo: { ancho: number; alto: number }, recursos: RecursosGrafico, escala: number): string {
+  const px = (v: number) => `${redondo(v * escala, 100)}px`
+  const pad = margenCapas(capas, lienzo)
+
+  const filtros = (c: AspectoCapa): string[] => {
+    const f: string[] = []
+    if (c.desenfoque) f.push(`blur(${px(c.desenfoque)})`)
+    if (c.brillo) {
+      const col = conAlfa(c.colorBrillo ?? '#ffffff', 0.35 + 0.6 * c.brillo)
+      f.push(`drop-shadow(0 0 ${px(radioBrillo(c.brillo))} ${col})`, `drop-shadow(0 0 ${px(radioBrillo(c.brillo) / 3)} ${col})`)
+    }
+    if (c.sombra) {
+      f.push(`drop-shadow(${px(c.sombraX ?? 0)} ${px(c.sombraY ?? 3 + 10 * c.sombra)} ${px(radioSombra(c.sombra))} ${conAlfa(c.colorSombra ?? '#000000', 0.25 + 0.5 * c.sombra)})`)
+    }
+    return f
+  }
+  /** Lo que comparten todas: la opacidad, la mezcla y los filtros. */
+  const comun = (c: AspectoCapa): string[] => {
+    const e: string[] = []
+    if (c.opacidad !== undefined && c.opacidad < 1) e.push(`opacity:${c.opacidad}`)
+    if (c.fusion && c.fusion !== 'normal') e.push(`mix-blend-mode:${MEZCLA[c.fusion]}`)
+    const f = filtros(c)
+    if (f.length) e.push(`filter:${f.join(' ')}`)
+    return e
+  }
+  /** Una capa centrada en (x, y), girada alrededor de su centro. */
+  const enSitio = (c: AspectoCapa): string[] => [
+    'position:absolute',
+    `left:${px(c.x)}`,
+    `top:${px(c.y)}`,
+    `transform:translate(-50%,-50%)${c.giro ? ` rotate(${c.giro}deg)` : ''}`
+  ]
+
+  const capa = (c: CapaGrafico): string => {
+    if (c.oculta) return ''
+    if (c.tipo === 'grupo') {
+      const e = ['position:absolute', 'left:0', 'top:0', `width:${px(lienzo.ancho)}`, `height:${px(lienzo.alto)}`, `transform-origin:${px(c.x)} ${px(c.y)}`, ...comun(c)]
+      if (c.giro) e.push(`transform:rotate(${c.giro}deg)`)
+      return `<div style="${e.join(';')}">${c.capas.map(capa).join('')}</div>`
+    }
+    if (c.tipo === 'forma') {
+      const e = [...enSitio(c), `width:${px(c.ancho)}`, `height:${px(c.alto)}`, 'box-sizing:border-box', ...comun(c)]
+      const radio = c.forma === 'circulo' ? '50%' : c.forma === 'pildora' || c.forma === 'linea' ? px(Math.min(c.ancho, c.alto) / 2) : c.radio ? px(c.radio) : ''
+      if (radio) e.push(`border-radius:${radio}`)
+      const fondos: string[] = []
+      if (c.cristal) {
+        const k = c.cristal
+        // El vidrio: el reflejo de arriba, el tinte y, si lleva, su relleno debajo.
+        fondos.push(`linear-gradient(180deg, ${conAlfa('#ffffff', 0.55 * (k.reflejo ?? 0.5))} 0%, ${conAlfa('#ffffff', 0.12 * (k.reflejo ?? 0.5))} 42%, rgba(255,255,255,0) 60%)`)
+        fondos.push(`linear-gradient(${conAlfa(k.tinte, k.opacidad ?? 0.35)}, ${conAlfa(k.tinte, k.opacidad ?? 0.35)})`)
+      }
+      if (c.relleno) {
+        if (c.relleno2) fondos.push(GRANO_DEGRADADO, `linear-gradient(${c.angulo ?? 90}deg, ${c.relleno}, ${c.relleno2})`)
+        else fondos.push(`linear-gradient(${c.relleno}, ${c.relleno})`)
+      }
+      if (fondos.length) e.push(`background:${fondos.join(', ')}`)
+      if (c.borde) e.push(`border:${px(c.borde)} solid ${c.colorBorde ?? '#ffffff'}`)
+      else if (c.cristal) e.push(`border:${px(1.5)} solid ${conAlfa('#ffffff', 0.55)}`)
+      const dentro: string[] = []
+      if (c.cristal) dentro.push(`inset 0 ${px(1.5)} 0 ${conAlfa('#ffffff', 0.6)}`)
+      if (c.brilloDentro) dentro.push(`inset 0 0 ${px(radioBrillo(c.brilloDentro))} ${conAlfa(c.colorBrilloDentro ?? '#ffffff', 0.4 + 0.6 * c.brilloDentro)}`)
+      if (dentro.length) e.push(`box-shadow:${dentro.join(', ')}`)
+      return `<div style="${e.join(';')}"></div>`
+    }
+    if (c.tipo === 'imagen') {
+      const url = recursos.imagen(c.medio)
+      if (!url) return ''
+      const e = [...enSitio(c), 'display:block', `height:${px(c.alto)}`, 'width:auto', 'box-sizing:border-box', ...comun(c)]
+      if (c.radio) e.push(`border-radius:${px(c.radio)}`)
+      if (c.borde) e.push(`border:${px(c.borde)} solid ${c.colorBorde ?? '#ffffff'}`)
+      if (c.brilloDentro) e.push(`box-shadow:inset 0 0 ${px(radioBrillo(c.brilloDentro))} ${conAlfa(c.colorBrilloDentro ?? '#ffffff', 0.4 + 0.6 * c.brilloDentro)}`)
+      return `<img src="${escaparHtml(url)}" style="${e.join(';')}" />`
+    }
+    // Un texto: la caja (su sitio, su caja de color y los filtros) y la letra dentro (con su degradado y su contorno).
+    const familia = recursos.familia(c.fuente) ?? 'Arial'
+    const fuera = [...enSitio(c), ...comun(c), `text-align:${c.alineacion === 'izquierda' ? 'left' : c.alineacion === 'derecha' ? 'right' : 'center'}`]
+    if (c.anchoMax) fuera.push(`width:max-content`, `max-width:${px(c.anchoMax)}`)
+    if (c.caja) fuera.push(`background:${c.caja.color}`, `border-radius:${px(c.caja.radio)}`, `padding:${px(c.caja.margenY)} ${px(c.caja.margenX)}`)
+    const letra: string[] = [
+      `font-family:'${familia.replace(/'/g, '')}', Arial, sans-serif`,
+      `font-size:${px(c.tamano)}`,
+      `font-weight:${c.peso}`,
+      `line-height:${c.interlinea ?? 1.15}`,
+      'display:block',
+      'font-synthesis-weight:none',
+      c.anchoMax ? 'white-space:pre-wrap;overflow-wrap:break-word' : 'white-space:pre'
+    ]
+    if (c.color2) letra.push(`background:linear-gradient(${c.angulo ?? 90}deg, ${c.color}, ${c.color2})`, '-webkit-background-clip:text', 'background-clip:text', 'color:transparent')
+    else letra.push(`color:${c.color}`)
+    if (c.cursiva) letra.push('font-style:italic')
+    if (c.mayusculas) letra.push('text-transform:uppercase')
+    if (c.espaciado) letra.push(`letter-spacing:${c.espaciado}em`)
+    if (c.contorno) letra.push(`-webkit-text-stroke:${px(c.contorno)} ${c.colorContorno ?? '#000000'}`, 'paint-order:stroke fill')
+    return `<div style="${fuera.join(';')}"><span style="${letra.join(';')}">${escaparHtml(c.texto)}</span></div>`
+  }
+
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+${recursos.fuentesCss}
+html,body{margin:0;padding:0;background:transparent;}
+body{display:inline-block;}
+#marco{display:inline-block;padding:${px(pad)};}
+#grafico{position:relative;width:${px(lienzo.ancho)};height:${px(lienzo.alto)};overflow:visible;isolation:isolate;}
+</style></head><body><div id="marco"><div id="grafico">${capas.map(capa).join('')}</div></div></body></html>`
+}
+
 /** Si un medio es el dibujo de un gráfico (no se muestra en la biblioteca: se cambia desde su capa). */
 export function esDibujoGrafico(ruta: string): boolean {
   return /[\\/]graficos[\\/]grafico-[0-9a-f]+\.png$/i.test(ruta)
@@ -283,7 +671,9 @@ export function esDibujoGrafico(ruta: string): boolean {
 
 /** Un resumen corto de un gráfico (para la lista de capas y para el agente). */
 export function resumenGrafico(g: Grafico): string {
-  const textos = g.elementos.filter((e): e is TextoGrafico => e.tipo === 'texto').map((e) => e.texto.replace(/\s+/g, ' ').trim())
+  const textos = elementosDeGrafico(g)
+    .filter((e): e is TextoGrafico | TextoCapa => e.tipo === 'texto' && !('oculta' in e && e.oculta))
+    .map((e) => e.texto.replace(/\s+/g, ' ').trim())
   return textos.join(' · ').slice(0, 80) || 'Gráfico'
 }
 
@@ -360,6 +750,49 @@ export const PLANTILLAS_GRAFICO: { id: string; nombre: string; ancho: number; y:
         { tipo: 'texto', texto: 'ES ESTO', tamano: 92, peso: 900, color: '#111111', caja: { color: '#ffd60a', radio: 14, margenX: 24, margenY: 4 } }
       ]
     }
+  },
+  {
+    id: 'cristal',
+    nombre: 'Cristal con texto brillante',
+    ancho: 0.72,
+    y: 0.4,
+    grafico: {
+      disposicion: 'columna',
+      alinear: 'centro',
+      separacion: 0,
+      margenX: 0,
+      margenY: 0,
+      elementos: [],
+      lienzo: { ancho: 760, alto: 220 },
+      capas: [
+        {
+          tipo: 'forma',
+          nombre: 'Cristal',
+          forma: 'pildora',
+          x: 380,
+          y: 110,
+          ancho: 720,
+          alto: 180,
+          cristal: { tinte: 'marca', opacidad: 0.4, reflejo: 0.5 },
+          brilloDentro: 0.5,
+          sombra: 0.4
+        },
+        {
+          tipo: 'texto',
+          nombre: 'Texto',
+          texto: 'PALABRA',
+          x: 380,
+          y: 110,
+          tamano: 110,
+          peso: 900,
+          color: '#ffffff',
+          color2: 'marca2',
+          angulo: 180,
+          brillo: 0.6,
+          colorBrillo: 'marca'
+        }
+      ]
+    }
   }
 ]
 
@@ -375,6 +808,20 @@ export function plantillaConMarca(g: Grafico, marca: { primary?: string; seconda
   }
   if (copia.acento) copia.acento.color = cambiar(copia.acento.color)
   for (const e of copia.elementos) if (e.tipo === 'texto') e.color = cambiar(e.color)
+  for (const c of capasPlanas(copia.capas)) {
+    if (c.tipo === 'texto') {
+      c.color = cambiar(c.color)
+      if (c.color2) c.color2 = cambiar(c.color2)
+    }
+    if (c.tipo === 'forma') {
+      if (c.relleno) c.relleno = cambiar(c.relleno)
+      if (c.relleno2) c.relleno2 = cambiar(c.relleno2)
+    }
+    if (c.cristal) c.cristal.tinte = cambiar(c.cristal.tinte)
+    if (c.colorBrillo) c.colorBrillo = cambiar(c.colorBrillo)
+    if (c.colorBorde) c.colorBorde = cambiar(c.colorBorde)
+    if (c.colorBrilloDentro) c.colorBrilloDentro = cambiar(c.colorBrilloDentro)
+  }
   return normalizarGrafico(copia) ?? g
 }
 
@@ -391,7 +838,10 @@ export function graficoCambiado(actual: Grafico, cambio?: Record<string, unknown
   }
   if (textos?.length) {
     let i = 0
-    base.elementos = (base.elementos as ElementoGrafico[]).map((e) => (e.tipo === 'texto' && i < textos.length ? { ...e, texto: textos[i++] } : e))
+    if (Array.isArray(base.capas) && base.capas.length) {
+      // Por capas: los textos en el orden de la lista (de abajo arriba, con los de los grupos donde van).
+      for (const c of capasPlanas(base.capas as CapaGrafico[])) if (c.tipo === 'texto' && i < textos.length) c.texto = textos[i++]
+    } else base.elementos = (base.elementos as ElementoGrafico[]).map((e) => (e.tipo === 'texto' && i < textos.length ? { ...e, texto: textos[i++] } : e))
   }
   return normalizarGrafico(base)
 }

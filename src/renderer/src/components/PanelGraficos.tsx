@@ -4,6 +4,7 @@ import { anadirCapa, cambiarCapa, duracionesDeMedios, FUENTES_TEXTO, type CapaTL
 import type { MedioProyecto, Project } from '../../../shared/types'
 import type { Historial } from '../hooks/timeline'
 import { Icon } from '../Icons'
+import { CapasGrafico } from './CapasGrafico'
 
 const sinPrefijo = (e: unknown) => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
 
@@ -149,6 +150,19 @@ export function PanelGraficos({
   const imagenes = (proyecto.medios ?? []).filter((m) => m.tipo === 'imagen' && !esDibujoGrafico(m.ruta))
   const letras = [...Object.entries(FUENTES_TEXTO).map(([id, f]) => ({ id, nombre: f.nombre })), ...(timeline.letras ?? []).map((l) => ({ id: l.id, nombre: l.nombre }))]
   const numero = (v: string, d: number) => (Number.isFinite(Number(v)) && v !== '' ? Number(v) : d)
+
+  // Un gráfico por capas: la lista de sus capas, cada una con lo suyo.
+  if (g.capas?.length) {
+    return (
+      <div className="pz gr">
+        <span className="ed-seccion">
+          Gráfico: {resumenGrafico(g)} {dibujando && <span className="tl-dim">· dibujando…</span>}
+        </span>
+        <CapasGrafico grafico={g} letras={letras} imagenes={imagenes} hayLogo={Boolean(proyecto.brand.logo)} onCambiar={setBorrador} />
+        <p className="tl-dim">Muévela, agrándala, anímala o dale entrada y salida como a cualquier capa.</p>
+      </div>
+    )
+  }
 
   return (
     <div className="pz gr">

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { htmlDeGrafico, type Grafico } from '../shared/grafico'
+import { elementosDeGrafico, htmlDeGrafico, type Grafico } from '../shared/grafico'
 import { FUENTES_TEXTO, LETRAS_LIBRES, letraDe, type LetraTL } from '../shared/timeline'
 import { rutaScriptPython } from './transcribir'
 
@@ -81,7 +81,7 @@ async function dibujar(carpetaProyecto: string, g: Grafico, opciones: OpcionesDi
     .map((l) => `@font-face{font-family:'Recorte ${l.id}';src:url('${pathToFileURL(join(carpetaProyecto, l.archivo)).href}');}`)
   // Las letras por archivo (el kit): cada una con su familia.
   const porArchivo = new Map<string, string>()
-  for (const e of g.elementos) {
+  for (const e of elementosDeGrafico(g)) {
     if (e.tipo !== 'texto' || !e.fuente || !/\.(ttf|otf)$/i.test(e.fuente) || porArchivo.has(e.fuente)) continue
     const ruta = enBase(opciones.base, e.fuente)
     if (!ruta) continue

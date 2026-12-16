@@ -1,4 +1,4 @@
-import { normalizarGrafico, resumenGrafico, type Grafico } from './grafico'
+import { elementosDeGrafico, normalizarGrafico, resumenGrafico, type Grafico } from './grafico'
 import {
   ajustarClip,
   ajustesDe,
@@ -1830,7 +1830,7 @@ export function describirTimelineParaAgente(
           (c.durEntrada || c.durSalida ? `, dura la entrada ${c.durEntrada ?? 'normal'} y la salida ${c.durSalida ?? 'normal'}` : '') +
           (c.grafico
             ? opciones.compacto
-              ? `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico; textos: ${(c.grafico.elementos ?? []).filter((e) => e.tipo === 'texto').map((e) => `«${String((e as { texto?: unknown }).texto ?? '').replace(/\n/g, ' / ')}»`).join(', ') || 'ninguno'}; el diseño completo, con secciones ["capas"])`
+              ? `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico; ${c.grafico.capas?.length ? `por capas: ${c.grafico.capas.length}; ` : ''}textos: ${(elementosDeGrafico(c.grafico) ?? []).filter((e) => e.tipo === 'texto').map((e) => `«${String((e as { texto?: unknown }).texto ?? '').replace(/\n/g, ' / ')}»`).join(', ') || 'ninguno'}; el diseño completo, con secciones ["capas"])`
               : `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico): ${JSON.stringify(c.grafico)}`
             : '') +
           (c.voltearH ? ', volteada ↔' : '') +
@@ -1967,7 +1967,13 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
     "elementos":[{"tipo":"texto","texto":"PALABRA","tamano":84,"peso":900,"color":"#ffffff","fuente":"normal|gruesa|titular|… o el id de una letra propia","mayusculas":true,"espaciado":0.02,"contorno":3,"colorContorno":"#000000","caja":{"color":"#ffd60a","radio":12,"margenX":18,"margenY":4},"anchoMax":PX},
                  {"tipo":"imagen","medio":"ID de una imagen de la biblioteca o logo","alto":120}]}
   Las medidas van en píxeles de un cuadro de 1080 de ancho (un texto grande, 80–110; uno chico, 36–48). Usa los colores y la letra de la marca.
-- {"op":"cambiar_grafico","capa_n":N,"textos":["NUEVA","Otra línea"]}  cambia los textos de un gráfico ya puesto, en orden; o "grafico":{…} con solo lo que cambia (fondo, acento, sombra, alinear… o "elementos" enteros). Se vuelve a dibujar y queda en su sitio y a su escala.
+  POR CAPAS (un look con cristal, brillos, degradados o piezas sueltas, como un gráfico esencial de Premiere): en vez de "elementos", "lienzo":{"ancho":PX,"alto":PX} y "capas" de abajo arriba, cada una con su centro "x","y" (px del lienzo) y su aspecto:
+    {"tipo":"forma","forma":"rectangulo|pildora|circulo|linea","ancho":PX,"alto":PX,"radio":PX,"relleno":"#rrggbb","relleno2":"#rrggbb" (degradado),"angulo":90},
+    {"tipo":"texto",…lo de un texto…,"color2":"#rrggbb" (letra con degradado),"angulo":90}, {"tipo":"imagen","medio":"ID o logo","alto":PX}, {"tipo":"grupo","capas":[…]};
+    y en cualquiera: "nombre","giro","opacidad","borde","colorBorde","sombra":0-1,"colorSombra","sombraX","sombraY","brillo":0-1 (resplandor),"colorBrillo","brilloDentro":0-1 (formas e imágenes),"colorBrilloDentro","desenfoque":PX,"fusion":"multiplicar|pantalla|superponer|aclarar|oscurecer|luz-suave","cristal":{"tinte":"#rrggbb","opacidad":0.35,"reflejo":0.5} (vidrio tintado con su reflejo; en formas).
+    Ej. un cristal rosado con texto brillante: {"lienzo":{"ancho":760,"alto":220},"capas":[{"tipo":"forma","forma":"pildora","x":380,"y":110,"ancho":720,"alto":180,"cristal":{"tinte":"#ff4fa3","opacidad":0.4},"brilloDentro":0.5,"sombra":0.4},{"tipo":"texto","texto":"NAVIDEÑA","x":380,"y":110,"tamano":110,"peso":900,"color":"#ffffff","color2":"#ffb3d9","angulo":180,"brillo":0.6,"colorBrillo":"#ff7ac0"}]}.
+  Un look así va SIEMPRE como gráfico por capas, nunca como un video o una imagen con el texto dentro: así el usuario cambia cada parte en el editor.
+- {"op":"cambiar_grafico","capa_n":N,"textos":["NUEVA","Otra línea"]}  cambia los textos de un gráfico ya puesto, en orden; o "grafico":{…} con solo lo que cambia (fondo, acento, sombra, alinear… o "elementos" o "capas" enteros; los textos van en el orden de la lista de capas). Se vuelve a dibujar y queda en su sitio y a su escala.
 - {"op":"anadir_pieza","pieza":"ID","inicio":T,"duracion":S,"valores":{…}}  pone una PIEZA ANIMADA de diseño en movimiento (con los colores y el logo de la marca; se anima sola en unos segundos). Es lo que hace que un video se vea hecho por un editor de motion: úsalas con criterio, una por momento importante. "valores" cambia sus datos (colores #rrggbb, "marca" o "marca2"; sin ellos, los de la marca). Las piezas:
   titulo-impacto (2.6 s: abrir o cambiar de tema; "texto", "etiqueta" arriba opcional, "conFondo" true/false)
   rotulo-inferior (4 s: presentar a alguien o un lugar; "nombre", "cargo")
