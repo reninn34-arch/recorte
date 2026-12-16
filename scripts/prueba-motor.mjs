@@ -440,6 +440,14 @@ const CAPAS = [
       { id: 'p4', fuente: 'cuatro', inicio: 0.1, duracion: 2.3, x: 0.65, y: 0.6, ancho: 0.32, profundidad: 0.8, desde: 1, pista: 2 }
     ]
   },
+  // Etapa 7a: pegada a una superficie (4 esquinas que se mueven; la imagen entera, en perspectiva).
+  {
+    nombre: 'pegadas a una superficie con 4 esquinas',
+    capas: [
+      { id: 's1', fuente: 'cuatro', inicio: 0, duracion: 2.4, x: 0.5, y: 0.5, ancho: 0.3, desde: 0.5, esquinas: { puntos: [{ f: 0, c: [[0.1, 0.15], [0.5, 0.22], [0.48, 0.8], [0.08, 0.7]] }, { f: 2, c: [[0.18, 0.1], [0.6, 0.18], [0.55, 0.85], [0.15, 0.78]] }] } },
+      { id: 's2', fuente: 'logo', inicio: 0.2, duracion: 2.2, x: 0.5, y: 0.5, ancho: 0.3, entrada: 'fundido', esquinas: { puntos: [{ f: 0, c: [[0.6, 0.3], [0.92, 0.2], [0.95, 0.75], [0.62, 0.66]] }] }, pista: 2 }
+    ]
+  },
   {
     nombre: 'textos «detrás» de las capas',
     // El de siempre pone el rótulo de encima con un overlay de FFmpeg, y el de 9.1 vuelve a muestrear el color de todo

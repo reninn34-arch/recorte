@@ -82,6 +82,8 @@ import {
   FUENTE_PRINCIPAL,
   type RecorteCapa
 } from '../../../shared/timeline'
+import { esquinasEn as esquinasCapaEn } from '../../../shared/timeline'
+import { matrizCss } from '../../../shared/perspectiva'
 import { useMusica, useSincronizar, useTamano, useVoces, type FuentesVista, type Historial, type Reproductor } from '../hooks/timeline'
 import type { Elegido } from './TimelineEditor'
 import { centroEnCuadro, estiloMedioCapa } from '../rotulos'
@@ -728,6 +730,42 @@ export function Monitor({
             // Un gráfico por capas elegido y quieto: con doble clic se elige una capa suya y se mueve con el ratón.
             const conCapasGrafico = Boolean(editando && !c.bloqueado && c.grafico?.capas?.length && f.tipo === 'imagen' && onRutaGrafico)
             const giroAhora = b && !b.fin && b.giro !== undefined ? b.giro : e.giro
+            // Pegada a una superficie (4 esquinas): la imagen entera se deforma hasta ese cuadrilátero, con la misma
+            // matriz que el motor y el MP4. Gana a x, y, ancho, giro y escala; la opacidad, la fusión y el desenfoque siguen.
+            const esquinas = c.esquinas ? esquinasCapaEn(c, reproductor.tiempo - c.inicio) : null
+            const altoPegada = cw * aspecto
+            const matriz = esquinas ? matrizCss(cw, altoPegada, esquinas.map(([px, py]) => [px * cw, py * ch] as [number, number])) : null
+            if (esquinas && matriz) {
+              return (
+                <div
+                  key={c.id}
+                  className={`monitor-capa is-pegada ${elegida ? 'is-elegida' : ''}`}
+                  data-capa={c.id}
+                  style={{
+                    left: 0,
+                    top: 0,
+                    width: cw,
+                    height: altoPegada,
+                    overflow: 'hidden',
+                    transformOrigin: '0 0',
+                    transform: matriz,
+                    opacity: e.opacidad,
+                    mixBlendMode: (MODOS_FUSION.find((m) => m.id === c.fusion)?.css ?? undefined) as React.CSSProperties['mixBlendMode'],
+                    filter: `${filtroAjuste ?? ''}${borrosa > 0.005 ? ` blur(${(borrosa * DESENFOQUE_MAX * cw).toFixed(2)}px)` : ''}`.trim() || undefined,
+                    ...(c.id === CAPA_SUBTITULOS ? { pointerEvents: 'none' } : {})
+                  }}
+                  onClick={(ev) => ev.stopPropagation()}
+                >
+                  <div className="monitor-capa-medio" style={{ ...estiloMedioCapa(c, b?.recorte, 0), height: '100%' }}>
+                    {f.tipo === 'imagen' ? (
+                      <img src={f.url} alt="" draggable={false} crossOrigin="anonymous" data-fuente-capa="" />
+                    ) : (
+                      <CapaVideo capa={c} url={f.url} tiempo={reproductor.tiempo} reproduciendo={reproductor.reproduciendo} largo={medios[c.fuente]} />
+                    )}
+                  </div>
+                </div>
+              )
+            }
             return (
               <div
                 key={c.id}

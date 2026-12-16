@@ -1,5 +1,5 @@
 import { DURACION_MINIMA, EPSILON, pinza } from './base'
-import { type CapaTL, finReal } from './capas'
+import { type CapaTL, correrEsquinas, finReal } from './capas'
 import type { ClavesCapa, ClavesTexto } from './claves'
 import type { Timeline } from './documento'
 import { conClips, dividir } from './editar'
@@ -93,7 +93,7 @@ export function extraerRango(tl: Timeline, a: number, b: number): Timeline {
       }
     }
     const corridas = Object.fromEntries(Object.entries(claves).map(([k, v]) => [k, (v ?? []).map((cl) => ({ ...cl, f: cl.f - corte }))])) as ClavesCapa
-    return { ...c, desde: (c.desde ?? 0) + corte, ...(Object.keys(corridas).length ? { claves: corridas } : {}) }
+    return { ...c, desde: (c.desde ?? 0) + corte, ...(Object.keys(corridas).length ? { claves: corridas } : {}), ...(c.esquinas ? { esquinas: correrEsquinas(c.esquinas, corte) } : {}) }
   }
   // A un texto sin su principio: las palabras ya dichas quedan dichas (como al dividirlo) y una entrada que ya pasó no se
   // repite.

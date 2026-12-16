@@ -1,6 +1,6 @@
 import { normalizarGrafico } from '../grafico'
 import { DURACION_MINIMA, EPSILON, largo, LIMITES_VELOCIDAD, nuevoId, pinza } from './base'
-import { ANIMAR_CAPA, type CapaTL, normalizarBucleCapa, DURACIONES_ANIMACION, ENTRADAS_CAPA, MODOS_FUSION, normalizarAncla, normalizarMarco, normalizarRecorte, normalizarSigue, PISTAS_ENCIMA, SALIDAS_CAPA } from './capas'
+import { ANIMAR_CAPA, type CapaTL, normalizarBucleCapa, DURACIONES_ANIMACION, ENTRADAS_CAPA, MODOS_FUSION, normalizarAncla, normalizarMarco, normalizarRecorte, normalizarSigue, normalizarEsquinas, PISTAS_ENCIMA, SALIDAS_CAPA } from './capas'
 import { normalizarClaves, normalizarClavesCapa, normalizarClavesTexto } from './claves'
 import { type AjustesClip, type ClipTL, FUENTE_PRINCIPAL, LIMITES_AJUSTES, MAX_FUNDIDO, normalizarZonas, TRANSICIONES } from './clips'
 import { normalizarCurvas, normalizarLut } from './color'
@@ -302,6 +302,7 @@ export function normalizarCapas(entrada: unknown, total: number, medios: Record<
       ...(normalizarCroma(c.croma) ? { croma: normalizarCroma(c.croma) } : {}),
       ...(c.fusion && MODOS_FUSION.some((m) => m.id === c.fusion) ? { fusion: c.fusion } : {}),
       ...(normalizarSigue(c.sigue) ? { sigue: normalizarSigue(c.sigue) } : {}),
+      ...(normalizarEsquinas(c.esquinas) ? { esquinas: normalizarEsquinas(c.esquinas) } : {}),
       ...(normalizarRecorte(c.recorte) ? { recorte: normalizarRecorte(c.recorte) } : {}),
       ...(normalizarAncla(c.ancla) ? { ancla: normalizarAncla(c.ancla) } : {}),
       ...(c.voltearH === true ? { voltearH: true } : {}),

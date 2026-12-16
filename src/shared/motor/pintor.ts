@@ -236,6 +236,8 @@ uniform float radio;
 uniform float borde;
 uniform vec3 colorBorde;
 uniform bool premult;
+uniform bool conEsquinas;
+uniform mat3 homo;
 float dentro(vec2 x, vec4 r, float rad) {
   float R = max(0.5, rad);
   float dx = max(max(r.x + R - x.x, x.x - (r.z - R)), 0.0);
@@ -243,10 +245,18 @@ float dentro(vec2 x, vec4 r, float rad) {
   return clamp(R - length(vec2(dx, dy)) + 0.5, 0.0, 1.0);
 }
 void main() {
-  vec2 d = q * cuadro - pivote;
-  float c = cos(giro), s = sin(giro);
-  d = vec2(c * d.x + s * d.y, -s * d.x + c * d.y);
-  vec2 r = d / tam + ancla;
+  vec2 r;
+  if (conEsquinas) {
+    // Pegada a una superficie (escena.ts: homografia): del punto del cuadro a la capa, en perspectiva.
+    vec3 h = homo * vec3(q * cuadro, 1.0);
+    if (h.z <= 0.0) discard;
+    r = h.xy / h.z;
+  } else {
+    vec2 d = q * cuadro - pivote;
+    float c = cos(giro), s = sin(giro);
+    d = vec2(c * d.x + s * d.y, -s * d.x + c * d.y);
+    r = d / tam + ancla;
+  }
   bool visible = !(r.x < recorte.x || r.x > 1.0 - recorte.y || r.y < recorte.z || r.y > 1.0 - recorte.w);
   if (!visible && !conMarco) discard;
   vec2 u = mix(r, 1.0 - r, voltear);
@@ -1107,6 +1117,7 @@ export class Pintor {
     gl.uniform4f(this.capa.u('recorte'), 0, 0, 0, 0)
     gl.uniform2f(this.capa.u('voltear'), 0, 0)
     gl.uniform1i(this.capa.u('conMarco'), 0)
+    gl.uniform1i(this.capa.u('conEsquinas'), 0)
     gl.uniform1i(this.capa.u('premult'), 0)
     gl.uniform1f(this.capa.u('opacidad'), 1)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
@@ -1257,6 +1268,12 @@ export class Pintor {
     gl.uniform4f(this.capa.u('recorte'), c.recorte.izq, c.recorte.der, c.recorte.arr, c.recorte.aba)
     gl.uniform2f(this.capa.u('voltear'), c.voltearH ? 1 : 0, c.voltearV ? 1 : 0)
     gl.uniform1i(this.capa.u('conMarco'), c.marco ? 1 : 0)
+    gl.uniform1i(this.capa.u('conEsquinas'), c.homografia ? 1 : 0)
+    // WebGL lee las matrices por columnas: la de escena.ts va por filas.
+    if (c.homografia) {
+      const m = c.homografia
+      gl.uniformMatrix3fv(this.capa.u('homo'), false, [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]])
+    }
     if (c.marco) {
       gl.uniform2f(this.capa.u('trabajo'), c.marco.trabajo.w, c.marco.trabajo.h)
       gl.uniform1f(this.capa.u('radio'), c.marco.radio)

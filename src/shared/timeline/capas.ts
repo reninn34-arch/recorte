@@ -1,4 +1,5 @@
 import type { Grafico } from '../grafico'
+import { esquinasValidas, type Punto2 } from '../perspectiva'
 import { LIMITE_PISTAS } from './limites'
 import { DURACION_MINIMA, nuevoId, pinza } from './base'
 import { type ClavesCapa, valorClave } from './claves'
@@ -131,6 +132,13 @@ export interface CapaTL {
    * calcula el seguidor) más la distancia a la que va la capa de ese algo. Manda sobre x, y, `fin` y sus claves de x e y.
    */
   sigue?: { puntos: PuntoRecorrido[]; dx: number; dy: number }
+  /**
+   * Pegada a una superficie (una pared, el suelo, un cartel), como el seguimiento planar de Mocha: dónde caen sus cuatro
+   * esquinas en el cuadro en cada segundo de la capa, recto entre puntos (con uno solo, quieta en perspectiva). En
+   * fracciones del cuadro, en orden de reloj desde arriba a la izquierda (ver perspectiva.ts). Manda sobre x, y, ancho,
+   * giro, escala, anclaje, sus claves y lo que sigue; su opacidad, recorte, volteo, desenfoque y modo de fusión valen.
+   */
+  esquinas?: EsquinasCapa
   /**
    * Lo que se recorta de cada lado del medio, en fracción de su ancho (izq, der) o de su alto (arriba, abajo). La capa
    * mide y se coloca como el medio entero (`ancho`, `x`, `y` son los suyos); lo recortado no se ve.
@@ -268,6 +276,60 @@ export function normalizarSigue(entrada: unknown): CapaTL['sigue'] | undefined {
     .slice(0, MAX_PUNTOS_SIGUE)
   if (!puntos.length) return undefined
   return { puntos, dx: ok(e.dx) ? pinza(e.dx, -2, 2) : 0, dy: ok(e.dy) ? pinza(e.dy, -2, 2) : 0 }
+}
+
+/** Las cuatro esquinas de una capa pegada a una superficie en un segundo `f` de la capa (en fracciones del cuadro). */
+export interface PuntoEsquinas {
+  f: number
+  c: Punto2[]
+}
+export interface EsquinasCapa {
+  puntos: PuntoEsquinas[]
+}
+
+/**
+ * Dónde caen las cuatro esquinas de la capa en su segundo `dt` (recto entre puntos, quietas antes del primero y después
+ * del último). null si no está pegada a nada.
+ */
+export function esquinasEn(c: Pick<CapaTL, 'esquinas'>, dt: number): Punto2[] | null {
+  const p = c.esquinas?.puntos
+  if (!p?.length) return null
+  if (dt <= p[0].f) return p[0].c.map((x) => [x[0], x[1]])
+  for (let i = 1; i < p.length; i++) {
+    if (dt <= p[i].f) {
+      const a = p[i - 1]
+      const b = p[i]
+      const k = (dt - a.f) / Math.max(1e-6, b.f - a.f)
+      return a.c.map((x, j) => [x[0] + (b.c[j][0] - x[0]) * k, x[1] + (b.c[j][1] - x[1]) * k])
+    }
+  }
+  return p[p.length - 1].c.map((x) => [x[0], x[1]])
+}
+
+/** Las esquinas de la capa corridas `corte` segundos antes (cuando se le quita el principio): en el nuevo 0, las de ahí. */
+export function correrEsquinas(e: EsquinasCapa, corte: number): EsquinasCapa {
+  const enCorte = esquinasEn({ esquinas: e }, corte)!
+  const despues = e.puntos.filter((p) => p.f > corte + 1e-3).map((p) => ({ f: Math.round((p.f - corte) * 1000) / 1000, c: p.c }))
+  return { puntos: [{ f: 0, c: enCorte.map((x) => [Math.round(x[0] * 10000) / 10000, Math.round(x[1] * 10000) / 10000] as Punto2) }, ...despues] }
+}
+
+export function normalizarEsquinas(entrada: unknown): EsquinasCapa | undefined {
+  if (!entrada || typeof entrada !== 'object') return undefined
+  const e = entrada as { puntos?: unknown }
+  if (!Array.isArray(e.puntos)) return undefined
+  const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+  const puntos: PuntoEsquinas[] = []
+  for (const p of e.puntos as { f?: unknown; c?: unknown }[]) {
+    if (!p || !ok(p.f) || !Array.isArray(p.c) || p.c.length !== 4) continue
+    const c = (p.c as unknown[]).map((x) => (Array.isArray(x) && ok(x[0]) && ok(x[1]) ? ([Math.round(pinza(x[0], -1, 2) * 10000) / 10000, Math.round(pinza(x[1], -1, 2) * 10000) / 10000] as Punto2) : null))
+    if (c.some((x) => !x)) continue
+    // Un cuadrilátero que se cruza o no tiene área no se puede dibujar: se descarta ese momento.
+    if (!esquinasValidas(c as Punto2[], 1e-5)) continue
+    puntos.push({ f: Math.round(Math.max(0, p.f) * 1000) / 1000, c: c as Punto2[] })
+  }
+  puntos.sort((a, b) => a.f - b.f)
+  const unicos = puntos.filter((p, i) => i === 0 || p.f - puntos[i - 1].f > 1e-3).slice(0, MAX_PUNTOS_SIGUE)
+  return unicos.length ? { puntos: unicos } : undefined
 }
 
 /** La timeline sin las capas y los textos ocultos (lo que se ve y se exporta). */
@@ -524,6 +586,7 @@ export function cambiarCapa(tl: Timeline, id: string, cambio: Partial<Omit<CapaT
       if ('ancla' in cambio && !cambio.ancla) delete nueva.ancla
       if ('fusion' in cambio && !cambio.fusion) delete nueva.fusion
       if ('sigue' in cambio && !cambio.sigue) delete nueva.sigue
+      if ('esquinas' in cambio && !cambio.esquinas) delete nueva.esquinas
       return nueva
     }),
     duracionTimeline(tl),

@@ -103,6 +103,7 @@ import {
   type TramoMusica
 } from '../shared/timeline'
 import { EXPR_NUBE, exprOnda, filtrosPropia, TRANSICIONES_PROPIAS, type TransicionPropia } from '../shared/transiciones'
+import { aplicarHomografia, esquinasRect, homografia, type Punto2 } from '../shared/perspectiva'
 import type { OpcionesExport } from '../shared/api'
 
 /**
@@ -1304,7 +1305,17 @@ async function exportarTimelineAhora(
       // `fade` no acepta cuadros que cambian de tamaño («Frame size or format changed without filter graph
       // reinitialization»). Da lo mismo antes que después: solo multiplica la transparencia.
       const despues = `${giro}${animados.opacidad}${animados.desenfoque ?? desenfoque(desenfoqueCapa(timeline, c), anchoC)},setpts=PTS+${c.inicio.toFixed(3)}/TB[capa${i}]`
-      if (!marco) {
+      // Pegada a una superficie: la capa estirada al cuadro entero (con un borde transparente) y deformada hasta sus
+      // esquinas en cada cuadro (perspective), puesta en 0,0. Su desenfoque, sin margen: el lienzo ya es el cuadro.
+      const pegada = c.esquinas && !opciones.soloAudio ? perspectivaCapa(c, anchoC, altoC, aspectoDe(c.fuente), fps) : null
+      if (pegada) {
+        const borroso = animados.desenfoque
+          ? animados.desenfoque.replace(/,pad=[^,]*/, '')
+          : desenfoque(desenfoqueCapa(timeline, c), anchoC).replace(/,pad=[^,]*/, '')
+        partes.push(
+          `${inicioCapa}${animados.ordenes}${voltear}${fundido},scale=${pegada.w}:${pegada.h}:flags=bicubic${recorte},pad=w=iw+${2 * pegada.borde}:h=ih+${2 * pegada.borde}:x=${pegada.borde}:y=${pegada.borde}:color=black@0,scale=${anchoC}:${altoC}:flags=bicubic,${pegada.filtro},format=rgba${animados.opacidad}${borroso},setpts=PTS+${c.inicio.toFixed(3)}/TB[capa${i}]`
+        )
+      } else if (!marco) {
         partes.push(
           `${inicioCapa}${animados.ordenes}${voltear}${fundido},scale=w='max(2,trunc(${anchoC}*${en(ex.ancho, 't')}*${en(ex.escala, 't')}/2)*2)':h=-2:eval=frame:flags=bicubic${recorte}${despues}`
         )
@@ -1344,10 +1355,10 @@ async function exportarTimelineAhora(
       // Con anclaje, el lienzo está centrado en ese punto: donde queda al medir la capa por su ancho (sin su escala, que crece desde él).
       const dx = ancla ? `+${n3(ancla.x - 0.5)}*${anchoC}*${en(ex.ancho, T)}` : ''
       const dy = ancla ? `+${n3(ancla.y - 0.5)}*${anchoC}*${en(ex.ancho, T)}*${n3(aspectoDe(c.fuente))}` : ''
-      const donde = `x='${anchoC}*${en(ex.x, T)}${dx}-w/2':y='${altoC}*${en(ex.y, T)}${dy}-h/2':eval=frame:eof_action=pass:enable='between(t,${c.inicio.toFixed(3)},${(c.inicio + c.duracion).toFixed(3)})'`
+      const donde = `${pegada ? 'x=0:y=0' : `x='${anchoC}*${en(ex.x, T)}${dx}-w/2':y='${altoC}*${en(ex.y, T)}${dy}-h/2'`}:eval=frame:eof_action=pass:enable='between(t,${c.inicio.toFixed(3)},${(c.inicio + c.duracion).toFixed(3)})'`
       // Cristal de un gráfico por capas: lo de debajo se desenfoca donde están sus cristales (el dibujo no puede: es una
       // imagen aparte). Una máscara con las zonas sigue a la capa (el mismo volteo, fundido, tamaño, giro y sitio).
-      const zonas = c.grafico && f.tipo === 'imagen' && !opciones.soloAudio ? zonasCristal(c.grafico) : []
+      const zonas = c.grafico && f.tipo === 'imagen' && !opciones.soloAudio && !pegada ? zonasCristal(c.grafico) : []
       if (zonas.length) {
         const Wm = par(Math.max(64, Math.round(anchoC * anchoMax)))
         const Hm = par(Math.max(2, Math.round(Wm * aspectoDe(c.fuente))))
@@ -1732,6 +1743,46 @@ function pegarPortada(salida: string, portada: string): Promise<string | undefin
     } else rmSync(temporal, { force: true })
     return existsSync(jpg) ? jpg : undefined
   })()
+}
+
+/**
+ * Una capa pegada a una superficie (CapaTL.esquinas), para FFmpeg: el tamaño al que se trabaja (`w`×`h`), el borde
+ * transparente que se le pone (para que perspective, que alarga el borde, no estire su último píxel) y el filtro
+ * perspective con sus cuatro esquinas en cada cuadro (recto entre puntos, como esquinasEn), en píxeles de un cuadro de
+ * `W`×`H`. Las esquinas que recibe perspective son las de la capa con su borde: las de la capa, prolongadas por la
+ * misma perspectiva. null si las esquinas no sirven.
+ */
+export function perspectivaCapa(c: CapaTL, W: number, H: number, aspecto: number, fps: number): { w: number; h: number; borde: number; filtro: string } | null {
+  const puntos = c.esquinas?.puntos
+  if (!puntos?.length) return null
+  const w = par(Math.max(64, Math.min(W, 2048)))
+  const h = par(Math.max(2, Math.round(w * aspecto)))
+  const borde = 4
+  const ex = borde / w
+  const ey = borde / h
+  // En cada punto, las esquinas de la capa con su borde (en el orden de perspective: arriba-izq, arriba-der, abajo-izq, abajo-der).
+  const conBorde: { f: number; c: Punto2[] }[] = []
+  for (const p of puntos) {
+    const m = homografia(esquinasRect(1, 1), p.c.map(([x, y]) => [x * W, y * H] as Punto2))
+    if (!m) return null
+    conBorde.push({ f: p.f, c: ([[-ex, -ey], [1 + ex, -ey], [-ex, 1 + ey], [1 + ex, 1 + ey]] as Punto2[]).map(([u, v]) => aplicarHomografia(m, u, v)) })
+  }
+  // Recto entre puntos sin anidar: el primero más lo que suma cada tramo (clip) en el segundo T de la capa. En
+  // perspective, `in` cuenta los cuadros desde 1 (el primero es in=1).
+  const T = `((in-1)/${fps})`
+  const tramos = (eje: 0 | 1, k: number) => {
+    let e = conBorde[0].c[k][eje].toFixed(2)
+    for (let j = 1; j < conBorde.length; j++) {
+      const a = conBorde[j - 1]
+      const b = conBorde[j]
+      const dv = b.c[k][eje] - a.c[k][eje]
+      if (Math.abs(dv) < 0.005) continue
+      e += `+${dv.toFixed(2)}*clip((${T}-${a.f.toFixed(3)})/${Math.max(1e-3, b.f - a.f).toFixed(3)},0,1)`
+    }
+    return e.replace(/\+-/g, '-')
+  }
+  const ejes = [0, 1, 2, 3].flatMap((k) => [`x${k}='${tramos(0, k)}'`, `y${k}='${tramos(1, k)}'`])
+  return { w, h, borde, filtro: `perspective=${ejes.join(':')}:interpolation=linear:sense=destination:eval=frame` }
 }
 
 /**

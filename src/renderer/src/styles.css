@@ -3112,6 +3112,8 @@ button { cursor: pointer; }
 /* Tiradores en el monitor: esquinas (tamaño), lados (recortar una capa) y el de arriba (girar). */
 .monitor-capa.is-elegida { outline: none; }
 .monitor-capa-medio { width: 100%; position: relative; }
+/* Pegada a una superficie: la imagen llena el rectángulo que la matriz lleva hasta las 4 esquinas. */
+.monitor-capa.is-pegada img, .monitor-capa.is-pegada video { height: 100%; object-fit: fill; }
 /* El cristal de un gráfico: desenfoca lo de detrás, debajo del dibujo (que va después, también posicionado). */
 .monitor-capa-cristal { position: absolute; pointer-events: none; }
 .monitor-grafico-capa { position: absolute; z-index: 3; box-sizing: border-box; border: 1px dashed rgba(255, 255, 255, 0.55); border-radius: 3px; cursor: move; touch-action: none; }

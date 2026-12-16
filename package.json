@@ -84,6 +84,7 @@
     "prueba:curvas": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-curvas.mjs",
     "prueba:bucles-capa": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-bucles-capa.mjs",
     "prueba:transiciones-propias": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-transiciones-propias.mjs",
+    "prueba:esquinas": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-esquinas.mjs",
     "prueba:perillas": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-perillas.mjs",
     "prueba:filtros-clip": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-filtros-clip.mjs",
     "prueba:migracion": "node --experimental-strip-types --no-warnings scripts/prueba-migracion.mjs",

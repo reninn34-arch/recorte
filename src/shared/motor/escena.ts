@@ -6,7 +6,8 @@ import { TRANSICIONES, zonaEn, zonaEnPixeles, type AjustesClip, type ClipTL } fr
 import { fuenteEnClip } from '../timeline/rampas'
 import type { Timeline } from '../timeline/documento'
 import { aplicarParalaje, DESENFOQUE_MAX, desenfoqueCapaEn, referenciaParalaje } from '../timeline/escena25d'
-import { anclaDe, capasEn, estadoCapa, marcoCapa, MODOS_FUSION, SOMBRA_CAPA } from '../timeline/capas'
+import { anclaDe, capasEn, esquinasEn, estadoCapa, marcoCapa, MODOS_FUSION, SOMBRA_CAPA } from '../timeline/capas'
+import { esquinasRect, homografia } from '../perspectiva'
 import { zonasCristal } from '../grafico'
 
 /**
@@ -124,6 +125,11 @@ export interface PinturaCapa {
   desenfoque: number
   /** Su modo de fusión (el nombre de blend en FFmpeg: multiply, screen, overlay…), o null si va normal. */
   fusion: string | null
+  /**
+   * Pegada a una superficie (CapaTL.esquinas): la homografía que lleva un punto del cuadro (en píxeles, de 0 a W y de 0
+   * a H) a la capa (de 0 a 1). Manda sobre su sitio, tamaño y giro. Sin ella (o null), va como siempre.
+   */
+  homografia?: number[] | null
 }
 
 export interface Escena {
@@ -464,8 +470,20 @@ function capasDeEscena(tl: Timeline, t: number, o: OpcionesEscena, duraciones: R
         const v = desenfoqueCapaEn(tl, c, dt)
         return v < 0.005 ? 0 : v * DESENFOQUE_MAX * W
       })(),
-      fusion: modo?.ffmpeg ?? null
+      fusion: modo?.ffmpeg ?? null,
+      homografia: null
     })
+    // Pegada a una superficie: sus cuatro esquinas en el cuadro, y nada de marco ni sombra (el MP4 tampoco los pone).
+    const esq = esquinasEn(c, dt)
+    if (esq) {
+      const m = homografia(
+        esq.map(([x, y]) => [x * W, y * H]),
+        esquinasRect(1, 1)
+      )
+      const p = lista[lista.length - 1]
+      if (m) Object.assign(p, { homografia: m, marco: null, sombra: null, giro: 0 })
+      else lista.pop()
+    }
   }
   return lista
 }
