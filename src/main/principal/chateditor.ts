@@ -186,16 +186,17 @@ export function registrarChatEditor(): void {
         }
         // Un estilo de subtítulos nuevo entra con lo que trae su ficha: así las frases se ven como su render.
         if (turno.ok && turno.operaciones.some((o) => o.op === 'subtitulos_animados')) {
-          // El estilo que va quedando (una segunda operación sobre la misma pieza solo cambia lo que pide).
-          let ahora = normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios)).subtitulosHF?.pieza
-          for (const o of turno.operaciones) {
-            if (o.op !== 'subtitulos_animados') continue
-            if (o.estilo !== 'ninguno' && ahora !== o.estilo) {
-              const pieza = listarPiezas().find((x) => x.id === o.estilo && x.subtitulos)
-              if (pieza) o.valores = valoresConDefectos(pieza, o.valores ?? {})
-            }
-            ahora = o.estilo === 'ninguno' ? undefined : o.estilo
-          }
+          // El estilo que va quedando al aplicar lo anterior del turno (una segunda operación sobre la misma pieza solo cambia
+          // lo que pide; una que no se pudo aplicar, como elegir estilo sin subtítulos, no cuenta).
+          const base = normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios))
+          const contexto = { duracionFuente: proyecto.source.duration, transcript: proyecto.transcript, medios: duracionesDeMedios(proyecto.medios), ...estiloDelProyecto(proyecto) }
+          turno.operaciones.forEach((o, i) => {
+            if (o.op !== 'subtitulos_animados' || o.estilo === 'ninguno') return
+            const ahora = i ? aplicarOperaciones(base, turno.operaciones.slice(0, i), contexto).timeline.subtitulosHF?.pieza : base.subtitulosHF?.pieza
+            if (ahora === o.estilo) return
+            const pieza = listarPiezas().find((x) => x.id === o.estilo && x.subtitulos)
+            if (pieza) o.valores = valoresConDefectos(pieza, o.valores ?? {})
+          })
         }
         // Las animaciones NUEVAS que pidió: el agente las crea (minutos) y pasan a ponerse como cualquier pieza.
         if (turno.ok) {
