@@ -587,12 +587,15 @@ function alcance(c: CapaGrafico): number {
   return alcancePropio(c) + (c.tipo === 'grupo' ? Math.max(0, ...c.capas.map(alcance)) : 0)
 }
 
-/** Lo que llegan los efectos de la propia capa (sin los de dentro de un grupo). */
+/**
+ * Lo que llegan los efectos de la propia capa (sin los de dentro de un grupo). Los filtros van encadenados (desenfoque,
+ * brillo y sombra, en ese orden): cada uno parte de la imagen que dejó el anterior, así que sus alcances se suman.
+ */
 function alcancePropio(c: AspectoCapa): number {
   let r = 0
-  if (c.sombra) r = Math.max(r, Math.hypot(c.sombraX ?? 0, c.sombraY ?? 3 + 10 * c.sombra) + 3 * radioSombra(c.sombra))
-  if (c.brillo) r = Math.max(r, 3 * radioBrillo(c.brillo))
-  if (c.desenfoque) r = Math.max(r, 3 * c.desenfoque)
+  if (c.desenfoque) r += 3 * c.desenfoque
+  if (c.brillo) r += 3 * radioBrillo(c.brillo)
+  if (c.sombra) r += Math.hypot(c.sombraX ?? 0, c.sombraY ?? 3 + 10 * c.sombra) + 3 * radioSombra(c.sombra)
   // El contorno de un texto se pinta a los dos lados del borde de la letra: sale la mitad de su grosor (y su sombra con él).
   const contorno = (c as { contorno?: unknown }).contorno
   if (typeof contorno === 'number' && contorno > 0) r += contorno / 2
