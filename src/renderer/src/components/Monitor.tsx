@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { Project } from '../../../shared/types'
+import type { MedioProyecto, Project } from '../../../shared/types'
 import { Icon } from '../Icons'
 import { mediaUrl } from '../media'
 import { colorEnPunto, LienzoCroma } from './LienzoCroma'
@@ -85,7 +85,8 @@ import { centroEnCuadro, estiloMedioCapa } from '../rotulos'
 import { cssLetras, Rotulo, tamLetraRotulo } from './Rotulo'
 import { cajaEnCuadro, imanEje, objetivosIman, ZONA_ACCION, ZONA_TITULO, type Caja, type TipoGuia } from '../guias'
 import { moverPiezas, type Pieza } from '../grupo'
-import { zonasCristal, type Grafico } from '../../../shared/grafico'
+import { arrastreEnCapa, cajasDeCapas, capaEnPunto, conCapaCambiada, tamanoDibujo, zonasCristal, type Grafico, type RutaCapa } from '../../../shared/grafico'
+import { redibujarGrafico } from '../redibujarGrafico'
 
 /** Lo que se está moviendo en el monitor, antes de soltarlo: su sitio y su ancho. */
 type Borrador = {
@@ -180,7 +181,10 @@ export function Monitor({
   onVarios,
   vistaPrevia,
   gotero = null,
-  onGotero
+  onGotero,
+  rutaGrafico = null,
+  onRutaGrafico,
+  onMedios
 }: {
   proyecto: Project
   timeline: Timeline
@@ -199,6 +203,14 @@ export function Monitor({
   onGotero?: (capa: string | null) => void
   /** Los tramos ya renderizados: al reproducir, se ve ese video en vez de componer las capas en vivo. */
   vistaPrevia?: VistaPrevia | null
+  /**
+   * La capa elegida dentro del gráfico de la capa elegida (compartida con el panel «Gráficos»): con ella, el monitor
+   * muestra las capas del gráfico y se mueve cada una con el ratón. Doble clic en un gráfico elige la capa de ahí.
+   */
+  rutaGrafico?: RutaCapa | null
+  onRutaGrafico?: (r: RutaCapa | null) => void
+  /** Los medios nuevos (al volver a dibujar un gráfico). */
+  onMedios?: (medios: MedioProyecto[]) => void
 }) {
   // El tramo de vista previa bajo el cabezal (si ya está hecho) y el siguiente (cargado y quieto, para seguir sin pausa).
   const listo = (t?: TramoVista) => (t && t.pesado && vistaPrevia?.listas.has(t.clave) ? t : undefined)
@@ -666,6 +678,20 @@ export function Monitor({
     window.addEventListener('pointerup', alSoltar)
   }
 
+  // Mover una capa de un gráfico con el ratón: el gráfico se vuelve a dibujar con ella en su sitio nuevo (un paso).
+  const timelineRef = useRef(timeline)
+  timelineRef.current = timeline
+  const moverEnGrafico = async (capaId: string, grafico: Grafico) => {
+    try {
+      const hecho = await redibujarGrafico({ proyecto, capaId, grafico, timeline: () => timelineRef.current })
+      if (!hecho) return
+      onMedios?.(hecho.medios)
+      historial.aplicar(hecho.timeline)
+    } catch {
+      // Si no se pudo dibujar, el gráfico se queda como estaba.
+    }
+  }
+
   /** Una capa (de encima o «Debajo») con sus tiradores: lo mismo para las dos, solo cambia en qué cuadro va. */
   const pintarCapa = (c: CapaTL) => {
             const f = fuentes[c.fuente]
@@ -690,6 +716,9 @@ export function Monitor({
             const marco = marcoCapa(c, ancho * cw * (1 - rc.izq - rc.der), ancho * cw * aspecto * (1 - rc.arriba - rc.abajo))
             const sombra = c.sombraCapa ? `drop-shadow(${marco.corre.toFixed(2)}px ${marco.corre.toFixed(2)}px ${(marco.sigma * 2).toFixed(2)}px ${conAlfa(c.colorSombraCapa ?? '#000000', SOMBRA_CAPA.opacidad)})` : ''
             const borrosa = desenfoqueCapaEn(timeline, c, reproductor.tiempo - c.inicio)
+            // Un gráfico por capas elegido y quieto: con doble clic se elige una capa suya y se mueve con el ratón.
+            const conCapasGrafico = Boolean(editando && !c.bloqueado && c.grafico?.capas?.length && f.tipo === 'imagen' && onRutaGrafico)
+            const giroAhora = b && !b.fin && b.giro !== undefined ? b.giro : e.giro
             return (
               <div
                 key={c.id}
@@ -735,9 +764,28 @@ export function Monitor({
                 }}
                 onClick={(ev) => ev.stopPropagation()}
                 onPointerDown={(ev) => (gotero === c.id ? elegirColorCroma(ev, c, b && !b.fin && b.giro !== undefined ? b.giro : e.giro, e.escala) : arrastrar(ev, 'capa', c.id, { x: c.x, y: c.y, ancho: c.ancho }))}
+                onDoubleClick={(ev) => {
+                  if (!conCapasGrafico || !c.grafico) return
+                  ev.stopPropagation()
+                  const p = puntoEnCapa(ev, giroAhora, e.escala, c)
+                  const caja = p ? capaEnPunto(c.grafico, p.u, p.v) : null
+                  onRutaGrafico!(caja ? caja.ruta : null)
+                }}
               >
                 {/* El cristal de un gráfico desenfoca el video que tiene detrás (el MP4 hace lo mismo con gblur). */}
                 {c.grafico && f.tipo === 'imagen' && <CristalesCapa grafico={c.grafico} anchoPx={ancho * cw} />}
+                {conCapasGrafico && rutaGrafico && c.grafico && (
+                  <CapasDelGrafico
+                    grafico={c.grafico}
+                    ruta={rutaGrafico}
+                    giro={giroAhora}
+                    escala={e.escala}
+                    voltearH={Boolean(c.voltearH)}
+                    voltearV={Boolean(c.voltearV)}
+                    onElegir={onRutaGrafico!}
+                    onMover={(g) => void moverEnGrafico(c.id, g)}
+                  />
+                )}
                 {/* Lo recortado no se ve y la imagen va volteada si lo pide: lo mismo que el MP4 (drawbox, hflip, vflip). */}
                 <div className="monitor-capa-medio" style={estiloMedioCapa(c, b?.recorte, marco.radio)}>
                   {c.croma ? (
@@ -1096,6 +1144,138 @@ function VideoVista({ url, esperado, activo, reproduciendo }: { url: string; esp
   const ref = useRef<HTMLVideoElement>(null)
   useSincronizar(ref, esperado, reproduciendo, 0)
   return <video ref={ref} src={url} muted preload="auto" className={activo ? undefined : 'is-oculto'} />
+}
+
+/**
+ * Dónde cae un clic dentro de una capa, en fracciones de su medio (0 a 1, desde arriba a la izquierda): llevado a los
+ * ejes de la capa (girándolo al revés) y con su volteo. Null si la capa no tiene tamaño.
+ */
+function puntoEnCapa(e: React.MouseEvent, giro: number, escala: number, c: { voltearH?: boolean; voltearV?: boolean }): { u: number; v: number } | null {
+  const caja = (e.currentTarget as HTMLElement).closest('.monitor-capa') as HTMLElement | null
+  if (!caja) return null
+  const w = caja.offsetWidth * escala
+  const h = caja.offsetHeight * escala
+  if (!w || !h) return null
+  const r = caja.getBoundingClientRect()
+  const a = (-giro * Math.PI) / 180
+  const dx = e.clientX - (r.left + r.width / 2)
+  const dy = e.clientY - (r.top + r.height / 2)
+  let u = 0.5 + (dx * Math.cos(a) - dy * Math.sin(a)) / w
+  let v = 0.5 + (dx * Math.sin(a) + dy * Math.cos(a)) / h
+  if (c.voltearH) u = 1 - u
+  if (c.voltearV) v = 1 - v
+  return { u, v }
+}
+
+/**
+ * Las capas de un gráfico en el monitor, para elegirlas y moverlas con el ratón (como en Premiere o CapCut): un marco por
+ * cada capa que se ve; la elegida, resaltada. Arrastrar una capa la mueve dentro del gráfico; al soltar, el gráfico se
+ * vuelve a dibujar con ella en su sitio (mientras, su marco se queda donde la soltaste). Esc deja de elegir capas.
+ */
+function CapasDelGrafico({
+  grafico,
+  ruta,
+  giro,
+  escala,
+  voltearH,
+  voltearV,
+  onElegir,
+  onMover
+}: {
+  grafico: Grafico
+  ruta: RutaCapa
+  giro: number
+  escala: number
+  voltearH: boolean
+  voltearV: boolean
+  onElegir: (r: RutaCapa | null) => void
+  onMover: (g: Grafico) => void
+}) {
+  const cajas = useMemo(() => cajasDeCapas(grafico), [grafico])
+  // Lo que se lleva movido la capa que se arrastra (o que se soltó y se está dibujando), en fracciones del dibujo.
+  const [corrida, setCorrida] = useState<{ ruta: RutaCapa; du: number; dv: number } | null>(null)
+  useEffect(() => setCorrida(null), [grafico])
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onElegir(null)
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [onElegir])
+  const igual = (a: RutaCapa, b: RutaCapa) => a.length === b.length && a.every((v, k) => v === b[k])
+
+  const agarrar = (e: React.PointerEvent, k: (typeof cajas)[number]) => {
+    e.preventDefault()
+    e.stopPropagation()
+    onElegir(k.ruta)
+    if (k.bloqueada) return
+    const caja = (e.currentTarget as HTMLElement).closest('.monitor-capa') as HTMLElement | null
+    const t = tamanoDibujo(grafico)
+    if (!caja || !t || !caja.offsetWidth || !caja.offsetHeight) return
+    const x0 = e.clientX
+    const y0 = e.clientY
+    const a = (-giro * Math.PI) / 180
+    // Del ratón (píxeles de la pantalla) a fracciones del dibujo: al revés del giro y la escala de la capa, y su volteo.
+    const enDibujo = (ev: PointerEvent) => {
+      const dx = ev.clientX - x0
+      const dy = ev.clientY - y0
+      let du = (dx * Math.cos(a) - dy * Math.sin(a)) / (caja.offsetWidth * escala)
+      let dv = (dx * Math.sin(a) + dy * Math.cos(a)) / (caja.offsetHeight * escala)
+      if (voltearH) du = -du
+      if (voltearV) dv = -dv
+      return { du, dv, lejos: Math.hypot(dx, dy) > 2 }
+    }
+    const mover = (ev: PointerEvent) => {
+      const d = enDibujo(ev)
+      if (d.lejos) setCorrida({ ruta: k.ruta, du: d.du, dv: d.dv })
+    }
+    const soltar = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', mover)
+      window.removeEventListener('pointerup', soltar)
+      const d = enDibujo(ev)
+      if (!d.lejos) {
+        setCorrida(null)
+        return
+      }
+      // En píxeles de diseño, y en los ejes de la capa si está dentro de grupos girados.
+      const m = arrastreEnCapa(d.du * t.ancho, d.dv * t.alto, k.giroGrupos)
+      setCorrida({ ruta: k.ruta, du: d.du, dv: d.dv })
+      onMover({
+        ...grafico,
+        capas: conCapaCambiada(grafico.capas ?? [], k.ruta, (c) => ({ ...c, x: Math.round((c.x + m.dx) * 10) / 10, y: Math.round((c.y + m.dy) * 10) / 10 }))
+      })
+    }
+    window.addEventListener('pointermove', mover)
+    window.addEventListener('pointerup', soltar)
+  }
+
+  return (
+    <>
+      {cajas.map((k) => {
+        const movida = corrida && igual(corrida.ruta, k.ruta) ? corrida : null
+        const x = k.x + (movida?.du ?? 0)
+        const y = k.y + (movida?.dv ?? 0)
+        const elegida = igual(k.ruta, ruta)
+        return (
+          <span
+            key={k.ruta.join('-')}
+            className={`monitor-grafico-capa ${elegida ? 'is-elegida' : ''} ${k.bloqueada ? 'is-bloqueada' : ''}`}
+            title={k.bloqueada ? 'Bloqueada: quítale el candado en «Gráficos» para moverla' : 'Arrastra para moverla dentro del gráfico'}
+            style={{
+              left: `${((voltearH ? 1 - x : x) - k.w / 2) * 100}%`,
+              top: `${((voltearV ? 1 - y : y) - k.h / 2) * 100}%`,
+              width: `${k.w * 100}%`,
+              height: `${k.h * 100}%`,
+              ...(k.giro ? { transform: `rotate(${voltearH !== voltearV ? -k.giro : k.giro}deg)` } : {})
+            }}
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => agarrar(e, k)}
+          />
+        )
+      })}
+    </>
+  )
 }
 
 /**

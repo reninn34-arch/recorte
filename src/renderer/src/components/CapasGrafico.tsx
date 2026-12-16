@@ -1,37 +1,39 @@
-import { DESENFOQUE_CRISTAL, type CapaGrafico, type EntradaParte, type Grafico } from '../../../shared/grafico'
+import { useState } from 'react'
+import {
+  capaEnRuta,
+  conCapaCambiada,
+  conCapaLlevada,
+  DESENFOQUE_CRISTAL,
+  type CapaGrafico,
+  type EntradaParte,
+  type Grafico,
+  type RutaCapa
+} from '../../../shared/grafico'
 import type { MedioProyecto } from '../../../shared/types'
 import { Icon } from '../Icons'
 
-/** Una capa dentro de la lista (con las de los grupos): su camino de índices desde arriba. */
-type Ruta = number[]
+type Ruta = RutaCapa
 
-/** Las capas con un cambio en la capa de `ruta` (sin tocar las demás). */
-function conCambio(capas: CapaGrafico[], ruta: Ruta, cambio: (c: CapaGrafico) => CapaGrafico | null): CapaGrafico[] {
-  const [i, ...resto] = ruta
-  const r: CapaGrafico[] = []
-  capas.forEach((c, j) => {
-    if (j !== i) r.push(c)
-    else if (!resto.length) {
-      const nueva = cambio(c)
-      if (nueva) r.push(nueva)
-    } else if (c.tipo === 'grupo') r.push({ ...c, capas: conCambio(c.capas, resto, cambio) })
-    else r.push(c)
-  })
-  return r
-}
+/** El tipo de lo que se arrastra en la lista (para no confundirlo con un medio de la biblioteca). */
+const TIPO_ARRASTRE_CAPA = 'application/x-recorte-capa-grafico'
 
-/** Las capas con la de `ruta` cambiada de sitio con su vecina (dentro de su grupo). */
-function conMovida(capas: CapaGrafico[], ruta: Ruta, d: -1 | 1): CapaGrafico[] {
-  if (ruta.length > 1) {
-    const [i, ...resto] = ruta
-    return capas.map((c, j) => (j === i && c.tipo === 'grupo' ? { ...c, capas: conMovida(c.capas, resto, d) } : c))
+const mismaRuta = (a: Ruta | null | undefined, b: Ruta | null | undefined) => Boolean(a && b && a.length === b.length && a.every((v, k) => v === b[k]))
+const mismoPadre = (a: Ruta, b: Ruta) => a.length === b.length && a.slice(0, -1).every((v, k) => v === b[k])
+
+/** La capa que se elige sola al abrir un gráfico: el primer texto desde arriba (o la de encima de todo). */
+export function rutaPorDefecto(capas: CapaGrafico[]): Ruta | null {
+  const buscar = (l: CapaGrafico[], base: Ruta): Ruta | null => {
+    for (let i = l.length - 1; i >= 0; i--) {
+      const c = l[i]
+      if (c.tipo === 'texto') return [...base, i]
+      if (c.tipo === 'grupo') {
+        const r = buscar(c.capas, [...base, i])
+        if (r) return r
+      }
+    }
+    return null
   }
-  const i = ruta[0]
-  const j = i + d
-  if (j < 0 || j >= capas.length) return capas
-  const l = [...capas]
-  ;[l[i], l[j]] = [l[j], l[i]]
-  return l
+  return buscar(capas, []) ?? (capas.length ? [capas.length - 1] : null)
 }
 
 const ENTRADAS: { id: EntradaParte; nombre: string }[] = [
@@ -46,29 +48,53 @@ const ENTRADAS: { id: EntradaParte; nombre: string }[] = [
 const NOMBRE: Record<CapaGrafico['tipo'], string> = { forma: 'Forma', texto: 'Texto', imagen: 'Imagen', grupo: 'Grupo' }
 
 /**
- * Un gráfico por capas (como un gráfico esencial de Premiere): la lista de sus capas, de arriba (la que se ve encima)
- * abajo, y en cada una lo que se cambia de ella: el texto, los colores, el cristal, el brillo, la sombra y su sitio.
+ * Un gráfico por capas (como un gráfico esencial de Premiere o el panel de capas de CapCut): la lista de sus capas, de
+ * arriba (la que se ve encima) abajo, con su ojo, su candado y su nombre, que se ordenan arrastrándolas; y debajo, lo que
+ * se cambia de la capa elegida: el texto, los colores, el cristal, el brillo, la sombra, su sitio y cómo entra. La capa
+ * elegida es la misma que se mueve en el monitor.
  */
 export function CapasGrafico({
   grafico,
   letras,
   imagenes,
   hayLogo,
-  onCambiar
+  onCambiar,
+  elegida: elegidaFuera,
+  onElegir: onElegirFuera
 }: {
   grafico: Grafico
   letras: { id: string; nombre: string }[]
   imagenes: MedioProyecto[]
   hayLogo: boolean
   onCambiar: (g: Grafico) => void
+  /** La capa elegida (la comparte con el monitor); sin ella, la lleva este panel. */
+  elegida?: Ruta | null
+  onElegir?: (r: Ruta | null) => void
 }) {
   const capas = grafico.capas ?? []
+  const [elegidaPropia, setElegidaPropia] = useState<Ruta | null>(null)
+  const pedida = onElegirFuera ? elegidaFuera : elegidaPropia
+  const elegir = (r: Ruta | null) => (onElegirFuera ? onElegirFuera(r) : setElegidaPropia(r))
+  // La elegida, si sigue ahí; si no (o no hay), la de por defecto. En una parte, solo esa capa y las suyas.
+  const enParte = (r: Ruta | null | undefined) => !grafico.parte || (r?.[0] === grafico.parte.capa)
+  const ruta: Ruta | null = pedida && capaEnRuta(capas, pedida) && enParte(pedida) ? pedida : grafico.parte ? [grafico.parte.capa] : rutaPorDefecto(capas)
+  const elegidaCapa = capaEnRuta(capas, ruta)
+  const [arrastrada, setArrastrada] = useState<Ruta | null>(null)
+  const [sobre, setSobre] = useState<Ruta | null>(null)
   // Animado por partes: cada capa de arriba del todo es su capa del video, así que esas no se cambian de sitio ni se quitan.
   const porPartes = Boolean(grafico.parte)
-  const cambiar = (ruta: Ruta, c: Partial<CapaGrafico>) => onCambiar({ ...grafico, capas: conCambio(capas, ruta, (x) => ({ ...x, ...c }) as CapaGrafico) })
-  const quitar = (ruta: Ruta) => onCambiar({ ...grafico, capas: conCambio(capas, ruta, () => null) })
-  const mover = (ruta: Ruta, d: -1 | 1) => onCambiar({ ...grafico, capas: conMovida(capas, ruta, d) })
+  const cambiar = (ruta: Ruta, c: Partial<CapaGrafico>) => onCambiar({ ...grafico, capas: conCapaCambiada(capas, ruta, (x) => ({ ...x, ...c }) as CapaGrafico) })
+  const quitar = (r: Ruta) => {
+    onCambiar({ ...grafico, capas: conCapaCambiada(capas, r, () => null) })
+    elegir(null)
+  }
+  const llevar = (r: Ruta, hasta: number) => {
+    onCambiar({ ...grafico, capas: conCapaLlevada(capas, r, hasta) })
+    elegir([...r.slice(0, -1), Math.max(0, hasta)])
+  }
   const numero = (v: string, d: number) => (Number.isFinite(Number(v)) && v !== '' ? Number(v) : d)
+  // Una capa dentro de un grupo bloqueado también lo está.
+  const bloqueadaEn = (r: Ruta) => r.some((_, k) => Boolean(capaEnRuta(capas, r.slice(0, k + 1))?.bloqueada))
 
   const deslizador = (etiqueta: string, valor: number | undefined, poner: (v: number | undefined) => void, max = 1, paso = 0.05) => (
     <label className="pz-campo">
@@ -77,32 +103,116 @@ export function CapasGrafico({
     </label>
   )
 
-  const fila = (c: CapaGrafico, ruta: Ruta, hermanas: number, hondura: number): React.JSX.Element => {
+  const nombreDe = (c: CapaGrafico, i: number) => c.nombre || (c.tipo === 'texto' ? c.texto.split('\n')[0].slice(0, 30) || `Texto ${i + 1}` : `${NOMBRE[c.tipo]} ${i + 1}`)
+
+  /** Una fila de la lista: ojo, candado y nombre; se elige con un toque y se ordena arrastrándola entre sus hermanas. */
+  const fila = (c: CapaGrafico, r: Ruta, hondura: number): React.JSX.Element[] => {
+    const i = r[r.length - 1]
+    const fija = porPartes && hondura === 0
+    const esElegida = mismaRuta(r, ruta)
+    const destino = Boolean(arrastrada && sobre && mismaRuta(r, sobre) && !mismaRuta(arrastrada, r))
+    const filas = [
+      <div
+        key={r.join('-')}
+        className={`gr-capa-fila ${esElegida ? 'is-elegida' : ''} ${c.oculta ? 'is-oculta' : ''} ${destino ? 'is-destino' : ''}`}
+        style={{ paddingLeft: 4 + 14 * hondura }}
+        role="option"
+        aria-selected={esElegida}
+        tabIndex={0}
+        draggable={!fija}
+        title={fija ? undefined : 'Toca para cambiarla · arrástrala para ponerla encima o debajo'}
+        onClick={() => elegir(r)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            elegir(r)
+          }
+        }}
+        onDragStart={(e) => {
+          e.dataTransfer.setData(TIPO_ARRASTRE_CAPA, JSON.stringify(r))
+          e.dataTransfer.effectAllowed = 'move'
+          setArrastrada(r)
+        }}
+        onDragEnd={() => {
+          setArrastrada(null)
+          setSobre(null)
+        }}
+        onDragOver={(e) => {
+          // Solo entre hermanas (dentro del mismo grupo): sacarla de un grupo cambiaría dónde se ve.
+          if (!arrastrada || fija || !mismoPadre(arrastrada, r)) return
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'move'
+          if (!mismaRuta(sobre, r)) setSobre(r)
+        }}
+        onDrop={(e) => {
+          e.preventDefault()
+          const desde = arrastrada
+          setArrastrada(null)
+          setSobre(null)
+          if (desde && mismoPadre(desde, r) && !mismaRuta(desde, r)) llevar(desde, i)
+        }}
+      >
+        <button
+          className={`gr-capa-boton ${c.oculta ? '' : 'is-on'}`}
+          title={c.oculta ? 'Mostrar' : 'Ocultar'}
+          aria-label={c.oculta ? 'Mostrar' : 'Ocultar'}
+          onClick={(e) => {
+            e.stopPropagation()
+            cambiar(r, { oculta: c.oculta ? undefined : true })
+          }}
+        >
+          <Icon name={c.oculta ? 'ojo-no' : 'ojo'} size={12} />
+        </button>
+        <button
+          className={`gr-capa-boton ${c.bloqueada ? 'is-on' : ''}`}
+          title={c.bloqueada ? 'Desbloquear' : 'Bloquear (para no cambiarla sin querer)'}
+          aria-label={c.bloqueada ? 'Desbloquear' : 'Bloquear'}
+          onClick={(e) => {
+            e.stopPropagation()
+            cambiar(r, { bloqueada: c.bloqueada ? undefined : true })
+          }}
+        >
+          <Icon name={c.bloqueada ? 'candado' : 'candado-abierto'} size={12} />
+        </button>
+        <span className="gr-capa-nombre">{nombreDe(c, i)}</span>
+        <span className="gr-capa-tipo">{NOMBRE[c.tipo]}</span>
+      </div>
+    ]
+    if (c.tipo === 'grupo') for (const j of [...c.capas.keys()].reverse()) filas.push(...fila(c.capas[j], [...r, j], hondura + 1))
+    return filas
+  }
+
+  /** Lo que se cambia de la capa elegida. */
+  const controlesDe = (c: CapaGrafico, ruta: Ruta) => {
     const i = ruta[ruta.length - 1]
+    const hondura = ruta.length - 1
+    const hermanas = hondura === 0 ? capas.length : ((capaEnRuta(capas, ruta.slice(0, -1)) as Extract<CapaGrafico, { tipo: 'grupo' }> | undefined)?.capas.length ?? 1)
+    const bloqueada = bloqueadaEn(ruta)
     return (
-      <div key={ruta.join('-')} className="gr-elemento" style={hondura ? { marginLeft: 12 * hondura } : undefined}>
+      <div className="gr-elemento">
         <div className="gr-cabeza">
-          <span>{c.nombre || `${NOMBRE[c.tipo]} ${i + 1}`}</span>
-          <span className="gr-acciones">
-            <button className={`chip ${c.oculta ? '' : 'is-on'}`} title={c.oculta ? 'Mostrar' : 'Ocultar'} onClick={() => cambiar(ruta, { oculta: c.oculta ? undefined : true })}>
-              <Icon name={c.oculta ? 'ojo-no' : 'ojo'} size={12} />
-            </button>
-            {/* La lista va de la de encima a la de abajo: «subir» la pone más arriba (encima de la otra). */}
-            {!(porPartes && hondura === 0) && (
-              <>
-                <button className="chip" title="Encima" disabled={i === hermanas - 1} onClick={() => mover(ruta, 1)}>
-                  ↑
-                </button>
-                <button className="chip" title="Debajo" disabled={i === 0} onClick={() => mover(ruta, -1)}>
-                  ↓
-                </button>
-                <button className="chip" title="Quitar" disabled={hondura === 0 && capas.length < 2} onClick={() => quitar(ruta)}>
-                  <Icon name="trash" size={12} />
-                </button>
-              </>
-            )}
-          </span>
+          <span>{nombreDe(c, i)}{bloqueada && ' · bloqueada'}</span>
+          {/* La lista va de la de encima a la de abajo: «subir» la pone más arriba (encima de la otra). */}
+          {!(porPartes && hondura === 0) && !bloqueada && (
+            <span className="gr-acciones">
+              <button className="chip" title="Encima" disabled={i === hermanas - 1} onClick={() => llevar(ruta, i + 1)}>
+                ↑
+              </button>
+              <button className="chip" title="Debajo" disabled={i === 0} onClick={() => llevar(ruta, i - 1)}>
+                ↓
+              </button>
+              <button className="chip" title="Quitar" disabled={hondura === 0 && capas.length < 2} onClick={() => quitar(ruta)}>
+                <Icon name="trash" size={12} />
+              </button>
+            </span>
+          )}
         </div>
+        {bloqueada && <p className="tl-dim">Está bloqueada: quítale el candado en la lista para cambiarla.</p>}
+        <fieldset className="gr-campos" disabled={bloqueada}>
+          <label className="pz-campo">
+            <span>Nombre</span>
+            <input className="tl-texto-input" value={c.nombre ?? ''} placeholder={nombreDe({ ...c, nombre: undefined } as CapaGrafico, i)} maxLength={40} onChange={(x) => cambiar(ruta, { nombre: x.target.value || undefined })} />
+          </label>
         {c.tipo === 'texto' && (
           <>
             <textarea className="tl-texto-input gr-texto" rows={Math.min(4, c.texto.split('\n').length)} value={c.texto} onChange={(x) => cambiar(ruta, { texto: x.target.value })} />
@@ -252,7 +362,7 @@ export function CapasGrafico({
             </label>
           </div>
         )}
-        {c.tipo === 'grupo' && [...c.capas.keys()].reverse().map((j) => fila(c.capas[j], [...ruta, j], c.capas.length, hondura + 1))}
+        </fieldset>
       </div>
     )
   }
@@ -260,9 +370,12 @@ export function CapasGrafico({
   return (
     <>
       <p className="tl-dim">
-        Capas de {grafico.lienzo?.ancho ?? 0} × {grafico.lienzo?.alto ?? 0}. La de arriba de la lista es la que se ve encima.
+        Capas de {grafico.lienzo?.ancho ?? 0} × {grafico.lienzo?.alto ?? 0}. La de arriba de la lista es la que se ve encima. Toca una para cambiarla, o haz doble clic en ella en el monitor y arrástrala (Esc para dejarla).
       </p>
-      {[...capas.keys()].reverse().map((i) => fila(capas[i], [i], capas.length, 0))}
+      <div className="gr-capas" role="listbox" aria-label="Capas del gráfico">
+        {(grafico.parte ? [grafico.parte.capa] : [...capas.keys()].reverse()).flatMap((i) => fila(capas[i], [i], 0))}
+      </div>
+      {elegidaCapa && ruta && controlesDe(elegidaCapa, ruta)}
     </>
   )
 }

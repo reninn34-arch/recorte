@@ -9,12 +9,14 @@ import {
   resumenGrafico,
   type ElementoGrafico,
   type Grafico,
+  type RutaCapa,
   type TextoGrafico
 } from '../../../shared/grafico'
-import { anadirCapa, borrarCapa, cambiarCapa, duracionesDeMedios, FUENTES_TEXTO, type CapaTL, type Timeline } from '../../../shared/timeline'
+import { anadirCapa, borrarCapa, duracionesDeMedios, FUENTES_TEXTO, type CapaTL, type Timeline } from '../../../shared/timeline'
 import type { MedioProyecto, Project } from '../../../shared/types'
 import type { Historial } from '../hooks/timeline'
 import { Icon } from '../Icons'
+import { redibujarGrafico } from '../redibujarGrafico'
 import { CapasGrafico } from './CapasGrafico'
 
 /** El nombre de la capa del diseño que dibuja una parte. */
@@ -40,7 +42,9 @@ export function PanelGraficos({
   capaElegida,
   onMedios,
   onElegirCapa,
-  onAviso
+  onAviso,
+  rutaGrafico,
+  onRutaGrafico
 }: {
   proyecto: Project
   timeline: Timeline
@@ -50,6 +54,9 @@ export function PanelGraficos({
   onMedios: (medios: MedioProyecto[]) => void
   onElegirCapa: (id: string) => void
   onAviso: (t: string) => void
+  /** La capa elegida dentro del gráfico (la misma que se mueve en el monitor). */
+  rutaGrafico?: RutaCapa | null
+  onRutaGrafico?: (r: RutaCapa | null) => void
 }) {
   const editando = capaElegida?.grafico ? capaElegida : undefined
   const [borrador, setBorrador] = useState<Grafico | null>(editando?.grafico ?? null)
@@ -76,8 +83,6 @@ export function PanelGraficos({
     }
   }, [editando?.id, editando?.grafico])
 
-  const anchoVideo = proyecto.source.width || 1080
-
   // Cambiar el diseño: se vuelve a dibujar un momento después de dejar de escribir.
   useEffect(() => {
     if (!borrador || !editando) return
@@ -87,31 +92,13 @@ export function PanelGraficos({
       enviado.current = json
       setDibujando(true)
       try {
-        const r = await window.recorte.dibujarGrafico(proyecto.id, borrador, ultimo.current.timeline.letras)
-        onMedios(r.project.medios ?? [])
-        const { timeline: tl, editando: capa } = ultimo.current
+        const capa = ultimo.current.editando
         if (!capa) return
-        // Que siga a su escala: si el dibujo nuevo es más ancho (más texto), la capa también.
-        const viejo = r.project.medios?.find((m) => m.id === capa.fuente) ?? proyecto.medios?.find((m) => m.id === capa.fuente)
-        const natural = viejo && viejo.ancho > 0 ? viejo.ancho / anchoVideo : r.ancho
-        const escala = r.ancho / natural
-        const ancho = Math.min(1, Math.max(0.05, capa.ancho * escala))
-        enviado.current = JSON.stringify(r.grafico)
-        let medios = r.project.medios ?? []
-        let nuevo = cambiarCapa(tl, capa.id, { fuente: r.medio, grafico: r.grafico, ancho }, { principal: proyecto.source.duration, ...duracionesDeMedios(medios) })
-        // Una parte de un gráfico animado por partes: las otras partes también se vuelven a dibujar con el diseño nuevo.
-        const parte = borrador.parte
-        if (parte) {
-          const { parte: _p, ...entero } = borrador
-          for (const h of capasDeGrupo(tl.capas, parte.grupo)) {
-            if (h.id === capa.id || h.grafico!.parte!.capa >= (entero.capas?.length ?? 0)) continue
-            const rh = await window.recorte.dibujarGrafico(proyecto.id, parteDeGrafico(entero, parte.grupo, h.grafico!.parte!.capa), ultimo.current.timeline.letras)
-            medios = rh.project.medios ?? medios
-            nuevo = cambiarCapa(nuevo, h.id, { fuente: rh.medio, grafico: rh.grafico, ancho: Math.min(1, Math.max(0.05, h.ancho * escala)) }, { principal: proyecto.source.duration, ...duracionesDeMedios(medios) })
-          }
-          onMedios(medios)
-        }
-        historial.aplicar(nuevo)
+        const hecho = await redibujarGrafico({ proyecto, capaId: capa.id, grafico: borrador, timeline: () => ultimo.current.timeline })
+        if (!hecho) return
+        onMedios(hecho.medios)
+        enviado.current = JSON.stringify(hecho.grafico)
+        historial.aplicar(hecho.timeline)
       } catch (e) {
         onAviso(sinPrefijo(e))
       } finally {
@@ -268,7 +255,15 @@ export function PanelGraficos({
         <span className="ed-seccion">
           Gráfico: {resumenGrafico(g)} {dibujando && <span className="tl-dim">· dibujando…</span>}
         </span>
-        <CapasGrafico grafico={g} letras={letras} imagenes={imagenes} hayLogo={Boolean(proyecto.brand.logo)} onCambiar={setBorrador} />
+        <CapasGrafico
+          grafico={g}
+          letras={letras}
+          imagenes={imagenes}
+          hayLogo={Boolean(proyecto.brand.logo)}
+          onCambiar={setBorrador}
+          elegida={rutaGrafico}
+          onElegir={onRutaGrafico}
+        />
         {g.parte ? (
           <>
             <p className="tl-dim">

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { OpcionesEditable, OpcionesExport, Progreso } from '../../../shared/api'
 import type { MedioProyecto, Project } from '../../../shared/types'
+import type { RutaCapa } from '../../../shared/grafico'
 import { SourceCard } from './SourceCard'
 import { Icon } from '../Icons'
 import { PanelMulticam } from './Multicam'
@@ -107,6 +108,14 @@ export function Editor({
   // La capa a la que se le está eligiendo el color del chroma key con el gotero.
   const [goteroCapa, setGoteroCapa] = useState<string | null>(null)
   const elegir = useCallback((e: Elegido) => setElegido(e), [])
+  // La capa elegida dentro de un gráfico por capas (la comparten el panel «Gráficos» y el monitor). Vale solo para la
+  // capa del video que estaba elegida: al elegir otra cosa, se olvida.
+  const [capaDeGrafico, setCapaDeGrafico] = useState<{ capa: string; ruta: RutaCapa } | null>(null)
+  const rutaGrafico = capaDeGrafico && elegido?.tipo === 'capa' && elegido.id === capaDeGrafico.capa ? capaDeGrafico.ruta : null
+  const elegirRutaGrafico = useCallback(
+    (r: RutaCapa | null) => setCapaDeGrafico(r && elegido?.tipo === 'capa' ? { capa: elegido.id, ruta: r } : null),
+    [elegido]
+  )
   const timeline = proyecto.timeline ?? timelineVacia()
   const historial = useHistorial(timeline, onCambiarTimeline, proyecto.id)
   /** La timeline de ahora, para lo que termina después de esperar (no la que había al empezar). */
@@ -732,6 +741,9 @@ export function Editor({
               onVarios={setVarios}
               gotero={goteroCapa}
               onGotero={setGoteroCapa}
+              rutaGrafico={rutaGrafico}
+              onRutaGrafico={elegirRutaGrafico}
+              onMedios={onMedios}
             />
           </div>
           <div className="ed-transporte" ref={setPanelTransporte} />
@@ -866,6 +878,8 @@ export function Editor({
                 onMedios={onMedios}
                 onElegirCapa={(id) => elegir({ tipo: 'capa', id })}
                 onAviso={onAviso}
+                rutaGrafico={rutaGrafico}
+                onRutaGrafico={elegirRutaGrafico}
               />
             )
           },

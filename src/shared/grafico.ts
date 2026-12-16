@@ -90,6 +90,8 @@ export interface AspectoCapa {
   opacidad?: number
   /** No se dibuja, sin borrarla. */
   oculta?: boolean
+  /** No se cambia a mano (ni sus controles ni arrastrarla en el monitor), para no moverla sin querer. */
+  bloqueada?: boolean
   /** Un borde (de una forma o una imagen) y su color. */
   borde?: number
   colorBorde?: string
@@ -264,6 +266,7 @@ function normalizarAspecto(x: Record<string, unknown>, lienzo: { ancho: number; 
   if (typeof x.giro === 'number' && Math.abs(x.giro) > 0.05) a.giro = redondo(num(x.giro, 0, -360, 360), 10)
   if (typeof x.opacidad === 'number' && x.opacidad < 0.995) a.opacidad = redondo(num(x.opacidad, 1, 0, 1))
   if (x.oculta === true) a.oculta = true
+  if (x.bloqueada === true) a.bloqueada = true
   if (typeof x.borde === 'number' && x.borde > 0) {
     a.borde = redondo(num(x.borde, 0, 0, 60), 10)
     a.colorBorde = colorLibre(x.colorBorde, '#ffffff')
@@ -788,6 +791,162 @@ export function zonasCristal(g: Grafico): ZonaCristal[] {
   const capas = g.parte ? g.capas.slice(g.parte.capa, g.parte.capa + 1) : g.capas
   recorrer(capas, [])
   return zonas
+}
+
+/** Una capa dentro de las de un gráfico (con las de los grupos): su camino de índices, desde las de arriba del todo. */
+export type RutaCapa = number[]
+
+/** La capa de `ruta`, o undefined si ya no está (se quitó o se movió). */
+export function capaEnRuta(capas: CapaGrafico[] | undefined, ruta: RutaCapa | null | undefined): CapaGrafico | undefined {
+  if (!capas || !ruta?.length) return undefined
+  let l: CapaGrafico[] = capas
+  let c: CapaGrafico | undefined
+  for (const [k, i] of ruta.entries()) {
+    c = l[i]
+    if (!c) return undefined
+    if (k < ruta.length - 1) {
+      if (c.tipo !== 'grupo') return undefined
+      l = c.capas
+    }
+  }
+  return c
+}
+
+/** Las capas con la de `ruta` cambiada (o quitada, si `cambio` da null), sin tocar las demás. */
+export function conCapaCambiada(capas: CapaGrafico[], ruta: RutaCapa, cambio: (c: CapaGrafico) => CapaGrafico | null): CapaGrafico[] {
+  const [i, ...resto] = ruta
+  const r: CapaGrafico[] = []
+  capas.forEach((c, j) => {
+    if (j !== i) r.push(c)
+    else if (!resto.length) {
+      const nueva = cambio(c)
+      if (nueva) r.push(nueva)
+    } else if (c.tipo === 'grupo') r.push({ ...c, capas: conCapaCambiada(c.capas, resto, cambio) })
+    else r.push(c)
+  })
+  return r
+}
+
+/**
+ * Las capas con la de `ruta` llevada al puesto `hasta` dentro de su grupo (o de las de arriba del todo): 0 es la de
+ * debajo de todo. Las demás se corren. Si `hasta` se sale, se queda en la punta.
+ */
+export function conCapaLlevada(capas: CapaGrafico[], ruta: RutaCapa, hasta: number): CapaGrafico[] {
+  if (ruta.length > 1) {
+    const [i, ...resto] = ruta
+    return capas.map((c, j) => (j === i && c.tipo === 'grupo' ? { ...c, capas: conCapaLlevada(c.capas, resto, hasta) } : c))
+  }
+  const i = ruta[0]
+  if (i < 0 || i >= capas.length) return capas
+  const destino = Math.max(0, Math.min(capas.length - 1, Math.round(hasta)))
+  if (destino === i) return capas
+  const l = [...capas]
+  const [c] = l.splice(i, 1)
+  l.splice(destino, 0, c)
+  return l
+}
+
+/** Dónde se ve una capa de un gráfico dentro de su dibujo, para elegirla y moverla en el monitor. */
+export interface CajaCapa {
+  ruta: RutaCapa
+  /** El centro y el tamaño, en fracciones del dibujo (el PNG, con su margen). Aproximado en los textos. */
+  x: number
+  y: number
+  w: number
+  h: number
+  /** Cómo se ve girada (la suya más la de sus grupos), en grados. */
+  giro: number
+  /** El giro de sus grupos: un arrastre en el dibujo se lleva a sus ejes girándolo al revés. */
+  giroGrupos: number
+  bloqueada: boolean
+}
+
+/**
+ * Las cajas de las capas de un gráfico por capas que se ven (las de una parte, si es una parte), de abajo arriba: la
+ * última es la de encima. Un grupo no tiene caja: se eligen las capas de dentro. Vacío si no es por capas.
+ */
+export function cajasDeCapas(g: Grafico): CajaCapa[] {
+  if (!g.capas?.length || !g.lienzo) return []
+  const pad = margenCapas(g.capas, g.lienzo)
+  const W = g.lienzo.ancho + 2 * pad
+  const H = g.lienzo.alto + 2 * pad
+  const cajas: CajaCapa[] = []
+  const girar = (x: number, y: number, px: number, py: number, grados: number) => {
+    const a = (grados * Math.PI) / 180
+    const dx = x - px
+    const dy = y - py
+    return { x: px + dx * Math.cos(a) - dy * Math.sin(a), y: py + dx * Math.sin(a) + dy * Math.cos(a) }
+  }
+  const recorrer = (capas: CapaGrafico[], base: RutaCapa, giros: { x: number; y: number; giro: number }[], bloqueada: boolean) => {
+    capas.forEach((c, i) => {
+      if (c.oculta) return
+      const ruta = [...base, i]
+      if (c.tipo === 'grupo') {
+        recorrer(c.capas, ruta, c.giro ? [...giros, { x: c.x, y: c.y, giro: c.giro }] : giros, bloqueada || Boolean(c.bloqueada))
+        return
+      }
+      let p = { x: c.x, y: c.y }
+      let giroGrupos = 0
+      for (let k = giros.length - 1; k >= 0; k--) {
+        p = girar(p.x, p.y, giros[k].x, giros[k].y, giros[k].giro)
+        giroGrupos += giros[k].giro
+      }
+      const m = mitades(c)
+      cajas.push({
+        ruta,
+        x: redondo((pad + p.x) / W, 10000),
+        y: redondo((pad + p.y) / H, 10000),
+        w: redondo(Math.max(8, 2 * m.w) / W, 10000),
+        h: redondo(Math.max(8, 2 * m.h) / H, 10000),
+        giro: redondo((c.giro ?? 0) + giroGrupos, 100),
+        giroGrupos: redondo(giroGrupos, 100),
+        bloqueada: bloqueada || Boolean(c.bloqueada)
+      })
+    })
+  }
+  if (g.parte) {
+    const c = g.capas[g.parte.capa]
+    if (c) recorrer([c], [], [], false)
+    for (const k of cajas) k.ruta[0] = g.parte.capa
+  } else recorrer(g.capas, [], [], false)
+  return cajas
+}
+
+/** El tamaño del dibujo de un gráfico por capas (el lienzo con su margen), en píxeles de diseño. Null si no es por capas. */
+export function tamanoDibujo(g: Grafico): { ancho: number; alto: number } | null {
+  if (!g.capas?.length || !g.lienzo) return null
+  const pad = margenCapas(g.capas, g.lienzo)
+  return { ancho: g.lienzo.ancho + 2 * pad, alto: g.lienzo.alto + 2 * pad }
+}
+
+/**
+ * La capa que se ve en el punto (u, v) del dibujo (fracciones, desde arriba a la izquierda): la de más encima cuya caja
+ * lo tiene. Null si no hay ninguna ahí.
+ */
+export function capaEnPunto(g: Grafico, u: number, v: number): CajaCapa | null {
+  const t = tamanoDibujo(g)
+  if (!t) return null
+  const cajas = cajasDeCapas(g)
+  for (let k = cajas.length - 1; k >= 0; k--) {
+    const c = cajas[k]
+    const a = (-c.giro * Math.PI) / 180
+    const dx = (u - c.x) * t.ancho
+    const dy = (v - c.y) * t.alto
+    const lx = dx * Math.cos(a) - dy * Math.sin(a)
+    const ly = dx * Math.sin(a) + dy * Math.cos(a)
+    if (Math.abs(lx) <= (c.w * t.ancho) / 2 && Math.abs(ly) <= (c.h * t.alto) / 2) return c
+  }
+  return null
+}
+
+/**
+ * Un arrastre en el dibujo (píxeles de diseño, en sus ejes) llevado a los ejes de una capa que está en grupos girados
+ * `giroGrupos` grados: lo que hay que sumarle a su x, y.
+ */
+export function arrastreEnCapa(dx: number, dy: number, giroGrupos: number): { dx: number; dy: number } {
+  if (!giroGrupos) return { dx, dy }
+  const a = (-giroGrupos * Math.PI) / 180
+  return { dx: dx * Math.cos(a) - dy * Math.sin(a), dy: dx * Math.sin(a) + dy * Math.cos(a) }
 }
 
 /** Un nombre de grupo nuevo para las partes de un gráfico. */

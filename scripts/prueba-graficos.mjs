@@ -2,7 +2,7 @@
 // El dibujo con Chromium se prueba en la app (scripts/vista-capas-textos.mjs).
 // node scripts/prueba-graficos.mjs
 import assert from 'node:assert/strict'
-import { capasDeGrupo, capasPlanas, zonasCristal, elementosDeGrafico, parteDeGrafico, partesDeGrafico, esDibujoGrafico, graficoCambiado, htmlDeGrafico, margenCapas, margenSombra, normalizarGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, prepararGraficos, resumenGrafico } from '../src/shared/grafico.ts'
+import { arrastreEnCapa, cajasDeCapas, capaEnPunto, capaEnRuta, conCapaCambiada, conCapaLlevada, tamanoDibujo, capasDeGrupo, capasPlanas, zonasCristal, elementosDeGrafico, parteDeGrafico, partesDeGrafico, esDibujoGrafico, graficoCambiado, htmlDeGrafico, margenCapas, margenSombra, normalizarGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, prepararGraficos, resumenGrafico } from '../src/shared/grafico.ts'
 import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../src/shared/chat.ts'
 import { MAX_IMAGEN, normalizarTimeline } from '../src/shared/timeline.ts'
 
@@ -276,6 +276,74 @@ caso('cristal: zonas que desenfocan lo de detrás', () => {
   const partes = normalizarGrafico({ ...CRISTAL, capas: [{ ...CRISTAL.capas[0], entrada: 'pop' }, { ...CRISTAL.capas[1], entrada: 'abajo', retraso: 0.3 }] })
   assert.equal(zonasCristal(normalizarGrafico(parteDeGrafico(partes, 'partes-x', 0))).length, 1)
   assert.equal(zonasCristal(normalizarGrafico(parteDeGrafico(partes, 'partes-x', 1))).length, 0)
+})
+
+// Etapa 4: el panel de capas (elegir, bloquear, ordenar) y moverlas en el monitor.
+caso('panel de capas: candado, rutas, cambiar y llevar una capa a otro puesto', () => {
+  const g = normalizarGrafico({ ...CRISTAL, capas: [{ ...CRISTAL.capas[0], bloqueada: true }, CRISTAL.capas[1], CRISTAL.capas[2]] })
+  assert.equal(g.capas[0].bloqueada, true, 'el candado se guarda')
+  assert.equal(normalizarGrafico({ ...CRISTAL, capas: [{ ...CRISTAL.capas[0], bloqueada: 'sí' }] }).capas[0].bloqueada, undefined)
+  const anidado = normalizarGrafico({
+    lienzo: { ancho: 400, alto: 400 },
+    capas: [
+      { tipo: 'forma', forma: 'rectangulo', x: 200, y: 200, ancho: 400, alto: 400, relleno: '#000000' },
+      { tipo: 'grupo', x: 100, y: 100, capas: [{ tipo: 'texto', texto: 'a', x: 50, y: 50 }, { tipo: 'texto', texto: 'b', x: 60, y: 60 }, { tipo: 'texto', texto: 'c', x: 70, y: 70 }] }
+    ]
+  })
+  assert.equal(capaEnRuta(anidado.capas, [1, 2]).texto, 'c')
+  assert.equal(capaEnRuta(anidado.capas, [1, 3]), undefined, 'una ruta que ya no está')
+  assert.equal(capaEnRuta(anidado.capas, [0, 0]), undefined, 'una forma no tiene capas dentro')
+  assert.equal(capaEnRuta(anidado.capas, null), undefined)
+  const cambiado = conCapaCambiada(anidado.capas, [1, 1], (c) => ({ ...c, texto: 'B' }))
+  assert.deepEqual(cambiado[1].capas.map((c) => c.texto), ['a', 'B', 'c'])
+  assert.deepEqual(anidado.capas[1].capas.map((c) => c.texto), ['a', 'b', 'c'], 'sin tocar el original')
+  assert.deepEqual(conCapaCambiada(anidado.capas, [1, 0], () => null)[1].capas.map((c) => c.texto), ['b', 'c'], 'quitar')
+  // Llevar la de abajo del grupo arriba del todo (y al revés), y una de arriba del todo.
+  assert.deepEqual(conCapaLlevada(anidado.capas, [1, 0], 2)[1].capas.map((c) => c.texto), ['b', 'c', 'a'])
+  assert.deepEqual(conCapaLlevada(anidado.capas, [1, 2], 0)[1].capas.map((c) => c.texto), ['c', 'a', 'b'])
+  assert.deepEqual(conCapaLlevada(anidado.capas, [1, 2], 99)[1].capas.map((c) => c.texto), ['a', 'b', 'c'], 'pasarse se queda en la punta')
+  assert.deepEqual(conCapaLlevada(anidado.capas, [1], 0).map((c) => c.tipo), ['grupo', 'forma'])
+  assert.equal(conCapaLlevada(anidado.capas, [5], 0), anidado.capas, 'una que no está: nada')
+})
+
+caso('monitor: cajas de las capas, la de un punto y un arrastre dentro de un grupo girado', () => {
+  const g = normalizarGrafico(CRISTAL)
+  const t = tamanoDibujo(g)
+  const pad = margenCapas(g.capas, g.lienzo)
+  assert.deepEqual(t, { ancho: 760 + 2 * pad, alto: 220 + 2 * pad })
+  const cajas = cajasDeCapas(g)
+  assert.deepEqual(cajas.map((k) => k.ruta), [[0], [1], [2, 0], [2, 1]], 'un grupo no tiene caja: sus capas, sí')
+  const fondo = cajas.find((k) => k.ruta[0] === 0)
+  assert.ok(Math.abs(fondo.x - (pad + 380) / t.ancho) < 1e-3 && Math.abs(fondo.w - 720 / t.ancho) < 1e-3, JSON.stringify(fondo))
+  // En el centro del cristal está el texto (encima); en su borde izquierdo, el cristal.
+  assert.deepEqual(capaEnPunto(g, (pad + 380) / t.ancho, (pad + 110) / t.alto).ruta, [1])
+  assert.deepEqual(capaEnPunto(g, (pad + 40) / t.ancho, (pad + 110) / t.alto).ruta, [0])
+  assert.equal(capaEnPunto(g, 0.001, 0.001), null, 'fuera de todas')
+  // Ocultas no se ven ni se eligen; bloqueadas sí se ven, marcadas.
+  const oculta = normalizarGrafico({ ...CRISTAL, capas: [{ ...CRISTAL.capas[0], oculta: true }, CRISTAL.capas[1], { ...CRISTAL.capas[2], bloqueada: true }] })
+  assert.ok(!cajasDeCapas(oculta).some((k) => k.ruta[0] === 0))
+  assert.equal(cajasDeCapas(oculta).find((k) => k.ruta[0] === 2).bloqueada, true)
+  // Un grupo girado 90° alrededor de (100, 100): la capa en (200, 100) se ve en (100, 200) y bloqueado el grupo, ella también.
+  const grupo = normalizarGrafico({
+    lienzo: { ancho: 400, alto: 400 },
+    capas: [{ tipo: 'grupo', x: 100, y: 100, giro: 90, bloqueada: true, capas: [{ tipo: 'forma', forma: 'circulo', x: 200, y: 100, ancho: 50, alto: 50, relleno: '#ffffff' }] }]
+  })
+  const [k] = cajasDeCapas(grupo)
+  const tg = tamanoDibujo(grupo)
+  const pg = margenCapas(grupo.capas, grupo.lienzo)
+  assert.deepEqual(k.ruta, [0, 0])
+  assert.ok(Math.abs(k.x - (pg + 100) / tg.ancho) < 1e-3 && Math.abs(k.y - (pg + 200) / tg.alto) < 1e-3, JSON.stringify(k))
+  assert.equal(k.giroGrupos, 90)
+  assert.equal(k.bloqueada, true)
+  // Arrastrar 10 px a la derecha en el dibujo es, en los ejes del grupo girado 90°, 10 px hacia arriba (y −10).
+  const m = arrastreEnCapa(10, 0, 90)
+  assert.ok(Math.abs(m.dx) < 1e-9 && Math.abs(m.dy + 10) < 1e-9, JSON.stringify(m))
+  assert.deepEqual(arrastreEnCapa(3, 4, 0), { dx: 3, dy: 4 })
+  // Una parte: solo su capa, con su número de capa en el gráfico entero.
+  const partes = normalizarGrafico({ ...CRISTAL, capas: [{ ...CRISTAL.capas[0], entrada: 'pop' }, { ...CRISTAL.capas[1], entrada: 'abajo' }] })
+  const parte = normalizarGrafico(parteDeGrafico(partes, 'partes-x', 1))
+  assert.deepEqual(cajasDeCapas(parte).map((c) => c.ruta), [[1]])
+  assert.equal(tamanoDibujo(normalizarGrafico({ elementos: [{ tipo: 'texto', texto: 'Hola' }] })), null, 'una caja de las de siempre no tiene capas')
 })
 
 // Etapa 3b: cada capa del gráfico con su entrada (animado por partes).
