@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from 'node:os'
 import { basename, extname, join } from 'node:path'
 import { aplicarOperaciones, describirTimelineParaAgente, SECCIONES_TIMELINE, validarOperaciones, type OperacionTL, type SeccionTimeline } from '../shared/chat'
+import { estiloDelProyecto } from '../shared/timeline/subtitulosEstilo'
 import { indiceTemas, temaDeOp, textoTema, TEMAS_VALIDOS } from '../shared/manualops'
 import type { EstadoUso, OpcionesExport, RenderResultado, TranscripcionResultado } from '../shared/api'
 import { COLORES_ZONA, limpiarZonas, type Zona } from '../shared/editarimagen'
@@ -853,7 +854,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             falloFuente = [falloFuente, `La letra ${f} no está en la biblioteca ni en el proyecto: bájala con traer_letra (con "proyecto") y vuelve a pedirla.`].filter(Boolean).join(' ')
           }
         }
-        const r = aplicarOperaciones(antes, ops, { duracionFuente: p.source.duration, transcript: p.transcript, medios: duracionesDeMedios(p.medios) })
+        const r = aplicarOperaciones(antes, ops, { duracionFuente: p.source.duration, transcript: p.transcript, medios: duracionesDeMedios(p.medios), ...estiloDelProyecto(p) })
         // La letra copiada se guarda aunque las operaciones no cambien nada: si no, se pierde y el monitor no la encuentra.
         if (letraCopiada || (r.timeline !== antes && r.cambios.length)) {
           const actual = ctx.proyectos.get(p.id)!
@@ -1133,7 +1134,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         for (const x of [...problemas].filter((y) => y.arreglo).sort((a, b) => b.t - a.t)) {
           const a = x.arreglo!
           if (a.tipo === 'ops') {
-            const r = aplicarOperaciones(tl, a.ops, { duracionFuente: p.source.duration, transcript: p.transcript, medios: duracionesDeMedios(p.medios) })
+            const r = aplicarOperaciones(tl, a.ops, { duracionFuente: p.source.duration, transcript: p.transcript, medios: duracionesDeMedios(p.medios), ...estiloDelProyecto(p) })
             if (r.cambios.length) (tl = r.timeline), hechos++
           } else {
             const v = tl.voces?.find((y) => y.id === a.voz)

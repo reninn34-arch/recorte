@@ -6,6 +6,7 @@ import type { Creacion } from '../../shared/creacion'
 import { describirRetoques } from '../../shared/retoques'
 import { frasesSubtitulos, FUENTE_PRINCIPAL, huellaSubtitulos, insertarClip, subtitulosAlDia, type Timeline, timelineInicial, timelineVacia, unirTimelines } from '../../shared/timeline'
 import type { MedioProyecto, Project } from '../../shared/types'
+import type { ColoresMarca } from '../../shared/timeline/subtitulosEstilo'
 import { guardar } from '../disco'
 import { probeVideo } from '../ffmpeg'
 import { aplicarEditorDeReceta, duracionDeReceta, rutaMarcaArmado } from '../armareditor'
@@ -20,7 +21,14 @@ import { transcribirProyecto } from './proyectoseditor'
  * Lo mismo que armó el editor para exportar: la receta como proyecto, con las operaciones de su clave `editor` ya aplicadas, para que
  * el proyecto editable lleve los mismos cambios que el MP4 entregado (y no vuelva a los valores sin ellas).
  */
-async function armadoConEditor(rutaReceta: string, trabajo: string, carpetaProyecto: string, duracionMp4: number, rutaMp4: string): ReturnType<typeof proyectoDesdeReceta> {
+async function armadoConEditor(
+  rutaReceta: string,
+  trabajo: string,
+  carpetaProyecto: string,
+  duracionMp4: number,
+  rutaMp4: string,
+  marca: ColoresMarca
+): ReturnType<typeof proyectoDesdeReceta> {
   let receta: Record<string, unknown> | null = null
   try {
     receta = JSON.parse(readFileSync(rutaReceta, 'utf8').replace(/^\uFEFF/, '')) as Record<string, unknown>
@@ -33,10 +41,10 @@ async function armadoConEditor(rutaReceta: string, trabajo: string, carpetaProye
   // al video, y aparecerlas al abrir lo dejaría distinto de lo entregado.
   const tieneEditor = Boolean(receta && Array.isArray(receta.editor) && receta.editor.length && existsSync(rutaMarcaArmado(rutaMp4)))
   const duracion = receta && tieneEditor ? duracionDeReceta(receta) : duracionMp4
-  const armado = await proyectoDesdeReceta(rutaReceta, trabajo, carpetaProyecto, duracion)
+  const armado = await proyectoDesdeReceta(rutaReceta, trabajo, carpetaProyecto, duracion, marca)
   if (!armado || !receta || !tieneEditor) return armado
   try {
-    const r = await aplicarEditorDeReceta(receta, armado.timeline, duracion, armado.medios ?? [], carpetaProyecto)
+    const r = await aplicarEditorDeReceta(receta, armado.timeline, duracion, armado.medios ?? [], carpetaProyecto, marca)
     return { ...armado, timeline: r.timeline }
   } catch {
     return armado
@@ -75,7 +83,7 @@ const medioLimpio = async (c: Creacion): Promise<MedioProyecto | null> => {
  * Un video largo (por capítulos) como timeline: cada capítulo se abre como cualquier entrega (su receta suelta en pistas, o
  * su video como un clip) y se juntan uno tras otro, con una sola música de corrido. Null si no hay capítulos.
  */
-const armarLargo = async (c: Creacion, carpetaProyecto: string, soloClips = false): Promise<{ medios: MedioProyecto[]; timeline: Timeline } | null> => {
+const armarLargo = async (c: Creacion, carpetaProyecto: string, marca: ColoresMarca, soloClips = false): Promise<{ medios: MedioProyecto[]; timeline: Timeline } | null> => {
   const capitulos = c.agente?.resultado?.capitulos
   if (!capitulos?.length) return null
   // La música del video es una sola, de corrido: si algún capítulo no se puede abrir con sus piezas (y quedaría con su
@@ -97,18 +105,18 @@ const armarLargo = async (c: Creacion, carpetaProyecto: string, soloClips = fals
     let timeline: Timeline | null = null
     if (cap.receta && !soloClips) {
       try {
-        const armado = await armadoConEditor(join(carpeta, cap.receta), join(carpeta, 'trabajo'), carpetaProyecto, video.duracion, join(carpeta, cap.archivo))
+        const armado = await armadoConEditor(join(carpeta, cap.receta), join(carpeta, 'trabajo'), carpetaProyecto, video.duracion, join(carpeta, cap.archivo), marca)
         if (armado) {
           const limpio = cap.limpio ? await medioDe(cap.limpio, `Capítulo ${cap.n} (sin textos)`) : null
           medios.push(...armado.medios)
           if (limpio) medios.push(limpio)
           timeline = tramosDe(armado.timeline, limpio?.id ?? video.id)
         } else {
-          return armarLargo(c, carpetaProyecto, true)
+          return armarLargo(c, carpetaProyecto, marca, true)
         }
       } catch {
         // Sin receta legible, todos entran como un clip por capítulo (una sola música).
-        return armarLargo(c, carpetaProyecto, true)
+        return armarLargo(c, carpetaProyecto, marca, true)
       }
     }
     if (!timeline) timeline = insertarClip(timelineVacia(), { fuente: video.id, entrada: 0, salida: video.duracion }).timeline
@@ -224,13 +232,13 @@ async function versionNuevaAlEditor(c: Creacion, previo: Project): Promise<Proje
       const medios = [...(previo.medios ?? []), medio]
       let timeline = insertarClip(timelineVacia(), { fuente: mid, entrada: 0, salida: info.duration }).timeline
       const receta = c.modo === 'agente' ? c.agente?.resultado?.receta : undefined
-      const largo = c.modo === 'agente' ? await armarLargo(c, proyectos.carpeta(previo.id)).catch(() => null) : null
+      const largo = c.modo === 'agente' ? await armarLargo(c, proyectos.carpeta(previo.id), previo.brand).catch(() => null) : null
       if (largo) {
         medios.push(...largo.medios)
         timeline = largo.timeline
       } else if (receta) {
         try {
-          const armado = await armadoConEditor(join(carpeta, receta), join(carpeta, 'trabajo'), proyectos.carpeta(previo.id), info.duration, ruta)
+          const armado = await armadoConEditor(join(carpeta, receta), join(carpeta, 'trabajo'), proyectos.carpeta(previo.id), info.duration, ruta, previo.brand)
           if (armado) {
             medios.push(...armado.medios)
             // Lo que la receta no puede separar sale del video nuevo (sin textos, si lo hay), no del primero.
@@ -273,7 +281,7 @@ async function ingerirCreacion(c: Creacion): Promise<Project> {
   // Si el agente lo hizo con el kit, su receta se abre como timeline: cada foto, rótulo,
   // frase de voz y la música quedan sueltos en su pista. Si no, entra el video entero.
   const receta = c.modo === 'agente' ? c.agente?.resultado?.receta : undefined
-  const largo = c.modo === 'agente' ? await armarLargo(c, proyectos.carpeta(ingesta.project.id)).catch(() => null) : null
+  const largo = c.modo === 'agente' ? await armarLargo(c, proyectos.carpeta(ingesta.project.id), ingesta.project.brand).catch(() => null) : null
   if (largo) {
     ingesta.project.medios = largo.medios
     ingesta.project.timeline = largo.timeline
@@ -282,7 +290,7 @@ async function ingerirCreacion(c: Creacion): Promise<Project> {
     try {
       const carpeta = creaciones.carpeta(id)
       const p = ingesta.project
-      const armado = await armadoConEditor(join(carpeta, receta), join(carpeta, 'trabajo'), proyectos.carpeta(p.id), p.source.duration, join(carpeta, c.salida))
+      const armado = await armadoConEditor(join(carpeta, receta), join(carpeta, 'trabajo'), proyectos.carpeta(p.id), p.source.duration, join(carpeta, c.salida), p.brand)
       if (armado) {
         // Los tramos fijos, de la versión sin textos: así los subtítulos y rótulos no salen dos veces.
         const limpio = await medioLimpio(c)
