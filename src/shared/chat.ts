@@ -1,4 +1,4 @@
-import { elementosDeGrafico, normalizarGrafico, resumenGrafico, type Grafico, type ParteDibujada } from './grafico'
+import { elementosDeGrafico, normalizarGrafico, resumenGrafico, textosOcultos, type Grafico, type ParteDibujada } from './grafico'
 import {
   ajustarClip,
   ajustesDe,
@@ -116,6 +116,7 @@ import {
   type ColorMarcador,
   type ZonaTL
 } from './timeline'
+import { type ColoresMarca, conEstiloDeSubtitulos, MARCA_POR_DEFECTO } from './timeline/subtitulosEstilo'
 import { INSTRUCCIONES_CRITERIO } from './gustos'
 import type { TranscriptSegment } from './types'
 
@@ -861,7 +862,14 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
 export function aplicarOperaciones(
   inicial: Timeline,
   ops: OperacionTL[],
-  contexto: { duracionFuente: number; transcript?: TranscriptSegment[]; medios?: Record<string, number> }
+  contexto: {
+    duracionFuente: number
+    transcript?: TranscriptSegment[]
+    medios?: Record<string, number>
+    /** La marca del proyecto y si es vertical: con ellas, el estilo de los subtítulos animados se copia a sus frases. */
+    marca?: ColoresMarca
+    vertical?: boolean
+  }
 ): { timeline: Timeline; cambios: string[]; fallos: string[] } {
   const medios = { [FUENTE_PRINCIPAL]: contexto.duracionFuente, ...(contexto.medios ?? {}) }
   let tl = inicial
@@ -1104,6 +1112,8 @@ export function aplicarOperaciones(
         const { op: _op, capa_n: _n, grafico: _g, textos: _t, final, medio, escalaAncho, hermanas: _h, ...campos } = o
         const ancho = campos.ancho ?? Math.min(1, Math.max(0.05, c.ancho * (escalaAncho ?? 1)))
         tl = cambiarCapa(tl, c.id, { fuente: medio, grafico: final, ancho }, medios)
+        const sobran = final.capas?.length ? Object.keys(_g ?? {}).filter((k) => !DE_CAPAS.has(k)) : []
+        if (sobran.length) fallos.push(`El gráfico de la capa ${o.capa_n} es por capas: ${sobran.join(', ')} no se usa ahí (cambia sus "capas").`)
         const ya = tl.capas?.find((x) => x.id === c.id)
         if (Object.keys(campos).length) tl = cambiarCapa(tl, c.id, cambioDeCapa(campos, ya), medios)
         // Las otras partes del mismo gráfico: su dibujo nuevo, a la misma escala.
@@ -1234,6 +1244,8 @@ export function aplicarOperaciones(
         }
         const antes = tl.subtitulosHF?.pieza === o.estilo ? tl.subtitulosHF.valores : {}
         tl = { ...tl, subtitulosHF: { pieza: o.estilo, valores: { ...antes, ...(o.valores ?? {}) } } }
+        // Las frases con el estilo elegido: mientras no estén animadas, el editor las dibuja como la pieza.
+        tl = conEstiloDeSubtitulos(tl, contexto.marca ?? MARCA_POR_DEFECTO, contexto.vertical ?? true)
         // Con el render hecho para esta misma timeline, quedan animados al día.
         if (o.render?.medio && o.render.huella === huellaSubtitulos(tl)) {
           tl = { ...tl, subtitulosHF: { ...tl.subtitulosHF!, ...o.render } }
@@ -1890,7 +1902,7 @@ export function describirTimelineParaAgente(
           (c.durEntrada || c.durSalida ? `, dura la entrada ${c.durEntrada ?? 'normal'} y la salida ${c.durSalida ?? 'normal'}` : '') +
           (c.grafico
             ? opciones.compacto
-              ? `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico; ${c.grafico.parte ? `PARTE ${c.grafico.parte.capa + 1} de un gráfico animado por partes «${c.grafico.parte.grupo}» (cambiar_grafico en una cambia el diseño de todas); ` : ''}${c.grafico.capas?.length ? `por capas: ${c.grafico.capas.length}; ` : ''}textos: ${(elementosDeGrafico(c.grafico) ?? []).filter((e) => e.tipo === 'texto').map((e) => `«${String((e as { texto?: unknown }).texto ?? '').replace(/\n/g, ' / ')}»`).join(', ') || 'ninguno'}; el diseño completo, con secciones ["capas"])`
+              ? `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico; ${c.grafico.parte ? `PARTE ${c.grafico.parte.capa + 1} de un gráfico animado por partes «${c.grafico.parte.grupo}» (cambiar_grafico en una cambia el diseño de todas); ` : ''}${c.grafico.capas?.length ? `por capas: ${c.grafico.capas.length}; ` : ''}textos: ${listaTextos(c.grafico) || 'ninguno'}; el diseño completo, con secciones ["capas"])`
               : `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico): ${JSON.stringify(c.grafico)}`
             : '') +
           (c.voltearH ? ', volteada ↔' : '') +
@@ -2028,14 +2040,14 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
     "elementos":[{"tipo":"texto","texto":"PALABRA","tamano":84,"peso":900,"color":"#ffffff","fuente":"normal|gruesa|titular|… o el id de una letra propia","mayusculas":true,"espaciado":0.02,"contorno":3,"colorContorno":"#000000","caja":{"color":"#ffd60a","radio":12,"margenX":18,"margenY":4},"anchoMax":PX},
                  {"tipo":"imagen","medio":"ID de una imagen de la biblioteca o logo","alto":120}]}
   Las medidas van en píxeles de un cuadro de 1080 de ancho (un texto grande, 80–110; uno chico, 36–48). Usa los colores y la letra de la marca.
-  POR CAPAS (un look con cristal, brillos, degradados o piezas sueltas, como un gráfico esencial de Premiere): en vez de "elementos", "lienzo":{"ancho":PX,"alto":PX} y "capas" de abajo arriba, cada una con su centro "x","y" (px del lienzo) y su aspecto:
+  POR CAPAS (un look con cristal, brillos, degradados o piezas sueltas, como un gráfico esencial de Premiere): en vez de "elementos", "lienzo":{"ancho":PX,"alto":PX} y "capas" de abajo arriba, cada una con su centro "x","y" (px del lienzo; en un grupo, "x","y" es solo el punto sobre el que gira: sus capas no se mueven con él) y su aspecto:
     {"tipo":"forma","forma":"rectangulo|pildora|circulo|linea","ancho":PX,"alto":PX,"radio":PX,"relleno":"#rrggbb","relleno2":"#rrggbb" (degradado),"angulo":90},
     {"tipo":"texto",…lo de un texto…,"color2":"#rrggbb" (letra con degradado),"angulo":90}, {"tipo":"imagen","medio":"ID o logo","alto":PX}, {"tipo":"grupo","capas":[…]};
-    y en cualquiera: "nombre","giro","opacidad","borde","colorBorde","sombra":0-1,"colorSombra","sombraX","sombraY","brillo":0-1 (resplandor),"colorBrillo","brilloDentro":0-1 (formas e imágenes),"colorBrilloDentro","desenfoque":PX,"fusion":"multiplicar|pantalla|superponer|aclarar|oscurecer|luz-suave","cristal":{"tinte":"#rrggbb","opacidad":0.35,"reflejo":0.5,"desenfoque":24} (vidrio tintado con su reflejo que desenfoca el video de detrás, "desenfoque" en px, 0 sin desenfocar; en formas). Una capa con "bloqueada":true la bloqueó el usuario: no la cambies salvo que te lo pida.
+    y en cualquiera: "nombre","giro","opacidad","sombra":0-1,"colorSombra","sombraX","sombraY","brillo":0-1 (resplandor),"colorBrillo","borde","colorBorde","brilloDentro":0-1,"colorBrilloDentro" (estos cuatro, solo en formas e imágenes),"desenfoque":PX,"fusion":"multiplicar|pantalla|superponer|aclarar|oscurecer|luz-suave","cristal":{"tinte":"#rrggbb","opacidad":0.35,"reflejo":0.5,"desenfoque":24} (vidrio tintado con su reflejo que desenfoca el video de detrás, "desenfoque" en px, 0 sin desenfocar; en formas).
     Ej. un cristal rosado con texto brillante: {"lienzo":{"ancho":760,"alto":220},"capas":[{"tipo":"forma","forma":"pildora","x":380,"y":110,"ancho":720,"alto":180,"cristal":{"tinte":"#ff4fa3","opacidad":0.4},"brilloDentro":0.5,"sombra":0.4},{"tipo":"texto","texto":"NAVIDEÑA","x":380,"y":110,"tamano":110,"peso":900,"color":"#ffffff","color2":"#ffb3d9","angulo":180,"brillo":0.6,"colorBrillo":"#ff7ac0"}]}.
   Un look así va SIEMPRE como gráfico por capas, nunca como un video o una imagen con el texto dentro: así el usuario cambia cada parte en el editor.
   ANIMADO POR PARTES (el cristal entra y luego la palabra): en las capas de arriba del todo pon "entrada":"pop|fundido|izquierda|derecha|arriba|abajo" y "retraso":S (segundos después de que empiece el gráfico). Obsicut pone cada una como su capa del video, en el mismo sitio, con su entrada; cambiar_grafico en cualquiera de ellas cambia el diseño de todas. Ej.: la forma sin retraso y el texto con {"entrada":"abajo","retraso":0.3}.
-- {"op":"cambiar_grafico","capa_n":N,"textos":["NUEVA","Otra línea"]}  cambia los textos de un gráfico ya puesto, en orden; o "grafico":{…} con solo lo que cambia (fondo, acento, sombra, alinear… o "elementos" o "capas" enteros; los textos van en el orden de la lista de capas). Se vuelve a dibujar y queda en su sitio y a su escala.
+- {"op":"cambiar_grafico","capa_n":N,"textos":["NUEVA","Otra línea"]}  cambia los textos de un gráfico ya puesto, en orden; o "grafico":{…} con solo lo que cambia (en uno de caja: fondo, acento, sombra, alinear… o "elementos" enteros; en uno por capas: "capas" enteras o "lienzo", y los textos van en el orden de la lista de capas; un texto «(oculto)» también cuenta). Se vuelve a dibujar y queda en su sitio y a su escala.
 - {"op":"anadir_pieza","pieza":"ID","inicio":T,"duracion":S,"valores":{…}}  pone una PIEZA ANIMADA de diseño en movimiento (con los colores y el logo de la marca; se anima sola en unos segundos). Es lo que hace que un video se vea hecho por un editor de motion: úsalas con criterio, una por momento importante. "valores" cambia sus datos (colores #rrggbb, "marca" o "marca2"; sin ellos, los de la marca). Las piezas:
   titulo-impacto (2.6 s: abrir o cambiar de tema; "texto", "etiqueta" arriba opcional, "conFondo" true/false)
   rotulo-inferior (4 s: presentar a alguien o un lugar; "nombre", "cargo")
@@ -2089,3 +2101,15 @@ Usa los textos reales del video (sin inventar datos, precios ni usuarios). Si fa
 la pieza sin ese dato y dile al usuario en el mensaje qué poner.
 
 ${INSTRUCCIONES_CRITERIO}`
+
+/** Los textos de un gráfico en el orden en que los cambia cambiar_grafico, con los que no se ven marcados. */
+function listaTextos(g: Grafico): string {
+  const ocultos = textosOcultos(g)
+  return elementosDeGrafico(g)
+    .filter((e) => e.tipo === 'texto')
+    .map((e, i) => `«${String((e as { texto?: unknown }).texto ?? '').replace(/\n/g, ' / ')}»${ocultos[i] ? ' (oculto)' : ''}`)
+    .join(', ')
+}
+
+/** Lo que pide cambiar_grafico que no va con un gráfico por capas (se queda sin usar). */
+const DE_CAPAS = new Set(['capas', 'lienzo', 'parte'])
