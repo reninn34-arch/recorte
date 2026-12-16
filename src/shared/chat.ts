@@ -1,4 +1,4 @@
-import { elementosDeGrafico, normalizarGrafico, resumenGrafico, type Grafico } from './grafico'
+import { elementosDeGrafico, normalizarGrafico, resumenGrafico, type Grafico, type ParteDibujada } from './grafico'
 import {
   ajustarClip,
   ajustesDe,
@@ -194,12 +194,22 @@ export type OperacionTL =
    * Un gráfico editable (tarjeta, rótulo con caja, botón: src/shared/grafico.ts). El proceso principal lo dibuja antes de
    * aplicar y deja aquí su medio y el ancho que le toca a su tamaño de diseño; sin medio, no se pudo dibujar.
    */
-  | ({ op: 'anadir_grafico'; inicio: number; grafico: Grafico; medio?: string; anchoReal?: number } & CamposCapa)
+  | ({ op: 'anadir_grafico'; inicio: number; grafico: Grafico; medio?: string; anchoReal?: number; partes?: ParteDibujada[] } & CamposCapa)
   /**
    * Cambia el diseño de un gráfico ya puesto: `grafico` con lo que cambia (lo demás se queda) o `textos` con los textos
    * nuevos en orden. El proceso principal arma el diseño final (`final`), lo dibuja y deja el medio y cuánto cambió su ancho.
    */
-  | ({ op: 'cambiar_grafico'; capa_n: number; grafico?: Record<string, unknown>; textos?: string[]; final?: Grafico; medio?: string; escalaAncho?: number } & CamposCapa)
+  | ({
+      op: 'cambiar_grafico'
+      capa_n: number
+      grafico?: Record<string, unknown>
+      textos?: string[]
+      final?: Grafico
+      medio?: string
+      escalaAncho?: number
+      /** Si es una parte de un gráfico animado por partes: las otras partes, ya dibujadas con el diseño nuevo. */
+      hermanas?: { id: string; medio: string; grafico: Grafico }[]
+    } & CamposCapa)
   /**
    * Una pieza animada (HyperFrames) con la marca. El proceso principal la anima antes de aplicar y deja aquí su medio
    * y lo que dura de verdad; sin medio, no se pudo animar.
@@ -539,6 +549,7 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
         const i = num(x.inicio)
         const g = normalizarGrafico(x.grafico)
         if (i === null || !g) break
+        delete g.parte // las partes las arma Obsicut (con "entrada"/"retraso" en sus capas)
         ops.push({ op: 'anadir_grafico', inicio: i, grafico: g, ...camposCapa(x) })
         break
       }
@@ -1021,6 +1032,41 @@ export function aplicarOperaciones(
           fallos.push(`No pude dibujar el gráfico «${resumenGrafico(o.grafico)}».`)
           break
         }
+        if (o.partes?.length) {
+          // Animado por partes: una capa del video por cada capa del diseño, en el mismo sitio, cada una con su entrada.
+          const { op: _op, inicio, grafico, medio: _m, anchoReal, partes, entrada: _e, duracion, ...campos } = o
+          const largo = duracion ?? 3
+          const ancho = campos.ancho ?? anchoReal
+          let puestas = 0
+          for (const [k, p] of partes.entries()) {
+            const capaDiseno = grafico.capas?.[p.capa]
+            const retraso = Math.min(capaDiseno?.retraso ?? 0, Math.max(0, largo - 0.3))
+            if (medios[p.medio] === undefined) medios[p.medio] = MAX_IMAGEN
+            const r = anadirCapa(
+              tl,
+              {
+                fuente: p.medio,
+                inicio: inicio + retraso,
+                duracion: largo - retraso,
+                x: campos.x ?? 0.5,
+                y: campos.y ?? 0.5,
+                ancho,
+                pista: campos.pista ?? 3,
+                grafico: p.grafico,
+                orden: k,
+                ...(capaDiseno?.entrada ? { entrada: capaDiseno.entrada } : o.entrada === 'corte' ? {} : { entrada: o.entrada ?? 'pop' })
+              },
+              medios
+            )
+            if (r.timeline === tl) continue
+            const nueva = r.timeline.capas?.find((c) => c.id === r.id)
+            tl = cambiarCapa(r.timeline, r.id, cambioDeCapa(campos, nueva), medios)
+            puestas++
+          }
+          if (!puestas) fallos.push('El gráfico cae fuera del video.')
+          else cambios.push(`Puse el gráfico «${resumenGrafico(grafico)}» en ${mmss(inicio)}, animado por partes (${puestas} capas)`)
+          break
+        }
         if (medios[o.medio] === undefined) medios[o.medio] = MAX_IMAGEN
         const { op: _op, inicio, grafico, medio, anchoReal, ...campos } = o
         const r = anadirCapa(
@@ -1048,11 +1094,18 @@ export function aplicarOperaciones(
           break
         }
         if (medios[o.medio] === undefined) medios[o.medio] = MAX_IMAGEN
-        const { op: _op, capa_n: _n, grafico: _g, textos: _t, final, medio, escalaAncho, ...campos } = o
+        const { op: _op, capa_n: _n, grafico: _g, textos: _t, final, medio, escalaAncho, hermanas: _h, ...campos } = o
         const ancho = campos.ancho ?? Math.min(1, Math.max(0.05, c.ancho * (escalaAncho ?? 1)))
         tl = cambiarCapa(tl, c.id, { fuente: medio, grafico: final, ancho }, medios)
         const ya = tl.capas?.find((x) => x.id === c.id)
         if (Object.keys(campos).length) tl = cambiarCapa(tl, c.id, cambioDeCapa(campos, ya), medios)
+        // Las otras partes del mismo gráfico: su dibujo nuevo, a la misma escala.
+        for (const h of o.hermanas ?? []) {
+          const vieja = tl.capas?.find((x) => x.id === h.id)
+          if (!vieja) continue
+          if (medios[h.medio] === undefined) medios[h.medio] = MAX_IMAGEN
+          tl = cambiarCapa(tl, h.id, { fuente: h.medio, grafico: h.grafico, ancho: Math.min(1, Math.max(0.05, vieja.ancho * (escalaAncho ?? 1))) }, medios)
+        }
         cambios.push(`Cambié el gráfico de la capa ${o.capa_n}: «${resumenGrafico(final)}»`)
         break
       }
@@ -1830,7 +1883,7 @@ export function describirTimelineParaAgente(
           (c.durEntrada || c.durSalida ? `, dura la entrada ${c.durEntrada ?? 'normal'} y la salida ${c.durSalida ?? 'normal'}` : '') +
           (c.grafico
             ? opciones.compacto
-              ? `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico; ${c.grafico.capas?.length ? `por capas: ${c.grafico.capas.length}; ` : ''}textos: ${(elementosDeGrafico(c.grafico) ?? []).filter((e) => e.tipo === 'texto').map((e) => `«${String((e as { texto?: unknown }).texto ?? '').replace(/\n/g, ' / ')}»`).join(', ') || 'ninguno'}; el diseño completo, con secciones ["capas"])`
+              ? `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico; ${c.grafico.parte ? `PARTE ${c.grafico.parte.capa + 1} de un gráfico animado por partes «${c.grafico.parte.grupo}» (cambiar_grafico en una cambia el diseño de todas); ` : ''}${c.grafico.capas?.length ? `por capas: ${c.grafico.capas.length}; ` : ''}textos: ${(elementosDeGrafico(c.grafico) ?? []).filter((e) => e.tipo === 'texto').map((e) => `«${String((e as { texto?: unknown }).texto ?? '').replace(/\n/g, ' / ')}»`).join(', ') || 'ninguno'}; el diseño completo, con secciones ["capas"])`
               : `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico): ${JSON.stringify(c.grafico)}`
             : '') +
           (c.voltearH ? ', volteada ↔' : '') +
@@ -1973,6 +2026,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
     y en cualquiera: "nombre","giro","opacidad","borde","colorBorde","sombra":0-1,"colorSombra","sombraX","sombraY","brillo":0-1 (resplandor),"colorBrillo","brilloDentro":0-1 (formas e imágenes),"colorBrilloDentro","desenfoque":PX,"fusion":"multiplicar|pantalla|superponer|aclarar|oscurecer|luz-suave","cristal":{"tinte":"#rrggbb","opacidad":0.35,"reflejo":0.5} (vidrio tintado con su reflejo; en formas).
     Ej. un cristal rosado con texto brillante: {"lienzo":{"ancho":760,"alto":220},"capas":[{"tipo":"forma","forma":"pildora","x":380,"y":110,"ancho":720,"alto":180,"cristal":{"tinte":"#ff4fa3","opacidad":0.4},"brilloDentro":0.5,"sombra":0.4},{"tipo":"texto","texto":"NAVIDEÑA","x":380,"y":110,"tamano":110,"peso":900,"color":"#ffffff","color2":"#ffb3d9","angulo":180,"brillo":0.6,"colorBrillo":"#ff7ac0"}]}.
   Un look así va SIEMPRE como gráfico por capas, nunca como un video o una imagen con el texto dentro: así el usuario cambia cada parte en el editor.
+  ANIMADO POR PARTES (el cristal entra y luego la palabra): en las capas de arriba del todo pon "entrada":"pop|fundido|izquierda|derecha|arriba|abajo" y "retraso":S (segundos después de que empiece el gráfico). Obsicut pone cada una como su capa del video, en el mismo sitio, con su entrada; cambiar_grafico en cualquiera de ellas cambia el diseño de todas. Ej.: la forma sin retraso y el texto con {"entrada":"abajo","retraso":0.3}.
 - {"op":"cambiar_grafico","capa_n":N,"textos":["NUEVA","Otra línea"]}  cambia los textos de un gráfico ya puesto, en orden; o "grafico":{…} con solo lo que cambia (fondo, acento, sombra, alinear… o "elementos" o "capas" enteros; los textos van en el orden de la lista de capas). Se vuelve a dibujar y queda en su sitio y a su escala.
 - {"op":"anadir_pieza","pieza":"ID","inicio":T,"duracion":S,"valores":{…}}  pone una PIEZA ANIMADA de diseño en movimiento (con los colores y el logo de la marca; se anima sola en unos segundos). Es lo que hace que un video se vea hecho por un editor de motion: úsalas con criterio, una por momento importante. "valores" cambia sus datos (colores #rrggbb, "marca" o "marca2"; sin ellos, los de la marca). Las piezas:
   titulo-impacto (2.6 s: abrir o cambiar de tema; "texto", "etiqueta" arriba opcional, "conFondo" true/false)

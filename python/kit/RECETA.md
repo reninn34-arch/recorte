@@ -203,6 +203,10 @@ NUNCA los pegues con un script aparte: así quedan en las pistas «Encima» y «
   (resplandor, 0–1), `colorBrillo`, `brilloDentro` (formas e imágenes), `desenfoque` (px), `fusion` (`multiplicar`,
   `pantalla`, `superponer`, `aclarar`, `oscurecer`, `luz-suave`) y `cristal` (formas). `{"tipo":"grupo","capas":[…]}` junta
   varias. Se pone igual que cualquier gráfico (`kit.py grafico`), y en el editor cada capa se cambia por separado.
+  **Animado por partes** (el cristal entra y luego la palabra): en las capas de arriba del todo pon `"entrada"` (`pop`,
+  `fundido`, `izquierda`, `derecha`, `arriba`, `abajo`) y `"retraso"` (segundos). `kit.py grafico` devuelve entonces
+  `"capas"`: ponlas TODAS en `"capas"` de la receta, con el mismo `desde`, `hasta`, `x` e `y`; cada una entra a su tiempo, y en
+  el editor siguen siendo un solo diseño que se cambia junto.
 - `sonido`: uno de los 34 que trae Obsicut (`python kit/kit.py sonidos` da la lista con para qué sirve cada uno y lo que
   dura; `--tipo` filtra). O `archivo` con uno propio. `volumen` por defecto 0.6. Los hay de seis tipos:
   - **transiciones**: `whoosh` (un cambio rápido), `swish` (algo corto que pasa), `reversa` (el aire que se recoge antes de

@@ -40,7 +40,7 @@ import { buscarPython, rutaScriptPython } from './transcribir'
 import { duracionMedio, probeVideo } from './ffmpeg'
 import { registrarLetra } from './letras'
 import { listarPiezas } from './piezas'
-import { elementosDeGrafico, normalizarGrafico } from '../shared/grafico'
+import { elementosDeGrafico, grupoNuevo, normalizarGrafico } from '../shared/grafico'
 import { ajustesOscurecer, apiladas, camaraFoto, collage, comparar, encuadreDe, marca, objeto, pngLiso, ultimoCuadro, zonasDeClip, type ContextoPiezas, type Momento } from './recetapiezas'
 import type { LetraTL } from '../shared/timeline'
 
@@ -645,12 +645,14 @@ export async function proyectoDesdeReceta(
   const capas: CapaTL[] = [...capasMomento]
   // La misma imagen con el mismo movimiento en varias capas (un personaje que sale en varias escenas) se anima UNA vez.
   const animadas = new Map<string, Promise<{ ruta: string; escala: number } | null>>()
+  const gruposPartes = new Map<string, string>()
   for (const c of Array.isArray(receta.capas) ? receta.capas : []) {
     if (!c || typeof c !== 'object') continue
     const x = c as Record<string, unknown>
     const ruta = dentro(trabajo, x.archivo)
     const medio = ruta ? await medioDe(ruta) : null
-    const a = pinza(num(x.desde, -1), 0, total)
+    // Una parte de un gráfico animado por partes entra `retraso` segundos después que el gráfico (como en el render del kit).
+    const a = pinza(num(x.desde, -1) >= 0 ? num(x.desde, -1) + Math.max(0, num(x.retraso, 0)) : -1, 0, total)
     const b = pinza(num(x.hasta, -1), 0, total)
     // Una imagen o un clip (un personaje que se mueve, en WebM con transparencia).
     if (!medio || b - a < MIN) continue
@@ -694,6 +696,13 @@ export async function proyectoDesdeReceta(
         }
       }
       grafico = normalizarGrafico(grafico)
+      // Las partes de un mismo gráfico puesto en un mismo sitio y momento van juntas (el mismo gráfico puesto dos veces,
+      // no): cada vez, su grupo.
+      if (grafico?.parte) {
+        const clave = `${grafico.parte.grupo}|${num(x.desde, 0)}|${num(x.x, 0.5)}|${num(x.y, 0.5)}`
+        if (!gruposPartes.has(clave)) gruposPartes.set(clave, grupoNuevo())
+        grafico.parte = { ...grafico.parte, grupo: gruposPartes.get(clave)! }
+      }
     }
     capas.push({
       id: nuevoId('capa'),

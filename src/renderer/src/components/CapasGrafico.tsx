@@ -1,4 +1,4 @@
-import type { CapaGrafico, Grafico } from '../../../shared/grafico'
+import type { CapaGrafico, EntradaParte, Grafico } from '../../../shared/grafico'
 import type { MedioProyecto } from '../../../shared/types'
 import { Icon } from '../Icons'
 
@@ -34,6 +34,15 @@ function conMovida(capas: CapaGrafico[], ruta: Ruta, d: -1 | 1): CapaGrafico[] {
   return l
 }
 
+const ENTRADAS: { id: EntradaParte; nombre: string }[] = [
+  { id: 'pop', nombre: 'Pop' },
+  { id: 'fundido', nombre: 'Fundido' },
+  { id: 'izquierda', nombre: 'Desde la izquierda' },
+  { id: 'derecha', nombre: 'Desde la derecha' },
+  { id: 'arriba', nombre: 'Desde arriba' },
+  { id: 'abajo', nombre: 'Desde abajo' }
+]
+
 const NOMBRE: Record<CapaGrafico['tipo'], string> = { forma: 'Forma', texto: 'Texto', imagen: 'Imagen', grupo: 'Grupo' }
 
 /**
@@ -54,6 +63,8 @@ export function CapasGrafico({
   onCambiar: (g: Grafico) => void
 }) {
   const capas = grafico.capas ?? []
+  // Animado por partes: cada capa de arriba del todo es su capa del video, así que esas no se cambian de sitio ni se quitan.
+  const porPartes = Boolean(grafico.parte)
   const cambiar = (ruta: Ruta, c: Partial<CapaGrafico>) => onCambiar({ ...grafico, capas: conCambio(capas, ruta, (x) => ({ ...x, ...c }) as CapaGrafico) })
   const quitar = (ruta: Ruta) => onCambiar({ ...grafico, capas: conCambio(capas, ruta, () => null) })
   const mover = (ruta: Ruta, d: -1 | 1) => onCambiar({ ...grafico, capas: conMovida(capas, ruta, d) })
@@ -77,15 +88,19 @@ export function CapasGrafico({
               <Icon name={c.oculta ? 'ojo-no' : 'ojo'} size={12} />
             </button>
             {/* La lista va de la de encima a la de abajo: «subir» la pone más arriba (encima de la otra). */}
-            <button className="chip" title="Encima" disabled={i === hermanas - 1} onClick={() => mover(ruta, 1)}>
-              ↑
-            </button>
-            <button className="chip" title="Debajo" disabled={i === 0} onClick={() => mover(ruta, -1)}>
-              ↓
-            </button>
-            <button className="chip" title="Quitar" disabled={hondura === 0 && capas.length < 2} onClick={() => quitar(ruta)}>
-              <Icon name="trash" size={12} />
-            </button>
+            {!(porPartes && hondura === 0) && (
+              <>
+                <button className="chip" title="Encima" disabled={i === hermanas - 1} onClick={() => mover(ruta, 1)}>
+                  ↑
+                </button>
+                <button className="chip" title="Debajo" disabled={i === 0} onClick={() => mover(ruta, -1)}>
+                  ↓
+                </button>
+                <button className="chip" title="Quitar" disabled={hondura === 0 && capas.length < 2} onClick={() => quitar(ruta)}>
+                  <Icon name="trash" size={12} />
+                </button>
+              </>
+            )}
           </span>
         </div>
         {c.tipo === 'texto' && (
@@ -216,6 +231,25 @@ export function CapasGrafico({
             <input className="tl-texto-input" type="number" min={-360} max={360} value={c.giro ?? 0} onChange={(x) => cambiar(ruta, { giro: numero(x.target.value, 0) || undefined })} />
           </label>
         </div>
+        {hondura === 0 && !porPartes && capas.length > 1 && (
+          <div className="gr-fila">
+            <label className="pz-campo">
+              <span>Entra</span>
+              <select value={c.entrada ?? ''} onChange={(x) => cambiar(ruta, { entrada: (x.target.value || undefined) as EntradaParte | undefined })}>
+                <option value="">Con el gráfico</option>
+                {ENTRADAS.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="pz-campo">
+              <span>Después de (s)</span>
+              <input className="tl-texto-input" type="number" min={0} max={10} step={0.05} value={c.retraso ?? 0} onChange={(x) => cambiar(ruta, { retraso: numero(x.target.value, 0) || undefined })} />
+            </label>
+          </div>
+        )}
         {c.tipo === 'grupo' && [...c.capas.keys()].reverse().map((j) => fila(c.capas[j], [...ruta, j], c.capas.length, hondura + 1))}
       </div>
     )

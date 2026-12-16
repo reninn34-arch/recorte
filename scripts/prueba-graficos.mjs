@@ -2,7 +2,7 @@
 // El dibujo con Chromium se prueba en la app (scripts/vista-capas-textos.mjs).
 // node scripts/prueba-graficos.mjs
 import assert from 'node:assert/strict'
-import { capasPlanas, elementosDeGrafico, esDibujoGrafico, graficoCambiado, htmlDeGrafico, margenCapas, margenSombra, normalizarGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, prepararGraficos, resumenGrafico } from '../src/shared/grafico.ts'
+import { capasDeGrupo, capasPlanas, elementosDeGrafico, parteDeGrafico, partesDeGrafico, esDibujoGrafico, graficoCambiado, htmlDeGrafico, margenCapas, margenSombra, normalizarGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, prepararGraficos, resumenGrafico } from '../src/shared/grafico.ts'
 import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../src/shared/chat.ts'
 import { MAX_IMAGEN, normalizarTimeline } from '../src/shared/timeline.ts'
 
@@ -244,5 +244,82 @@ caso('por capas: el agente lo pone y lo ve como gráfico por capas', () => {
   assert.ok(texto.includes('por capas: 3'), texto)
   assert.ok(texto.includes('«NAVIDEÑA»'), texto)
 })
+
+// Etapa 3b: cada capa del gráfico con su entrada (animado por partes).
+const PARTES = {
+  ...CRISTAL,
+  capas: [CRISTAL.capas[0], { ...CRISTAL.capas[1], entrada: 'abajo', retraso: 0.3 }, { ...CRISTAL.capas[2], entrada: 'fundido', retraso: 0.6 }]
+}
+
+caso('por partes: entrada y retraso se guardan, y la parte dibuja solo su capa con el tamaño del entero', () => {
+  const g = normalizarGrafico(PARTES)
+  assert.equal(g.capas[1].entrada, 'abajo')
+  assert.equal(g.capas[1].retraso, 0.3)
+  assert.equal(normalizarGrafico({ ...PARTES, capas: [{ ...PARTES.capas[0], entrada: 'girar', retraso: -2 }, PARTES.capas[1]] }).capas[0].entrada, undefined)
+  assert.deepEqual(partesDeGrafico(g), [0, 1, 2])
+  assert.equal(partesDeGrafico(normalizarGrafico(CRISTAL)), null)
+  const p = normalizarGrafico(parteDeGrafico(g, 'partes-x', 1))
+  assert.deepEqual(p.parte, { grupo: 'partes-x', capa: 1 })
+  assert.equal(partesDeGrafico(p), null)
+  assert.deepEqual(normalizarGrafico(p), p)
+  // Un grupo raro o una capa que no existe: sin parte.
+  assert.equal(normalizarGrafico({ ...g, parte: { grupo: 'a b', capa: 1 } }).parte, undefined)
+  assert.equal(normalizarGrafico({ ...g, parte: { grupo: 'x', capa: 9 } }).parte, undefined)
+  const R = { familia: () => undefined, fuentesCss: '', imagen: () => undefined }
+  const entero = htmlDeGrafico(g, R)
+  const solo = htmlDeGrafico(p, R)
+  assert.ok(solo.includes('NAVIDEÑA') && !solo.includes('feliz') && !solo.includes('pildora'))
+  // El mismo marco que el entero: todas las partes caen en su sitio.
+  const marco = (h) => /#marco\{[^}]*\}/.exec(h)?.[0]
+  assert.equal(marco(solo), marco(entero))
+})
+
+const opsP = validarOperaciones([{ op: 'anadir_grafico', inicio: 2, duracion: 3, y: 0.4, grafico: { ...PARTES, parte: { grupo: 'trampa', capa: 0 } } }])
+assert.equal(opsP[0].grafico.parte, undefined)
+const dibujadas = []
+let nP = 0
+const dibujarP = async (g) => {
+  dibujadas.push(g)
+  return { medio: `m-p${++nP}`, ancho: 700 / 1080, grafico: normalizarGrafico(g) }
+}
+const fallosP = await prepararGraficos(opsP, base, dibujarP, () => 700)
+assert.deepEqual(fallosP, [])
+assert.equal(opsP[0].partes.length, 3)
+const grupoP = dibujadas[0].parte.grupo
+assert.ok(dibujadas.every((g, i) => g.parte.grupo === grupoP && g.parte.capa === i))
+const mediosP = { ...medios, 'm-p1': MAX_IMAGEN, 'm-p2': MAX_IMAGEN, 'm-p3': MAX_IMAGEN }
+const rP = aplicarOperaciones(base, opsP, { duracionFuente: 10, medios: mediosP })
+assert.deepEqual(rP.fallos, [])
+const partesP = capasDeGrupo(rP.timeline.capas, grupoP)
+assert.equal(partesP.length, 3)
+assert.deepEqual(partesP.map((c) => c.inicio), [2, 2.3, 2.6])
+assert.deepEqual(partesP.map((c) => Math.round((c.inicio + c.duracion) * 1000) / 1000), [5, 5, 5])
+assert.deepEqual(partesP.map((c) => c.entrada), ['pop', 'abajo', 'fundido'])
+assert.ok(partesP.every((c) => c.y === 0.4 && c.x === 0.5 && Math.abs(c.ancho - 700 / 1080) < 0.001))
+assert.deepEqual(partesP.map((c) => c.orden ?? 0), [0, 1, 2])
+assert.ok(rP.cambios.some((t) => t.includes('animado por partes (3 capas)')), rP.cambios.join(' | '))
+const textoP = describirTimelineParaAgente(rP.timeline, [], 10, 30_000, {}, { compacto: true })
+assert.ok(textoP.includes('PARTE 2 de un gráfico animado por partes'), textoP)
+bien++
+console.log('bien  por partes: anadir_grafico (agente) pone una capa por parte')
+
+// Cambiar el texto en una parte vuelve a dibujar todas con el diseño nuevo.
+const nParte = rP.timeline.capas.findIndex((c) => c.id === partesP[1].id) + 1
+const opsC = validarOperaciones([{ op: 'cambiar_grafico', capa_n: nParte, textos: ['AÑO NUEVO'] }])
+dibujadas.length = 0
+const fallosC = await prepararGraficos(opsC, rP.timeline, dibujarP, () => 700)
+assert.deepEqual(fallosC, [])
+assert.equal(dibujadas.length, 3)
+assert.ok(dibujadas.every((g) => g.capas[1].texto === 'AÑO NUEVO' && g.parte.grupo === grupoP))
+assert.deepEqual(dibujadas.map((g) => g.parte.capa).sort(), [0, 1, 2])
+const rC = aplicarOperaciones(rP.timeline, opsC, { duracionFuente: 10, medios: { ...mediosP, 'm-p4': MAX_IMAGEN, 'm-p5': MAX_IMAGEN, 'm-p6': MAX_IMAGEN } })
+assert.deepEqual(rC.fallos, [])
+const partesC = capasDeGrupo(rC.timeline.capas, grupoP)
+assert.equal(partesC.length, 3)
+assert.ok(partesC.every((c) => c.grafico.capas[1].texto === 'AÑO NUEVO'))
+assert.deepEqual(partesC.map((c) => c.inicio), [2, 2.3, 2.6])
+assert.ok(partesC.every((c) => /^m-p[456]$/.test(c.fuente)), partesC.map((c) => c.fuente).join(','))
+bien++
+console.log('bien  por partes: cambiar_grafico en una parte cambia todas')
 
 console.log(`\n${bien} bien`)

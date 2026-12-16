@@ -108,7 +108,17 @@ export interface AspectoCapa {
   desenfoque?: number
   fusion?: FusionCapa
   cristal?: CristalCapa
+  /**
+   * Para animar el gráfico por partes (solo en las capas de arriba del todo): cómo entra esta capa y cuántos segundos
+   * después de que empiece el gráfico. Con alguna de ellas, el gráfico se pone como una capa del video por cada una.
+   */
+  entrada?: EntradaParte
+  retraso?: number
 }
+
+/** Cómo entra una parte de un gráfico (las mismas entradas que una capa del video). */
+export type EntradaParte = 'pop' | 'fundido' | 'izquierda' | 'derecha' | 'arriba' | 'abajo'
+const ENTRADAS_PARTE: EntradaParte[] = ['pop', 'fundido', 'izquierda', 'derecha', 'arriba', 'abajo']
 
 /** Una forma: un rectángulo (con sus esquinas), una píldora, un círculo o una línea. */
 export interface FormaCapa extends AspectoCapa {
@@ -183,6 +193,12 @@ export interface Grafico {
    */
   lienzo?: { ancho: number; alto: number }
   capas?: CapaGrafico[]
+  /**
+   * Una parte de un gráfico animado por partes: esta capa del video dibuja solo la capa `capa` (de las de arriba del
+   * todo) del diseño, con el mismo tamaño de dibujo que el gráfico entero (así todas las partes caen en su sitio). Las
+   * partes de un mismo gráfico llevan el mismo `grupo`, y al cambiar el diseño se vuelven a dibujar todas.
+   */
+  parte?: { grupo: string; capa: number }
 }
 
 const HEX = /^#[0-9a-f]{6}$/i
@@ -266,6 +282,8 @@ function normalizarAspecto(x: Record<string, unknown>, lienzo: { ancho: number; 
     a.brilloDentro = redondo(num(x.brilloDentro, 0, 0, 1))
     a.colorBrilloDentro = colorLibre(x.colorBrilloDentro, '#ffffff')
   }
+  if (typeof x.entrada === 'string' && ENTRADAS_PARTE.includes(x.entrada as EntradaParte)) a.entrada = x.entrada as EntradaParte
+  if (typeof x.retraso === 'number' && x.retraso > 0.005) a.retraso = redondo(num(x.retraso, 0, 0, 10))
   if (typeof x.desenfoque === 'number' && x.desenfoque > 0.05) a.desenfoque = redondo(num(x.desenfoque, 0, 0, 200), 10)
   if (typeof x.fusion === 'string' && FUSIONES.includes(x.fusion as FusionCapa) && x.fusion !== 'normal') a.fusion = x.fusion as FusionCapa
   if (x.cristal && typeof x.cristal === 'object') {
@@ -381,7 +399,12 @@ export function normalizarGrafico(g: unknown): Grafico | null {
     const capas = x.capas.map((c) => normalizarCapa(c, provisional, 0, cuenta)).filter((c): c is CapaGrafico => c !== null)
     if (!capas.length) return null
     const lienzo = l ? { ancho: redondo(provisional.ancho, 1), alto: redondo(provisional.alto, 1) } : lienzoDe(capas)
-    return { disposicion: 'columna', alinear: 'centro', separacion: 0, margenX: 0, margenY: 0, elementos: [], lienzo, capas }
+    const g: Grafico = { disposicion: 'columna', alinear: 'centro', separacion: 0, margenX: 0, margenY: 0, elementos: [], lienzo, capas }
+    const p = x.parte && typeof x.parte === 'object' ? (x.parte as Record<string, unknown>) : null
+    if (p && typeof p.grupo === 'string' && /^[\w-]{1,40}$/.test(p.grupo) && typeof p.capa === 'number' && Number.isInteger(p.capa) && p.capa >= 0 && p.capa < capas.length) {
+      g.parte = { grupo: p.grupo, capa: p.capa }
+    }
+    return g
   }
   const elementos = (Array.isArray(x.elementos) ? x.elementos : []).map(normalizarElemento).filter((e): e is ElementoGrafico => e !== null).slice(0, 12)
   if (!elementos.length) return null
@@ -446,7 +469,7 @@ export interface RecursosGrafico {
  * escala (`escala`) agranda todo para un video de más de 1080 de ancho, así sale nítido.
  */
 export function htmlDeGrafico(g: Grafico, recursos: RecursosGrafico, escala = 1): string {
-  if (g.capas?.length && g.lienzo) return htmlDeCapas(g.capas, g.lienzo, recursos, escala)
+  if (g.capas?.length && g.lienzo) return htmlDeCapas(g.capas, g.lienzo, recursos, escala, g.parte?.capa)
   const px = (v: number) => `${redondo(v * escala, 100)}px`
   const pad = margenSombra(g)
   const alineado = g.alinear === 'izquierda' ? 'flex-start' : g.alinear === 'derecha' ? 'flex-end' : 'center'
@@ -559,7 +582,7 @@ export function margenCapas(capas: CapaGrafico[], lienzo: { ancho: number; alto:
 }
 
 /** El HTML de un gráfico por capas: el lienzo (#grafico) con cada capa en su sitio, dentro de un marco con margen. */
-function htmlDeCapas(capas: CapaGrafico[], lienzo: { ancho: number; alto: number }, recursos: RecursosGrafico, escala: number): string {
+function htmlDeCapas(capas: CapaGrafico[], lienzo: { ancho: number; alto: number }, recursos: RecursosGrafico, escala: number, solo?: number): string {
   const px = (v: number) => `${redondo(v * escala, 100)}px`
   const pad = margenCapas(capas, lienzo)
 
@@ -661,7 +684,41 @@ html,body{margin:0;padding:0;background:transparent;}
 body{display:inline-block;}
 #marco{display:inline-block;padding:${px(pad)};}
 #grafico{position:relative;width:${px(lienzo.ancho)};height:${px(lienzo.alto)};overflow:visible;isolation:isolate;}
-</style></head><body><div id="marco"><div id="grafico">${capas.map(capa).join('')}</div></div></body></html>`
+</style></head><body><div id="marco"><div id="grafico">${(solo === undefined ? capas : capas.slice(solo, solo + 1)).map(capa).join('')}</div></div></body></html>`
+}
+
+/**
+ * Las capas (de arriba del todo, sin las ocultas) que se ponen cada una como su capa del video, si el gráfico se anima
+ * por partes: un gráfico por capas con dos o más, alguna con su entrada o su retraso. Si no, null.
+ */
+export function partesDeGrafico(g: Grafico): number[] | null {
+  if (g.parte || !g.capas || g.capas.length < 2) return null
+  if (!g.capas.some((c) => c.entrada || c.retraso)) return null
+  const visibles = g.capas.map((c, i) => (c.oculta ? -1 : i)).filter((i) => i >= 0)
+  return visibles.length >= 2 ? visibles : null
+}
+
+/** La parte `capa` de un gráfico (para dibujarla sola, con el tamaño del entero). */
+export function parteDeGrafico(g: Grafico, grupo: string, capa: number): Grafico {
+  return { ...g, parte: { grupo, capa } }
+}
+
+/** Una parte de un gráfico ya dibujada: qué capa del diseño es, su medio y el ancho que le toca. */
+export interface ParteDibujada {
+  capa: number
+  medio: string
+  ancho: number
+  grafico: Grafico
+}
+
+/** Las capas del video que son partes del mismo gráfico que `grupo` (en el orden de sus capas del diseño). */
+export function capasDeGrupo<T extends { grafico?: Grafico }>(capas: T[] | undefined, grupo: string): T[] {
+  return (capas ?? []).filter((c) => c.grafico?.parte?.grupo === grupo).sort((a, b) => a.grafico!.parte!.capa - b.grafico!.parte!.capa)
+}
+
+/** Un nombre de grupo nuevo para las partes de un gráfico. */
+export function grupoNuevo(): string {
+  return `partes-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 }
 
 /** Si un medio es el dibujo de un gráfico (no se muestra en la biblioteca: se cambia desde su capa). */
@@ -861,6 +918,20 @@ export async function prepararGraficos(
   for (const o of ops) {
     try {
       if (o.op === 'anadir_grafico') {
+        // Animado por partes: cada capa del diseño se dibuja sola (con el tamaño del entero) y va a su capa del video.
+        const partes = partesDeGrafico(o.grafico)
+        if (partes) {
+          const grupo = grupoNuevo()
+          const hechas: ParteDibujada[] = []
+          for (const i of partes) {
+            const r = await dibujar(parteDeGrafico(o.grafico, grupo, i))
+            hechas.push({ capa: i, medio: r.medio, ancho: r.ancho, grafico: r.grafico })
+          }
+          o.partes = hechas
+          o.medio = hechas[0].medio
+          o.anchoReal = hechas[0].ancho
+          continue
+        }
         const r = await dibujar(o.grafico)
         o.medio = r.medio
         o.anchoReal = r.ancho
@@ -868,14 +939,28 @@ export async function prepararGraficos(
       } else if (o.op === 'cambiar_grafico') {
         const c = tl.capas?.[Math.round(o.capa_n) - 1]
         if (!c?.grafico) continue
-        const final = graficoCambiado(c.grafico, o.grafico, o.textos)
-        if (!final) throw new Error('el gráfico quedaría vacío')
+        const { parte, ...entero } = c.grafico
+        // `parte` no la cambia el agente: es de cada capa del video.
+        const { parte: _p, ...cambio } = o.grafico ?? {}
+        const cambiado = graficoCambiado(entero, o.grafico ? cambio : undefined, o.textos)
+        if (!cambiado) throw new Error('el gráfico quedaría vacío')
+        // Una parte: el diseño nuevo vale para todas, y cada una vuelve a dibujar su capa (si sigue existiendo).
+        const final = parte && cambiado.capas && parte.capa < cambiado.capas.length ? parteDeGrafico(cambiado, parte.grupo, parte.capa) : cambiado
         const r = await dibujar(final)
         o.medio = r.medio
         o.final = r.grafico
         const antes = anchoDeMedio(c.fuente)
         const ahora = anchoDeMedio(r.medio)
         if (antes && ahora) o.escalaAncho = ahora / antes
+        if (final.parte) {
+          const hermanas: { id: string; medio: string; grafico: Grafico }[] = []
+          for (const h of capasDeGrupo(tl.capas, final.parte.grupo)) {
+            if (h.id === c.id || h.grafico!.parte!.capa >= cambiado.capas!.length) continue
+            const rh = await dibujar(parteDeGrafico(cambiado, final.parte.grupo, h.grafico!.parte!.capa))
+            hermanas.push({ id: h.id, medio: rh.medio, grafico: rh.grafico })
+          }
+          if (hermanas.length) o.hermanas = hermanas
+        }
       }
     } catch (e) {
       fallos.push(e instanceof Error ? e.message : String(e))

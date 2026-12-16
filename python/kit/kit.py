@@ -374,6 +374,9 @@ def leer_capas(lista, L):
         try:
             ruta = L.ruta(c['archivo'])
             desde, hasta = float(c['desde']), float(c['hasta'])
+            # Una parte de un gráfico animado por partes (`kit.py grafico` con "entrada"/"retraso" en sus capas): entra
+            # `retraso` segundos después que el gráfico.
+            desde += max(0.0, float(c.get('retraso') or 0))
         except (KeyError, TypeError, ValueError):
             raise SystemExit(f'Capa {i + 1}: necesita "archivo", "desde" y "hasta".')
         if not os.path.isfile(ruta):
@@ -5795,8 +5798,17 @@ def grafico(diseno, salida, ancho_video=1080):
     except urllib.error.URLError:
         raise SystemExit('Recorte no responde (¿se cerró?): no puedo dibujar el gráfico.')
     rel = os.path.relpath(destino, os.getcwd()).replace(os.sep, '/')
-    return {'archivo': rel, 'ancho_px': res.get('ancho'), 'alto_px': res.get('alto'), 'ancho': res.get('ancho_capa'),
-            'capa': {'archivo': rel, 'grafico': res.get('grafico'), 'ancho': res.get('ancho_capa')}}
+    hecho = {'archivo': rel, 'ancho_px': res.get('ancho'), 'alto_px': res.get('alto'), 'ancho': res.get('ancho_capa'),
+             'capa': {'archivo': rel, 'grafico': res.get('grafico'), 'ancho': res.get('ancho_capa')}}
+    # Animado por partes (capas con "entrada"/"retraso"): una capa por parte, todas en el mismo sitio.
+    partes = res.get('partes') or []
+    if partes:
+        hecho['capas'] = [{'archivo': os.path.relpath(p['salida'], os.getcwd()).replace(os.sep, '/'), 'grafico': p.get('grafico'),
+                           'ancho': res.get('ancho_capa'), 'entrada': p.get('entrada') or 'pop',
+                           **({'retraso': p['retraso']} if p.get('retraso') else {})} for p in partes]
+        hecho['nota'] = ('Animado por partes: pon TODAS las de "capas" en "capas" de la receta (en vez de "capa"), con el mismo '
+                         '"desde", "hasta", "x" e "y". Cada una entra con su "entrada", "retraso" segundos después del "desde".')
+    return hecho
 
 
 def _norm_letra(s):
