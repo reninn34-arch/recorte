@@ -1250,10 +1250,14 @@ export function aplicarOperaciones(
           fallos.push('No hay subtítulos: créalos primero desde la voz.')
           break
         }
-        const antes = tl.subtitulosHF?.pieza === o.estilo ? tl.subtitulosHF.valores : {}
+        const mismo = tl.subtitulosHF?.pieza === o.estilo
+        const antes = mismo ? tl.subtitulosHF!.valores : {}
+        // Solo el render de la misma pieza, sin valores nuevos: las frases ya tienen su estilo (y lo que se cambió a mano
+        // después, como la posición de una frase nueva, se queda).
+        const soloRender = Boolean(o.render) && mismo && !Object.keys(o.valores ?? {}).length
         tl = { ...tl, subtitulosHF: { pieza: o.estilo, valores: { ...antes, ...(o.valores ?? {}) } } }
         // Las frases con el estilo elegido: mientras no estén animadas, el editor las dibuja como la pieza.
-        tl = conEstiloDeSubtitulos(tl, contexto.marca ?? MARCA_POR_DEFECTO, contexto.vertical ?? true)
+        if (!soloRender) tl = conEstiloDeSubtitulos(tl, contexto.marca ?? MARCA_POR_DEFECTO, contexto.vertical ?? true)
         // Con el render hecho para esta misma timeline, quedan animados al día.
         if (o.render?.medio && o.render.huella === huellaSubtitulos(tl)) {
           tl = { ...tl, subtitulosHF: { ...tl.subtitulosHF!, ...o.render } }
