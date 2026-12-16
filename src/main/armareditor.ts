@@ -143,6 +143,12 @@ const animarConPieza =
   (carpeta, tl, ancho, alto) =>
     renderizarSubtitulos(carpeta, tl, ancho, alto, marca)
 
+/** El logo que puede traer la marca del armado (la de Ajustes de marca lo trae si existe el archivo). */
+function logoDe(marca: ColoresMarca): string | undefined {
+  const logo = (marca as ColoresMarca & { logo?: string }).logo
+  return typeof logo === 'string' && logo ? logo : undefined
+}
+
 /** La receta convertida y exportada con el motor del editor (el MP4 o los fotogramas de prueba). */
 export async function armarConEditor(
   pedido: PedidoArmar,
@@ -186,7 +192,9 @@ export async function armarConEditor(
     id: 'agente',
     name: basename(pedido.receta, extname(pedido.receta)),
     source: { path: principal, name: basename(principal || pedido.receta), duration: duracion, width: W, height: H, fps },
-    brand: { name: '', primary: marca.primary, secondary: marca.secondary, font: 'Inter' },
+    // Con el logo de la marca, si lo trae: los subtítulos se animan con él en su huella, y al exportar se comparan con esta
+    // marca; sin el logo aquí, el video del agente descartaría el render y saldrían como texto simple.
+    brand: { name: '', primary: marca.primary, secondary: marca.secondary, font: 'Inter', ...(logoDe(marca) ? { logo: logoDe(marca) } : {}) },
     createdAt: ahora,
     updatedAt: ahora,
     transcription: 'pendiente',
