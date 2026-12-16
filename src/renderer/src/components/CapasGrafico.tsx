@@ -4,6 +4,7 @@ import {
   conCapaCambiada,
   conCapaLlevada,
   DESENFOQUE_CRISTAL,
+  hayCapaVisible,
   normalizarGrafico,
   type CapaGrafico,
   type EntradaParte,
@@ -95,8 +96,12 @@ export function CapasGrafico({
   const porPartes = Boolean(grafico.parte)
   const cambiar = (ruta: Ruta, c: Partial<CapaGrafico>) => onCambiar({ ...grafico, capas: conCapaCambiada(capas, ruta, (x) => ({ ...x, ...c }) as CapaGrafico) })
   const sinLa = (r: Ruta) => ({ ...grafico, capas: conCapaCambiada(capas, r, () => null) })
-  // Quitar una capa vale si queda algo que se ve (en cualquier grupo); un grupo vacío se va con ella.
-  const sePuedeQuitar = (r: Ruta) => normalizarGrafico(sinLa(r)) !== null
+  // Quitar una capa vale si el gráfico sigue siendo válido y no se queda sin nada que se vea (contando lo que oculta un
+  // grupo); un grupo vacío se va con ella.
+  const sePuedeQuitar = (r: Ruta) => {
+    const sin = sinLa(r)
+    return normalizarGrafico(sin) !== null && (!hayCapaVisible(capas) || hayCapaVisible(sin.capas))
+  }
   const quitar = (r: Ruta) => {
     if (!sePuedeQuitar(r)) return
     onCambiar({ ...grafico, capas: sinVacios(sinLa(r).capas) })

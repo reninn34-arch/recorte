@@ -281,7 +281,7 @@ export function ChatCreacion({
           duracionFuente: ed.proyecto.source.duration,
           transcript: ed.proyecto.transcript,
           medios: duracionesDeMedios(ed.proyecto.medios),
-          ...estiloDelProyecto(ed.proyecto)
+          ...estiloDelProyecto(actual.proyecto ?? ed.proyecto)
         })
         if (hecho.timeline !== actual.timeline && hecho.cambios.length) actual.aplicar(hecho.timeline)
         respuesta = {

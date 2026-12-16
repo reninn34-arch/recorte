@@ -923,7 +923,7 @@ export function aplicarOperaciones(
     /** La timeline con el estilo de sus subtítulos animados puesto en el texto `id` (si hay pieza; si no, igual). */
     const conEstiloActivo = (t0: Timeline, id: string): Timeline => {
       const e = estiloActivoDeSubtitulos(t0, contexto.marca ?? MARCA_POR_DEFECTO, contexto.vertical ?? true)
-      return e ? { ...t0, textos: t0.textos.map((x) => (x.id === id ? conEstiloDeSubtitulo(x, e.estilo, e.cuales) : x)) } : t0
+      return e ? { ...t0, textos: t0.textos.map((x) => (x.id === id ? conEstiloDeSubtitulo(x, e.estilo, e.cuales, e.propioColor) : x)) } : t0
     }
 
     switch (o.op) {

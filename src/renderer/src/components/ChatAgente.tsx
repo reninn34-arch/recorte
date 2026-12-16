@@ -24,6 +24,8 @@ import { tc } from './TimelineEditor'
 /** Lo que el editor comparte con el chat; se actualiza en cada render del editor. */
 export interface PuenteEditor {
   timeline: Timeline
+  /** El proyecto del editor de ahora (su marca, por ejemplo): una respuesta tardía se aplica con él. */
+  proyecto?: Project
   tiempo: number
   elegido: Elegido
   aplicar: (t: Timeline) => void
@@ -150,7 +152,7 @@ export function ChatAgente({
           duracionFuente: proyecto.source.duration,
           transcript: proyecto.transcript,
           medios: duracionesDeMedios(proyectoAhora.current.medios),
-          ...estiloDelProyecto(proyecto)
+          ...estiloDelProyecto(actual.proyecto ?? proyectoAhora.current)
         })
         respuesta = {
           id: crypto.randomUUID(),
