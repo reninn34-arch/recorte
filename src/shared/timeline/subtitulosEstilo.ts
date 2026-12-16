@@ -1,5 +1,5 @@
 import type { Timeline } from './documento'
-import type { PosicionTexto, TextoTL } from './textos'
+import { LIMITES_TAMANO, type PosicionTexto, type TextoTL } from './textos'
 
 // ===== El estilo de los subtítulos animados, en los propios textos =====
 //
@@ -133,10 +133,16 @@ export function estiloDeSubtitulosHF(pieza: string, valores: Valores, marca: Col
 }
 
 /** El texto de subtítulo con el estilo puesto (lo de antes del estilo se quita: el estilo nuevo manda entero). */
-export function conEstiloDeSubtitulo(t: TextoTL, estilo: Partial<TextoTL>, cuales: (keyof TextoTL)[] = CLAVES_ESTILO): TextoTL {
+export function conEstiloDeSubtitulo(t: TextoTL, estilo: Partial<TextoTL>, cuales: (keyof TextoTL)[] = CLAVES_ESTILO, propioColor = false): TextoTL {
   const limpio = { ...t } as Record<string, unknown>
   for (const k of cuales) delete limpio[k]
-  return { ...(limpio as unknown as TextoTL), ...estilo }
+  const r: TextoTL = { ...(limpio as unknown as TextoTL), ...estilo }
+  // Con «cada frase con su color», la frase recupera el suyo; con el color de todas, el suyo se guarda para entonces.
+  if (propioColor) {
+    if (t.colorPropio) r.color = t.colorPropio
+    delete r.colorPropio
+  } else if (estilo.color !== undefined && !t.colorPropio && t.color && t.color !== estilo.color) r.colorPropio = t.color
+  return r
 }
 
 /**
@@ -148,14 +154,14 @@ export function conEstiloDeSubtitulos(tl: Timeline, marca: ColoresMarca, vertica
   if (!tl.textos.some((t) => t.subtitulo)) return tl
   const e = estiloActivoDeSubtitulos(tl, marca, vertical)
   if (!e) return tl
-  return { ...tl, textos: tl.textos.map((t) => (t.subtitulo ? conEstiloDeSubtitulo(t, e.estilo, e.cuales) : t)) }
+  return { ...tl, textos: tl.textos.map((t) => (t.subtitulo ? conEstiloDeSubtitulo(t, e.estilo, e.cuales, e.propioColor) : t)) }
 }
 
 /**
  * El estilo que llevan ahora los subtítulos de la timeline (el de su pieza animada) y qué campos pisa, o null si no hay
  * pieza o no se entiende nada de ella. Sirve para dárselo también a una frase de subtítulo nueva.
  */
-export function estiloActivoDeSubtitulos(tl: Timeline, marca: ColoresMarca, vertical: boolean): { estilo: Partial<TextoTL>; cuales: (keyof TextoTL)[] } | null {
+export function estiloActivoDeSubtitulos(tl: Timeline, marca: ColoresMarca, vertical: boolean): { estilo: Partial<TextoTL>; cuales: (keyof TextoTL)[]; propioColor: boolean } | null {
   const s = tl.subtitulosHF
   if (!s) return null
   const calculado = estiloDeSubtitulosHF(s.pieza, s.valores, marca, vertical)
@@ -164,12 +170,14 @@ export function estiloActivoDeSubtitulos(tl: Timeline, marca: ColoresMarca, vert
   const propioColor = si(s.valores.colorFrases)
   const estilo: Partial<TextoTL> = { ...calculado }
   if (propioColor) delete estilo.color
+  // El tamaño, dentro de lo que admite un texto (como lo deja cambiarTexto): así no salta al cambiarle otra cosa.
+  if (typeof estilo.tamano === 'number') estilo.tamano = Math.round(Math.min(LIMITES_TAMANO[1], Math.max(LIMITES_TAMANO[0], estilo.tamano)) * 100) / 100
   // En las piezas de otros, solo lo que se entendió (lo demás del texto se queda como estaba).
   const cuales = (estiloDeObsicut(s.pieza) ? CLAVES_ESTILO : (Object.keys(estilo) as (keyof TextoTL)[])).filter(
     (k) => !(propioColor && k === 'color')
   )
   if (!Object.keys(estilo).length) return null
-  return { estilo, cuales }
+  return { estilo, cuales, propioColor }
 }
 
 /** Lo que necesitan las operaciones del editor para copiar el estilo de los subtítulos: la marca y si es vertical. */
