@@ -115,7 +115,7 @@ import {
   type ColorMarcador,
   type ZonaTL
 } from './timeline'
-import { type ColoresMarca, conEstiloDeSubtitulos, MARCA_POR_DEFECTO } from './timeline/subtitulosEstilo'
+import { type ColoresMarca, conEstiloDeSubtitulo, conEstiloDeSubtitulos, estiloActivoDeSubtitulos, MARCA_POR_DEFECTO } from './timeline/subtitulosEstilo'
 import { INSTRUCCIONES_CRITERIO } from './gustos'
 import type { TranscriptSegment } from './types'
 
@@ -885,6 +885,11 @@ export function aplicarOperaciones(
     const o = lista[i]
     const clipEn = (n: number) => tl.clips[Math.round(n) - 1]
     const textoEn = (n: number) => tl.textos[Math.round(n) - 1]
+    /** La timeline con el estilo de sus subtítulos animados puesto en el texto `id` (si hay pieza; si no, igual). */
+    const conEstiloActivo = (t0: Timeline, id: string): Timeline => {
+      const e = estiloActivoDeSubtitulos(t0, contexto.marca ?? MARCA_POR_DEFECTO, contexto.vertical ?? true)
+      return e ? { ...t0, textos: t0.textos.map((x) => (x.id === id ? conEstiloDeSubtitulo(x, e.estilo, e.cuales) : x)) } : t0
+    }
 
     switch (o.op) {
       case 'quitar_pausas': {
@@ -942,7 +947,12 @@ export function aplicarOperaciones(
           fallos.push('No pude añadir el texto: la timeline está vacía.')
           break
         }
-        tl = cambiarTexto(r.timeline, r.id, { duracion: o.duracion ?? 3, posicion: o.posicion ?? 'abajo', ...(o.subtitulo ? { subtitulo: true } : {}), ...(o.detras ? { detras: true } : {}) })
+        // Una frase de subtítulo nueva se ve como las demás (el estilo de sus subtítulos animados); la posición que pide va encima.
+        tl = cambiarTexto(r.timeline, r.id, { duracion: o.duracion ?? 3, ...(o.subtitulo ? { subtitulo: true } : { posicion: o.posicion ?? 'abajo' }), ...(o.detras ? { detras: true } : {}) })
+        if (o.subtitulo) {
+          tl = conEstiloActivo(tl, r.id)
+          if (o.posicion !== undefined) tl = cambiarTexto(tl, r.id, { posicion: o.posicion })
+        }
         cambios.push(`Añadí el texto «${o.texto}» en ${mmss(o.inicio)}`)
         break
       }
@@ -989,10 +999,15 @@ export function aplicarOperaciones(
         if (o.bucle !== undefined) cambio.bucle = o.bucle === 'ninguno' ? undefined : o.bucle
         if (o.oculto !== undefined) cambio.oculto = o.oculto
         if (o.bloqueado !== undefined) cambio.bloqueado = o.bloqueado
-        // Girar o alinear pide un sitio propio: si no lo tiene, el del centro de su posición de siempre.
-        if ((o.giro || (o.alineacion && o.alineacion !== 'centro')) && typeof t.x !== 'number' && cambio.x === undefined) {
+        // Un texto que pasa a ser subtítulo toma primero el estilo de los demás; lo que pide este mismo cambio va encima.
+        if (o.subtitulo === true && !t.subtitulo) tl = conEstiloActivo(tl, t.id)
+        // Girar o alinear pide un sitio propio: si no lo tiene, el del centro de su posición de siempre (ya con ese estilo);
+        // si este cambio pide una posición, el de esa posición.
+        const ya = tl.textos.find((x) => x.id === t.id) ?? t
+        if ((o.giro || (o.alineacion && o.alineacion !== 'centro')) && (typeof ya.x !== 'number' || cambio.posicion !== undefined) && cambio.x === undefined) {
+          const pos = cambio.posicion ?? ya.posicion
           cambio.x = 0.5
-          cambio.y = t.posicion === 'arriba' ? 0.12 : t.posicion === 'centro' ? 0.5 : 0.86
+          cambio.y = pos === 'arriba' ? 0.12 : pos === 'centro' ? 0.5 : 0.86
         }
         tl = cambiarTexto(tl, t.id, cambio)
         cambios.push(`Cambié el texto ${o.texto_n}`)
