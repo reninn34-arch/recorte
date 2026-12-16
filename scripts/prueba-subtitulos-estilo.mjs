@@ -10,6 +10,7 @@ import { aplicarOperaciones, validarOperaciones } from '../src/shared/chat.ts'
 import { proyectoDesdeReceta } from '../src/main/recetaeditor.ts'
 import {
   conEstiloDeSubtitulos,
+  conMarcaEnSubtitulos,
   estiloDelProyecto,
   estiloDeSubtitulosHF,
   huellaMarca,
@@ -187,6 +188,30 @@ console.log('chat: el estilo elegido se ve en las frases ✓')
   assert.equal(r.timeline.textos[0].posicion, 'arriba')
   assert.equal(r.timeline.subtitulosHF.medio, 'm-r', 'el render queda puesto')
   console.log('chat: adjuntar el render no pisa la posición de una frase ✓')
+}
+
+// Al cambiar la marca, la píldora «marca» cambia de color en las frases; lo pintado a mano se queda.
+{
+  const tl = conEstiloDeSubtitulos({ ...timelineVacia(), textos: [
+    { id: 'p1', inicio: 0, duracion: 1, texto: 'uno', posicion: 'abajo', subtitulo: true },
+    { id: 'p2', inicio: 1, duracion: 1, texto: 'dos', posicion: 'abajo', subtitulo: true }
+  ], subtitulosHF: { pieza: 'subtitulos-pildora', valores: { colorPildora: 'marca' } } }, marca, true)
+  const mano = { ...tl, textos: tl.textos.map((t) => (t.id === 'p2' ? { ...t, pintado: '#00ff00' } : t)) }
+  const verde = conMarcaEnSubtitulos(mano, marca, { primary: '#22cc88', secondary: marca.secondary }, true)
+  assert.equal(verde.textos[0].pintado, '#22cc88')
+  assert.equal(verde.textos[1].pintado, '#00ff00', 'lo cambiado a mano se queda')
+  assert.equal(conMarcaEnSubtitulos(mano, marca, marca, true), mano, 'con la misma marca, nada cambia')
+  console.log('marca: la píldora toma el color nuevo sin pisar lo hecho a mano ✓')
+}
+
+// Una pieza de otros que solo trae el color: al volver a colorFrases, la frase recupera el suyo igual.
+{
+  const negra = { ...timelineVacia(), textos: [{ id: 'n', inicio: 0, duracion: 1, texto: 'hola', posicion: 'abajo', subtitulo: true, color: '#000000' }], subtitulosHF: { pieza: 'pieza-de-otro', valores: { colorTexto: '#ffffff', colorFrases: false } } }
+  const blanca = conEstiloDeSubtitulos(negra, marca, true)
+  assert.equal(blanca.textos[0].color, '#ffffff')
+  const vuelta = conEstiloDeSubtitulos({ ...blanca, subtitulosHF: { pieza: 'pieza-de-otro', valores: { colorTexto: '#ffffff', colorFrases: true } } }, marca, true)
+  assert.equal(vuelta.textos[0].color, '#000000')
+  console.log('colorFrases: también con una pieza que solo trae el color ✓')
 }
 
 // Un render animado con otra marca ya no está al día: sus colores «marca» serían los de antes.
