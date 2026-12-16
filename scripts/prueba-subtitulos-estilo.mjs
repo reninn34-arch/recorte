@@ -60,6 +60,22 @@ assert.equal(estiloDeSubtitulosHF('mis-subtitulos', { velocidad: 3 }, marca, tru
 assert.equal(estiloDeSubtitulosHF('constructor', {}, marca, true), null, 'un nombre raro no es un estilo de Obsicut')
 console.log('estilos: píldora, rótulo, palabra, explicativo y los del agente pasan a los textos ✓')
 
+// Lo que una pieza propia pide en «no» también pasa: deshace lo de una pieza anterior.
+const deshace = estiloDeSubtitulosHF('mis-subtitulos', { mayusculas: false, tamano: 100, colorCaja: '#222222' }, marca, true)
+assert.equal(deshace.mayusculas, false)
+assert.equal(deshace.tamano, 1)
+assert.equal(deshace.caja, '#222222')
+assert.equal(deshace.sinCaja, false, 'con su caja, aunque antes fuera sin caja')
+const conMayus = conEstiloDeSubtitulos(
+  { ...timelineVacia(), textos: [{ id: 'x', inicio: 0, duracion: 1, texto: 'hola', posicion: 'abajo', subtitulo: true, mayusculas: true, tamano: 1.5, sinCaja: true }], subtitulosHF: { pieza: 'mis-subtitulos', valores: { mayusculas: false, tamano: 100, colorCaja: '#222222' } } },
+  marca,
+  true
+)
+assert.equal(conMayus.textos[0].mayusculas, false)
+assert.equal(conMayus.textos[0].tamano, 1)
+assert.equal(conMayus.textos[0].sinCaja, false)
+console.log('piezas propias: sus «no» deshacen lo de antes ✓')
+
 // 2. En la timeline: solo los subtítulos, sin tocar la huella (el render sigue al día), y con el color de cada frase si
 // la pieza los trae (colorFrases).
 const base = timelineVacia()
@@ -105,6 +121,39 @@ assert.equal(r.timeline.textos[0].y, 0.72)
 const r2 = aplicarOperaciones(r.timeline, validarOperaciones([{ op: 'subtitulos_animados', estilo: 'subtitulos-pildora', valores: { y: 30 } }]), { duracionFuente: 2, marca: m2, vertical })
 assert.equal(r2.timeline.textos[0].y, 0.3, 'subirlos desde el chat los sube en el editor')
 assert.equal(r2.timeline.textos[0].pintado, '#ff4fa3', 'sin perder lo de antes')
+const conClip = { ...r2.timeline, clips: [{ id: 'c1', fuente: 'principal', entrada: 0, salida: 2 }] }
+const nTitulo = conClip.textos.findIndex((t) => t.texto === 'TÍTULO') + 1
+const r3 = aplicarOperaciones(
+  conClip,
+  validarOperaciones([
+    { op: 'cambiar_texto', texto_n: nTitulo, subtitulo: true, color: '#00ff00' },
+    { op: 'anadir_texto', inicio: 1.2, texto: 'frase nueva', subtitulo: true },
+    { op: 'anadir_texto', inicio: 0.4, texto: 'frase arriba', subtitulo: true, posicion: 'arriba' }
+  ]),
+  { duracionFuente: 2, marca: m2, vertical }
+)
+assert.equal(r3.fallos.length, 0, r3.fallos.join('\n'))
+const nueva = r3.timeline.textos.find((t) => t.texto === 'frase nueva')
+assert.equal(nueva.animacion, 'pildora', 'una frase de subtítulo nueva se ve como las demás')
+assert.equal(nueva.y, 0.3)
+const titulo = r3.timeline.textos.find((t) => t.texto === 'TÍTULO')
+assert.equal(titulo.animacion, 'pildora', 'un texto que pasa a ser subtítulo toma el estilo')
+assert.equal(titulo.color, '#00ff00', 'y lo que pide el mismo cambio va encima')
+const arriba = r3.timeline.textos.find((t) => t.texto === 'frase arriba')
+assert.equal(arriba.posicion, 'arriba', 'la posición que pide una frase nueva gana al estilo')
+assert.equal(arriba.y, undefined)
+assert.equal(arriba.animacion, 'pildora')
+// Girar al convertir: el ancla sale de la altura del estilo, no de la posición de antes.
+const conArriba = { ...conClip, textos: conClip.textos.map((t) => (t.texto === 'TÍTULO' ? { ...t, posicion: 'arriba', x: undefined, y: undefined } : t)) }
+const r4 = aplicarOperaciones(conArriba, validarOperaciones([{ op: 'cambiar_texto', texto_n: nTitulo, subtitulo: true, giro: 10 }]), { duracionFuente: 2, marca: m2, vertical })
+const girado = r4.timeline.textos.find((t) => t.texto === 'TÍTULO')
+assert.equal(girado.y, 0.3, 'girar al pasar a subtítulo conserva la altura del estilo')
+assert.equal(girado.giro, 10)
+// Girar con una posición pedida: el ancla sale de esa posición y el giro se queda.
+const r5 = aplicarOperaciones(conArriba, validarOperaciones([{ op: 'cambiar_texto', texto_n: nTitulo, subtitulo: true, posicion: 'arriba', giro: 10 }]), { duracionFuente: 2, marca: m2, vertical })
+const giradoArriba = r5.timeline.textos.find((t) => t.texto === 'TÍTULO')
+assert.equal(giradoArriba.y, 0.12, 'girar con una posición pedida la pone en esa posición')
+assert.equal(giradoArriba.giro, 10, 'y conserva el giro')
 console.log('chat: el estilo elegido se ve en las frases ✓')
 
 // 4. La receta del agente: los subtítulos con pieza entran con su estilo (no blancos y abajo).
