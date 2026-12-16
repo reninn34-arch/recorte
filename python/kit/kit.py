@@ -2723,10 +2723,48 @@ def avisos_letras_en_imagen(L):
     return avisos
 
 
+# Lo que el kit mismo deja como video y SÍ es material (no un diseño aplanado): recortes de persona u objeto y tomas.
+_VIDEO_DEL_KIT = ('-recorte.webm', '-persona.webm', '-objeto.webm')
+
+
+def avisos_video_propio(L):
+    """Una capa que es un video hecho por el agente (no material del usuario ni un recorte del kit): en el editor se ve
+    como un bloque que nadie puede cambiar (ni su texto, ni sus colores, ni su movimiento) y suele no verse igual."""
+    avisos = []
+    # El material del usuario está en entrada/ de la carpeta de trabajo (la receta puede estar en una subcarpeta).
+    entradas = {os.path.realpath(os.path.join(b, 'entrada')) + os.sep for b in (L.base, os.getcwd())}
+    animables = '|'.join(TIPOS_ANIMAR + GESTOS + GESTOS_PIERNAS)
+    for j, c in enumerate(L.capas):
+        if not c.get('video') or c.get('grafico'):
+            continue
+        archivo = str(c.get('archivo') or '')
+        nombre = os.path.basename(archivo).lower()
+        if any(os.path.realpath(L.ruta(archivo)).startswith(e) for e in entradas):
+            continue
+        # Antes que la excepción de las tomas: `animar medios/clip-x.png` también deja un «clip-x-respirar.webm».
+        m = re.search(rf'-({animables})(-secuencia)?(-piezas)?\.webm$', nombre)
+        if m:
+            como = ('"animar": [ … ] con la misma secuencia de gestos que usaste (el nombre solo lleva el primero)' if m.group(2)
+                    else f'"animar": "{m.group(1)}"') + (' y "piezas": true' if m.group(3) else '')
+            avisos.append(f'Capa {j + 1} ({os.path.basename(archivo)}): es una imagen animada como video. Pon en la capa la imagen '
+                          f'(el PNG) con {como}: así llega al editor como imagen con su movimiento, y el usuario lo cambia o '
+                          'la deja quieta.')
+            continue
+        if nombre.endswith(_VIDEO_DEL_KIT) or nombre.startswith('clip-'):
+            continue
+        avisos.append(f'Capa {j + 1} ({os.path.basename(archivo)}): es un video que hiciste tú, y en el editor el usuario no '
+                      'puede cambiar lo que tiene dentro (textos, colores, movimiento); además suele verse distinto. Hazlo con '
+                      'lo editable: un texto en "textos" (con contorno, brillo, sombra, "bucle" y animación), un gráfico '
+                      'editable (kit.py grafico) o una imagen como capa con "animar", "fin" o claves. Si de verdad no se puede, déjalo lo más parecido con lo editable y escribe '
+                      'en tu nota «Falta en el editor: …» (qué querías y qué usaste). Si es una toma grabada o generada '
+                      '(material, no un diseño), ignora este aviso.')
+    return avisos
+
+
 def avisos_receta(r, L, momentos):
     """Lo que suele salir mal y se ve feo: un texto que repite lo que dice el subtítulo (dos veces lo
     mismo, arriba y abajo) y algo encima en la franja de los subtítulos (una etiqueta tapada)."""
-    avisos = avisos_escena(r, L, momentos) + avisos_letras_en_imagen(L)
+    avisos = avisos_escena(r, L, momentos) + avisos_letras_en_imagen(L) + avisos_video_propio(L)
     subs = (L.subs or {}).get('frases') or []
     if not subs:
         return avisos
@@ -5830,7 +5868,7 @@ def _secciones_md(ruta):
 
 
 # Las partes que valen para cualquier video: van siempre con el índice.
-ESENCIAL = ('laspiezas', 'reglas', 'comoseusa')
+ESENCIAL = ('laspiezas', 'reglas', 'comoseusa', 'sifaltaalgoeneleditor')
 
 
 def manual(partes=None):

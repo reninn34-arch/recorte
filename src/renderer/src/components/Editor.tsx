@@ -12,6 +12,7 @@ import { PanelAudio } from './PanelAudio'
 import { PanelGraficos } from './PanelGraficos'
 import { PanelPiezas } from './PanelPiezas'
 import { SubtitulosAnimados } from './SubtitulosAnimados'
+import { PreparandoEditor } from './PreparandoEditor'
 
 const CLAVE_ALTO_TL = 'recorte.altoLineaDeTiempo'
 import { mediaUrl } from '../media'
@@ -50,7 +51,8 @@ export function Editor({
   carpetaVideos,
   pro = false,
   onMedios,
-  onPendienteAplicada
+  onPendienteAplicada,
+  preparandoVersion = false
 }: {
   /** La versión nueva del agente ya se puso en la timeline: se quita de pendiente. */
   onPendienteAplicada: () => void
@@ -68,6 +70,8 @@ export function Editor({
   pro?: boolean
   /** La biblioteca de medios cambió (el proceso principal la guarda). */
   onMedios: (medios: MedioProyecto[]) => void
+  /** Se entró con la versión anterior porque la nueva del agente tardaba: el monitor avisa que todavía viene. */
+  preparandoVersion?: boolean
 }) {
   // Los paneles del editor: la línea de tiempo dibuja en ellos su biblioteca, su inspector y el transporte.
   const [editableActivo, setEditableActivo] = useState(false)
@@ -718,6 +722,7 @@ export function Editor({
             }
           >
             {menuMonitor}
+            <PreparandoEditor key={proyecto.id} proyectoId={proyecto.id} timeline={timeline} version={preparandoVersion} progreso={progreso} />
             <Monitor
               proyecto={proyecto}
               timeline={timeline}

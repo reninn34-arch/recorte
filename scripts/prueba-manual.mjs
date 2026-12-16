@@ -29,6 +29,7 @@ try {
   if (!corto.includes('## Reglas')) throw new Error('El manual corto no trae las reglas')
   if (!/\(\d+ líneas\)/.test(corto)) throw new Error('El manual corto no trae el índice de partes')
   if (!corto.includes('La voz')) throw new Error('El índice no nombra la parte de la voz')
+  if (!corto.includes('## Si falta algo en el editor')) throw new Error('Lo esencial no trae la regla de no aplanar en un video lo que falta en el editor')
   if (corto.length > enteros / 4) throw new Error(`El manual corto no es corto: ${corto.length} de ${enteros} letras`)
   console.log(`manual corto: ${corto.length} de ${enteros} letras ✓`)
 

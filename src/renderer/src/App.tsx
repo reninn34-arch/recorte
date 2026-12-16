@@ -92,6 +92,18 @@ export default function App() {
   const [proyecto, setProyecto] = useState<Project | null>(null)
   const [progreso, setProgreso] = useState<Progreso | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  /** El proyecto que se abrió con su versión anterior mientras la nueva del agente se prepara (el editor lo avisa). */
+  // Los proyectos que esperan su versión nueva del agente (con cuántas aperturas a la vez): cada una quita solo la suya.
+  const [versionEnCamino, setVersionEnCamino] = useState<Record<string, number>>({})
+  const marcarVersionEnCamino = (id: string) => setVersionEnCamino((v) => ({ ...v, [id]: (v[id] ?? 0) + 1 }))
+  const quitarVersionEnCamino = (id: string) =>
+    setVersionEnCamino((v) => {
+      const resto = { ...v }
+      const n = (resto[id] ?? 0) - 1
+      if (n > 0) resto[id] = n
+      else delete resto[id]
+      return resto
+    })
   const [verNovedades, setVerNovedades] = useState(false)
   // La guía de primer uso: sale sola una vez (hasta que se cierra) y se puede volver a ver desde Ajustes.
   const [verGuia, setVerGuia] = useState(false)
@@ -612,18 +624,34 @@ export default function App() {
     // Que se note al instante: preparar una versión nueva para el editor puede tardar.
     setAviso('Abriendo en el editor…')
     let esperando = true
+    // La respuesta ya llegó (tarde): el aviso de «versión en camino» no se pone, aunque el proyecto viejo termine de abrir después.
+    let llego = false
+    // Si esta apertura puso el aviso de «versión en camino» (lo quita ella misma al llegar la versión, no otra).
+    let marcado = false
     // Si ya tenía su proyecto y esto tarda, se entra igual: la versión nueva llega después, como un paso de Ctrl+Z.
     const reloj = previo
       ? window.setTimeout(() => {
           if (!esperando) return
           esperando = false
-          void abrirDesdeLista(previo).then(() => setAviso('Abrí tu proyecto: la versión nueva entra en cuanto esté lista (Ctrl+Z la quita).'))
+          void abrirDesdeLista(previo).then(() => {
+            // Si la versión ya llegó mientras se abría, ni el aviso de espera ni el mensaje: ya está.
+            if (llego) return
+            marcado = true
+            marcarVersionEnCamino(previo)
+            setAviso('Abrí tu proyecto: la versión nueva entra en cuanto esté lista (Ctrl+Z la quita).')
+          })
         }, 20000)
       : undefined
     try {
       const respuesta = await window.recorte.creacionAlEditor(id)
       window.clearTimeout(reloj)
-      if (!esperando) return
+      if (!esperando) {
+        // Llegó tarde: la versión nueva ya se mandó al editor abierto (o no se pudo traer, y lo dice).
+        llego = true
+        if (previo && marcado) quitarVersionEnCamino(previo)
+        if (respuesta.avisoEditor) setAviso(respuesta.avisoEditor)
+        return
+      }
       esperando = false
       const { avisoEditor, ...p } = respuesta
       setCreacion((c) => (c && c.id === id ? { ...c, proyectoEditor: p.id, editorSalida: avisoEditor ? c.editorSalida : c.salida } : c))
@@ -633,7 +661,14 @@ export default function App() {
       await recargarProyectos()
     } catch (error) {
       window.clearTimeout(reloj)
-      if (!esperando) return
+      if (!esperando) {
+        llego = true
+        if (previo) {
+          if (marcado) quitarVersionEnCamino(previo)
+          setAviso(`Sigues en tu proyecto: no pude traer la versión nueva (${mensajeDe(error)}).`)
+        }
+        return
+      }
       esperando = false
       // Si ya tenía su proyecto en el editor, se entra igual a ese: el botón nunca te deja afuera.
       if (previo) {
@@ -909,7 +944,12 @@ export default function App() {
               carpetaVideos={carpetaVideos}
               pro={modoPro}
               onMedios={(medios) => setProyecto((p) => (p ? { ...p, medios } : p))}
-              onPendienteAplicada={() => setProyecto((p) => (p ? { ...p, timelinePendiente: undefined } : p))}
+              onPendienteAplicada={() => {
+                // El aviso de «versión en camino» no se quita aquí: otra timeline del mismo proyecto (la de los
+                // subtítulos, al exportar) también pasa por aquí. Lo quita la apertura que lo puso, al llegar su versión.
+                setProyecto((p) => (p ? { ...p, timelinePendiente: undefined } : p))
+              }}
+              preparandoVersion={(versionEnCamino[proyecto.id] ?? 0) > 0}
             />
             {chatVinculado && creacion ? (
               chatDeCreacion(creacion, { proyecto, puente })

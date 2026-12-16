@@ -11,7 +11,7 @@ import { probeVideo } from '../ffmpeg'
 import { aplicarEditorDeReceta, duracionDeReceta, rutaMarcaArmado } from '../armareditor'
 import { proyectoDesdeReceta } from '../recetaeditor'
 import { textoError } from './agentecreacion'
-import { creaciones, proyectos } from './estado'
+import { creaciones, enviarProgreso, proyectos } from './estado'
 import { ingerir } from './ingesta'
 import { subtitulosListos } from './piezasgraficos'
 import { transcribirProyecto } from './proyectoseditor'
@@ -302,9 +302,15 @@ async function ingerirCreacion(c: Creacion): Promise<Project> {
   // Sin frases de voz sueltas, el chat no sabría qué se dice: se transcribe solo, sin esperar.
   const abierto = proyectos.abrir(ingesta.project.id) ?? ingesta.project
   guardarEntregada(c, abierto.timeline ?? timelineInicial(abierto.source.duration))
-  // Subtítulos con su estilo que no llegaron animados: se animan sin esperar (hasta entonces se ven como texto).
+  // Subtítulos con su estilo que no llegaron animados: se animan sin esperar (hasta entonces se ven como texto). El
+  // editor avisa sobre el monitor mientras tanto, con su avance, para que no parezca que quedaron así.
   if (abierto.timeline?.subtitulosHF && !subtitulosAlDia(abierto.timeline) && frasesSubtitulos(abierto.timeline).frases.length) {
-    void subtitulosListos(abierto.id, abierto.timeline).catch((e) => console.warn('[subtitulos] no pude animarlos al abrir', e))
+    const pid = abierto.id
+    const avance = (pct: number, texto?: string) => enviarProgreso({ id: pid, fase: 'subtitulos', pct: Math.min(0.99, pct), texto: texto ?? 'Preparando los subtítulos con su estilo' })
+    avance(0)
+    void subtitulosListos(pid, abierto.timeline, avance)
+      .catch((e) => console.warn('[subtitulos] no pude animarlos al abrir', e))
+      .finally(() => enviarProgreso({ id: pid, fase: 'subtitulos', pct: 1 }))
   }
   if (!abierto.timeline?.voces?.length) {
     void transcribirProyecto(abierto.id).then((r) => {
