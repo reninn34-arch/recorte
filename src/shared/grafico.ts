@@ -301,10 +301,14 @@ function normalizarCapa(c: unknown, lienzo: { ancho: number; alto: number }, hon
   }
   if (x.tipo === 'grupo') {
     if (hondura >= MAX_HONDURA || !Array.isArray(x.capas)) return null
-    const dentro = x.capas.map((y) => normalizarCapa(y, lienzo, hondura + 1, cuenta)).filter((y): y is CapaGrafico => y !== null)
-    if (!dentro.length) return null
-    const { cristal: _c, brilloDentro: _b, colorBrilloDentro: _cb, borde: _bo, colorBorde: _cbo, ...resto } = aspecto
+    // El grupo cuenta para el máximo: su sitio se aparta antes que el de sus capas, y se devuelve si queda vacío.
     cuenta.n++
+    const dentro = x.capas.map((y) => normalizarCapa(y, lienzo, hondura + 1, cuenta)).filter((y): y is CapaGrafico => y !== null)
+    if (!dentro.length) {
+      cuenta.n--
+      return null
+    }
+    const { cristal: _c, brilloDentro: _b, colorBrilloDentro: _cb, borde: _bo, colorBorde: _cbo, ...resto } = aspecto
     return { tipo: 'grupo', ...resto, capas: dentro }
   }
   const e = normalizarElemento(x)
@@ -320,6 +324,16 @@ function normalizarCapa(c: unknown, lienzo: { ancho: number; alto: number }, hon
   }
   if (x.alineacion === 'izquierda' || x.alineacion === 'derecha') t.alineacion = x.alineacion
   return t
+}
+
+/** Lo que ocupa una capa girada (su giro propio) desde su centro: la caja que abarca el rectángulo girado. */
+function mitadesGiradas(c: CapaGrafico): { w: number; h: number } {
+  const m = mitades(c)
+  if (!c.giro) return m
+  const r = (c.giro * Math.PI) / 180
+  const cos = Math.abs(Math.cos(r))
+  const sen = Math.abs(Math.sin(r))
+  return { w: m.w * cos + m.h * sen, h: m.w * sen + m.h * cos }
 }
 
 /** Lo que ocupa una capa desde su centro (mitad del ancho y del alto), aproximado para los textos. */
@@ -351,6 +365,36 @@ function lienzoDe(capas: CapaGrafico[]): { ancho: number; alto: number } {
   }
   ver(capas)
   return { ancho: Math.ceil(Math.min(4000, ancho)), alto: Math.ceil(Math.min(4000, alto)) }
+}
+
+/** Los textos que se ven de un gráfico: sin los ocultos ni los de un grupo oculto. */
+export function textosVisibles(g: Grafico): (TextoGrafico | TextoCapa)[] {
+  if (!g.capas?.length) return g.elementos.filter((e): e is TextoGrafico => e.tipo === 'texto')
+  const r: TextoCapa[] = []
+  const ver = (l: CapaGrafico[]) => {
+    for (const c of l) {
+      if (c.oculta) continue
+      if (c.tipo === 'grupo') ver(c.capas)
+      else if (c.tipo === 'texto') r.push(c)
+    }
+  }
+  ver(g.capas)
+  return r
+}
+
+/** Si un texto de la lista de capas (por su orden en elementosDeGrafico) no se ve: oculto o dentro de un grupo oculto. */
+export function textosOcultos(g: Grafico): boolean[] {
+  if (!g.capas?.length) return g.elementos.filter((e) => e.tipo === 'texto').map(() => false)
+  const r: boolean[] = []
+  const ver = (l: CapaGrafico[], oculto: boolean) => {
+    for (const c of l) {
+      const o = oculto || c.oculta === true
+      if (c.tipo === 'texto') r.push(o)
+      if (c.tipo === 'grupo') ver(c.capas, o)
+    }
+  }
+  ver(g.capas, false)
+  return r
 }
 
 /** Todas las capas de un gráfico, con las de dentro de los grupos (en orden, de abajo arriba). */
@@ -535,23 +579,29 @@ const radioBrillo = (b: number) => 4 + 26 * b
 
 /** Hasta dónde llega lo que se ve de una capa más allá de su caja (sombra, brillo, desenfoque), en píxeles de diseño. */
 function alcance(c: CapaGrafico): number {
+  return alcancePropio(c) + (c.tipo === 'grupo' ? Math.max(0, ...c.capas.map(alcance)) : 0)
+}
+
+/** Lo que llegan los efectos de la propia capa (sin los de dentro de un grupo). */
+function alcancePropio(c: AspectoCapa): number {
   let r = 0
   if (c.sombra) r = Math.max(r, Math.hypot(c.sombraX ?? 0, c.sombraY ?? 3 + 10 * c.sombra) + 3 * radioSombra(c.sombra))
   if (c.brillo) r = Math.max(r, 3 * radioBrillo(c.brillo))
   if (c.desenfoque) r = Math.max(r, 3 * c.desenfoque)
-  if (c.tipo === 'grupo') r += Math.max(0, ...c.capas.map(alcance))
   return r
 }
 
 /**
- * El margen transparente alrededor de un lienzo de capas (píxeles de diseño): lo que se sale cada capa del lienzo más su
- * sombra y su brillo, igual por los cuatro lados para que el centro del dibujo sea el centro del lienzo.
+ * El margen transparente alrededor de un lienzo de capas (píxeles de diseño): lo que se sale cada capa del lienzo (con su
+ * giro) más su sombra y su brillo, igual por los cuatro lados para que el centro del dibujo sea el centro del lienzo. Es
+ * un primer cálculo: al dibujar se mide lo que de verdad ocupa cada capa (el ancho real de una imagen, el giro de un
+ * grupo) y el margen crece si hace falta.
  */
 export function margenCapas(capas: CapaGrafico[], lienzo: { ancho: number; alto: number }): number {
   let m = 0
   for (const c of capasPlanas(capas)) {
     if (c.oculta) continue
-    const h = mitades(c)
+    const h = mitadesGiradas(c)
     const fuera = Math.max(0, h.w - c.x, c.x + h.w - lienzo.ancho, h.h - c.y, c.y + h.h - lienzo.alto)
     m = Math.max(m, fuera + alcance(c))
   }
@@ -592,12 +642,15 @@ function htmlDeCapas(capas: CapaGrafico[], lienzo: { ancho: number; alto: number
     `transform:translate(-50%,-50%)${c.giro ? ` rotate(${c.giro}deg)` : ''}`
   ]
 
-  const capa = (c: CapaGrafico): string => {
+  // Cada capa dice hasta dónde llegan sus efectos y los de sus grupos (data-a, en px): al dibujar se mide lo que ocupa
+  // de verdad y el margen crece si algo se sale (una imagen más ancha que alta, un grupo girado).
+  const llega = (c: AspectoCapa, fuera: number): string => ` data-a="${redondo((alcancePropio(c) + fuera) * escala, 10)}"`
+  const capa = (c: CapaGrafico, fuera = 0): string => {
     if (c.oculta) return ''
     if (c.tipo === 'grupo') {
       const e = ['position:absolute', 'left:0', 'top:0', `width:${px(lienzo.ancho)}`, `height:${px(lienzo.alto)}`, `transform-origin:${px(c.x)} ${px(c.y)}`, ...comun(c)]
       if (c.giro) e.push(`transform:rotate(${c.giro}deg)`)
-      return `<div style="${e.join(';')}">${c.capas.map(capa).join('')}</div>`
+      return `<div style="${e.join(';')}">${c.capas.map((h) => capa(h, fuera + alcancePropio(c))).join('')}</div>`
     }
     if (c.tipo === 'forma') {
       const e = [...enSitio(c), `width:${px(c.ancho)}`, `height:${px(c.alto)}`, 'box-sizing:border-box', ...comun(c)]
@@ -621,7 +674,7 @@ function htmlDeCapas(capas: CapaGrafico[], lienzo: { ancho: number; alto: number
       if (c.cristal) dentro.push(`inset 0 ${px(1.5)} 0 ${conAlfa('#ffffff', 0.6)}`)
       if (c.brilloDentro) dentro.push(`inset 0 0 ${px(radioBrillo(c.brilloDentro))} ${conAlfa(c.colorBrilloDentro ?? '#ffffff', 0.4 + 0.6 * c.brilloDentro)}`)
       if (dentro.length) e.push(`box-shadow:${dentro.join(', ')}`)
-      return `<div style="${e.join(';')}"></div>`
+      return `<div${llega(c, fuera)} style="${e.join(';')}"></div>`
     }
     if (c.tipo === 'imagen') {
       const url = recursos.imagen(c.medio)
@@ -630,13 +683,14 @@ function htmlDeCapas(capas: CapaGrafico[], lienzo: { ancho: number; alto: number
       if (c.radio) e.push(`border-radius:${px(c.radio)}`)
       if (c.borde) e.push(`border:${px(c.borde)} solid ${c.colorBorde ?? '#ffffff'}`)
       if (c.brilloDentro) e.push(`box-shadow:inset 0 0 ${px(radioBrillo(c.brilloDentro))} ${conAlfa(c.colorBrilloDentro ?? '#ffffff', 0.4 + 0.6 * c.brilloDentro)}`)
-      return `<img src="${escaparHtml(url)}" style="${e.join(';')}" />`
+      return `<img${llega(c, fuera)} src="${escaparHtml(url)}" style="${e.join(';')}" />`
     }
     // Un texto: la caja (su sitio, su caja de color y los filtros) y la letra dentro (con su degradado y su contorno).
     const familia = recursos.familia(c.fuente) ?? 'Arial'
-    const fuera = [...enSitio(c), ...comun(c), `text-align:${c.alineacion === 'izquierda' ? 'left' : c.alineacion === 'derecha' ? 'right' : 'center'}`]
-    if (c.anchoMax) fuera.push(`width:max-content`, `max-width:${px(c.anchoMax)}`)
-    if (c.caja) fuera.push(`background:${c.caja.color}`, `border-radius:${px(c.caja.radio)}`, `padding:${px(c.caja.margenY)} ${px(c.caja.margenX)}`)
+    const deGrupos = fuera
+    const caja = [...enSitio(c), ...comun(c), `text-align:${c.alineacion === 'izquierda' ? 'left' : c.alineacion === 'derecha' ? 'right' : 'center'}`]
+    if (c.anchoMax) caja.push(`width:max-content`, `max-width:${px(c.anchoMax)}`)
+    if (c.caja) caja.push(`background:${c.caja.color}`, `border-radius:${px(c.caja.radio)}`, `padding:${px(c.caja.margenY)} ${px(c.caja.margenX)}`)
     const letra: string[] = [
       `font-family:'${familia.replace(/'/g, '')}', Arial, sans-serif`,
       `font-size:${px(c.tamano)}`,
@@ -652,7 +706,7 @@ function htmlDeCapas(capas: CapaGrafico[], lienzo: { ancho: number; alto: number
     if (c.mayusculas) letra.push('text-transform:uppercase')
     if (c.espaciado) letra.push(`letter-spacing:${c.espaciado}em`)
     if (c.contorno) letra.push(`-webkit-text-stroke:${px(c.contorno)} ${c.colorContorno ?? '#000000'}`, 'paint-order:stroke fill')
-    return `<div style="${fuera.join(';')}"><span style="${letra.join(';')}">${escaparHtml(c.texto)}</span></div>`
+    return `<div${llega(c, deGrupos)} style="${caja.join(';')}"><span style="${letra.join(';')}">${escaparHtml(c.texto)}</span></div>`
   }
 
   return `<!doctype html><html><head><meta charset="utf-8"><style>
@@ -661,7 +715,7 @@ html,body{margin:0;padding:0;background:transparent;}
 body{display:inline-block;}
 #marco{display:inline-block;padding:${px(pad)};}
 #grafico{position:relative;width:${px(lienzo.ancho)};height:${px(lienzo.alto)};overflow:visible;isolation:isolate;}
-</style></head><body><div id="marco"><div id="grafico">${capas.map(capa).join('')}</div></div></body></html>`
+</style></head><body><div id="marco"><div id="grafico">${capas.map((c) => capa(c)).join('')}</div></div></body></html>`
 }
 
 /** Si un medio es el dibujo de un gráfico (no se muestra en la biblioteca: se cambia desde su capa). */
@@ -671,9 +725,7 @@ export function esDibujoGrafico(ruta: string): boolean {
 
 /** Un resumen corto de un gráfico (para la lista de capas y para el agente). */
 export function resumenGrafico(g: Grafico): string {
-  const textos = elementosDeGrafico(g)
-    .filter((e): e is TextoGrafico | TextoCapa => e.tipo === 'texto' && !('oculta' in e && e.oculta))
-    .map((e) => e.texto.replace(/\s+/g, ' ').trim())
+  const textos = textosVisibles(g).map((e) => e.texto.replace(/\s+/g, ' ').trim())
   return textos.join(' · ').slice(0, 80) || 'Gráfico'
 }
 

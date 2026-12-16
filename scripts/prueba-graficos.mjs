@@ -2,7 +2,7 @@
 // El dibujo con Chromium se prueba en la app (scripts/vista-capas-textos.mjs).
 // node scripts/prueba-graficos.mjs
 import assert from 'node:assert/strict'
-import { capasPlanas, elementosDeGrafico, esDibujoGrafico, graficoCambiado, htmlDeGrafico, margenCapas, margenSombra, normalizarGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, prepararGraficos, resumenGrafico } from '../src/shared/grafico.ts'
+import { capasPlanas, elementosDeGrafico, esDibujoGrafico, graficoCambiado, htmlDeGrafico, margenCapas, margenSombra, normalizarGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, prepararGraficos, resumenGrafico, textosOcultos } from '../src/shared/grafico.ts'
 import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../src/shared/chat.ts'
 import { MAX_IMAGEN, normalizarTimeline } from '../src/shared/timeline.ts'
 
@@ -187,6 +187,23 @@ caso('por capas: no pasa de 40 capas ni de tres grupos dentro de otros', () => {
   let hondo = { tipo: 'texto', texto: 'abajo' }
   for (let i = 0; i < 6; i++) hondo = { tipo: 'grupo', capas: [hondo] }
   assert.equal(normalizarGrafico({ lienzo: { ancho: 100, alto: 100 }, capas: [hondo, { tipo: 'texto', texto: 'arriba' }] }).capas.length, 1)
+  // Un grupo cuenta para el máximo: 40 textos en un grupo dejan 39 (el grupo es la 40).
+  const grupoLleno = normalizarGrafico({ lienzo: { ancho: 100, alto: 100 }, capas: [{ tipo: 'grupo', capas: Array.from({ length: 45 }, (_, i) => ({ tipo: 'texto', texto: `t${i}` })) }] })
+  assert.equal(capasPlanas(grupoLleno.capas).length, 40)
+  // Un grupo vacío devuelve su sitio.
+  const conVacio = normalizarGrafico({ lienzo: { ancho: 100, alto: 100 }, capas: [{ tipo: 'grupo', capas: [{ tipo: 'texto', texto: ' ' }] }, ...Array.from({ length: 45 }, (_, i) => ({ tipo: 'texto', texto: `t${i}` }))] })
+  assert.equal(conVacio.capas.length, 40)
+})
+
+caso('por capas: el margen cuenta el giro y cada capa dice hasta dónde llega', () => {
+  const recto = normalizarGrafico({ lienzo: { ancho: 400, alto: 200 }, capas: [{ tipo: 'forma', x: 200, y: 100, ancho: 400, alto: 200 }] })
+  assert.equal(margenCapas(recto.capas, recto.lienzo), 0)
+  const girado = normalizarGrafico({ lienzo: { ancho: 400, alto: 200 }, capas: [{ tipo: 'forma', x: 200, y: 100, ancho: 400, alto: 200, giro: 90 }] })
+  assert.equal(margenCapas(girado.capas, girado.lienzo), 100, 'girada 90°, sobresale 100 arriba y abajo')
+  const conSombra = normalizarGrafico({ lienzo: { ancho: 400, alto: 200 }, capas: [{ tipo: 'grupo', sombra: 0.5, capas: [{ tipo: 'imagen', medio: 'logo', x: 200, y: 100, alto: 200 }] }] })
+  const html = htmlDeGrafico(conSombra, { familia: () => undefined, fuentesCss: '', imagen: () => 'file:///logo.png' }, 2)
+  assert.ok(/<img data-a="\d+(\.\d)?" /.test(html), 'la imagen dice cuánto llega la sombra de su grupo')
+  assert.ok(!html.includes('data-a="0"'))
 })
 
 caso('por capas: el HTML pone cada capa en su sitio con su aspecto', () => {
@@ -220,6 +237,10 @@ caso('por capas: los textos, el resumen y cambiar textos en orden', () => {
     ['texto', 'texto', 'imagen']
   )
   assert.equal(resumenGrafico(g), 'NAVIDEÑA · feliz')
+  // Un texto dentro de un grupo oculto no está en el resumen.
+  const sinGrupo = normalizarGrafico({ ...CRISTAL, capas: CRISTAL.capas.map((c) => (c.tipo === 'grupo' ? { ...c, oculta: true } : c)) })
+  assert.equal(resumenGrafico(sinGrupo), 'NAVIDEÑA')
+  assert.deepEqual(textosOcultos(sinGrupo), [false, true])
   const c = graficoCambiado(g, undefined, ['FELIZ AÑO', 'nuevo'])
   assert.equal(c.capas[1].texto, 'FELIZ AÑO')
   assert.equal(c.capas[2].capas[0].texto, 'nuevo')
@@ -243,6 +264,13 @@ caso('por capas: el agente lo pone y lo ve como gráfico por capas', () => {
   const texto = describirTimelineParaAgente(tl, [], 10, 30_000, {}, { compacto: true })
   assert.ok(texto.includes('por capas: 3'), texto)
   assert.ok(texto.includes('«NAVIDEÑA»'), texto)
+  // Los textos que no se ven van marcados (cambiar_grafico también los cuenta).
+  const conOculto = normalizarTimeline({ ...base, capas: [{ id: 'k1', fuente: 'm-g1', inicio: 0, duracion: 3, x: 0.5, y: 0.5, ancho: 0.5, pista: 3, grafico: { ...CRISTAL, capas: CRISTAL.capas.map((c) => (c.tipo === 'grupo' ? { ...c, oculta: true } : c)) } }] }, 10, medios)
+  assert.ok(describirTimelineParaAgente(conOculto, [], 10, 30_000, {}, { compacto: true }).includes('«feliz» (oculto)'))
+  // Pedir sombra a un gráfico por capas avisa de que no se usa.
+  const final = graficoCambiado(tl.capas[0].grafico, { sombra: 0.5 })
+  const r = aplicarOperaciones(tl, [{ op: 'cambiar_grafico', capa_n: 1, grafico: { sombra: 0.5 }, medio: 'm-g1', final }], { duracionFuente: 10, medios })
+  assert.ok(r.fallos.some((f) => f.includes('sombra no se usa')), r.fallos.join('\n'))
 })
 
 console.log(`\n${bien} bien`)
