@@ -1,4 +1,4 @@
-import type { CapaGrafico, EntradaParte, Grafico } from '../../../shared/grafico'
+import { DESENFOQUE_CRISTAL, type CapaGrafico, type EntradaParte, type Grafico } from '../../../shared/grafico'
 import type { MedioProyecto } from '../../../shared/types'
 import { Icon } from '../Icons'
 
@@ -174,6 +174,8 @@ export function CapasGrafico({
               </label>
             </div>
             {c.cristal && deslizador('Tinte del cristal', c.cristal.opacidad ?? 0.35, (v) => cambiar(ruta, { cristal: { ...c.cristal!, opacidad: v ?? 0 } }))}
+            {/* Cuánto desenfoca el video que tiene detrás (px de diseño; sin poner, 24). En 0, deja verlo nítido. */}
+            {c.cristal && deslizador('Desenfoca lo de detrás', c.cristal.desenfoque ?? DESENFOQUE_CRISTAL, (v) => cambiar(ruta, { cristal: { ...c.cristal!, desenfoque: v ?? 0 } }), 60, 1)}
             <div className="gr-fila">
               <label className="pz-campo">
                 <span>Ancho</span>

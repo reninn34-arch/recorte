@@ -415,9 +415,25 @@ def leer_capas(lista, L):
             # Escena 2.5D: a qué distancia está (0 pegada al fondo, 1 muy cerca); sin ella, fija en la pantalla.
             'profundidad': min(1.0, max(0.0, float(c['profundidad']))) if isinstance(c.get('profundidad'), (int, float)) else None,
             'desenfoque': min(1.0, max(0.0, float(c.get('desenfoque') or 0))),
+            # Los cristales de un gráfico (`kit.py grafico` los da): lo de detrás se ve desenfocado ahí.
+            'cristal': leer_cristal(c.get('cristal')),
             'base': None,
         })
     return capas
+
+
+def leer_cristal(lista):
+    """Las zonas de cristal de una capa (fracciones de su imagen, como las da `kit.py grafico`), o None."""
+    zonas = []
+    for z in lista if isinstance(lista, list) else []:
+        try:
+            zona = {k: float(z[k]) for k in ('x', 'y', 'w', 'h', 'desenfoque')}
+            zona.update({'rx': float(z.get('rx') or 0), 'ry': float(z.get('ry') or 0), 'giro': float(z.get('giro') or 0), 'elipse': bool(z.get('elipse'))})
+        except (KeyError, TypeError, ValueError):
+            continue
+        if zona['w'] > 0 and zona['h'] > 0 and 0 < zona['desenfoque'] <= 1:
+            zonas.append(zona)
+    return zonas[:20] or None
 
 
 # ---------------------------------------------------------------------------
@@ -1672,6 +1688,56 @@ def aplicar_filtros(lienzo, L, t):
     return Image.fromarray(cv2.cvtColor(a.astype(np.uint8), cv2.COLOR_RGB2RGBA), 'RGBA')
 
 
+def mascara_cristal(zonas, W, H):
+    """Dónde desenfoca el cristal de un gráfico (0 a 255), del tamaño de su imagen: rectángulos con esquinas redondeadas
+    o elipses, girados sobre su centro, con medio píxel de suavizado. Igual que la máscara del MP4 (exportar.ts)."""
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    xx += 0.5
+    yy += 0.5
+    m = np.zeros((H, W), np.float32)
+    for z in zonas:
+        a = math.radians(z['giro'])
+        dx, dy = xx - z['x'] * W, yy - z['y'] * H
+        u = dx * math.cos(a) + dy * math.sin(a)
+        v = dy * math.cos(a) - dx * math.sin(a)
+        hw, hh = z['w'] * W / 2, z['h'] * H / 2
+        if z['elipse']:
+            k = (1 - np.hypot(u / max(0.5, hw), v / max(0.5, hh))) * max(0.5, min(hw, hh)) + 0.5
+        else:
+            r = max(0.5, min(z['rx'] * W, hw, hh))
+            k = r - np.hypot(np.maximum(np.abs(u) - (hw - r), 0), np.maximum(np.abs(v) - (hh - r), 0)) + 0.5
+        np.maximum(m, np.clip(k, 0, 1), out=m)
+    return (m * 255 + 0.5).astype(np.uint8)
+
+
+def cristal_detras(lienzo, c, cx, cy, ancho_px, giro, alfa):
+    """Desenfoca lo que ya está en `lienzo` donde caen los cristales de la capa (antes de pegarla encima), como el
+    backdrop-filter del editor. La máscara sigue a la capa: el mismo sitio, tamaño, giro y transparencia."""
+    if c.get('_cristal') is None:
+        im = c['im']
+        a = mascara_cristal(c['cristal'], im.width, im.height)
+        blanco = np.full_like(a, 255)
+        c['_cristal'] = Image.fromarray(np.dstack([blanco, blanco, blanco, a]), 'RGBA')
+    sigma = max(z['desenfoque'] for z in c['cristal']) * ancho_px
+    if sigma <= 0.05:
+        return
+    capa = Image.new('RGBA', lienzo.size, (0, 0, 0, 0))
+    pegar_suave(capa, c['_cristal'], cx, cy, ancho_px, giro, alfa)
+    m = np.asarray(capa)[..., 3]
+    ys, xs = np.nonzero(m)
+    if not len(xs):
+        return
+    # Solo la zona del cristal (con margen para el desenfoque), no el cuadro entero.
+    mg = math.ceil(sigma * 3) + 1
+    x0, x1 = max(0, int(xs.min()) - mg), min(lienzo.width, int(xs.max()) + 1 + mg)
+    y0, y1 = max(0, int(ys.min()) - mg), min(lienzo.height, int(ys.max()) + 1 + mg)
+    trozo = lienzo.crop((x0, y0, x1, y1))
+    o = np.asarray(trozo, dtype=np.float32)
+    b = np.asarray(gauss(trozo, min(200.0, sigma)), dtype=np.float32)
+    k = m[y0:y1, x0:x1, None].astype(np.float32) / 255
+    lienzo.paste(Image.fromarray(np.clip(o + (b - o) * k + 0.5, 0, 255).astype(np.uint8), 'RGBA'), (x0, y0))
+
+
 def capas_encima(lienzo, L, t):
     """Dibuja las capas visibles en `t`. El «pop» rebota como en el editor (45 % → 117 % → 100 % en 0,24 s)."""
     for c in L.capas:
@@ -1697,6 +1763,8 @@ def capas_encima(lienzo, L, t):
             im, ancho_px = an.cuadro(dt), L.W * c['ancho'] * escala * an.W / an.w
         else:
             im, ancho_px = c['im'], L.W * c['ancho'] * escala
+        if c.get('cristal'):
+            cristal_detras(lienzo, c, L.W * x, L.H * y, L.W * c['ancho'] * escala, giro, alfa)
         if c.get('desenfoque'):
             fija = not c['video'] and not c['animada']
             im, factor = desenfocar(c, im, L.W * c['ancho'], L, fija)
@@ -5798,14 +5866,17 @@ def grafico(diseno, salida, ancho_video=1080):
     except urllib.error.URLError:
         raise SystemExit('Recorte no responde (¿se cerró?): no puedo dibujar el gráfico.')
     rel = os.path.relpath(destino, os.getcwd()).replace(os.sep, '/')
+    # Con cristales que desenfocan lo de detrás, sus zonas van en la capa ("cristal"): el kit desenfoca ahí al armar.
+    cristal = {'cristal': res['zonas']} if res.get('zonas') else {}
     hecho = {'archivo': rel, 'ancho_px': res.get('ancho'), 'alto_px': res.get('alto'), 'ancho': res.get('ancho_capa'),
-             'capa': {'archivo': rel, 'grafico': res.get('grafico'), 'ancho': res.get('ancho_capa')}}
+             'capa': {'archivo': rel, 'grafico': res.get('grafico'), 'ancho': res.get('ancho_capa'), **cristal}}
     # Animado por partes (capas con "entrada"/"retraso"): una capa por parte, todas en el mismo sitio.
     partes = res.get('partes') or []
     if partes:
         hecho['capas'] = [{'archivo': os.path.relpath(p['salida'], os.getcwd()).replace(os.sep, '/'), 'grafico': p.get('grafico'),
                            'ancho': res.get('ancho_capa'), 'entrada': p.get('entrada') or 'pop',
-                           **({'retraso': p['retraso']} if p.get('retraso') else {})} for p in partes]
+                           **({'retraso': p['retraso']} if p.get('retraso') else {}),
+                           **({'cristal': p['zonas']} if p.get('zonas') else {})} for p in partes]
         hecho['nota'] = ('Animado por partes: pon TODAS las de "capas" en "capas" de la receta (en vez de "capa"), con el mismo '
                          '"desde", "hasta", "x" e "y". Cada una entra con su "entrada", "retraso" segundos después del "desde".')
     return hecho

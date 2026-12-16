@@ -2,7 +2,7 @@
 // El dibujo con Chromium se prueba en la app (scripts/vista-capas-textos.mjs).
 // node scripts/prueba-graficos.mjs
 import assert from 'node:assert/strict'
-import { capasDeGrupo, capasPlanas, elementosDeGrafico, parteDeGrafico, partesDeGrafico, esDibujoGrafico, graficoCambiado, htmlDeGrafico, margenCapas, margenSombra, normalizarGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, prepararGraficos, resumenGrafico } from '../src/shared/grafico.ts'
+import { capasDeGrupo, capasPlanas, zonasCristal, elementosDeGrafico, parteDeGrafico, partesDeGrafico, esDibujoGrafico, graficoCambiado, htmlDeGrafico, margenCapas, margenSombra, normalizarGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, prepararGraficos, resumenGrafico } from '../src/shared/grafico.ts'
 import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../src/shared/chat.ts'
 import { MAX_IMAGEN, normalizarTimeline } from '../src/shared/timeline.ts'
 
@@ -243,6 +243,39 @@ caso('por capas: el agente lo pone y lo ve como gráfico por capas', () => {
   const texto = describirTimelineParaAgente(tl, [], 10, 30_000, {}, { compacto: true })
   assert.ok(texto.includes('por capas: 3'), texto)
   assert.ok(texto.includes('«NAVIDEÑA»'), texto)
+})
+
+// Etapa 3c: el cristal desenfoca lo de detrás. Sus zonas van en fracciones del dibujo (con su margen), giran con su
+// grupo, se quitan con "desenfoque": 0 y, en una parte, son solo las de esa capa.
+caso('cristal: zonas que desenfocan lo de detrás', () => {
+  const g = normalizarGrafico(CRISTAL)
+  const pad = margenCapas(g.capas, g.lienzo)
+  const W = 760 + 2 * pad
+  const H = 220 + 2 * pad
+  const [z] = zonasCristal(g)
+  assert.equal(zonasCristal(g).length, 1, 'solo la forma con cristal')
+  assert.ok(Math.abs(z.x - (pad + 380) / W) < 1e-3 && Math.abs(z.y - (pad + 110) / H) < 1e-3, 'el centro, con el margen del dibujo')
+  assert.ok(Math.abs(z.w - 720 / W) < 1e-3 && Math.abs(z.h - 180 / H) < 1e-3)
+  assert.ok(Math.abs(z.rx - 90 / W) < 1e-3 && Math.abs(z.ry - 90 / H) < 1e-3, 'la píldora, con medio alto de radio')
+  assert.ok(Math.abs(z.desenfoque - 24 / W) < 1e-4, 'sin "desenfoque", 24 px de diseño')
+  const sin = normalizarGrafico({ ...CRISTAL, capas: [{ ...CRISTAL.capas[0], cristal: { tinte: '#ff4fa3', desenfoque: 0 } }, CRISTAL.capas[1]] })
+  assert.equal(sin.capas[0].cristal.desenfoque, 0, '"desenfoque": 0 se guarda')
+  assert.deepEqual(zonasCristal(sin), [], 'con "desenfoque": 0, nada que desenfocar')
+  assert.deepEqual(zonasCristal(normalizarGrafico({ ...CRISTAL, capas: [{ ...CRISTAL.capas[0], oculta: true }, CRISTAL.capas[1]] })), [], 'una capa oculta no desenfoca')
+  // Dentro de un grupo girado 90° alrededor de (100, 100): el cristal en (200, 100) acaba en (100, 200), girado.
+  const grupo = normalizarGrafico({
+    lienzo: { ancho: 400, alto: 400 },
+    capas: [{ tipo: 'grupo', x: 100, y: 100, giro: 90, capas: [{ tipo: 'forma', forma: 'circulo', x: 200, y: 100, ancho: 50, alto: 50, cristal: { tinte: '#ffffff' } }, { tipo: 'texto', texto: 'hola', x: 100, y: 100 }] }]
+  })
+  const pg = margenCapas(grupo.capas, grupo.lienzo)
+  const [zg] = zonasCristal(grupo)
+  assert.ok(Math.abs(zg.x - (pg + 100) / (400 + 2 * pg)) < 1e-3 && Math.abs(zg.y - (pg + 200) / (400 + 2 * pg)) < 1e-3, JSON.stringify(zg))
+  assert.equal(zg.giro, 90)
+  assert.equal(zg.elipse, true)
+  // Animado por partes: la parte del texto no desenfoca; la del cristal, sí.
+  const partes = normalizarGrafico({ ...CRISTAL, capas: [{ ...CRISTAL.capas[0], entrada: 'pop' }, { ...CRISTAL.capas[1], entrada: 'abajo', retraso: 0.3 }] })
+  assert.equal(zonasCristal(normalizarGrafico(parteDeGrafico(partes, 'partes-x', 0))).length, 1)
+  assert.equal(zonasCristal(normalizarGrafico(parteDeGrafico(partes, 'partes-x', 1))).length, 0)
 })
 
 // Etapa 3b: cada capa del gráfico con su entrada (animado por partes).

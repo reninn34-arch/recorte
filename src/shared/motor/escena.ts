@@ -7,6 +7,7 @@ import { fuenteEnClip } from '../timeline/rampas'
 import type { Timeline } from '../timeline/documento'
 import { aplicarParalaje, DESENFOQUE_MAX, desenfoqueCapaEn, referenciaParalaje } from '../timeline/escena25d'
 import { anclaDe, capasEn, estadoCapa, marcoCapa, MODOS_FUSION, SOMBRA_CAPA } from '../timeline/capas'
+import { zonasCristal } from '../grafico'
 
 /**
  * El motor (fase 2): qué se ve en un cuadro, calculado una sola vez para el monitor y para el MP4.
@@ -337,8 +338,12 @@ export function escenaEn(tl: Timeline, t: number, o: OpcionesEscena): Escena {
  * efectos y en la escena 2.5D; queda para lo que se añada a las capas y el motor aún no sepa.
  */
 export function faltanEnCapas(tl: Timeline): string[] {
-  // El chroma key de una capa lo pone FFmpeg (chromakey + lut3d): con alguna, las capas van por FFmpeg.
-  return (tl.capas ?? []).some((c) => c.croma) ? ['chroma key'] : []
+  // El chroma key de una capa lo pone FFmpeg (chromakey + lut3d), y el cristal de un gráfico que desenfoca lo de
+  // detrás también (gblur con su máscara): con alguno, las capas van por FFmpeg.
+  const faltan: string[] = []
+  if ((tl.capas ?? []).some((c) => c.croma)) faltan.push('chroma key')
+  if ((tl.capas ?? []).some((c) => c.grafico && zonasCristal(c.grafico).length)) faltan.push('cristal')
+  return faltan
 }
 
 /**

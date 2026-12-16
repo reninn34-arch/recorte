@@ -3070,7 +3070,9 @@ button { cursor: pointer; }
 
 /* Tiradores en el monitor: esquinas (tamaño), lados (recortar una capa) y el de arriba (girar). */
 .monitor-capa.is-elegida { outline: none; }
-.monitor-capa-medio { width: 100%; }
+.monitor-capa-medio { width: 100%; position: relative; }
+/* El cristal de un gráfico: desenfoca lo de detrás, debajo del dibujo (que va después, también posicionado). */
+.monitor-capa-cristal { position: absolute; pointer-events: none; }
 /* Chroma key: el video o la foto queda oculto (sigue corriendo) y encima va el lienzo con el color quitado. */
 .monitor-croma { position: relative; width: 100%; }
 .monitor-croma > img, .monitor-croma > video { visibility: hidden; }

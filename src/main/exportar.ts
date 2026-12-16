@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tamLetraRotulo } from '../shared/entradaTexto'
+import { zonasCristal, type ZonaCristal } from '../shared/grafico'
 import { escribirCube, leerCube, mezclarLut, type Lut3D } from '../shared/lut'
 import { rutaScriptPython } from './transcribir'
 import { extname, isAbsolute, join, resolve } from 'node:path'
@@ -1311,6 +1312,27 @@ async function exportarTimelineAhora(
       const dx = ancla ? `+${n3(ancla.x - 0.5)}*${anchoC}*${en(ex.ancho, T)}` : ''
       const dy = ancla ? `+${n3(ancla.y - 0.5)}*${anchoC}*${en(ex.ancho, T)}*${n3(aspectoDe(c.fuente))}` : ''
       const donde = `x='${anchoC}*${en(ex.x, T)}${dx}-w/2':y='${altoC}*${en(ex.y, T)}${dy}-h/2':eval=frame:eof_action=pass:enable='between(t,${c.inicio.toFixed(3)},${(c.inicio + c.duracion).toFixed(3)})'`
+      // Cristal de un gráfico por capas: lo de debajo se desenfoca donde están sus cristales (el dibujo no puede: es una
+      // imagen aparte). Una máscara con las zonas sigue a la capa (el mismo volteo, fundido, tamaño, giro y sitio).
+      const zonas = c.grafico && f.tipo === 'imagen' && !opciones.soloAudio ? zonasCristal(c.grafico) : []
+      if (zonas.length) {
+        const Wm = par(Math.max(64, Math.round(anchoC * anchoMax)))
+        const Hm = par(Math.max(2, Math.round(Wm * aspectoDe(c.fuente))))
+        entradas.push('-loop', '1', '-framerate', String(fps), '-t', c.duracion.toFixed(3), '-i', mascaraCristal(zonas, Wm, Hm, join(carpeta, `cristal-capa-${i}.png`)))
+        const km = n++
+        const sigma = Math.max(...zonas.map((z) => z.desenfoque)) * anchoC * c.ancho
+        const entre = `enable='between(t,${c.inicio.toFixed(3)},${(c.inicio + c.duracion).toFixed(3)})'`
+        partes.push(
+          `[${km}:v]setpts=PTS-STARTPTS,fps=${fps},format=rgba${voltear}${fundido},scale=w='max(2,trunc(${anchoC}*${en(ex.ancho, 't')}*${en(ex.escala, 't')}/2)*2)':h=-2:eval=frame:flags=bicubic${recorte}${giro},setpts=PTS+${c.inicio.toFixed(3)}/TB[crk${i}]`
+        )
+        partes.push(`color=c=black@0:s=${anchoC}x${altoC}:r=${fps}:d=${duracion.toFixed(3)},format=rgba[crz${i}]`)
+        partes.push(`[crz${i}][crk${i}]overlay=${donde}:format=auto,format=rgba,alphaextract[cra${i}]`)
+        partes.push(`${capaBase}split[cr1_${i}][cr2_${i}]`)
+        partes.push(`[cr1_${i}]gblur=sigma=${n3(Math.min(200, sigma))}:${entre},format=rgba[crb${i}]`)
+        partes.push(`[crb${i}][cra${i}]alphamerge[crm${i}]`)
+        partes.push(`[cr2_${i}][crm${i}]overlay=format=auto:eof_action=pass[crf${i}]`)
+        capaBase = `[crf${i}]`
+      }
       const modo = c.fusion ? MODOS_FUSION.find((m) => m.id === c.fusion) : undefined
       if (!modo) partes.push(`${capaBase}[capa${i}]overlay=${donde}${salida}`)
       else {
@@ -1734,6 +1756,36 @@ function desenfoque(valor: number, anchoC: number): string {
  * imágenes de su máscara (las esquinas redondeadas de lo que se ve) y de su borde, y lo que se corre y difumina su
  * sombra. Los mismos números que el monitor (marcoCapa). `K` es cuánto más ancha queda con el margen de la sombra.
  */
+/**
+ * La máscara de los cristales de un gráfico (blanca y opaca donde desenfocan), del tamaño de trabajo de su capa. Cada
+ * zona es un rectángulo con esquinas redondeadas o una elipse, girada sobre su centro; con medio píxel de suavizado.
+ */
+export function expresionCristal(zonas: ZonaCristal[], W: number, H: number): string {
+  const n = (v: number) => (Math.round(v * 1000) / 1000).toString()
+  const una = (z: ZonaCristal) => {
+    const a = (z.giro * Math.PI) / 180
+    const cx = z.x * W
+    const cy = z.y * H
+    const hw = (z.w * W) / 2
+    const hh = (z.h * H) / 2
+    const dx = `(X+0.5-${n(cx)})`
+    const dy = `(Y+0.5-${n(cy)})`
+    // El punto, en los ejes de la zona (sin su giro).
+    const u = a ? `(${dx}*${n(Math.cos(a))}+${dy}*${n(Math.sin(a))})` : dx
+    const v = a ? `(${dy}*${n(Math.cos(a))}-${dx}*${n(Math.sin(a))})` : dy
+    if (z.elipse) return `clip((1-hypot(${u}/${n(Math.max(0.5, hw))},${v}/${n(Math.max(0.5, hh))}))*${n(Math.max(0.5, Math.min(hw, hh)))}+0.5,0,1)`
+    const r = Math.max(0.5, Math.min(z.rx * W, hw, hh))
+    return `clip(${n(r)}-hypot(max(abs(${u})-${n(hw - r)},0),max(abs(${v})-${n(hh - r)},0))+0.5,0,1)`
+  }
+  return zonas.map(una).reduce((acc, e) => (acc ? `max(${acc},${e})` : e), '')
+}
+
+function mascaraCristal(zonas: ZonaCristal[], W: number, H: number, ruta: string): string {
+  const r = spawnSync(rutaFfmpeg(), ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=black:s=${W}x${H}`, '-vf', `format=rgba,geq=r=255:g=255:b=255:a='255*${expresionCristal(zonas, W, H)}'`, '-frames:v', '1', ruta], { windowsHide: true })
+  if (r.status !== 0) throw new Error(`No pude preparar el cristal de una capa: ${String(r.stderr).trim().slice(-300)}`)
+  return ruta
+}
+
 function prepararMarco(
   c: CapaTL,
   i: number,

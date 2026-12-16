@@ -203,6 +203,8 @@ NUNCA los pegues con un script aparte: así quedan en las pistas «Encima» y «
   (resplandor, 0–1), `colorBrillo`, `brilloDentro` (formas e imágenes), `desenfoque` (px), `fusion` (`multiplicar`,
   `pantalla`, `superponer`, `aclarar`, `oscurecer`, `luz-suave`) y `cristal` (formas). `{"tipo":"grupo","capas":[…]}` junta
   varias. Se pone igual que cualquier gráfico (`kit.py grafico`), y en el editor cada capa se cambia por separado.
+  El cristal desenfoca el video que tiene detrás (`"desenfoque"` en `cristal`, px de diseño; 24 si no lo pones, 0 lo quita):
+  `kit.py grafico` devuelve la capa con su `"cristal"` (las zonas); déjalo tal cual en la receta.
   **Animado por partes** (el cristal entra y luego la palabra): en las capas de arriba del todo pon `"entrada"` (`pop`,
   `fundido`, `izquierda`, `derecha`, `arriba`, `abajo`) y `"retraso"` (segundos). `kit.py grafico` devuelve entonces
   `"capas"`: ponlas TODAS en `"capas"` de la receta, con el mismo `desde`, `hasta`, `x` e `y`; cada una entra a su tiempo, y en

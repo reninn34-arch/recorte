@@ -716,6 +716,80 @@ export function capasDeGrupo<T extends { grafico?: Grafico }>(capas: T[] | undef
   return (capas ?? []).filter((c) => c.grafico?.parte?.grupo === grupo).sort((a, b) => a.grafico!.parte!.capa - b.grafico!.parte!.capa)
 }
 
+/**
+ * Un trozo de cristal de un gráfico, para desenfocar lo que tiene detrás (el video): todo en fracciones del dibujo del
+ * gráfico (su PNG, con el margen), así vale a cualquier tamaño. `x`, `y`: su centro; `w`, `h`: su caja sin girar;
+ * `rx`, `ry`: el radio de sus esquinas (en fracciones del ancho y del alto del dibujo); `elipse`: un círculo (estirado);
+ * `giro`: grados; `desenfoque`: cuánto desenfoca (sigma, en fracciones del ancho del dibujo).
+ */
+export interface ZonaCristal {
+  x: number
+  y: number
+  w: number
+  h: number
+  rx: number
+  ry: number
+  elipse: boolean
+  giro: number
+  desenfoque: number
+}
+
+/** Sin "desenfoque" en su cristal, lo que desenfoca (píxeles de diseño). */
+export const DESENFOQUE_CRISTAL = 24
+
+/**
+ * Los cristales de un gráfico por capas que desenfocan lo de detrás (los de una parte, si es una parte). Vacío si no
+ * hay (o si todos llevan "desenfoque": 0). El dibujo del gráfico no puede desenfocar el video (es una imagen aparte):
+ * lo hacen el monitor y el MP4 con estas zonas.
+ */
+export function zonasCristal(g: Grafico): ZonaCristal[] {
+  if (!g.capas?.length || !g.lienzo) return []
+  const pad = margenCapas(g.capas, g.lienzo)
+  const W = g.lienzo.ancho + 2 * pad
+  const H = g.lienzo.alto + 2 * pad
+  const zonas: ZonaCristal[] = []
+  // Un grupo gira (con sus capas) alrededor de su punto: el centro de cada capa de dentro se mueve con él.
+  const girar = (x: number, y: number, px: number, py: number, grados: number) => {
+    const a = (grados * Math.PI) / 180
+    const dx = x - px
+    const dy = y - py
+    return { x: px + dx * Math.cos(a) - dy * Math.sin(a), y: py + dx * Math.sin(a) + dy * Math.cos(a) }
+  }
+  const recorrer = (capas: CapaGrafico[], giros: { x: number; y: number; giro: number }[]) => {
+    for (const c of capas) {
+      if (c.oculta || (c.opacidad !== undefined && c.opacidad <= 0.02)) continue
+      if (c.tipo === 'grupo') {
+        recorrer(c.capas, c.giro ? [...giros, { x: c.x, y: c.y, giro: c.giro }] : giros)
+        continue
+      }
+      if (c.tipo !== 'forma' || !c.cristal) continue
+      const d = c.cristal.desenfoque ?? DESENFOQUE_CRISTAL
+      if (d <= 0.05) continue
+      let p = { x: c.x, y: c.y }
+      let giro = c.giro ?? 0
+      for (let k = giros.length - 1; k >= 0; k--) {
+        p = girar(p.x, p.y, giros[k].x, giros[k].y, giros[k].giro)
+        giro += giros[k].giro
+      }
+      const r = c.forma === 'pildora' || c.forma === 'linea' ? Math.min(c.ancho, c.alto) / 2 : c.forma === 'rectangulo' ? Math.min(c.radio ?? 0, Math.min(c.ancho, c.alto) / 2) : 0
+      zonas.push({
+        x: redondo((pad + p.x) / W, 10000),
+        y: redondo((pad + p.y) / H, 10000),
+        w: redondo(c.ancho / W, 10000),
+        h: redondo(c.alto / H, 10000),
+        rx: redondo(r / W, 10000),
+        ry: redondo(r / H, 10000),
+        elipse: c.forma === 'circulo',
+        giro: redondo(giro, 100),
+        desenfoque: redondo(d / W, 100000)
+      })
+    }
+  }
+  const capas = g.parte ? g.capas.slice(g.parte.capa, g.parte.capa + 1) : g.capas
+  recorrer(capas, [])
+  return zonas
+}
+
 /** Un nombre de grupo nuevo para las partes de un gráfico. */
 export function grupoNuevo(): string {
   return `partes-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`

@@ -85,6 +85,7 @@ import { centroEnCuadro, estiloMedioCapa } from '../rotulos'
 import { cssLetras, Rotulo, tamLetraRotulo } from './Rotulo'
 import { cajaEnCuadro, imanEje, objetivosIman, ZONA_ACCION, ZONA_TITULO, type Caja, type TipoGuia } from '../guias'
 import { moverPiezas, type Pieza } from '../grupo'
+import { zonasCristal, type Grafico } from '../../../shared/grafico'
 
 /** Lo que se está moviendo en el monitor, antes de soltarlo: su sitio y su ancho. */
 type Borrador = {
@@ -735,6 +736,8 @@ export function Monitor({
                 onClick={(ev) => ev.stopPropagation()}
                 onPointerDown={(ev) => (gotero === c.id ? elegirColorCroma(ev, c, b && !b.fin && b.giro !== undefined ? b.giro : e.giro, e.escala) : arrastrar(ev, 'capa', c.id, { x: c.x, y: c.y, ancho: c.ancho }))}
               >
+                {/* El cristal de un gráfico desenfoca el video que tiene detrás (el MP4 hace lo mismo con gblur). */}
+                {c.grafico && f.tipo === 'imagen' && <CristalesCapa grafico={c.grafico} anchoPx={ancho * cw} />}
                 {/* Lo recortado no se ve y la imagen va volteada si lo pide: lo mismo que el MP4 (drawbox, hflip, vflip). */}
                 <div className="monitor-capa-medio" style={estiloMedioCapa(c, b?.recorte, marco.radio)}>
                   {c.croma ? (
@@ -1093,6 +1096,38 @@ function VideoVista({ url, esperado, activo, reproduciendo }: { url: string; esp
   const ref = useRef<HTMLVideoElement>(null)
   useSincronizar(ref, esperado, reproduciendo, 0)
   return <video ref={ref} src={url} muted preload="auto" className={activo ? undefined : 'is-oculto'} />
+}
+
+/**
+ * Los cristales de un gráfico: un trozo con backdrop-filter por cada uno, en su sitio dentro de la capa, que desenfoca lo
+ * que hay detrás (el dibujo del gráfico va encima, con su tinte y su reflejo).
+ */
+function CristalesCapa({ grafico, anchoPx }: { grafico: Grafico; anchoPx: number }) {
+  const zonas = useMemo(() => zonasCristal(grafico), [grafico])
+  if (!zonas.length) return null
+  return (
+    <>
+      {zonas.map((z, k) => {
+        const blur = `blur(${(z.desenfoque * anchoPx).toFixed(2)}px)`
+        return (
+          <span
+            key={k}
+            className="monitor-capa-cristal"
+            style={{
+              left: `${(z.x - z.w / 2) * 100}%`,
+              top: `${(z.y - z.h / 2) * 100}%`,
+              width: `${z.w * 100}%`,
+              height: `${z.h * 100}%`,
+              borderRadius: z.elipse ? '50%' : `${((z.rx / z.w) * 100).toFixed(3)}% / ${((z.ry / z.h) * 100).toFixed(3)}%`,
+              ...(z.giro ? { transform: `rotate(${z.giro}deg)` } : {}),
+              backdropFilter: blur,
+              WebkitBackdropFilter: blur
+            }}
+          />
+        )
+      })}
+    </>
+  )
 }
 
 /** Una toma de apoyo encima: un video mudo que sigue al cabezal. */

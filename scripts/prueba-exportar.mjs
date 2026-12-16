@@ -982,5 +982,72 @@ assert.ok(Math.abs(centro6(1.7) - centro6(1.4)) > 40, 'en el corte la capa salta
   console.log('LUT 3D (.cube) igual en el MP4 que en el monitor, al 100 % y al 50 % ✓')
 }
 
+// Cristal de un gráfico por capas: en el MP4, lo de debajo se ve desenfocado dentro del cristal y nítido fuera (como en
+// el monitor, con backdrop-filter). Con "desenfoque": 0, nítido también dentro.
+{
+  const { margenCapas, normalizarGrafico, zonasCristal } = await import('../src/shared/grafico.ts')
+  const rayas = join(dir, 'rayas.mp4')
+  ff(['-f', 'lavfi', '-i', 'color=c=black:s=640x360:d=1:r=30', '-vf', "format=gray,geq=lum='255*gt(mod(X,8),3)'", '-c:v', 'libx264', '-pix_fmt', 'yuv420p', rayas])
+  const exportarCristal = async (desenfoque, carpeta) => {
+    const grafico = normalizarGrafico({
+      lienzo: { ancho: 400, alto: 200 },
+      capas: [{ tipo: 'forma', forma: 'rectangulo', radio: 30, x: 200, y: 100, ancho: 400, alto: 200, cristal: { tinte: '#ffffff', opacidad: 0, desenfoque } }]
+    })
+    const pad = margenCapas(grafico.capas, grafico.lienzo)
+    const W = 400 + 2 * pad
+    const H = 200 + 2 * pad
+    const png = join(dir, 'media', `cristal-${carpeta}.png`)
+    ff(['-f', 'lavfi', '-i', `color=c=black@0:s=${W}x${H},format=rgba`, '-frames:v', '1', png])
+    const pc = { ...proyecto, source: { ...proyecto.source, path: rayas, duration: 1 }, medios: [{ id: 'g1', ruta: png, tipo: 'imagen', conAudio: false, nombre: 'cristal.png', duracion: 0, ancho: W, alto: H }] }
+    const tlc = normalizarTimeline(
+      { clips: [{ id: 'c1', fuente: 'principal', entrada: 0, salida: 1 }], textos: [], capas: [{ id: 'g', fuente: 'g1', inicio: 0, duracion: 1, x: 0.5, y: 0.5, ancho: 0.6 * (W / 400), entrada: 'ninguna', grafico }] },
+      1,
+      { g1: 0 }
+    )
+    assert.ok(tlc.capas[0].grafico, 'el diseño del gráfico sigue en la capa')
+    const r = await exportarTimeline(pc, tlc, dir, { formato: 'original', subtitulos: false }, () => {}, join(dir, carpeta))
+    assert.ok(r.ok, r.error)
+    const fila = spawnSync('ffmpeg', ['-v', 'error', '-ss', '0.5', '-i', join(dir, carpeta, 'timeline-prueba-original.mp4'), '-frames:v', '1', '-vf', 'crop=640:1:0:180,format=gray', '-f', 'rawvideo', '-'], { encoding: 'buffer' }).stdout
+    // Cuánto cambia de un píxel al siguiente (las rayas nítidas cambian mucho; desenfocadas, casi nada).
+    const contraste = (a, b) => {
+      let s = 0
+      for (let x = a; x < b; x++) s += Math.abs(fila[x + 1] - fila[x])
+      return s / (b - a)
+    }
+    return { dentro: contraste(280, 360), fuera: contraste(10, 90) }
+  }
+  const z = zonasCristal(normalizarGrafico({ lienzo: { ancho: 400, alto: 200 }, capas: [{ tipo: 'forma', forma: 'rectangulo', x: 200, y: 100, ancho: 400, alto: 200, cristal: { tinte: '#ffffff' } }] }))
+  assert.equal(z.length, 1, 'sin "desenfoque", el cristal desenfoca (24 por defecto)')
+  const borroso = await exportarCristal(24, 'salidas-cristal')
+  const nitido = await exportarCristal(0, 'salidas-cristal0')
+  assert.ok(borroso.fuera > 40, `fuera del cristal, las rayas siguen nítidas (${borroso.fuera.toFixed(1)})`)
+  assert.ok(borroso.dentro < borroso.fuera / 4, `dentro del cristal, lo de detrás sale desenfocado (${borroso.dentro.toFixed(1)} frente a ${borroso.fuera.toFixed(1)})`)
+  assert.ok(nitido.dentro > 40, `con "desenfoque": 0, nítido también dentro (${nitido.dentro.toFixed(1)})`)
+  console.log(`cristal de un gráfico: desenfoca lo de detrás en el MP4 (${borroso.dentro.toFixed(1)} dentro, ${borroso.fuera.toFixed(1)} fuera) ✓`)
+
+  // La máscara del MP4 (geq) y la del kit (numpy) son la misma: girada, con esquinas y con una elipse.
+  const { expresionCristal } = await import('../src/main/exportar.ts')
+  const zonasP = [
+    { x: 0.45, y: 0.5, w: 0.6, h: 0.5, rx: 0.08, ry: 0.16, elipse: false, giro: 25, desenfoque: 0.02 },
+    { x: 0.8, y: 0.3, w: 0.2, h: 0.4, rx: 0, ry: 0, elipse: true, giro: 0, desenfoque: 0.02 }
+  ]
+  const Wp = 120
+  const Hp = 60
+  const geq = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `color=c=black:s=${Wp}x${Hp}`, '-vf', `format=rgba,geq=r=255:g=255:b=255:a='255*${expresionCristal(zonasP, Wp, Hp)}',format=rgba,alphaextract,format=gray`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { encoding: 'buffer' })
+  assert.equal(geq.status, 0, String(geq.stderr))
+  const py = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-I', '-c', `import sys, json; sys.path.insert(0, sys.argv[1]); import kit; print(json.dumps(kit.mascara_cristal(kit.leer_cristal(json.loads(sys.argv[2])), ${Wp}, ${Hp}).ravel().tolist()))`, join(process.cwd(), 'python', 'kit'), JSON.stringify(zonasP)], { encoding: 'utf8' })
+  assert.equal(py.status, 0, py.stderr)
+  const delKit = JSON.parse(py.stdout)
+  let peor = 0
+  let llenos = 0
+  for (let k = 0; k < Wp * Hp; k++) {
+    peor = Math.max(peor, Math.abs(delKit[k] - geq.stdout[k]))
+    if (geq.stdout[k] > 128) llenos++
+  }
+  assert.ok(llenos > Wp * Hp * 0.15 && llenos < Wp * Hp * 0.6, `la máscara cubre los cristales (${llenos} píxeles)`)
+  assert.ok(peor <= 8, `la máscara del kit y la del MP4 coinciden (diferencia ${peor})`)
+  console.log('cristal: la máscara del kit es la misma que la del MP4 ✓')
+}
+
 rmSync(dir, { recursive: true, force: true })
 console.log('exportar: ok')

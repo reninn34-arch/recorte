@@ -2,7 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { realpathSync, statSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
-import { ANCHO_DISENO, grupoNuevo, normalizarGrafico, parteDeGrafico, partesDeGrafico, type Grafico } from '../shared/grafico'
+import { ANCHO_DISENO, grupoNuevo, normalizarGrafico, parteDeGrafico, partesDeGrafico, zonasCristal, type Grafico, type ZonaCristal } from '../shared/grafico'
 
 /**
  * El kit del agente (Python) no tiene Chromium: para sus gráficos editables (`python kit/kit.py grafico …`) le pide el
@@ -199,7 +199,7 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
       const d = await dibujar(grafico, { base, salida, escala: anchoVideo / ANCHO_DISENO })
       // Animado por partes: además del entero, cada parte en su PNG (mismo tamaño), al lado del de salida.
       const indices = partesDeGrafico(grafico)
-      const partes: { salida: string; capa: number; grafico: Grafico; entrada?: string; retraso?: number }[] = []
+      const partes: { salida: string; capa: number; grafico: Grafico; entrada?: string; retraso?: number; zonas?: ZonaCristal[] }[] = []
       if (indices) {
         const grupo = grupoNuevo()
         for (const i of indices) {
@@ -207,10 +207,13 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
           const s = salida.replace(/\.png$/i, `.parte-${i + 1}.png`)
           await dibujar(parte, { base, salida: s, escala: anchoVideo / ANCHO_DISENO })
           const c = grafico.capas![i]
-          partes.push({ salida: s, capa: i, grafico: parte, ...(c.entrada ? { entrada: c.entrada } : {}), ...(c.retraso ? { retraso: c.retraso } : {}) })
+          const zonasParte = zonasCristal(parte)
+          partes.push({ salida: s, capa: i, grafico: parte, ...(c.entrada ? { entrada: c.entrada } : {}), ...(c.retraso ? { retraso: c.retraso } : {}), ...(zonasParte.length ? { zonas: zonasParte } : {}) })
         }
       }
-      return responder(res, 200, { ancho: d.ancho, alto: d.alto, ancho_capa: Math.round((d.ancho / anchoVideo) * 1000) / 1000, grafico, ...(partes.length ? { partes } : {}) })
+      // Los cristales que desenfocan lo de detrás: el dibujo no puede (es un PNG aparte), el kit lo hace al armar con estas zonas.
+      const zonas = zonasCristal(grafico)
+      return responder(res, 200, { ancho: d.ancho, alto: d.alto, ancho_capa: Math.round((d.ancho / anchoVideo) * 1000) / 1000, grafico, ...(zonas.length ? { zonas } : {}), ...(partes.length ? { partes } : {}) })
     } catch (e) {
       return responder(res, 500, { error: e instanceof Error ? e.message : String(e) })
     }
