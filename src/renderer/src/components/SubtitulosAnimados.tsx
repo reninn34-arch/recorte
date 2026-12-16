@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { PiezaAnimada, ValoresPieza, VariablePieza } from '../../../shared/piezas'
+import { type PiezaAnimada, type ValoresPieza, type VariablePieza, valoresConDefectos } from '../../../shared/piezas'
 import { conEstiloDeSubtitulos, estiloDelProyecto, huellaSubtitulos, subtitulosAlDia, type Timeline } from '../../../shared/timeline'
 import type { MedioProyecto, Project } from '../../../shared/types'
 import type { Historial } from '../hooks/timeline'
@@ -60,7 +60,7 @@ export function SubtitulosAnimados({
       historial.aplicar(resto)
       return
     }
-    historial.aplicar(conEstilo({ ...timeline, subtitulosHF: { pieza: p.id, valores: s?.pieza === p.id ? s.valores : {} } }))
+    historial.aplicar(conEstilo({ ...timeline, subtitulosHF: { pieza: p.id, valores: s?.pieza === p.id ? s.valores : valoresConDefectos(p) } }))
   }
   const cambiar = (id: string, valor: string | number | boolean) => {
     if (!s) return
