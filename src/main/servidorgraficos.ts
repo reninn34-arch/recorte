@@ -2,7 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { realpathSync, statSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
-import { ANCHO_DISENO, grupoNuevo, normalizarGrafico, parteDeGrafico, partesDeGrafico, zonasCristal, type Grafico, type ZonaCristal } from '../shared/grafico'
+import { ANCHO_DISENO, conMargen, grupoNuevo, normalizarGrafico, parteDeGrafico, partesDeGrafico, zonasCristal, type Grafico, type ZonaCristal } from '../shared/grafico'
 
 /**
  * El kit del agente (Python) no tiene Chromium: para sus gráficos editables (`python kit/kit.py grafico …`) le pide el
@@ -232,16 +232,18 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
         )
       }
       const pedido = JSON.parse(await leer(req)) as { grafico?: unknown; salida?: unknown; base?: unknown; ancho_video?: unknown }
-      const grafico = normalizarGrafico(pedido.grafico)
-      if (grafico) delete grafico.parte // las partes las arma Obsicut
-      if (!grafico) return responder(res, 400, { error: 'El gráfico no lleva nada que se vea (ni un texto ni una imagen).' })
+      const normal = normalizarGrafico(pedido.grafico)
+      if (normal) delete normal.parte // las partes las arma Obsicut
+      if (!normal) return responder(res, 400, { error: 'El gráfico no lleva nada que se vea (ni un texto ni una imagen).' })
       const base = typeof pedido.base === 'string' && isAbsolute(pedido.base) ? pedido.base : ''
       const salida = typeof pedido.salida === 'string' && isAbsolute(pedido.salida) ? pedido.salida : ''
       if (!base || !salida || !dentroDe(raiz, base) || !dentroDe(base, salida) || !/\.png$/i.test(salida)) {
         return responder(res, 400, { error: 'La salida tiene que ser un .png dentro de la carpeta de trabajo de la creación.' })
       }
       const anchoVideo = typeof pedido.ancho_video === 'number' && pedido.ancho_video >= 100 && pedido.ancho_video <= 8000 ? pedido.ancho_video : ANCHO_DISENO
-      const d = await dibujar(grafico, { base, salida, escala: anchoVideo / ANCHO_DISENO })
+      const d = await dibujar(normal, { base, salida, escala: anchoVideo / ANCHO_DISENO })
+      // Si el margen creció al dibujar, el gráfico lo lleva (y sus partes, que se dibujan con el mismo): así los cristales caen en su sitio.
+      const grafico = conMargen(normal, d.ancho, anchoVideo / ANCHO_DISENO)
       // Animado por partes: además del entero, cada parte en su PNG (mismo tamaño), al lado del de salida.
       const indices = partesDeGrafico(grafico)
       const partes: { salida: string; capa: number; grafico: Grafico; entrada?: string; retraso?: number; zonas?: ZonaCristal[] }[] = []

@@ -161,7 +161,7 @@ import { duplicarCapa, duplicarTexto, estiloDeCapa, estiloDeTexto, ordenarCapa, 
 import { cambiarTextoEn, textoEn } from '../../../shared/timeline'
 import { CROMA_INICIAL, LIMITE_BORDE_CAPA, CURVAS_CLAVE, bezierClaveCapa, curvaClaveCapa, type CurvaClave } from '../../../shared/timeline'
 import { CurvaLibre } from './CurvaLibre'
-import { DURACIONES_ANIMACION, durEntradaCapa, durSalidaCapa, durSalidaTexto, porPalabras, type SalidaCapa } from '../../../shared/timeline'
+import { conPalabraQueSuena, DURACIONES_ANIMACION, durEntradaCapa, durSalidaCapa, durSalidaTexto, porPalabras, type SalidaCapa } from '../../../shared/timeline'
 import { reanclarTexto, rotuloEnMonitor } from '../rotulos'
 import { resumenGrafico } from '../../../shared/grafico'
 import { ValorArrastrable } from './ValorArrastrable'
@@ -5335,9 +5335,9 @@ export function TimelineEditor({
                 />
               </div>
             </div>
-            {textoElegido.animacion === 'pintar' && (
-              <label className="ed-campo" title="El color con que se pinta cada palabra cuando se dice">
-                <span>Se pinta de</span>
+            {(textoElegido.animacion === 'pintar' || textoElegido.animacion === 'pildora') && (
+              <label className="ed-campo" title={textoElegido.animacion === 'pildora' ? 'El color de la píldora de la palabra que suena' : 'El color con que se pinta cada palabra cuando se dice'}>
+                <span>{textoElegido.animacion === 'pildora' ? 'Píldora' : 'Se pinta de'}</span>
                 <ColorBoton
                   titulo="El color con que se pinta cada palabra"
                   valor={textoElegido.pintado ?? COLOR_PINTADO}
@@ -5374,7 +5374,7 @@ export function TimelineEditor({
                 />
               }
             />
-            {(textoElegido.animacion === 'pintar' || porPalabras(textoElegido.animacion)) && (
+            {(conPalabraQueSuena(textoElegido.animacion) || porPalabras(textoElegido.animacion)) && (
               <span className="tl-dim" title="Los subtítulos hechos desde la voz saben cuándo se dice cada palabra">
                 {textoElegido.tiempos ? 'Al ritmo de la voz' : 'Repartidas en lo que dura (hazlo desde la voz para que vaya con ella)'}
               </span>
