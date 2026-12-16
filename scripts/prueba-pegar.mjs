@@ -5,12 +5,12 @@
 // npm run prueba:pegar (hace falta FFmpeg en el PATH; el seguidor, Python con OpenCV: en CI no se salta)
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { perspectivaCapa } from '../src/main/exportar.ts'
+import { exportarTimeline, perspectivaCapa } from '../src/main/exportar.ts'
 import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../src/shared/chat.ts'
-import { esquinasValidas } from '../src/shared/perspectiva.ts'
+import { aplicarHomografia, esquinasValidas, homografia } from '../src/shared/perspectiva.ts'
 import { esquinasEn, esquinasIniciales, moverEsquinas, normalizarTimeline, pedidoSuperficie, pegarConEsquinas } from '../src/shared/timeline.ts'
 
 const ok = async (nombre, f) => {
@@ -122,6 +122,50 @@ await ok('el agente la pega a una pared, la ve pegada y la despega; un cuadrilá
   const fuera = aplicar(r.timeline, [{ op: 'cambiar_capa', capa_n: 1, esquinas: null }])
   assert.equal(fuera.timeline.capas[0].esquinas, undefined, 'null la despega')
 })
+
+// Etapa 7c: que se vea real. Pegada y «Pintada» (multiplicar), la capa toma la luz de la pared: más oscura donde la
+// pared es oscura. Con el MP4 entero (FFmpeg 7, en CI).
+const version = spawnSync(ffmpeg, ['-version'], { encoding: 'utf8' }).stdout ?? ''
+if (Number(/version n?(\d+)/.exec(version)?.[1] ?? 0) >= 7) {
+  await ok('pegada y «Pintada»: en el MP4 la capa toma la luz de la pared (más oscura en la mitad oscura)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'recorte-pintada-'))
+    mkdirSync(join(dir, 'media'))
+    const ff = (args) => {
+      const r = spawnSync(ffmpeg, ['-v', 'error', '-y', ...args], { encoding: 'utf8' })
+      assert.equal(r.status, 0, r.stderr)
+    }
+    // La pared: clara a la izquierda (200) y oscura a la derecha (100).
+    const fondo = join(dir, 'pared.mp4')
+    ff(['-f', 'lavfi', '-i', 'color=c=0xc8c8c8:s=320x360:d=2:r=30', '-f', 'lavfi', '-i', 'color=c=0x646464:s=320x360:d=2:r=30', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-filter_complex', '[0][1]hstack[v]', '-map', '[v]', '-map', '2', '-t', '2', '-shortest', '-c:v', 'libx264', '-crf', '12', '-pix_fmt', 'yuv420p', fondo])
+    const logo = join(dir, 'media', 'rojo.png')
+    ff(['-f', 'lavfi', '-i', 'color=c=red:s=200x100', '-frames:v', '1', logo])
+    const proyecto = { id: 'p', name: 'prueba', source: { path: fondo, width: 640, height: 360, fps: 30, duration: 2 }, brand: { primary: '#ffffff' }, medios: [{ id: 'm1', ruta: logo, tipo: 'imagen', conAudio: false, nombre: 'rojo.png', duracion: 0, ancho: 200, alto: 100 }] }
+    const exportar = async (fusion) => {
+      const tl = normalizarTimeline({ clips: [{ id: 'c1', fuente: 'principal', entrada: 0, salida: 2 }], textos: [], capas: [{ id: 'k1', fuente: 'm1', inicio: 0, duracion: 2, x: 0.5, y: 0.5, ancho: 0.3, ...(fusion ? { fusion } : {}), esquinas: { puntos: [{ f: 0, c: PARED }] } }] }, 2, { principal: 2, m1: 5 })
+      const salida = join(dir, `salidas-${fusion ?? 'normal'}`)
+      const r = await exportarTimeline(proyecto, tl, dir, { formato: 'original', subtitulos: false }, () => {}, salida)
+      assert.ok(r.ok, r.error)
+      const img = spawnSync(ffmpeg, ['-v', 'error', '-ss', '1', '-i', join(salida, 'timeline-prueba-original.mp4'), '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 24 }).stdout
+      const ida = homografia([[0, 0], [1, 0], [1, 1], [0, 1]], PARED.map(([x, y]) => [x * 640, y * 360]))
+      return (u, v) => {
+        const [x, y] = aplicarHomografia(ida, u, v).map(Math.round)
+        const k = (y * 640 + x) * 3
+        return [img[k], img[k + 1], img[k + 2]]
+      }
+    }
+    const normal = await exportar(undefined)
+    const pintada = await exportar('multiplicar')
+    // (0,15; 0,5) de la imagen cae en la mitad clara; (0,9; 0,5), en la oscura.
+    const [claraN, oscuraN] = [normal(0.15, 0.5), normal(0.9, 0.5)]
+    const [claraP, oscuraP] = [pintada(0.15, 0.5), pintada(0.9, 0.5)]
+    assert.ok(claraN[0] > 230 && oscuraN[0] > 230, `normal: rojo pleno en las dos mitades (${claraN}, ${oscuraN})`)
+    cerca(claraP[0], 200, 18, 'pintada sobre la mitad clara: rojo × 200')
+    cerca(oscuraP[0], 100, 18, 'pintada sobre la mitad oscura: rojo × 100')
+    assert.ok(claraP[1] < 40 && oscuraP[1] < 40, `sigue siendo roja (${claraP}, ${oscuraP})`)
+  })
+} else {
+  console.log('(sin FFmpeg 7: no exporto el MP4 de la capa «Pintada»)')
+}
 
 // El seguidor de verdad: una textura pegada con perspective a una superficie que se mueve y se tuerce.
 const python = ['python3', 'python'].find((p) => spawnSync(p, ['-c', 'import cv2, numpy'], { encoding: 'utf8' }).status === 0)

@@ -4730,6 +4730,56 @@ export function TimelineEditor({
                   >
                     Quitar la perspectiva
                   </button>
+                  {(() => {
+                    // Que se vea real: cómo se mezcla con la pared y si las personas pasan por delante.
+                    const c = capaElegida
+                    const bajo = pedidoSuperficie(timeline, c, tiempo)?.clip
+                    const conPersona = bajo ? (timeline.capas ?? []).some((x) => x.persona?.clip === bajo.id) : false
+                    const pista = pistaDeCapa(c)
+                    return (
+                      <>
+                        <span className="tl-dim">Que se vea real:</span>
+                        <div className="chips">
+                          {(
+                            [
+                              [undefined, 'Encima', 'Tal cual, tapando la superficie'],
+                              ['multiplicar', 'Pintada', 'Se ven las sombras y la textura de la pared (va mejor en paredes claras)'],
+                              ['superponer', 'Con la textura', 'Se funde con la superficie y su luz (paredes oscuras o con mucho dibujo)']
+                            ] as const
+                          ).map(([fusion, nombre, para]) => (
+                            <button
+                              key={nombre}
+                              className={`chip ${(c.fusion ?? undefined) === fusion ? 'is-active' : ''}`}
+                              title={para}
+                              disabled={c.bloqueado}
+                              onClick={() => historial.aplicar(cambiarCapa(timeline, c.id, { fusion }, medidas))}
+                            >
+                              {nombre}
+                            </button>
+                          ))}
+                        </div>
+                        {bajo && conPersona && pista >= 3 && (
+                          <button className="btn small ghost" disabled={c.bloqueado} onClick={() => historial.aplicar(cambiarCapa(timeline, c.id, { pista: 2 }, medidas))}>
+                            Pasar detrás de la persona
+                          </button>
+                        )}
+                        {bajo && conPersona && pista < 3 && pista > 0 && <span className="tl-dim">Si alguien pasa por delante, la tapa: va detrás de la persona del clip.</span>}
+                        {bajo && !conPersona && onSepararPersona && esVideo(bajo.fuente) && (
+                          <button
+                            className="btn small ghost"
+                            disabled={Boolean(separandoPersona) || c.bloqueado}
+                            title="Separa a la persona del clip de debajo y la capa queda detrás de ella: si alguien pasa por delante, la tapa."
+                            onClick={() => {
+                              if (pista >= 3) historial.aplicar(cambiarCapa(timeline, c.id, { pista: 2 }, medidas))
+                              onSepararPersona(bajo.id)
+                            }}
+                          >
+                            {separandoPersona?.clip === bajo.id ? `Separando a la persona… ${Math.round(separandoPersona.pct * 100)} %` : 'Que la tapen las personas que pasan'}
+                          </button>
+                        )}
+                      </>
+                    )
+                  })()}
                 </>
               ) : (
                 <button
