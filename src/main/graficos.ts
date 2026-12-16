@@ -158,6 +158,8 @@ function ventanaOculta(): BrowserWindow {
 
 /** El lado más grande de la foto: la ventana oculta no pasa de aquí. */
 const LADO_MAXIMO = 4000
+/** El lado más grande del PNG que se guarda (al agrandar una foto que salió más chica): más, sería memoria de sobra. */
+const LADO_PNG_MAXIMO = 8192
 
 async function fotografiar(paginaHtml: string, ruta: string): Promise<GraficoDibujado> {
   const v = ventanaOculta()
@@ -210,9 +212,17 @@ async function fotografiar(paginaHtml: string, ruta: string): Promise<GraficoDib
   if (tam.width !== w || tam.height !== h) foto = foto.resize({ width: w, height: h, quality: 'best' })
   if (foto.isEmpty()) throw new Error('No pude dibujar el gráfico.')
   // Dibujado más chico (por el límite de la foto): se agranda a lo que mide de verdad, así el PNG y lo que se dice de él
-  // coinciden (la biblioteca y el panel miden el archivo para ponerlo a su escala en el video).
-  if (caja.w !== w || caja.h !== h) foto = foto.resize({ width: caja.w, height: caja.h, quality: 'best' })
+  // coinciden (la biblioteca y el panel miden el archivo para ponerlo a su escala en el video). Con un tope: un gráfico
+  // enorme se queda en LADO_PNG_MAXIMO por su lado mayor, y lo que se dice es lo que mide el archivo.
+  if (caja.w !== w || caja.h !== h) {
+    const k = Math.min(1, LADO_PNG_MAXIMO / Math.max(caja.w, caja.h))
+    const ancho = Math.max(1, Math.round(caja.w * k))
+    const alto = Math.max(1, Math.round(caja.h * k))
+    if (ancho !== w || alto !== h) foto = foto.resize({ width: ancho, height: alto, quality: 'best' })
+    if (foto.isEmpty()) throw new Error('No pude dibujar el gráfico.')
+  }
+  const final = foto.getSize()
   writeFileSync(ruta, foto.toPNG())
-  return { ruta, ancho: caja.w, alto: caja.h }
+  return { ruta, ancho: final.width, alto: final.height }
 }
 
