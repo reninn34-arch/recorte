@@ -56,6 +56,8 @@ export interface TextoTL {
   subtitulo?: boolean
   /** Va DETRÁS de lo que hay encima del video (de la persona recortada, sobre todo): el título por detrás de la cabeza. */
   detras?: boolean
+  /** El color propio de una frase de subtítulo mientras lleva el color de todas (lo recupera con «cada frase con su color»). */
+  colorPropio?: string
   /**
    * Sin caja: el grosor del contorno de la letra, en fracción de su tamaño (0 a LIMITE_TRAZO). Con él o con `sombra`, la
    * letra deja el halo negro de siempre y lleva solo esto (0 = sin contorno).

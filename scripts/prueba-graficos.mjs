@@ -2,7 +2,7 @@
 // El dibujo con Chromium se prueba en la app (scripts/vista-capas-textos.mjs).
 // node scripts/prueba-graficos.mjs
 import assert from 'node:assert/strict'
-import { arrastreEnCapa, cajasDeCapas, capaEnPunto, capaEnRuta, conCapaCambiada, conCapaLlevada, tamanoDibujo, capasDeGrupo, capasPlanas, conMargen, zonasCristal, elementosDeGrafico, parteDeGrafico, partesDeGrafico, esDibujoGrafico, graficoCambiado, htmlDeGrafico, margenCapas, margenSombra, normalizarGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, prepararGraficos, resumenGrafico, textosOcultos } from '../src/shared/grafico.ts'
+import { arrastreEnCapa, cajasDeCapas, capaEnPunto, capaEnRuta, conCapaCambiada, conCapaLlevada, tamanoDibujo, capasDeGrupo, capasPlanas, conMargen, zonasCristal, elementosDeGrafico, parteDeGrafico, partesDeGrafico, esDibujoGrafico, graficoCambiado, htmlDeGrafico, margenCapas, margenSombra, normalizarGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, prepararGraficos, resumenGrafico, textosOcultos, hayCapaVisible } from '../src/shared/grafico.ts'
 import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../src/shared/chat.ts'
 import { MAX_IMAGEN, normalizarTimeline } from '../src/shared/timeline.ts'
 import { buscarEstiloGrafico, estilosParaPrompt, graficoDeEstilo, letrasDeGrafico, limpiarEstiloGrafico, movimientoDeCapa, textosDeEstilo } from '../src/shared/estilografico.ts'
@@ -205,6 +205,18 @@ caso('por capas: el margen cuenta el giro y cada capa dice hasta dónde llega', 
   const html = htmlDeGrafico(conSombra, { familia: () => undefined, fuentesCss: '', imagen: () => 'file:///logo.png' }, 2)
   assert.ok(/<img data-a="\d+(\.\d)?" /.test(html), 'la imagen dice cuánto llega la sombra de su grupo')
   assert.ok(!html.includes('data-a="0"'))
+  // El contorno de un texto sale la mitad de su grosor fuera de la letra: el texto lo dice y el margen lo cuenta.
+  const conContorno = normalizarGrafico({ lienzo: { ancho: 400, alto: 200 }, capas: [{ tipo: 'texto', texto: 'HOLA', x: 200, y: 100, tamano: 80, contorno: 12 }] })
+  assert.ok(htmlDeGrafico(conContorno, { familia: () => undefined, fuentesCss: '', imagen: () => undefined }).includes('data-a="6"'))
+  assert.ok(margenCapas(conContorno.capas, conContorno.lienzo) >= 6)
+})
+
+caso('por capas: sabe si queda algo que se ve (también lo que oculta un grupo)', () => {
+  const forma = { tipo: 'forma', x: 10, y: 10, ancho: 10, alto: 10 }
+  assert.equal(hayCapaVisible([forma]), true)
+  assert.equal(hayCapaVisible([{ ...forma, oculta: true }]), false)
+  assert.equal(hayCapaVisible([{ tipo: 'grupo', oculta: true, capas: [forma] }]), false)
+  assert.equal(hayCapaVisible([{ tipo: 'grupo', capas: [{ ...forma, oculta: true }] }, forma]), true)
 })
 
 caso('por capas: el HTML pone cada capa en su sitio con su aspecto', () => {
