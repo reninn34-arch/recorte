@@ -30,6 +30,8 @@ export interface PlanAgente {
    * las muestra con un botón «Activar» (nunca se usan sin que el usuario las active).
    */
   sugiere?: SugerenciaPlan
+  /** El plan lo armó Obsicut con el mensaje del agente (no lo entregó él en limpio): un mensaje nuevo lo reemplaza. */
+  deMensaje?: true
 }
 
 export interface SugerenciaPlan {
@@ -273,7 +275,7 @@ export function validarCharla(crudo: unknown, prosa: string): CharlaPlan | null 
 
 /**
  * La respuesta de un turno de la charla del plan, de donde la haya dejado el agente. En orden:
- * 1. `plan.json`, si lo escribió en este turno (es donde se le pide: no depende de cómo termine su texto).
+ * 1. El archivo del plan de este turno, si lo escribió (es donde se le pide: no depende de cómo termine su texto).
  * 2. Su respuesta final (el texto con el que cerró el turno).
  * 3. Lo que dijo durante el turno, del último texto al primero: un agente que escribe su respuesta y luego usa otra
  *    herramienta (apuntar en notas.md) cierra con otro texto, o con ninguno, y la respuesta no estaba en el final.
@@ -303,7 +305,18 @@ export function charlaDelTurno(f: { archivo?: string | null; respuesta: string; 
  * usuario puede decir «Hazlo» sin volver a pedirle nada (la conversación del agente sabe el resto).
  */
 export function planDeMensaje(mensaje: string): PlanAgente {
-  return { entendi: mensaje.replace(/\s+/g, ' ').trim().slice(0, 400), pasos: [], preguntas: [] }
+  return { entendi: mensaje.replace(/\s+/g, ' ').trim().slice(0, 400), pasos: [], preguntas: [], deMensaje: true }
+}
+
+/**
+ * El plan que queda vigente después de un turno de la charla: el que entregó el agente; si no entregó ninguno, el de antes;
+ * y si el de antes lo armó Obsicut con un mensaje (o no había), uno nuevo con lo que dijo ahora. Un plan que entregó el
+ * agente (con pasos, escenas o preguntas) nunca lo reemplaza un mensaje.
+ */
+export function planVigente(charla: Pick<CharlaPlan, 'plan' | 'mensaje'>, previo: PlanAgente | undefined): PlanAgente | undefined {
+  if (charla.plan) return charla.plan
+  if (previo && !previo.deMensaje) return previo
+  return charla.mensaje ? planDeMensaje(charla.mensaje) : previo
 }
 
 /**

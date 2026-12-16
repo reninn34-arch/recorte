@@ -7,7 +7,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { extraerJson, jsonsEn } from '../src/shared/json.ts'
-import { charlaDelTurno, planDeMensaje } from '../src/shared/modoagente.ts'
+import { charlaDelTurno, planDeMensaje, planVigente } from '../src/shared/modoagente.ts'
 
 const { turnoAgente } = await import('../src/main/turnoagente.ts')
 const { ADAPTADORES } = await import('../src/main/adaptadoresagente.ts')
@@ -80,6 +80,13 @@ const PROSA = '¡Hola! Ya vi tu video nuevo, IMG_7087 (46 s). Lo transcribo cuan
   assert.equal(p.entendi, PROSA)
   assert.deepEqual([p.pasos, p.preguntas], [[], []])
   assert.equal(planDeMensaje('x'.repeat(900)).entendi.length, 400)
+  assert.equal(p.deMensaje, true)
+  // El plan vigente: el que entregó; si no, el de antes; un mensaje solo reemplaza a un plan armado con otro mensaje.
+  const entregado = { entendi: 'Guion', pasos: [], preguntas: ['¿Voz?'], escenas: [{ texto: 'a', medio: 'diseno', visual: 'b' }] }
+  assert.equal(planVigente({ plan: null, mensaje: 'Otra cosa.' }, entregado), entregado)
+  assert.equal(planVigente({ plan: null, mensaje: 'Nuevo.' }, planDeMensaje('Viejo.')).entendi, 'Nuevo.')
+  assert.equal(planVigente({ plan: null, mensaje: 'Solo prosa.' }, undefined).entendi, 'Solo prosa.')
+  assert.equal(planVigente({ plan: entregado, mensaje: '' }, planDeMensaje('Viejo.')), entregado)
   // Sin texto final: lo último que dijo.
   assert.equal(charlaDelTurno({ respuesta: '', dichos: ['Primero.', 'Lo último.'] }).mensaje, 'Lo último.')
   assert.equal(charlaDelTurno({ respuesta: '' }), null)
