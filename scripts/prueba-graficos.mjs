@@ -2,7 +2,7 @@
 // El dibujo con Chromium se prueba en la app (scripts/vista-capas-textos.mjs).
 // node scripts/prueba-graficos.mjs
 import assert from 'node:assert/strict'
-import { arrastreEnCapa, cajasDeCapas, capaEnPunto, capaEnRuta, conCapaCambiada, conCapaLlevada, tamanoDibujo, capasDeGrupo, capasPlanas, zonasCristal, elementosDeGrafico, parteDeGrafico, partesDeGrafico, esDibujoGrafico, graficoCambiado, htmlDeGrafico, margenCapas, margenSombra, normalizarGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, prepararGraficos, resumenGrafico } from '../src/shared/grafico.ts'
+import { arrastreEnCapa, cajasDeCapas, capaEnPunto, capaEnRuta, conCapaCambiada, conCapaLlevada, tamanoDibujo, capasDeGrupo, capasPlanas, conMargen, zonasCristal, elementosDeGrafico, parteDeGrafico, partesDeGrafico, esDibujoGrafico, graficoCambiado, htmlDeGrafico, margenCapas, margenSombra, normalizarGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, prepararGraficos, resumenGrafico, textosOcultos } from '../src/shared/grafico.ts'
 import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../src/shared/chat.ts'
 import { MAX_IMAGEN, normalizarTimeline } from '../src/shared/timeline.ts'
 import { buscarEstiloGrafico, graficoDeEstilo, letrasDeGrafico, limpiarEstiloGrafico, movimientoDeCapa, textosDeEstilo } from '../src/shared/estilografico.ts'
@@ -188,6 +188,23 @@ caso('por capas: no pasa de 40 capas ni de tres grupos dentro de otros', () => {
   let hondo = { tipo: 'texto', texto: 'abajo' }
   for (let i = 0; i < 6; i++) hondo = { tipo: 'grupo', capas: [hondo] }
   assert.equal(normalizarGrafico({ lienzo: { ancho: 100, alto: 100 }, capas: [hondo, { tipo: 'texto', texto: 'arriba' }] }).capas.length, 1)
+  // Un grupo cuenta para el máximo: 40 textos en un grupo dejan 39 (el grupo es la 40).
+  const grupoLleno = normalizarGrafico({ lienzo: { ancho: 100, alto: 100 }, capas: [{ tipo: 'grupo', capas: Array.from({ length: 45 }, (_, i) => ({ tipo: 'texto', texto: `t${i}` })) }] })
+  assert.equal(capasPlanas(grupoLleno.capas).length, 40)
+  // Un grupo vacío devuelve su sitio.
+  const conVacio = normalizarGrafico({ lienzo: { ancho: 100, alto: 100 }, capas: [{ tipo: 'grupo', capas: [{ tipo: 'texto', texto: ' ' }] }, ...Array.from({ length: 45 }, (_, i) => ({ tipo: 'texto', texto: `t${i}` }))] })
+  assert.equal(conVacio.capas.length, 40)
+})
+
+caso('por capas: el margen cuenta el giro y cada capa dice hasta dónde llega', () => {
+  const recto = normalizarGrafico({ lienzo: { ancho: 400, alto: 200 }, capas: [{ tipo: 'forma', x: 200, y: 100, ancho: 400, alto: 200 }] })
+  assert.equal(margenCapas(recto.capas, recto.lienzo), 0)
+  const girado = normalizarGrafico({ lienzo: { ancho: 400, alto: 200 }, capas: [{ tipo: 'forma', x: 200, y: 100, ancho: 400, alto: 200, giro: 90 }] })
+  assert.equal(margenCapas(girado.capas, girado.lienzo), 100, 'girada 90°, sobresale 100 arriba y abajo')
+  const conSombra = normalizarGrafico({ lienzo: { ancho: 400, alto: 200 }, capas: [{ tipo: 'grupo', sombra: 0.5, capas: [{ tipo: 'imagen', medio: 'logo', x: 200, y: 100, alto: 200 }] }] })
+  const html = htmlDeGrafico(conSombra, { familia: () => undefined, fuentesCss: '', imagen: () => 'file:///logo.png' }, 2)
+  assert.ok(/<img data-a="\d+(\.\d)?" /.test(html), 'la imagen dice cuánto llega la sombra de su grupo')
+  assert.ok(!html.includes('data-a="0"'))
 })
 
 caso('por capas: el HTML pone cada capa en su sitio con su aspecto', () => {
@@ -221,6 +238,10 @@ caso('por capas: los textos, el resumen y cambiar textos en orden', () => {
     ['texto', 'texto', 'imagen']
   )
   assert.equal(resumenGrafico(g), 'NAVIDEÑA · feliz')
+  // Un texto dentro de un grupo oculto no está en el resumen.
+  const sinGrupo = normalizarGrafico({ ...CRISTAL, capas: CRISTAL.capas.map((c) => (c.tipo === 'grupo' ? { ...c, oculta: true } : c)) })
+  assert.equal(resumenGrafico(sinGrupo), 'NAVIDEÑA')
+  assert.deepEqual(textosOcultos(sinGrupo), [false, true])
   const c = graficoCambiado(g, undefined, ['FELIZ AÑO', 'nuevo'])
   assert.equal(c.capas[1].texto, 'FELIZ AÑO')
   assert.equal(c.capas[2].capas[0].texto, 'nuevo')
@@ -244,6 +265,13 @@ caso('por capas: el agente lo pone y lo ve como gráfico por capas', () => {
   const texto = describirTimelineParaAgente(tl, [], 10, 30_000, {}, { compacto: true })
   assert.ok(texto.includes('por capas: 3'), texto)
   assert.ok(texto.includes('«NAVIDEÑA»'), texto)
+  // Los textos que no se ven van marcados (cambiar_grafico también los cuenta).
+  const conOculto = normalizarTimeline({ ...base, capas: [{ id: 'k1', fuente: 'm-g1', inicio: 0, duracion: 3, x: 0.5, y: 0.5, ancho: 0.5, pista: 3, grafico: { ...CRISTAL, capas: CRISTAL.capas.map((c) => (c.tipo === 'grupo' ? { ...c, oculta: true } : c)) } }] }, 10, medios)
+  assert.ok(describirTimelineParaAgente(conOculto, [], 10, 30_000, {}, { compacto: true }).includes('«feliz» (oculto)'))
+  // Pedir sombra a un gráfico por capas avisa de que no se usa.
+  const final = graficoCambiado(tl.capas[0].grafico, { sombra: 0.5 })
+  const r = aplicarOperaciones(tl, [{ op: 'cambiar_grafico', capa_n: 1, grafico: { sombra: 0.5 }, medio: 'm-g1', final }], { duracionFuente: 10, medios })
+  assert.ok(r.fallos.some((f) => f.includes('sombra no se usa')), r.fallos.join('\n'))
 })
 
 // Etapa 3c: el cristal desenfoca lo de detrás. Sus zonas van en fracciones del dibujo (con su margen), giran con su
@@ -263,6 +291,14 @@ caso('cristal: zonas que desenfocan lo de detrás', () => {
   assert.equal(sin.capas[0].cristal.desenfoque, 0, '"desenfoque": 0 se guarda')
   assert.deepEqual(zonasCristal(sin), [], 'con "desenfoque": 0, nada que desenfocar')
   assert.deepEqual(zonasCristal(normalizarGrafico({ ...CRISTAL, capas: [{ ...CRISTAL.capas[0], oculta: true }, CRISTAL.capas[1]] })), [], 'una capa oculta no desenfoca')
+  // Si al dibujar el margen creció (algo se salía más de lo calculado), el gráfico lo lleva y el cristal sigue en su sitio.
+  const dibujado = conMargen(g, (760 + 2 * (pad + 50)) * 2, 2)
+  assert.equal(dibujado.margen, pad + 50)
+  const [zm] = zonasCristal(dibujado)
+  assert.ok(Math.abs(zm.x - (pad + 50 + 380) / (W + 100)) < 1e-3 && Math.abs(zm.w - 720 / (W + 100)) < 1e-3, 'con el margen con que se dibujó')
+  assert.equal(conMargen(dibujado, (760 + 2 * pad) * 2 + 1, 2).margen, undefined, 'con el margen calculado (y el redondeo), sin "margen"')
+  assert.equal(normalizarGrafico(dibujado).margen, pad + 50, 'se guarda')
+  assert.equal(tamanoDibujo(dibujado).ancho, 760 + 2 * (pad + 50), 'las cajas para elegir en el monitor, con el mismo margen')
   // Dentro de un grupo girado 90° alrededor de (100, 100): el cristal en (200, 100) acaba en (100, 200), girado.
   const grupo = normalizarGrafico({
     lienzo: { ancho: 400, alto: 400 },
@@ -370,7 +406,11 @@ caso('por partes: entrada y retraso se guardan, y la parte dibuja solo su capa c
   const R = { familia: () => undefined, fuentesCss: '', imagen: () => undefined }
   const entero = htmlDeGrafico(g, R)
   const solo = htmlDeGrafico(p, R)
-  assert.ok(solo.includes('NAVIDEÑA') && !solo.includes('feliz') && !solo.includes('pildora'))
+  // Solo se ve su capa; las otras van sin verse, para que se midan igual que en el entero.
+  const visible = solo.replace(/<div style="visibility:hidden">.*?<\/div><\/div>/g, '')
+  assert.ok(visible.includes('NAVIDEÑA') && !visible.includes('feliz'))
+  assert.equal((solo.match(/visibility:hidden/g) ?? []).length, 2)
+  assert.ok(solo.includes('feliz') && entero.includes('NAVIDEÑA'))
   // El mismo marco que el entero: todas las partes caen en su sitio.
   const marco = (h) => /#marco\{[^}]*\}/.exec(h)?.[0]
   assert.equal(marco(solo), marco(entero))
