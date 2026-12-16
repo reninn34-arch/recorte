@@ -35,14 +35,15 @@ export function estiloCapaTransicion(c: CapaTransicion, idFiltro: string, ancho:
   const mover = c.x || c.y || c.desenfoqueX
   const escalar = c.escalaX !== 1 || c.escalaY !== 1
   const mascara = c.nube !== undefined ? mascaraNube(c.nube) : c.mascara
-  const filtros = `${c.gris > 0.001 ? `grayscale(${c.gris.toFixed(4)}) ` : ''}${c.desenfoqueX > 0 && ancho > 0 ? `url(#${idFiltro})` : ''}`.trim()
+  const girar = c.giro !== undefined && Math.abs(c.giro) > 0.001
+  const filtros = `${c.gris > 0.001 ? `grayscale(${c.gris.toFixed(4)}) ` : ''}${c.desenfoqueX > 0 && ancho > 0 ? `url(#${idFiltro}) ` : ''}${c.borroso && c.borroso > 0.0005 && ancho > 0 ? `blur(${(c.borroso * ancho).toFixed(2)}px)` : ''}`.trim()
   return {
     zIndex: z,
     // Oculta con opacidad (no con visibility: el video de dentro se marca visible y se vería igual).
     opacity: !c.visible ? 0 : c.opacidad < 1 ? Math.max(0, c.opacidad) : undefined,
     transform:
-      mover || escalar
-        ? `${mover ? `translate(${((c.x - c.desenfoqueX / 2) * 100).toFixed(3)}%, ${(c.y * 100).toFixed(3)}%) ` : ''}${escalar ? `scale(${c.escalaX.toFixed(4)}, ${c.escalaY.toFixed(4)})` : ''}`.trim()
+      mover || escalar || girar
+        ? `${mover ? `translate(${((c.x - c.desenfoqueX / 2) * 100).toFixed(3)}%, ${(c.y * 100).toFixed(3)}%) ` : ''}${girar ? `rotate(${c.giro!.toFixed(3)}deg) ` : ''}${escalar ? `scale(${c.escalaX.toFixed(4)}, ${c.escalaY.toFixed(4)})` : ''}`.trim()
         : undefined,
     transformOrigin: c.origen ? `${(c.origen[0] * 100).toFixed(4)}% ${(c.origen[1] * 100).toFixed(4)}%` : undefined,
     clipPath: c.recorte,

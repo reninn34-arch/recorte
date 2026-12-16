@@ -329,6 +329,6 @@ export function armarXmeml(e: EntradaIntercambio): SalidaIntercambio {
 function hayColor(c: ClipTL): boolean {
   const aj = c.ajustes as Record<string, unknown> | undefined
   if (!aj) return false
-  const neutros: Record<string, number> = { brillo: 0, contraste: 1, saturacion: 1, exposicion: 0, altas: 0, sombras: 0, blancos: 0, negros: 0, temperatura: 0, tinte: 0, sepia: 0, tono: 0, invertir: 0 }
+  const neutros: Record<string, number> = { brillo: 0, contraste: 1, saturacion: 1, exposicion: 0, altas: 0, sombras: 0, blancos: 0, negros: 0, temperatura: 0, tinte: 0, sepia: 0, tono: 0, invertir: 0, rgb: 0, resplandor: 0 }
   return Object.entries(neutros).some(([k, v]) => typeof aj[k] === 'number' && Math.abs((aj[k] as number) - v) > 1e-3)
 }

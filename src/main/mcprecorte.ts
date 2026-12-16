@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from 'node:os'
 import { basename, extname, join } from 'node:path'
 import { aplicarOperaciones, describirTimelineParaAgente, SECCIONES_TIMELINE, validarOperaciones, type OperacionTL, type SeccionTimeline } from '../shared/chat'
+import { estiloDelProyecto } from '../shared/timeline/subtitulosEstilo'
 import { indiceTemas, temaDeOp, textoTema, TEMAS_VALIDOS } from '../shared/manualops'
 import type { EstadoUso, OpcionesExport, RenderResultado, TranscripcionResultado } from '../shared/api'
 import { COLORES_ZONA, limpiarZonas, type Zona } from '../shared/editarimagen'
@@ -12,7 +13,7 @@ import { pedidoDeToma, planosDe } from '../shared/tomasimagen'
 import { MAX_DURACION_S, TOPE_PETICION, capitulosDe, duracionPedida, esLargo, maxClipsDe } from '../shared/modoagente'
 import { COSTO_CLIP, ID_SEGURO, MAX_CLIPS_VEO, textoMuestra, VOCES_GEMINI, type Creacion, type PeticionCreacion } from '../shared/creacion'
 import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, esNanoBanana3, MAX_REFERENCIAS_IMAGEN, MODELO_EDITAR_VIDEO, modeloImagenPrecision, modelosImagenActuales, modelosVideoVigentes, PARA_TRANSPARENTE, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
-import { cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, esIdLetra, LETRAS_LIBRES, movimientoDeTexto, pintaDeTexto, ponerPlantillaTexto, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
+import { cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, anclaDe, BUCLES_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, pedidoSuperficie, pegarConEsquinas, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, esIdLetra, LETRAS_LIBRES, movimientoDeTexto, pintaDeTexto, ponerPlantillaTexto, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
 import type { Project } from '../shared/types'
 import { prepararGraficos, type Grafico } from '../shared/grafico'
 import { ESTILOS } from '../shared/estilos'
@@ -104,6 +105,8 @@ export interface ContextoMcp {
   abrirEnApp: (id: string) => void
   /** Dibuja un gráfico editable a un PNG de la biblioteca: su medio y el ancho de capa a su tamaño de diseño. */
   dibujarGrafico?: (id: string, grafico: Grafico, letras?: LetraTL[]) => Promise<{ project: Project; medio: string; ancho: number; grafico: Grafico }>
+  /** Un estilo de la biblioteca de estilos de gráfico, con la marca y las imágenes del proyecto (op "anadir_grafico" con "estilo"). */
+  estiloGrafico?: (id: string, letras?: LetraTL[]) => Parameters<typeof prepararGraficos>[4]
   /** Las herramientas de un clip que corren en el equipo: congelar un cuadro, estabilizar, seguir una zona y cargar un LUT. */
   clip?: {
     /** El cuadro de un video en un segundo de su fuente, como imagen de la biblioteca. */
@@ -112,6 +115,8 @@ export interface ContextoMcp {
     estabilizar: (id: string, fuente: string, desde: number, hasta: number) => Promise<{ project: Project; medio: string; desde: number }>
     /** Sigue una zona por el tramo: su centro en cada momento (y qué parte del tramo la perdió, de 0 a 1). */
     seguirZona: (id: string, fuente: string, pedido: { desde: number; hasta: number; en: number; x: number; y: number; ancho: number; alto: number }) => Promise<{ recorrido: { f: number; x: number; y: number }[]; perdido: number }>
+    /** Sigue una superficie plana por el tramo: sus cuatro esquinas en cada momento (y qué parte del tramo la perdió). */
+    pegarSuperficie?: (id: string, fuente: string, pedido: { desde: number; hasta: number; en: number; esquinas: [number, number][] }) => Promise<{ recorrido: { f: number; c: [number, number][] }[]; perdido: number }>
     /** Copia un LUT .cube al proyecto. */
     cargarLut: (id: string, ruta: string) => { ok: true; lut: { archivo: string; nombre: string; intensidad: number } } | { ok: false; error: string }
   }
@@ -821,7 +826,13 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         if (ctx.dibujarGrafico && (ops as OperacionTL[]).some((o) => o.op === 'anadir_grafico' || o.op === 'cambiar_grafico')) {
           const dibujar = ctx.dibujarGrafico
           const tlBase = timelineDe(p)
-          const fallos = await prepararGraficos(ops as OperacionTL[], tlBase, (g) => dibujar(p.id, g, tlBase.letras), (m) => ctx.proyectos.get(p.id)?.medios?.find((x) => x.id === m)?.ancho)
+          const fallos = await prepararGraficos(
+            ops as OperacionTL[],
+            tlBase,
+            (g, extra) => dibujar(p.id, g, [...(tlBase.letras ?? []), ...(extra ?? [])]),
+            (m) => ctx.proyectos.get(p.id)?.medios?.find((x) => x.id === m)?.ancho,
+            ctx.estiloGrafico?.(p.id, tlBase.letras)
+          )
           if (fallos.length) falloPersona = [falloPersona, ...fallos].filter(Boolean).join(' ')
           const fresco = ctx.proyectos.get(p.id)
           if (fresco) p.medios = fresco.medios
@@ -843,7 +854,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             falloFuente = [falloFuente, `La letra ${f} no está en la biblioteca ni en el proyecto: bájala con traer_letra (con "proyecto") y vuelve a pedirla.`].filter(Boolean).join(' ')
           }
         }
-        const r = aplicarOperaciones(antes, ops, { duracionFuente: p.source.duration, transcript: p.transcript, medios: duracionesDeMedios(p.medios) })
+        const r = aplicarOperaciones(antes, ops, { duracionFuente: p.source.duration, transcript: p.transcript, medios: duracionesDeMedios(p.medios), ...estiloDelProyecto(p) })
         // La letra copiada se guarda aunque las operaciones no cambien nada: si no, se pierde y el monitor no la encuentra.
         if (letraCopiada || (r.timeline !== antes && r.cambios.length)) {
           const actual = ctx.proyectos.get(p.id)!
@@ -1123,7 +1134,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         for (const x of [...problemas].filter((y) => y.arreglo).sort((a, b) => b.t - a.t)) {
           const a = x.arreglo!
           if (a.tipo === 'ops') {
-            const r = aplicarOperaciones(tl, a.ops, { duracionFuente: p.source.duration, transcript: p.transcript, medios: duracionesDeMedios(p.medios) })
+            const r = aplicarOperaciones(tl, a.ops, { duracionFuente: p.source.duration, transcript: p.transcript, medios: duracionesDeMedios(p.medios), ...estiloDelProyecto(p) })
             if (r.cambios.length) (tl = r.timeline), hechos++
           } else {
             const v = tl.voces?.find((y) => y.id === a.voz)
@@ -1273,13 +1284,14 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         'se mece desde los pies), «ondear» (una bandera o tela), «flotar» (sube y baja) o «humo» (humo, nubes, fuego). Mejor con la ' +
         'imagen ya sin fondo (quitar_fondo). Una PERSONA se mueve además como marioneta por huesos (detecta su esqueleto): ' +
         '«hablar» (cabeza y manos al contar algo), «asentir», «ladear» (la cabeza), «peso» (de un pie al otro) y, con los brazos ' +
-        'separados del cuerpo, «saludar», «senalar» y «explicar». La capa pasa a usar la animación en bucle; «quieta» la devuelve a la imagen.',
+        'separados del cuerpo, «saludar», «senalar» y «explicar». La capa pasa a usar la animación en bucle; «quieta» la devuelve a la imagen. ' +
+        '«flotar», «balanceo» y «latido» (crece y vuelve) no hacen un video: son un bucle EN VIVO de la misma imagen, editable (lo mejor para un emoji o un logo).',
       esquema: {
         type: 'object',
         properties: {
           proyecto: proyectoArg,
           capa: { type: 'number', description: 'El número de la capa (ver_proyecto).' },
-          tipo: { type: 'string', enum: [...ANIMAR_CAPA.map((a) => a.id), 'quieta'] }
+          tipo: { type: 'string', enum: [...new Set([...ANIMAR_CAPA.map((a) => a.id), ...BUCLES_CAPA.map((b) => b.id)]), 'quieta'] }
         },
         required: ['proyecto', 'capa', 'tipo']
       },
@@ -1293,8 +1305,14 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         let avisos: string[] = []
         let nueva: Timeline
         let proyecto = p
+        const sinVideo = capa.animada ? { fuente: base, animada: undefined, ancho: anchoBase } : {}
+        const enVivo = BUCLES_CAPA.find((b) => b.id === args.tipo)
         if (args.tipo === 'quieta') {
-          nueva = cambiarCapa(tl, capa.id, { fuente: base, animada: undefined, ancho: anchoBase }, duracionesDeMedios(p.medios))
+          nueva = cambiarCapa(tl, capa.id, { ...sinVideo, bucle: undefined }, duracionesDeMedios(p.medios))
+        } else if (enVivo) {
+          // En vivo sobre la misma imagen (como en el editor): el balanceo se mece desde abajo si no tenía otro anclaje.
+          const desdeAbajo = enVivo.id === 'balanceo' && !capa.ancla && anclaDe({ ...capa, ancla: { x: 0.5, y: 1 } }) ? { ancla: { x: 0.5, y: 1 } } : {}
+          nueva = cambiarCapa(tl, capa.id, { ...sinVideo, ...desdeAbajo, bucle: { tipo: enVivo.id, ...(capa.bucle?.fuerza !== undefined ? { fuerza: capa.bucle.fuerza } : {}) } }, duracionesDeMedios(p.medios))
         } else {
           const r = await ctx.animarImagen(p.id, base, texto(args.tipo))
           proyecto = r.project
@@ -1302,7 +1320,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           nueva = cambiarCapa(
             tl,
             capa.id,
-            { fuente: r.medio, animada: { tipo: texto(args.tipo) as TipoAnimar, base, escala: r.escala || escalaAnimada({}) }, ancho: Math.min(2, anchoBase * (r.escala || escalaAnimada({}))) },
+            { fuente: r.medio, bucle: undefined, animada: { tipo: texto(args.tipo) as TipoAnimar, base, escala: r.escala || escalaAnimada({}) }, ancho: Math.min(2, anchoBase * (r.escala || escalaAnimada({}))) },
             duracionesDeMedios(r.project.medios)
           )
         }
@@ -1504,6 +1522,53 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           ctx.proyectos.save(actual)
           ctx.avisarCambio(actual, sesion.cliente, true)
           return ok(r.perdido > 0.2 ? `La zona ${k + 1} del clip ${n} sigue lo que tapa, pero la perdí en el ${Math.round(r.perdido * 100)} % del clip (ahí se queda quieta, y ahí NO tapa). Revísala con ver_cuadro antes de exportar.` : `Listo: la zona ${k + 1} del clip ${n} sigue lo que tapa.`)
+        } catch (e) {
+          return fallo(e instanceof Error ? e.message : String(e))
+        }
+      }
+    },
+    {
+      nombre: 'pegar_a_superficie',
+      descripcion:
+        'Hace que una capa pegada ("esquinas" en cambiar_capa) siga su superficie si la cámara se mueve. Las esquinas deben calzar en «en»; míralas con ver_cuadro.',
+      esquema: {
+        type: 'object',
+        properties: {
+          proyecto: proyectoArg,
+          capa: { type: 'number', description: 'capa_n en ver_proyecto.' },
+          en: { type: 'number', description: 'Segundo en que las esquinas calzan (por defecto, el inicio de la capa).' }
+        },
+        required: ['proyecto', 'capa']
+      },
+      correr: async (args, sesion) => {
+        if (!ctx.clip?.pegarSuperficie) return fallo('Esta versión de Obsicut no sigue superficies.')
+        const p = buscar(args.proyecto)
+        const n = typeof args.capa === 'number' ? Math.round(args.capa) : 0
+        const tl = timelineDe(p)
+        const c = tl.capas?.[n - 1]
+        if (!c) return fallo(`No existe la capa ${args.capa}.`)
+        if (!c.esquinas) return fallo(`La capa ${n} no está pegada a una superficie: ponle antes "esquinas" con cambiar_capa.`)
+        const en = typeof args.en === 'number' && Number.isFinite(args.en) ? args.en : c.inicio
+        const q = pedidoSuperficie(tl, c, en)
+        if (!q) return fallo('Debajo de la capa, en ese segundo, tiene que haber un clip de video.')
+        try {
+          const r = await ctx.clip.pegarSuperficie(p.id, q.clip.fuente, { desde: q.desde, hasta: q.hasta, en: q.en, esquinas: q.esquinas })
+          const actual = ctx.proyectos.get(p.id) ?? p
+          const tl0 = timelineDe(actual)
+          const ahora = tl0.capas?.find((x) => x.id === c.id)
+          if (!ahora || ahora.inicio !== c.inicio || ahora.duracion !== c.duracion || JSON.stringify(ahora.esquinas) !== JSON.stringify(c.esquinas)) return fallo('La capa cambió mientras seguía la superficie: vuelve a pedirlo.')
+          const nueva = pegarConEsquinas(tl0, c.id, r.recorrido, { entrada: q.clip.entrada, inicio: q.inicio, velocidad: q.clip.velocidad }, duracionesDeMedios(actual.medios))
+          if (nueva === tl0) return fallo('No encontré la superficie en el tramo de la capa.')
+          actual.timeline = nueva
+          delete actual.timelinePendiente
+          actual.updatedAt = Date.now()
+          ctx.proyectos.save(actual)
+          ctx.avisarCambio(actual, sesion.cliente, true)
+          return ok(
+            r.perdido > 0.2
+              ? `La capa ${n} sigue la superficie, pero la perdí en el ${Math.round(r.perdido * 100)} % del tramo (ahí se queda quieta). Revísala con ver_cuadro antes de exportar.`
+              : `Listo: la capa ${n} va pegada a la superficie y la sigue.`
+          )
         } catch (e) {
           return fallo(e instanceof Error ? e.message : String(e))
         }

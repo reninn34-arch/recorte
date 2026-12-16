@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { PiezaAnimada, ValoresPieza, VariablePieza } from '../../../shared/piezas'
-import { huellaSubtitulos, subtitulosAlDia, type Timeline } from '../../../shared/timeline'
+import { type PiezaAnimada, type ValoresPieza, type VariablePieza, valoresConDefectos } from '../../../shared/piezas'
+import { conEstiloDeSubtitulos, estiloDelProyecto, huellaSubtitulos, subtitulosAlDia, type Timeline } from '../../../shared/timeline'
 import type { MedioProyecto, Project } from '../../../shared/types'
 import type { Historial } from '../hooks/timeline'
 import { Icon } from '../Icons'
@@ -47,7 +47,12 @@ export function SubtitulosAnimados({
   const s = timeline.subtitulosHF
   const hay = timeline.textos.some((x) => x.subtitulo)
   const elegido = estilos.find((p) => p.id === s?.pieza)
-  const alDia = subtitulosAlDia(timeline)
+  const alDia = subtitulosAlDia(timeline, proyecto.brand)
+  // Cada cambio de estilo se copia a las frases: sin render al día, el editor las dibuja como la pieza.
+  const conEstilo = (tl: Timeline): Timeline => {
+    const { marca, vertical } = estiloDelProyecto(proyecto)
+    return conEstiloDeSubtitulos(tl, marca, vertical)
+  }
 
   const elegir = (p: PiezaAnimada | null) => {
     if (!p) {
@@ -55,11 +60,11 @@ export function SubtitulosAnimados({
       historial.aplicar(resto)
       return
     }
-    historial.aplicar({ ...timeline, subtitulosHF: { pieza: p.id, valores: s?.pieza === p.id ? s.valores : {} } })
+    historial.aplicar(conEstilo({ ...timeline, subtitulosHF: { pieza: p.id, valores: valoresConDefectos(p, s?.pieza === p.id ? s.valores : {}) } }))
   }
   const cambiar = (id: string, valor: string | number | boolean) => {
     if (!s) return
-    historial.aplicar({ ...timeline, subtitulosHF: { ...s, valores: { ...s.valores, [id]: valor } } })
+    historial.aplicar(conEstilo({ ...timeline, subtitulosHF: { ...s, valores: { ...s.valores, [id]: valor } } }))
   }
   const animar = async () => {
     if (!s || animando) return
@@ -90,7 +95,7 @@ export function SubtitulosAnimados({
       )
       await recargar()
       setPedido('')
-      if (nueva.subtitulos) historial.aplicar({ ...timeline, subtitulosHF: { pieza: nueva.id, valores: {} } })
+      if (nueva.subtitulos) historial.aplicar(conEstilo({ ...timeline, subtitulosHF: { pieza: nueva.id, valores: valoresConDefectos(nueva) } }))
       onAviso(`Listo: «${nueva.nombre}» quedó entre tus estilos de subtítulos.`)
     } catch (e) {
       onAviso(sinPrefijo(e))

@@ -77,6 +77,8 @@ uniform bool invertir;
 uniform bool conZona;
 uniform vec3 zonaSel;
 uniform vec3 zonaCambio;
+// La separación RGB: cuántos píxeles del cuadro se corren el rojo (a la izquierda) y el azul (a la derecha).
+uniform float rgbPx;
 
 float suaveZona(float p) { return p <= 0.0 ? 0.0 : p >= 1.0 ? 1.0 : p * p * (3.0 - 2.0 * p); }
 float matizDe(vec3 c, float mx, float cr) {
@@ -116,10 +118,11 @@ float enCurva(float v, int canal) {
   return a + (b - a) * (x - float(i));
 }
 
-void main() {
-  vec2 p = (vista.xy + q * vista.zw) * cuadro;
+// El color del clip en un punto del cuadro final (0 a 1), antes de la cámara: la cadena de color del MP4.
+vec3 colorEn(vec2 en) {
+  vec2 p = (vista.xy + en * vista.zw) * cuadro;
   vec2 d = (p - destino.xy) / destino.zw;
-  if (d.x < 0.0 || d.y < 0.0 || d.x > 1.0 || d.y > 1.0) { color = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  if (d.x < 0.0 || d.y < 0.0 || d.x > 1.0 || d.y > 1.0) return vec3(0.0);
   vec3 c = texture(fuente, ventana.xy + d * ventana.zw).rgb;
   // El LUT del clip (trilineal, como lut3d de FFmpeg), mezclado con el original según su intensidad.
   if (conLut) c = mix(c, texture(lut, clamp(c, 0.0, 1.0) * ((nLut - 1.0) / nLut) + 0.5 / nLut).rgb, intensidadLut);
@@ -139,6 +142,19 @@ void main() {
   if (conZona) c = clamp(colorZona(clamp(c, 0.0, 1.0)), 0.0, 1.0);
   if (conMatriz) c = clamp(matriz * c, 0.0, 1.0);
   if (invertir) c = 1.0 - c;
+  return c;
+}
+
+void main() {
+  vec3 c = colorEn(q);
+  if (rgbPx > 0.0) {
+    // Como rgbashift de FFmpeg, ya en el cuadro final: el rojo se lee más a la derecha y el azul más a la izquierda (el
+    // borde del cuadro se estira, como su «smear»).
+    float k = rgbPx / cuadro.x;
+    float borde = 0.5 / cuadro.x;
+    c.r = colorEn(vec2(clamp(q.x + k, borde, 1.0 - borde), q.y)).r;
+    c.b = colorEn(vec2(clamp(q.x - k, borde, 1.0 - borde), q.y)).b;
+  }
   color = vec4(c, 1.0);
 }`
 
@@ -220,6 +236,8 @@ uniform float radio;
 uniform float borde;
 uniform vec3 colorBorde;
 uniform bool premult;
+uniform bool conEsquinas;
+uniform mat3 homo;
 float dentro(vec2 x, vec4 r, float rad) {
   float R = max(0.5, rad);
   float dx = max(max(r.x + R - x.x, x.x - (r.z - R)), 0.0);
@@ -227,10 +245,18 @@ float dentro(vec2 x, vec4 r, float rad) {
   return clamp(R - length(vec2(dx, dy)) + 0.5, 0.0, 1.0);
 }
 void main() {
-  vec2 d = q * cuadro - pivote;
-  float c = cos(giro), s = sin(giro);
-  d = vec2(c * d.x + s * d.y, -s * d.x + c * d.y);
-  vec2 r = d / tam + ancla;
+  vec2 r;
+  if (conEsquinas) {
+    // Pegada a una superficie (escena.ts: homografia): del punto del cuadro a la capa, en perspectiva.
+    vec3 h = homo * vec3(q * cuadro, 1.0);
+    if (h.z <= 0.0) discard;
+    r = h.xy / h.z;
+  } else {
+    vec2 d = q * cuadro - pivote;
+    float c = cos(giro), s = sin(giro);
+    d = vec2(c * d.x + s * d.y, -s * d.x + c * d.y);
+    r = d / tam + ancla;
+  }
   bool visible = !(r.x < recorte.x || r.x > 1.0 - recorte.y || r.y < recorte.z || r.y > 1.0 - recorte.w);
   if (!visible && !conMarco) discard;
   vec2 u = mix(r, 1.0 - r, voltear);
@@ -353,6 +379,14 @@ vec3 mezcla(vec3 p, vec3 q, float m) { return p * m + q * (1.0 - m); }
 float suave(float e0, float e1, float v) { float t = clamp((v - e0) / (e1 - e0), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 int envolver(int i, int n) { return int(mod(float(i), float(n))); }
 float gris(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+// El cuadro del giro encogido a gw×gh (el vecino más cercano, como scale) y puesto en (gx, gy) sobre negro (pad).
+vec3 encogido(int cual, int px, int py, float gx, float gy, float gw, float gh) {
+  float u = float(px) - gx, v = float(py) - gy;
+  if (u < 0.0 || u >= gw || v < 0.0 || v >= gh) return vec3(0.0);
+  int sx = min(tam.x - 1, int(floor((u + 0.5) * float(tam.x) / gw)));
+  int sy = min(tam.y - 1, int(floor((v + 0.5) * float(tam.y) / gh)));
+  return cual == 0 ? a(sx, sy) : b(sx, sy);
+}
 float nube(float u, float v) {
   return 0.5 + 0.18 * (sin(7.1 * u + 2.0 * sin(5.3 * v)) + sin(6.7 * v + 2.0 * sin(4.9 * u + 1.3)) + 0.5 * sin(11.3 * (u + v) + 0.7) + 0.25 * sin(23.7 * u - 17.9 * v + 2.1));
 }
@@ -433,6 +467,55 @@ void main() {
   } else if (tipo == 38) {
     float k = clamp(((1.0 - P) * 1.15 - nube(float(x) / fw, float(y) / fh)) / 0.15, 0.0, 1.0);
     r = A0 + (B0 - A0) * k;
+  } else if (tipo >= 39 && tipo <= 40) {
+    // Giro (transiciones.ts: GIRO, encogidoGiro y muestraPropia hacen esta misma cuenta, como scale + pad + rotate).
+    float q = 1.0 - P;
+    float sc = 1.0 - 0.85 * sin(3.141592654 * q);
+    float gw = max(2.0, trunc(fw * sc / 2.0) * 2.0), gh = max(2.0, trunc(fh * sc / 2.0) * 2.0);
+    float gx = floor((fw - gw) / 4.0) * 2.0, gy = floor((fh - gh) / 4.0) * 2.0;
+    float ang = (tipo == 39 ? 1.0 : -1.0) * 6.283185307 * suave(0.0, 1.0, q);
+    float c = cos(ang), s = sin(ang);
+    float dx = float(x) - (fw - 1.0) / 2.0, dy = float(y) - (fh - 1.0) / 2.0;
+    float xs = (fw - 1.0) / 2.0 + dx * c + dy * s;
+    float ys = (fh - 1.0) / 2.0 - dx * s + dy * c;
+    float x1 = floor(xs), y1 = floor(ys);
+    if (x1 < -1.0 || x1 > fw || y1 < -1.0 || y1 > fh) r = vec3(0.0);
+    else {
+      float fx = xs - x1, fy = ys - y1;
+      int ix = int(clamp(x1, 0.0, fw - 1.0)), iy = int(clamp(y1, 0.0, fh - 1.0));
+      int ix1 = min(ix + 1, W - 1), iy1 = min(iy + 1, H - 1);
+      vec3 ra = mix(mix(encogido(0, ix, iy, gx, gy, gw, gh), encogido(0, ix1, iy, gx, gy, gw, gh), fx), mix(encogido(0, ix, iy1, gx, gy, gw, gh), encogido(0, ix1, iy1, gx, gy, gw, gh), fx), fy);
+      vec3 rb = mix(mix(encogido(1, ix, iy, gx, gy, gw, gh), encogido(1, ix1, iy, gx, gy, gw, gh), fx), mix(encogido(1, ix, iy1, gx, gy, gw, gh), encogido(1, ix1, iy1, gx, gy, gw, gh), fx), fy);
+      r = mix(ra, rb, clamp((q - 0.4) / 0.2, 0.0, 1.0));
+    }
+  } else if (tipo == 41) {
+    // Onda (transiciones.ts: ONDA y exprOnda).
+    float q = 1.0 - P;
+    float u = float(x) + 0.04 * fw * sin(3.141592654 * q) * sin(6.283185307 * (3.0 * float(y) / fh + 2.0 * q));
+    int ux = int(clamp(u + 0.5, 0.0, fw - 1.0));
+    r = mix(a(ux, y), b(ux, y), suave(0.35, 0.65, q));
+  } else if (tipo >= 42) {
+    // Empujar rápido (42 ←, 43 →, 44 ↑, 45 ↓; transiciones.ts: BORROSO y recortesBorroso): siete recortes de la tira
+    // de los dos clips, corridos según la velocidad, y su media.
+    float q = 1.0 - P;
+    bool hz = tipo == 42 || tipo == 43;
+    bool adelante = tipo == 42 || tipo == 44;
+    int n = hz ? W : H;
+    float fn = float(n);
+    float o = suave(0.0, 1.0, q) * fn;
+    float paso = 0.16 * q * (1.0 - q) * fn;
+    vec3 suma = vec3(0.0);
+    for (int k = 0; k < 7; k++) {
+      float corre = o + float(k - 3) * paso;
+      int rc = int(clamp(roundEven(adelante ? corre : fn - corre), 0.0, fn));
+      rc = rc / 2 * 2;
+      int pos = (hz ? x : y) + rc;
+      bool primero = pos < n;
+      int t = primero ? pos : pos - n;
+      bool deA = primero == adelante;
+      suma += hz ? (deA ? a(t, y) : b(t, y)) : (deA ? a(x, t) : b(x, t));
+    }
+    r = suma / 7.0;
   }
   color = vec4(r, 1.0);
 }`
@@ -509,7 +592,10 @@ void main() {
   }
 }`
 
-const TIPOS_TRANSICION = ['fade', 'fadeblack', 'fadewhite', 'fadegrays', 'hblur', 'wipeleft', 'wiperight', 'wipeup', 'wipedown', 'slideleft', 'slideright', 'slideup', 'slidedown', 'coverleft', 'coverright', 'coverup', 'coverdown', 'revealleft', 'revealright', 'revealup', 'revealdown', 'smoothleft', 'smoothright', 'smoothup', 'smoothdown', 'circleopen', 'circleclose', 'circlecrop', 'rectcrop', 'radial', 'horzopen', 'horzclose', 'vertopen', 'vertclose', 'squeezeh', 'squeezev', 'zoomin', 'custom']
+const TIPOS_TRANSICION = ['fade', 'fadeblack', 'fadewhite', 'fadegrays', 'hblur', 'wipeleft', 'wiperight', 'wipeup', 'wipedown', 'slideleft', 'slideright', 'slideup', 'slidedown', 'coverleft', 'coverright', 'coverup', 'coverdown', 'revealleft', 'revealright', 'revealup', 'revealdown', 'smoothleft', 'smoothright', 'smoothup', 'smoothdown', 'circleopen', 'circleclose', 'circlecrop', 'rectcrop', 'radial', 'horzopen', 'horzclose', 'vertopen', 'vertclose', 'squeezeh', 'squeezev', 'zoomin', 'custom:nube',
+  // Las propias (TRANSICIONES_PROPIAS de transiciones.ts, en el mismo orden): tipos 39 a 45 del sombreador.
+  'custom:giro-derecha', 'custom:giro-izquierda', 'custom:onda',
+  'custom:borroso-izquierda', 'custom:borroso-derecha', 'custom:borroso-arriba', 'custom:borroso-abajo']
 
 interface Programa {
   p: WebGLProgram
@@ -1031,6 +1117,7 @@ export class Pintor {
     gl.uniform4f(this.capa.u('recorte'), 0, 0, 0, 0)
     gl.uniform2f(this.capa.u('voltear'), 0, 0)
     gl.uniform1i(this.capa.u('conMarco'), 0)
+    gl.uniform1i(this.capa.u('conEsquinas'), 0)
     gl.uniform1i(this.capa.u('premult'), 0)
     gl.uniform1f(this.capa.u('opacidad'), 1)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
@@ -1076,6 +1163,7 @@ export class Pintor {
     // La matriz va por filas; GLSL la quiere por columnas.
     if (c.matriz) gl.uniformMatrix3fv(this.clip.u('matriz'), true, c.matriz)
     gl.uniform1i(this.clip.u('invertir'), c.invertir ? 1 : 0)
+    gl.uniform1f(this.clip.u('rgbPx'), c.rgb)
     gl.uniform1i(this.clip.u('conZona'), c.zona ? 1 : 0)
     if (c.zona) {
       gl.uniform3f(this.clip.u('zonaSel'), c.zona.matiz, c.zona.ancho, c.zona.suave)
@@ -1180,6 +1268,12 @@ export class Pintor {
     gl.uniform4f(this.capa.u('recorte'), c.recorte.izq, c.recorte.der, c.recorte.arr, c.recorte.aba)
     gl.uniform2f(this.capa.u('voltear'), c.voltearH ? 1 : 0, c.voltearV ? 1 : 0)
     gl.uniform1i(this.capa.u('conMarco'), c.marco ? 1 : 0)
+    gl.uniform1i(this.capa.u('conEsquinas'), c.homografia ? 1 : 0)
+    // WebGL lee las matrices por columnas: la de escena.ts va por filas.
+    if (c.homografia) {
+      const m = c.homografia
+      gl.uniformMatrix3fv(this.capa.u('homo'), false, [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]])
+    }
     if (c.marco) {
       gl.uniform2f(this.capa.u('trabajo'), c.marco.trabajo.w, c.marco.trabajo.h)
       gl.uniform1f(this.capa.u('radio'), c.marco.radio)

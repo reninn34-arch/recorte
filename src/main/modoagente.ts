@@ -1,4 +1,4 @@
-import { datosServidorArmar, datosServidorGraficos, datosServidorLetra } from './servidorgraficos'
+import { datosServidorArmar, datosServidorEstilos, datosServidorGraficos, datosServidorLetra } from './servidorgraficos'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
@@ -141,9 +141,11 @@ function copiarKit(trabajo: string): boolean {
   const armar = datosServidorArmar()
   // Y dónde pedir la letra que falta (`kit.py letra`): de «Mis letras» o de Google Fonts.
   const letra = datosServidorLetra(trabajo)
+  // Y la biblioteca de estilos de gráfico del usuario (`kit.py estilos`).
+  const estilos = datosServidorEstilos()
   writeFileSync(
     join(destino, 'rutas.json'),
-    JSON.stringify({ ffmpeg: resolverBinario('ffmpeg'), ffprobe: resolverBinario('ffprobe'), ...(grafico ? { grafico } : {}), ...(armar ? { armar } : {}), ...(letra ? { letra } : {}) })
+    JSON.stringify({ ffmpeg: resolverBinario('ffmpeg'), ffprobe: resolverBinario('ffprobe'), ...(grafico ? { grafico } : {}), ...(armar ? { armar } : {}), ...(letra ? { letra } : {}), ...(estilos ? { estilos } : {}) })
   )
   return true
 }
@@ -1601,7 +1603,7 @@ export async function revisarYPublicar(
           const archivo = `salidas/agente-v${version}-subtitulos${extname(marca.subtitulos.ruta) || '.webm'}`
           try {
             copyFileSync(marca.subtitulos.ruta, join(carpeta, archivo))
-            subtitulos = { archivo, huella: marca.subtitulos.huella, inicio: marca.subtitulos.inicio, duracion: marca.subtitulos.duracion }
+            subtitulos = { archivo, huella: marca.subtitulos.huella, ...(marca.subtitulos.marca ? { marca: marca.subtitulos.marca } : {}), inicio: marca.subtitulos.inicio, duracion: marca.subtitulos.duracion }
           } catch {
             // Sin ellos, el editor los vuelve a animar.
           }

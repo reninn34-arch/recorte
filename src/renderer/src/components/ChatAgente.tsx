@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { aplicarOperaciones, MAX_MENSAJES, type MensajeChat } from '../../../shared/chat'
+import { estiloDelProyecto } from '../../../shared/timeline/subtitulosEstilo'
 import { duracionesDeMedios, tramos, type Timeline } from '../../../shared/timeline'
 import type { AjustesCreacion } from '../../../shared/creacion'
 import type { Project } from '../../../shared/types'
@@ -23,6 +24,8 @@ import { tc } from './TimelineEditor'
 /** Lo que el editor comparte con el chat; se actualiza en cada render del editor. */
 export interface PuenteEditor {
   timeline: Timeline
+  /** El proyecto del editor de ahora (su marca, por ejemplo): una respuesta tardía se aplica con él. */
+  proyecto?: Project
   tiempo: number
   elegido: Elegido
   aplicar: (t: Timeline) => void
@@ -148,7 +151,8 @@ export function ChatAgente({
         const r = aplicarOperaciones(actual.timeline, r0.operaciones, {
           duracionFuente: proyecto.source.duration,
           transcript: proyecto.transcript,
-          medios: duracionesDeMedios(proyectoAhora.current.medios)
+          medios: duracionesDeMedios(proyectoAhora.current.medios),
+          ...estiloDelProyecto(actual.proyecto ?? proyectoAhora.current)
         })
         respuesta = {
           id: crypto.randomUUID(),
@@ -470,6 +474,7 @@ const PASOS: [RegExp, string][] = [
   [/congelar_cuadro/, 'congelando un cuadro'],
   [/estabilizar_clip/, 'estabilizando un clip'],
   [/seguir_zona/, 'siguiendo una zona'],
+  [/pegar_a_superficie/, 'pegando a una superficie'],
   [/cargar_lut/, 'cargando un LUT'],
   [/exportar/, 'exportando'],
   [/^Skill/, 'usando una de sus skills'],

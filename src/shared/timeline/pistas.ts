@@ -63,8 +63,9 @@ export function cambiarPista(tl: Timeline, id: PistaId, cambio: PistaTL): Timeli
  * La timeline tal como se ve y suena: sin lo de las pistas ocultas o silenciadas. Es la que usan el monitor y el
  * MP4; la que se edita conserva todo. Los clips no cambian de sitio (la pista de video solo pierde su sonido).
  */
-export function timelineActiva(entrada: Timeline, opciones: { conSolo?: boolean } = {}): Timeline {
-  const tl = sinOcultos(conSubtitulosAnimados(entrada))
+export function timelineActiva(entrada: Timeline, opciones: { conSolo?: boolean; marca?: { primary: string; secondary: string; logo?: string } } = {}): Timeline {
+  // Con la marca del proyecto, un render de subtítulos animado con otra marca no se usa (se ven las frases).
+  const tl = sinOcultos(conSubtitulosAnimados(entrada, opciones.marca))
   // Con alguna pista en «solo» (solo en el editor), las demás pistas de audio se callan.
   const enSolo = opciones.conSolo && PISTAS.some((x) => x.audio && tl.pistas?.[x.id]?.solo)
   const p = enSolo

@@ -1,12 +1,14 @@
 import { ajustesDe, tramos } from '../timeline/leer'
 import { ajustesEn } from '../timeline/claves'
-import { camaraEn, DESENFOQUE_CLIP, desenfoqueDeCampo, matrizColor } from '../timeline/efectos'
+import { camaraEn, DESENFOQUE_CLIP, desenfoqueDeCampo, matrizColor, pixelesRgb } from '../timeline/efectos'
 import { curvasDeClip, hayMovimiento, zonaColorActiva } from '../timeline/color'
 import { TRANSICIONES, zonaEn, zonaEnPixeles, type AjustesClip, type ClipTL } from '../timeline/clips'
 import { fuenteEnClip } from '../timeline/rampas'
 import type { Timeline } from '../timeline/documento'
 import { aplicarParalaje, DESENFOQUE_MAX, desenfoqueCapaEn, referenciaParalaje } from '../timeline/escena25d'
-import { anclaDe, capasEn, estadoCapa, marcoCapa, MODOS_FUSION, SOMBRA_CAPA } from '../timeline/capas'
+import { anclaDe, capasEn, esquinasEn, estadoCapa, marcoCapa, MODOS_FUSION, SOMBRA_CAPA } from '../timeline/capas'
+import { esquinasRect, homografia } from '../perspectiva'
+import { zonasCristal } from '../grafico'
 
 /**
  * El motor (fase 2): qué se ve en un cuadro, calculado una sola vez para el monitor y para el MP4.
@@ -45,6 +47,8 @@ export interface ColorPintura {
   /** Sepia y tono: una matriz 3×3 por filas sobre RGB; null si no hay. */
   matriz: number[] | null
   invertir: boolean
+  /** La separación RGB: los píxeles (enteros, del cuadro) que se corren el rojo a la izquierda y el azul a la derecha. */
+  rgb: number
   /** El color por zonas (cambia solo los colores cercanos a un tono), después del brillo y antes de sepia y tono. */
   zona: { matiz: number; ancho: number; suave: number; giro: number; sat: number; luz: number } | null
 }
@@ -121,6 +125,11 @@ export interface PinturaCapa {
   desenfoque: number
   /** Su modo de fusión (el nombre de blend en FFmpeg: multiply, screen, overlay…), o null si va normal. */
   fusion: string | null
+  /**
+   * Pegada a una superficie (CapaTL.esquinas): la homografía que lleva un punto del cuadro (en píxeles, de 0 a W y de 0
+   * a H) a la capa (de 0 a 1). Manda sobre su sitio, tamaño y giro. Sin ella (o null), va como siempre.
+   */
+  homografia?: number[] | null
 }
 
 export interface Escena {
@@ -132,7 +141,8 @@ export interface Escena {
   capas: PinturaCapa[]
   /**
    * Con una transición entre dos clips (pinturas[0] sale, pinturas[1] entra): cuál (el nombre de xfade en FFmpeg:
-   * fade, wipeleft, circleopen…, o «custom» para la nube) y su progreso como en xfade (1 al empezar, 0 al acabar).
+   * fade, wipeleft, circleopen…, o «custom:» y el id para las propias: custom:nube, custom:giro-derecha…) y su
+   * progreso como en xfade (1 al empezar, 0 al acabar).
    */
   transicion: { tipo: string; progreso: number } | null
   /** Lo que hay en este cuadro y el motor aún no pinta igual que el MP4 (vacío si todo). */
@@ -158,10 +168,8 @@ const NEUTRO: Rect = { x: 0, y: 0, w: 1, h: 1 }
 
 /** Lo que el motor aún no pinta igual de un clip (para `faltan`). */
 function faltanDe(c: ClipTL, a: Required<AjustesClip>): string[] {
-  // Ya pinta todo lo de un clip (las transiciones también): queda para lo que se añada y el motor aún no sepa.
-  void c
-  void a
-  return []
+  // Pinta todo lo de un clip (las transiciones también) menos el resplandor, que necesita un halo desenfocado aparte.
+  return a.resplandor > 0.005 || c.claves?.resplandor?.length ? ['resplandor'] : []
 }
 
 /**
@@ -277,6 +285,7 @@ export function pinturaDeClip(c: ClipTL, enClip: number, largo: number, o: Opcio
       saturacion: a.saturacion,
       matriz: matrizColor(a),
       invertir: a.invertir >= 0.5,
+      rgb: pixelesRgb(a.rgb, W),
       zona: zonaColorActiva(a) ? { matiz: a.zonaMatiz, ancho: a.zonaAncho, suave: a.zonaSuave, giro: a.zonaGiro, sat: a.zonaSat, luz: a.zonaLuz } : null
     },
     // Como el MP4: cada zona se recorta (en píxeles pares, como crop y overlay en 4:2:0) y se difumina o se tapa.
@@ -322,10 +331,14 @@ export function escenaEn(tl: Timeline, t: number, o: OpcionesEscena): Escena {
     const largoPrevio = previo.fin - previo.inicio
     // El último cuadro del anterior, quieto.
     const ultimo = Math.max(0, largoPrevio - 1 / fps)
-    escena.pinturas.push(pinturaDeClip(previo.clip, ultimo, largoPrevio, o))
+    const quieto = pinturaDeClip(previo.clip, ultimo, largoPrevio, o)
+    escena.pinturas.push(quieto)
+    for (const x of faltanDe(previo.clip, ajustesEn(previo.clip, quieto.tFuente))) if (!escena.faltan.includes(x)) escena.faltan.push(x)
     actual.opacidad = enClip / d
     // Como xfade: el progreso va de 1 (al empezar) a 0.
-    const tipo = TRANSICIONES.find((x) => x.id === (tramo.clip.transicion ?? 'fundido'))?.xfade ?? 'fade'
+    const tr = TRANSICIONES.find((x) => x.id === (tramo.clip.transicion ?? 'fundido'))
+    // Las propias (xfade «custom»: la nube, el giro…) llevan su nombre: el motor tiene una cuenta para cada una.
+    const tipo = tr?.xfade === 'custom' ? `custom:${tr.id}` : (tr?.xfade ?? 'fade')
     escena.transicion = { tipo, progreso: Math.min(1, Math.max(0, 1 - enClip / d)) }
   }
   escena.pinturas.push(actual)
@@ -337,8 +350,12 @@ export function escenaEn(tl: Timeline, t: number, o: OpcionesEscena): Escena {
  * efectos y en la escena 2.5D; queda para lo que se añada a las capas y el motor aún no sepa.
  */
 export function faltanEnCapas(tl: Timeline): string[] {
-  // El chroma key de una capa lo pone FFmpeg (chromakey + lut3d): con alguna, las capas van por FFmpeg.
-  return (tl.capas ?? []).some((c) => c.croma) ? ['chroma key'] : []
+  // El chroma key de una capa lo pone FFmpeg (chromakey + lut3d), y el cristal de un gráfico que desenfoca lo de
+  // detrás también (gblur con su máscara): con alguno, las capas van por FFmpeg.
+  const faltan: string[] = []
+  if ((tl.capas ?? []).some((c) => c.croma)) faltan.push('chroma key')
+  if ((tl.capas ?? []).some((c) => c.grafico && zonasCristal(c.grafico).length)) faltan.push('cristal')
+  return faltan
 }
 
 /**
@@ -346,7 +363,7 @@ export function faltanEnCapas(tl: Timeline): string[] {
  * no tiemble al ir en píxeles enteros. Lo mismo que exportar.ts.
  */
 function superMuestreo(tl: Timeline): number {
-  return (tl.capas ?? []).some((c) => c.fin || c.claves || c.giro || c.profundidad != null || (c.entrada && !['pop', 'fundido'].includes(c.entrada))) ? 2 : 1
+  return (tl.capas ?? []).some((c) => c.fin || c.claves || c.giro || c.bucle || c.profundidad != null || (c.entrada && !['pop', 'fundido'].includes(c.entrada))) ? 2 : 1
 }
 
 /** Las capas que se ven en el segundo `t`, como las pone el MP4 (scale, pad, rotate y overlay de FFmpeg). */
@@ -367,7 +384,7 @@ function capasDeEscena(tl: Timeline, t: number, o: OpcionesEscena, duraciones: R
     const e = ref ? { ...e0, ...aplicarParalaje(ref, c.profundidad ?? 0, c.inicio, t, e0) } : e0
     const aspecto = m.h / m.w
     const ancla = anclaDe(c)
-    const gira = Boolean(c.giro) || Boolean(c.fin?.giro) || Boolean(c.claves?.giro) || Boolean(ancla)
+    const gira = Boolean(c.giro) || Boolean(c.fin?.giro) || Boolean(c.claves?.giro) || Boolean(ancla) || c.bucle?.tipo === 'balanceo'
     const anchoMax = Math.max(c.ancho, c.fin?.ancho ?? 0, ...(c.claves?.ancho ?? []).map((x) => x.v))
     // Esquinas, borde y sombra: el MP4 los dibuja a un tamaño de trabajo fijo (prepararMarco en exportar.ts), con un
     // margen alrededor para la sombra, y luego escala todo junto (por eso la capa con el margen es K veces más ancha).
@@ -453,8 +470,20 @@ function capasDeEscena(tl: Timeline, t: number, o: OpcionesEscena, duraciones: R
         const v = desenfoqueCapaEn(tl, c, dt)
         return v < 0.005 ? 0 : v * DESENFOQUE_MAX * W
       })(),
-      fusion: modo?.ffmpeg ?? null
+      fusion: modo?.ffmpeg ?? null,
+      homografia: null
     })
+    // Pegada a una superficie: sus cuatro esquinas en el cuadro, y nada de marco ni sombra (el MP4 tampoco los pone).
+    const esq = esquinasEn(c, dt)
+    if (esq) {
+      const m = homografia(
+        esq.map(([x, y]) => [x * W, y * H]),
+        esquinasRect(1, 1)
+      )
+      const p = lista[lista.length - 1]
+      if (m) Object.assign(p, { homografia: m, marco: null, sombra: null, giro: 0 })
+      else lista.pop()
+    }
   }
   return lista
 }

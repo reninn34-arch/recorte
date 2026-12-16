@@ -1,6 +1,6 @@
 import { normalizarGrafico } from '../grafico'
 import { DURACION_MINIMA, EPSILON, largo, LIMITES_VELOCIDAD, nuevoId, pinza } from './base'
-import { ANIMAR_CAPA, type CapaTL, DURACIONES_ANIMACION, ENTRADAS_CAPA, MODOS_FUSION, normalizarAncla, normalizarMarco, normalizarRecorte, normalizarSigue, PISTAS_ENCIMA, SALIDAS_CAPA } from './capas'
+import { ANIMAR_CAPA, type CapaTL, normalizarBucleCapa, DURACIONES_ANIMACION, ENTRADAS_CAPA, MODOS_FUSION, normalizarAncla, normalizarMarco, normalizarRecorte, normalizarSigue, normalizarEsquinas, PISTAS_ENCIMA, SALIDAS_CAPA } from './capas'
 import { normalizarClaves, normalizarClavesCapa, normalizarClavesTexto } from './claves'
 import { type AjustesClip, type ClipTL, FUENTE_PRINCIPAL, LIMITES_AJUSTES, MAX_FUNDIDO, normalizarZonas, TRANSICIONES } from './clips'
 import { normalizarCurvas, normalizarLut } from './color'
@@ -107,6 +107,7 @@ export function normalizarTimeline(entrada: unknown, duracionFuente: number, otr
       posicion: t.posicion === 'arriba' || t.posicion === 'centro' ? t.posicion : 'abajo',
       ...(t.subtitulo === true ? { subtitulo: true } : {}),
       ...(t.detras === true ? { detras: true } : {}),
+      ...(typeof t.colorPropio === 'string' && /^#[0-9a-f]{6}$/i.test(t.colorPropio) ? { colorPropio: t.colorPropio } : {}),
       ...(t.oculto === true ? { oculto: true } : {}),
       ...(t.bloqueado === true ? { bloqueado: true } : {}),
       ...(typeof t.pista === 'number' && Math.round(t.pista) >= 2 ? { pista: Math.min(PISTAS_TEXTO, Math.round(t.pista)) } : {}),
@@ -161,6 +162,7 @@ function normalizarSubtitulosHF(entrada: unknown, otras: Record<string, number>)
       ? {
           medio: x.medio,
           huella: x.huella,
+          ...(typeof x.marca === 'string' && x.marca ? { marca: x.marca } : {}),
           inicio: typeof x.inicio === 'number' && x.inicio >= 0 ? x.inicio : 0,
           duracion: typeof x.duracion === 'number' && x.duracion > 0 ? x.duracion : otras[x.medio as string]
         }
@@ -279,6 +281,7 @@ export function normalizarCapas(entrada: unknown, total: number, medios: Record<
             }
           }
         : {}),
+      ...(normalizarBucleCapa(c.bucle) ? { bucle: normalizarBucleCapa(c.bucle) } : {}),
       ...(c.pieza && typeof c.pieza.id === 'string' && /^[\w-]{1,60}$/.test(c.pieza.id) && c.pieza.valores && typeof c.pieza.valores === 'object'
         ? {
             pieza: {
@@ -301,6 +304,7 @@ export function normalizarCapas(entrada: unknown, total: number, medios: Record<
       ...(normalizarCroma(c.croma) ? { croma: normalizarCroma(c.croma) } : {}),
       ...(c.fusion && MODOS_FUSION.some((m) => m.id === c.fusion) ? { fusion: c.fusion } : {}),
       ...(normalizarSigue(c.sigue) ? { sigue: normalizarSigue(c.sigue) } : {}),
+      ...(normalizarEsquinas(c.esquinas) ? { esquinas: normalizarEsquinas(c.esquinas) } : {}),
       ...(normalizarRecorte(c.recorte) ? { recorte: normalizarRecorte(c.recorte) } : {}),
       ...(normalizarAncla(c.ancla) ? { ancla: normalizarAncla(c.ancla) } : {}),
       ...(c.voltearH === true ? { voltearH: true } : {}),

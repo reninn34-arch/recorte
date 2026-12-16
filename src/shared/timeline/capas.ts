@@ -1,4 +1,5 @@
 import type { Grafico } from '../grafico'
+import { esquinasValidas, type Punto2 } from '../perspectiva'
 import { LIMITE_PISTAS } from './limites'
 import { DURACION_MINIMA, nuevoId, pinza } from './base'
 import { type ClavesCapa, valorClave } from './claves'
@@ -84,6 +85,11 @@ export interface CapaTL {
    * bucle (un WebM con transparencia) y `base` la imagen de la que sale, para cambiarla o volver a ella.
    */
   animada?: { tipo: TipoAnimar; base: FuenteId; escala?: number }
+  /**
+   * Un movimiento que se repite mientras está (flota, se balancea, late), dibujado en vivo como su sitio y su giro: no es
+   * un video, así que la imagen sigue siendo la misma y se cambia o se quita al instante. `fuerza` de 0 a 1,5 (0,5 natural).
+   */
+  bucle?: { tipo: BucleCapa; fuerza?: number }
   /** Si es una pieza animada (HyperFrames): cuál y con qué datos, para cambiarlos y volver a animarla. */
   pieza?: { id: string; valores: Record<string, string | number | boolean> }
   /**
@@ -126,6 +132,13 @@ export interface CapaTL {
    * calcula el seguidor) más la distancia a la que va la capa de ese algo. Manda sobre x, y, `fin` y sus claves de x e y.
    */
   sigue?: { puntos: PuntoRecorrido[]; dx: number; dy: number }
+  /**
+   * Pegada a una superficie (una pared, el suelo, un cartel), como el seguimiento planar de Mocha: dónde caen sus cuatro
+   * esquinas en el cuadro en cada segundo de la capa, recto entre puntos (con uno solo, quieta en perspectiva). En
+   * fracciones del cuadro, en orden de reloj desde arriba a la izquierda (ver perspectiva.ts). Manda sobre x, y, ancho,
+   * giro, escala, anclaje, sus claves y lo que sigue; su opacidad, recorte, volteo, desenfoque y modo de fusión valen.
+   */
+  esquinas?: EsquinasCapa
   /**
    * Lo que se recorta de cada lado del medio, en fracción de su ancho (izq, der) o de su alto (arriba, abajo). La capa
    * mide y se coloca como el medio entero (`ancho`, `x`, `y` son los suyos); lo recortado no se ve.
@@ -265,6 +278,138 @@ export function normalizarSigue(entrada: unknown): CapaTL['sigue'] | undefined {
   return { puntos, dx: ok(e.dx) ? pinza(e.dx, -2, 2) : 0, dy: ok(e.dy) ? pinza(e.dy, -2, 2) : 0 }
 }
 
+/** Las cuatro esquinas de una capa pegada a una superficie en un segundo `f` de la capa (en fracciones del cuadro). */
+export interface PuntoEsquinas {
+  f: number
+  c: Punto2[]
+}
+export interface EsquinasCapa {
+  puntos: PuntoEsquinas[]
+}
+
+/**
+ * Dónde caen las cuatro esquinas de la capa en su segundo `dt` (recto entre puntos, quietas antes del primero y después
+ * del último). null si no está pegada a nada.
+ */
+export function esquinasEn(c: Pick<CapaTL, 'esquinas'>, dt: number): Punto2[] | null {
+  const p = c.esquinas?.puntos
+  if (!p?.length) return null
+  if (dt <= p[0].f) return p[0].c.map((x) => [x[0], x[1]])
+  for (let i = 1; i < p.length; i++) {
+    if (dt <= p[i].f) {
+      const a = p[i - 1]
+      const b = p[i]
+      const k = (dt - a.f) / Math.max(1e-6, b.f - a.f)
+      return a.c.map((x, j) => [x[0] + (b.c[j][0] - x[0]) * k, x[1] + (b.c[j][1] - x[1]) * k])
+    }
+  }
+  return p[p.length - 1].c.map((x) => [x[0], x[1]])
+}
+
+/** Las esquinas de la capa corridas `corte` segundos antes (cuando se le quita el principio): en el nuevo 0, las de ahí. */
+export function correrEsquinas(e: EsquinasCapa, corte: number): EsquinasCapa {
+  const enCorte = esquinasEn({ esquinas: e }, corte)!
+  const despues = e.puntos.filter((p) => p.f > corte + 1e-3).map((p) => ({ f: Math.round((p.f - corte) * 1000) / 1000, c: p.c }))
+  return { puntos: [{ f: 0, c: enCorte.map((x) => [Math.round(x[0] * 10000) / 10000, Math.round(x[1] * 10000) / 10000] as Punto2) }, ...despues] }
+}
+
+/**
+ * Las cuatro esquinas de una capa tal como se ve ahora (con su giro), para empezar a pegarla a una superficie: `centro` y
+ * `ancho` en fracciones del cuadro, `aspectoMedio` alto/ancho de lo que muestra y `aspectoCuadro` ancho/alto del video.
+ */
+export function esquinasIniciales(e: { x: number; y: number; ancho: number; giro?: number }, aspectoMedio: number, aspectoCuadro: number): Punto2[] {
+  // En unidades del alto del cuadro, para que el giro no deforme.
+  const w = e.ancho * aspectoCuadro
+  const h = w * aspectoMedio
+  const cx = e.x * aspectoCuadro
+  const r = ((e.giro ?? 0) * Math.PI) / 180
+  const cos = Math.cos(r)
+  const sin = Math.sin(r)
+  return (
+    [
+      [-w / 2, -h / 2],
+      [w / 2, -h / 2],
+      [w / 2, h / 2],
+      [-w / 2, h / 2]
+    ] as Punto2[]
+  ).map(([px, py]) => [Math.round(((cx + px * cos - py * sin) / aspectoCuadro) * 10000) / 10000, Math.round((e.y + px * sin + py * cos) * 10000) / 10000] as Punto2)
+}
+
+/**
+ * Corrige a mano las esquinas de una capa pegada: `nuevas` son las cuatro que deben verse en su segundo `dt`. Quieta (un
+ * solo punto), quedan esas. Si sigue una superficie, cada esquina se corre lo mismo en todo el recorrido (como una
+ * zona tapada que sigue algo); para que lo vuelva a seguir desde ahí, se pide seguir de nuevo. null si no se puede dibujar.
+ */
+export function moverEsquinas(e: EsquinasCapa, dt: number, nuevas: Punto2[]): EsquinasCapa | null {
+  if (nuevas.length !== 4) return null
+  const r = (v: number) => Math.round(v * 10000) / 10000
+  if (e.puntos.length === 1) {
+    const c = nuevas.map(([x, y]) => [r(x), r(y)] as Punto2)
+    return esquinasValidas(c, 1e-5) ? { puntos: [{ f: e.puntos[0].f, c }] } : null
+  }
+  const ahora = esquinasEn({ esquinas: e }, dt)!
+  const d = nuevas.map((p, j) => [p[0] - ahora[j][0], p[1] - ahora[j][1]])
+  return normalizarEsquinas({ puntos: e.puntos.map((p) => ({ f: p.f, c: p.c.map((x, j) => [r(x[0] + d[j][0]), r(x[1] + d[j][1])]) })) }) ?? null
+}
+
+/** Lo más que se guarda de las esquinas de una capa pegada (unas 10 por segundo bastan: van rectas entre puntos). */
+export const MAX_PUNTOS_ESQUINAS = 600
+
+/**
+ * Pega una capa a una superficie que se sigue por el video: `recorrido` en segundos de la FUENTE del clip de debajo (el
+ * del seguidor), que se pasa a segundos de la capa. La capa deja de seguir un punto (`sigue`): la llevan sus esquinas.
+ */
+export function pegarConEsquinas(
+  tl: Timeline,
+  id: string,
+  recorrido: { f: number; c: Punto2[] }[],
+  clip: { entrada: number; inicio: number; velocidad?: number },
+  medios: Record<string, number>
+): Timeline {
+  const c = tl.capas?.find((x) => x.id === id)
+  if (!c || !recorrido.length) return tl
+  const vel = clip.velocidad ?? 1
+  const crudos = recorrido
+    .map((p) => ({ f: clip.inicio + (p.f - clip.entrada) / vel - c.inicio, c: p.c }))
+    .filter((p) => p.f >= -0.2 && p.f <= c.duracion + 0.2 && esquinasValidas(p.c, 1e-5))
+    .sort((a, b) => a.f - b.f)
+  // Lo de antes de que empiece la capa solo sirve para saber dónde está justo al empezar (en su segundo 0).
+  const antes = crudos.filter((p) => p.f < 0).pop()
+  const desde = crudos.filter((p) => p.f >= 0)
+  if (antes && desde.length && desde[0].f > 1e-3) {
+    const b = desde[0]
+    const k = -antes.f / Math.max(1e-6, b.f - antes.f)
+    desde.unshift({ f: 0, c: antes.c.map((x, j) => [x[0] + (b.c[j][0] - x[0]) * k, x[1] + (b.c[j][1] - x[1]) * k] as Punto2) })
+  } else if (antes && !desde.length) desde.push({ f: 0, c: antes.c })
+  if (!desde.length) return tl
+  const paso = Math.max(1, Math.ceil(desde.length / MAX_PUNTOS_ESQUINAS), Math.round(desde.length / Math.max(1, c.duracion * 10)))
+  const puntos = desde
+    .filter((_, i) => i % paso === 0 || i === desde.length - 1)
+    .map((p) => ({ f: Math.round(p.f * 1000) / 1000, c: p.c.map((x) => [Math.round(x[0] * 10000) / 10000, Math.round(x[1] * 10000) / 10000] as Punto2) }))
+  const esquinas = normalizarEsquinas({ puntos })
+  if (!esquinas) return tl
+  return cambiarCapa(tl, id, { esquinas, sigue: undefined }, medios)
+}
+
+export function normalizarEsquinas(entrada: unknown): EsquinasCapa | undefined {
+  if (!entrada || typeof entrada !== 'object') return undefined
+  const e = entrada as { puntos?: unknown }
+  if (!Array.isArray(e.puntos)) return undefined
+  const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+  const puntos: PuntoEsquinas[] = []
+  for (const p of e.puntos as { f?: unknown; c?: unknown }[]) {
+    if (!p || !ok(p.f) || !Array.isArray(p.c) || p.c.length !== 4) continue
+    const c = (p.c as unknown[]).map((x) => (Array.isArray(x) && ok(x[0]) && ok(x[1]) ? ([Math.round(pinza(x[0], -1, 2) * 10000) / 10000, Math.round(pinza(x[1], -1, 2) * 10000) / 10000] as Punto2) : null))
+    if (c.some((x) => !x)) continue
+    // Un cuadrilátero que se cruza o no tiene área no se puede dibujar: se descarta ese momento.
+    if (!esquinasValidas(c as Punto2[], 1e-5)) continue
+    puntos.push({ f: Math.round(Math.max(0, p.f) * 1000) / 1000, c: c as Punto2[] })
+  }
+  puntos.sort((a, b) => a.f - b.f)
+  const unicos = puntos.filter((p, i) => i === 0 || p.f - puntos[i - 1].f > 1e-3).slice(0, MAX_PUNTOS_ESQUINAS)
+  return unicos.length ? { puntos: unicos } : undefined
+}
+
 /** La timeline sin las capas y los textos ocultos (lo que se ve y se exporta). */
 export function sinOcultos(tl: Timeline): Timeline {
   if (!tl.textos.some((x) => x.oculto) && !tl.capas?.some((x) => x.oculto)) return tl
@@ -397,6 +542,41 @@ export const ANIMAR_CAPA: { id: TipoAnimar; nombre: string; para: string; marion
   { id: 'patear', nombre: 'Muñeco: patea', para: 'un personaje que da una patada (a un balón, a una puerta)', marioneta: true },
   { id: 'bailar', nombre: 'Muñeco: baila', para: 'un personaje que baila y celebra', marioneta: true }
 ]
+/** Los movimientos en bucle de una capa (bucleCapaEn): flota, se mece desde su punto de anclaje o late. */
+export type BucleCapa = 'flotar' | 'balanceo' | 'latido'
+export const BUCLES_CAPA: { id: BucleCapa; nombre: string; para: string; periodo: number }[] = [
+  { id: 'flotar', nombre: 'Flota', para: 'algo que sube y baja despacio (un emoji, un globo, un logo)', periodo: 3 },
+  { id: 'balanceo', nombre: 'Se balancea', para: 'algo que se mece de lado a lado (un emoji, una persona de pie)', periodo: 2 },
+  { id: 'latido', nombre: 'Late', para: 'algo que crece y vuelve, como un corazón o un botón que llama', periodo: 1 }
+]
+/**
+ * Con fuerza 1: cuánto sube y baja al flotar (en alto del cuadro por cada unidad de ancho de la capa), cuántos grados se
+ * mece y cuánto crece al latir. Lo mismo usan el monitor, el motor y el MP4 (expresionesCapa).
+ */
+export const AMPLITUD_BUCLE: Record<BucleCapa, number> = { flotar: 0.08, balanceo: 8, latido: 0.12 }
+export const FUERZA_BUCLE = 0.5
+
+/** El bucle limpio: uno de la lista, con su fuerza entre 0 y 1,5 (la de siempre no se guarda). */
+export function normalizarBucleCapa(b: unknown): CapaTL['bucle'] | undefined {
+  if (!b || typeof b !== 'object') return undefined
+  const x = b as Record<string, unknown>
+  if (!BUCLES_CAPA.some((d) => d.id === x.tipo)) return undefined
+  const fuerza = typeof x.fuerza === 'number' && Number.isFinite(x.fuerza) ? Math.round(pinza(x.fuerza, 0, 1.5) * 100) / 100 : FUERZA_BUCLE
+  return { tipo: x.tipo as BucleCapa, ...(Math.abs(fuerza - FUERZA_BUCLE) > 0.001 ? { fuerza } : {}) }
+}
+
+/** Cómo está el bucle de una capa `dt` segundos después de aparecer: cuánto sube (en alto del cuadro), cuánto gira y cuánto crece. */
+export function bucleCapaEn(c: Pick<CapaTL, 'bucle' | 'ancho'>, dt: number): { dy: number; giro: number; escala: number } {
+  const b = c.bucle
+  const d = b && BUCLES_CAPA.find((x) => x.id === b.tipo)
+  if (!b || !d) return { dy: 0, giro: 0, escala: 1 }
+  const a = AMPLITUD_BUCLE[b.tipo] * (b.fuerza ?? FUERZA_BUCLE)
+  const w = (2 * Math.PI * dt) / d.periodo
+  if (b.tipo === 'flotar') return { dy: -a * c.ancho * Math.sin(w), giro: 0, escala: 1 }
+  if (b.tipo === 'balanceo') return { dy: 0, giro: a * Math.sin(w), escala: 1 }
+  return { dy: 0, giro: 0, escala: 1 + (a * (1 - Math.cos(w))) / 2 }
+}
+
 /** La animación deja un margen del 8 % por lado: la capa animada mide esto más para que la imagen se vea igual. */
 export const MARGEN_ANIMAR = 1.16
 /** Cuánto más ancha que su imagen es una capa animada (la marioneta deja sitio a los brazos según el gesto). */
@@ -478,11 +658,13 @@ export function cambiarCapa(tl: Timeline, id: string, cambio: Partial<Omit<CapaT
       if ('salida' in cambio && !cambio.salida) delete nueva.salida
       if ('fin' in cambio && !cambio.fin) delete nueva.fin
       if ('animada' in cambio && !cambio.animada) delete nueva.animada
+      if ('bucle' in cambio && !cambio.bucle) delete nueva.bucle
       if ('profundidad' in cambio && cambio.profundidad == null) delete nueva.profundidad
       if ('claves' in cambio && !cambio.claves) delete nueva.claves
       if ('ancla' in cambio && !cambio.ancla) delete nueva.ancla
       if ('fusion' in cambio && !cambio.fusion) delete nueva.fusion
       if ('sigue' in cambio && !cambio.sigue) delete nueva.sigue
+      if ('esquinas' in cambio && !cambio.esquinas) delete nueva.esquinas
       return nueva
     }),
     duracionTimeline(tl),
@@ -566,5 +748,7 @@ export function estadoCapa(c: CapaTL, dt: number, conEntrada = true): { x: numbe
     if (destino.y !== undefined) y = y + (destino.y - y) * k
   }
   const { escala, opacidad } = animacionCapa(c, dt)
-  return { x, y, ancho, giro, escala, opacidad: opacidad * vista, desenfoque }
+  // Su movimiento en bucle (flota, se balancea, late), encima de todo lo demás.
+  const bu = bucleCapaEn(c, dt)
+  return { x, y: y + bu.dy, ancho, giro: giro + bu.giro, escala: escala * bu.escala, opacidad: opacidad * vista, desenfoque }
 }

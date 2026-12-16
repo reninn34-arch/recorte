@@ -2270,6 +2270,11 @@ button { cursor: pointer; }
 .monitor-filtros { position: absolute; inset: 0; pointer-events: none !important; overflow: hidden; }
 .monitor-filtro { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .monitor-capa-esquina { position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; border-radius: 3px; background: var(--accent, #7aa2ff); border: 2px solid #fff; cursor: nwse-resize; }
+/* Una capa pegada a una superficie, elegida: su contorno y sus cuatro esquinas para arrastrar. */
+.monitor-capa.is-pegada.is-elegida { cursor: move; }
+.monitor-superficie { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 4; }
+.monitor-superficie polygon { fill: none; stroke: var(--accent, #7aa2ff); stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-dasharray: 5 3; }
+.monitor-superficie-esquina { position: absolute; z-index: 5; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--accent, #7aa2ff); border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); cursor: crosshair; touch-action: none; }
 .monitor-guia { position: absolute; background: #ff4fd8; pointer-events: none !important; }
 .monitor-guia.v { left: 50%; top: 0; bottom: 0; width: 1px; }
 .monitor-guia.h { top: 50%; left: 0; right: 0; height: 1px; }
@@ -2447,6 +2452,7 @@ button { cursor: pointer; }
 .tl-carril.is-bloqueada > * { pointer-events: none; }
 .tl-carril.is-bloqueada { background-image: repeating-linear-gradient(135deg, transparent 0 7px, #ffffff08 7px 8px); }
 .tl-clip-vel { margin-left: 4px; padding: 0 4px; border-radius: 3px; background: var(--accent); color: var(--ink); font-style: normal; font-size: 11px; font-weight: 700; }
+.tl-generado { background: rgba(255, 255, 255, 0.22); color: inherit; font-weight: 600; text-transform: lowercase; }
 .ed-opciones { display: flex; flex-wrap: wrap; gap: 4px; }
 .ed-opciones .chip { padding: 2px 8px; font-size: 12px; }
 
@@ -2716,11 +2722,51 @@ button { cursor: pointer; }
 /* «Animadas»: piezas de diseño en movimiento con la marca. */
 .pz { display: flex; flex-direction: column; gap: 6px; }
 .gr-plantillas { display: flex; flex-direction: column; gap: 4px; }
+.gr-estilos { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.gr-estilo { position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.gr-estilo-tarjeta { display: grid; place-items: center; width: 100%; height: 72px; padding: 6px; border: 1.5px solid var(--line); border-radius: 8px; overflow: hidden;
+  background: repeating-conic-gradient(#2c2b33 0 25%, #34333c 0 50%) 0 0 / 14px 14px; }
+.gr-estilo-tarjeta:hover:not(:disabled), .gr-estilo-tarjeta:focus-visible { border-color: var(--accent); }
+.gr-estilo-tarjeta img { max-width: 100%; max-height: 100%; object-fit: contain; pointer-events: none; }
+.gr-estilo-tarjeta:hover img { animation: gr-estilo-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.gr-estilo-tarjeta.entra-fundido:hover img { animation: gr-estilo-fundido 0.45s ease-out; }
+.gr-estilo-tarjeta.entra-izquierda:hover img { animation: gr-estilo-izquierda 0.45s ease-out; }
+.gr-estilo-tarjeta.entra-derecha:hover img { animation: gr-estilo-derecha 0.45s ease-out; }
+.gr-estilo-tarjeta.entra-arriba:hover img { animation: gr-estilo-arriba 0.45s ease-out; }
+.gr-estilo-tarjeta.entra-abajo:hover img { animation: gr-estilo-abajo 0.45s ease-out; }
+@keyframes gr-estilo-pop { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes gr-estilo-fundido { from { opacity: 0; } to { opacity: 1; } }
+@keyframes gr-estilo-izquierda { from { transform: translateX(-60%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes gr-estilo-derecha { from { transform: translateX(60%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes gr-estilo-arriba { from { transform: translateY(-60%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes gr-estilo-abajo { from { transform: translateY(60%); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .gr-estilo-tarjeta:hover img { animation: none !important; } }
+.gr-estilo-nombre { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gr-estilo-borrar { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.55); color: #fff; opacity: 0; }
+.gr-estilo:hover .gr-estilo-borrar, .gr-estilo-borrar:focus-visible { opacity: 1; }
+.gr-guardar-estilo { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.gr-guardar-estilo label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
+.gr-guardar-botones { display: flex; justify-content: flex-end; gap: 6px; }
 .gr-elemento { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); }
 .gr-cabeza { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); }
 .gr-acciones, .gr-chips { display: flex; gap: 4px; flex-wrap: wrap; align-items: flex-end; }
 .gr-fila { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
 .gr-fila > .pz-campo { flex: 1 1 70px; min-width: 0; }
+/* El panel de capas de un gráfico: la lista (ojo, candado, nombre; se ordena arrastrando) y los controles de la elegida. */
+.gr-capas { display: flex; flex-direction: column; gap: 1px; padding: 3px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); max-height: 220px; overflow-y: auto; }
+.gr-capa-fila { display: flex; align-items: center; gap: 4px; min-height: 28px; padding: 2px 6px 2px 4px; border-radius: 7px; border: 1px solid transparent; font-size: 12px; color: var(--text); cursor: pointer; user-select: none; }
+.gr-capa-fila:hover { background: rgba(255, 255, 255, 0.05); }
+.gr-capa-fila:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.gr-capa-fila.is-elegida { background: rgba(201, 250, 20, 0.12); border-color: rgba(201, 250, 20, 0.45); }
+.gr-capa-fila.is-oculta .gr-capa-nombre { opacity: 0.45; }
+.gr-capa-fila.is-destino { border-color: var(--accent); border-style: dashed; }
+.gr-capa-boton { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; flex: none; }
+.gr-capa-boton:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+.gr-capa-boton.is-on { color: var(--text); }
+.gr-capa-nombre { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gr-capa-tipo { flex: none; font-size: 11px; color: var(--muted); }
+.gr-campos { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.gr-campos:disabled { opacity: 0.55; }
 .gr-texto { width: 100%; resize: vertical; font: inherit; font-size: 13px; line-height: 1.35; }
 .pz-grilla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 4px 0 6px; }
 .pz-tarjeta { display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: 12px; text-align: left; cursor: pointer; min-width: 0; }
@@ -3070,7 +3116,15 @@ button { cursor: pointer; }
 
 /* Tiradores en el monitor: esquinas (tamaño), lados (recortar una capa) y el de arriba (girar). */
 .monitor-capa.is-elegida { outline: none; }
-.monitor-capa-medio { width: 100%; }
+.monitor-capa-medio { width: 100%; position: relative; }
+/* Pegada a una superficie: la imagen llena el rectángulo que la matriz lleva hasta las 4 esquinas. */
+.monitor-capa.is-pegada img, .monitor-capa.is-pegada video { height: 100%; object-fit: fill; }
+/* El cristal de un gráfico: desenfoca lo de detrás, debajo del dibujo (que va después, también posicionado). */
+.monitor-capa-cristal { position: absolute; pointer-events: none; }
+.monitor-grafico-capa { position: absolute; z-index: 3; box-sizing: border-box; border: 1px dashed rgba(255, 255, 255, 0.55); border-radius: 3px; cursor: move; touch-action: none; }
+.monitor-grafico-capa:hover { border-color: var(--accent); }
+.monitor-grafico-capa.is-elegida { border: 2px solid var(--accent); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
+.monitor-grafico-capa.is-bloqueada { cursor: not-allowed; border-color: rgba(255, 255, 255, 0.3); }
 /* Chroma key: el video o la foto queda oculto (sigue corriendo) y encima va el lienzo con el color quitado. */
 .monitor-croma { position: relative; width: 100%; }
 .monitor-croma > img, .monitor-croma > video { visibility: hidden; }

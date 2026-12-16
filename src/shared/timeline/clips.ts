@@ -128,14 +128,23 @@ export type TransicionClip =
   | 'aplastar-vertical'
   | 'aplastar-horizontal'
   | 'nube'
+  | 'giro-derecha'
+  | 'giro-izquierda'
+  | 'onda'
+  | 'borroso-izquierda'
+  | 'borroso-derecha'
+  | 'borroso-arriba'
+  | 'borroso-abajo'
 
 /** Las familias de transiciones (las carpetas del panel, como las de Premiere). */
-export type GrupoTransicion = 'Disolver' | 'Deslizar' | 'Barrer' | 'Formas' | 'Movimiento'
-export const GRUPOS_TRANSICION: GrupoTransicion[] = ['Disolver', 'Deslizar', 'Barrer', 'Formas', 'Movimiento']
+export type GrupoTransicion = 'Disolver' | 'Deslizar' | 'Barrer' | 'Formas' | 'Movimiento' | 'Deformar'
+export const GRUPOS_TRANSICION: GrupoTransicion[] = ['Disolver', 'Deslizar', 'Barrer', 'Formas', 'Movimiento', 'Deformar']
 
 /**
  * Las transiciones, con su nombre, su familia y la de FFmpeg (`xfade`) que la hace en el MP4. El monitor reproduce
- * la misma fórmula de cada una (ver transiciones.ts), así que se ven igual en los dos.
+ * la misma fórmula de cada una (ver transiciones.ts), así que se ven igual en los dos. Las de `xfade: 'custom'` son
+ * propias: una cuenta de transiciones.ts que hacen igual FFmpeg (su expresión) y el motor (su sombreador). Todas
+ * duran lo que diga el fundido del clip (se arrastra su borde); las que van hacia un lado tienen una por dirección.
  */
 export const TRANSICIONES: { id: TransicionClip; nombre: string; grupo: GrupoTransicion; xfade: string; para: string }[] = [
   { id: 'fundido', nombre: 'Fundido', grupo: 'Disolver', xfade: 'fade', para: 'el paso suave de siempre' },
@@ -148,6 +157,10 @@ export const TRANSICIONES: { id: TransicionClip; nombre: string; grupo: GrupoTra
   { id: 'barrido-derecha', nombre: 'Empujar →', grupo: 'Deslizar', xfade: 'slideright', para: 'el siguiente empuja al anterior' },
   { id: 'barrido-arriba', nombre: 'Empujar ↑', grupo: 'Deslizar', xfade: 'slideup', para: 'el siguiente empuja al anterior' },
   { id: 'barrido-abajo', nombre: 'Empujar ↓', grupo: 'Deslizar', xfade: 'slidedown', para: 'el siguiente empuja al anterior' },
+  { id: 'borroso-izquierda', nombre: 'Empujar rápido ←', grupo: 'Deslizar', xfade: 'custom', para: 'empuja con estela de movimiento, como un paneo rápido' },
+  { id: 'borroso-derecha', nombre: 'Empujar rápido →', grupo: 'Deslizar', xfade: 'custom', para: 'empuja con estela de movimiento, como un paneo rápido' },
+  { id: 'borroso-arriba', nombre: 'Empujar rápido ↑', grupo: 'Deslizar', xfade: 'custom', para: 'empuja con estela de movimiento, como un paneo rápido' },
+  { id: 'borroso-abajo', nombre: 'Empujar rápido ↓', grupo: 'Deslizar', xfade: 'custom', para: 'empuja con estela de movimiento, como un paneo rápido' },
   { id: 'tapar-izquierda', nombre: 'Tapar ←', grupo: 'Deslizar', xfade: 'coverleft', para: 'el siguiente entra por encima' },
   { id: 'tapar-derecha', nombre: 'Tapar →', grupo: 'Deslizar', xfade: 'coverright', para: 'el siguiente entra por encima' },
   { id: 'tapar-arriba', nombre: 'Tapar ↑', grupo: 'Deslizar', xfade: 'coverup', para: 'el siguiente entra por encima' },
@@ -175,7 +188,10 @@ export const TRANSICIONES: { id: TransicionClip; nombre: string; grupo: GrupoTra
   { id: 'cuadro-negro', nombre: 'Cuadro por negro', grupo: 'Formas', xfade: 'rectcrop', para: 'se cierra en un rectángulo y abre el siguiente' },
   { id: 'zoom', nombre: 'Zoom', grupo: 'Movimiento', xfade: 'zoomin', para: 'se mete en el centro y aparece el siguiente' },
   { id: 'aplastar-vertical', nombre: 'Aplastar ↕', grupo: 'Movimiento', xfade: 'squeezeh', para: 'el anterior se aplasta hacia la línea del centro' },
-  { id: 'aplastar-horizontal', nombre: 'Aplastar ↔', grupo: 'Movimiento', xfade: 'squeezev', para: 'el anterior se aplasta hacia el centro' }
+  { id: 'aplastar-horizontal', nombre: 'Aplastar ↔', grupo: 'Movimiento', xfade: 'squeezev', para: 'el anterior se aplasta hacia el centro' },
+  { id: 'giro-derecha', nombre: 'Giro ↻', grupo: 'Movimiento', xfade: 'custom', para: 'da una vuelta encogiéndose y sale el siguiente, como en los videos de redes' },
+  { id: 'giro-izquierda', nombre: 'Giro ↺', grupo: 'Movimiento', xfade: 'custom', para: 'da una vuelta encogiéndose y sale el siguiente, como en los videos de redes' },
+  { id: 'onda', nombre: 'Onda', grupo: 'Deformar', xfade: 'custom', para: 'ondula como agua o un sueño y pasa a la siguiente (tarda más en exportar)' }
 ]
 
 /** Lo que se le puede cambiar a la imagen de un clip. Los valores neutros no cambian nada. */
@@ -221,6 +237,10 @@ export interface AjustesClip {
   tono?: number
   /** Efecto: negativo (1 = colores invertidos). */
   invertir?: number
+  /** Efecto: separación RGB, 0 a 1: el rojo se corre a la izquierda y el azul a la derecha (aberración, look de glitch). */
+  rgb?: number
+  /** Efecto: resplandor, 0 a 1: las luces del clip brillan hacia afuera (glow). */
+  resplandor?: number
   // ----- Color (como el panel Lumetri de Premiere): curvas que salen iguales en el monitor y en el MP4 -----
   /** Exposición en pasos de diafragma, -2 a 2; 0 neutro. */
   exposicion?: number
@@ -281,6 +301,8 @@ export const LIMITES_AJUSTES = {
   sepia: [0, 1, 0],
   tono: [-180, 180, 0],
   invertir: [0, 1, 0],
+  rgb: [0, 1, 0],
+  resplandor: [0, 1, 0],
   exposicion: [-2, 2, 0],
   altas: [-1, 1, 0],
   sombras: [-1, 1, 0],

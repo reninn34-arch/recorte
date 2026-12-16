@@ -1,9 +1,32 @@
 import { useEffect, useRef, useState } from 'react'
-import { esDibujoGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, resumenGrafico, type ElementoGrafico, type Grafico, type TextoGrafico } from '../../../shared/grafico'
-import { anadirCapa, cambiarCapa, duracionesDeMedios, FUENTES_TEXTO, type CapaTL, type Timeline } from '../../../shared/timeline'
+import {
+  capasDeGrupo,
+  esDibujoGrafico,
+  grupoNuevo,
+  parteDeGrafico,
+  PLANTILLAS_GRAFICO,
+  plantillaConMarca,
+  resumenGrafico,
+  type ElementoGrafico,
+  type Grafico,
+  type RutaCapa,
+  type TextoGrafico
+} from '../../../shared/grafico'
+import { anadirCapa, borrarCapa, duracionesDeMedios, FUENTES_TEXTO, type CapaTL, type Timeline } from '../../../shared/timeline'
 import type { MedioProyecto, Project } from '../../../shared/types'
 import type { Historial } from '../hooks/timeline'
 import { Icon } from '../Icons'
+import { redibujarGrafico } from '../redibujarGrafico'
+import { CapasGrafico } from './CapasGrafico'
+import { GuardarEstiloGrafico, MisEstilosGrafico, useEstilosGrafico } from './EstilosGrafico'
+import type { EstiloGraficoVista } from '../../../shared/estilografico'
+
+/** El nombre de la capa del diseño que dibuja una parte. */
+const nombreDeParte = (g: Grafico): string => {
+  const c = g.parte ? g.capas?.[g.parte.capa] : undefined
+  if (!c) return 'una parte'
+  return c.nombre || (c.tipo === 'texto' ? c.texto.split('\n')[0] : c.tipo === 'forma' ? 'Forma' : c.tipo === 'imagen' ? 'Imagen' : 'Grupo')
+}
 
 const sinPrefijo = (e: unknown) => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
 
@@ -21,7 +44,9 @@ export function PanelGraficos({
   capaElegida,
   onMedios,
   onElegirCapa,
-  onAviso
+  onAviso,
+  rutaGrafico,
+  onRutaGrafico
 }: {
   proyecto: Project
   timeline: Timeline
@@ -31,6 +56,9 @@ export function PanelGraficos({
   onMedios: (medios: MedioProyecto[]) => void
   onElegirCapa: (id: string) => void
   onAviso: (t: string) => void
+  /** La capa elegida dentro del gráfico (la misma que se mueve en el monitor). */
+  rutaGrafico?: RutaCapa | null
+  onRutaGrafico?: (r: RutaCapa | null) => void
 }) {
   const editando = capaElegida?.grafico ? capaElegida : undefined
   const [borrador, setBorrador] = useState<Grafico | null>(editando?.grafico ?? null)
@@ -57,8 +85,6 @@ export function PanelGraficos({
     }
   }, [editando?.id, editando?.grafico])
 
-  const anchoVideo = proyecto.source.width || 1080
-
   // Cambiar el diseño: se vuelve a dibujar un momento después de dejar de escribir.
   useEffect(() => {
     if (!borrador || !editando) return
@@ -68,16 +94,13 @@ export function PanelGraficos({
       enviado.current = json
       setDibujando(true)
       try {
-        const r = await window.recorte.dibujarGrafico(proyecto.id, borrador, ultimo.current.timeline.letras)
-        onMedios(r.project.medios ?? [])
-        const { timeline: tl, editando: capa } = ultimo.current
+        const capa = ultimo.current.editando
         if (!capa) return
-        // Que siga a su escala: si el dibujo nuevo es más ancho (más texto), la capa también.
-        const viejo = r.project.medios?.find((m) => m.id === capa.fuente) ?? proyecto.medios?.find((m) => m.id === capa.fuente)
-        const natural = viejo && viejo.ancho > 0 ? viejo.ancho / anchoVideo : r.ancho
-        const ancho = Math.min(1, Math.max(0.05, capa.ancho * (r.ancho / natural)))
-        enviado.current = JSON.stringify(r.grafico)
-        historial.aplicar(cambiarCapa(tl, capa.id, { fuente: r.medio, grafico: r.grafico, ancho }, { principal: proyecto.source.duration, ...duracionesDeMedios(r.project.medios) }))
+        const hecho = await redibujarGrafico({ proyecto, capaId: capa.id, grafico: borrador, timeline: () => ultimo.current.timeline })
+        if (!hecho) return
+        onMedios(hecho.medios)
+        enviado.current = JSON.stringify(hecho.grafico)
+        historial.aplicar(hecho.timeline)
       } catch (e) {
         onAviso(sinPrefijo(e))
       } finally {
@@ -115,6 +138,150 @@ export function PanelGraficos({
     }
   }
 
+  const [estilos, setEstilos] = useEstilosGrafico()
+
+  // Un estilo de la biblioteca: con los colores de la marca de este proyecto, sus letras y cómo entraba y salía.
+  const ponerEstilo = async (e: EstiloGraficoVista) => {
+    if (dibujando) return
+    setDibujando(true)
+    try {
+      const r = await window.recorte.estiloGraficoPoner(proyecto.id, e.id, undefined, timeline.letras)
+      onMedios(r.project.medios ?? [])
+      const m = r.capa
+      const base = r.letras.length ? { ...timeline, letras: [...(timeline.letras ?? []), ...r.letras] } : timeline
+      const hecho = anadirCapa(
+        base,
+        {
+          fuente: r.medio,
+          inicio: tiempo,
+          duracion: m?.duracion ?? 3,
+          x: 0.5,
+          y: m?.y ?? 0.5,
+          ancho: Math.min(1, Math.max(0.05, r.ancho * (m?.escala ?? 1))),
+          pista: 3,
+          grafico: r.grafico,
+          entrada: m?.entrada ?? 'pop',
+          ...(m?.salida ? { salida: m.salida } : {}),
+          ...(m?.durEntrada ? { durEntrada: m.durEntrada } : {}),
+          ...(m?.durSalida ? { durSalida: m.durSalida } : {})
+        },
+        { principal: proyecto.source.duration, ...duracionesDeMedios(r.project.medios) }
+      )
+      if (hecho.timeline === base) {
+        onAviso('No cupo en el cabezal: mueve el cabezal antes del final del video.')
+        return
+      }
+      enviado.current = JSON.stringify(r.grafico)
+      historial.aplicar(hecho.timeline)
+      onElegirCapa(hecho.id)
+      onAviso(`Listo: «${r.nombre}» quedó en el cabezal con los colores de tu marca. Cambia sus textos aquí.`)
+    } catch (err) {
+      onAviso(sinPrefijo(err))
+    } finally {
+      setDibujando(false)
+    }
+  }
+
+  // Guardar el gráfico elegido (con cómo va su capa) en la biblioteca de estilos.
+  const guardarEstilo = async (nombre: string, para: string): Promise<boolean> => {
+    const capa = editando
+    if (!capa?.grafico || dibujando) return false
+    setDibujando(true)
+    try {
+      const r = await window.recorte.estiloGraficoGuardar(proyecto.id, capa.grafico, {
+        nombre,
+        ...(para ? { para } : {}),
+        letras: timeline.letras,
+        capa: { y: capa.y, ancho: capa.ancho, duracion: capa.duracion, entrada: capa.entrada, salida: capa.salida, durEntrada: capa.durEntrada, durSalida: capa.durSalida }
+      })
+      setEstilos(r.lista)
+      onAviso(`Guardado: «${r.estilo.nombre}» está en «Mis estilos» de Gráficos, para cualquier proyecto.`)
+      return true
+    } catch (err) {
+      onAviso(sinPrefijo(err))
+      return false
+    } finally {
+      setDibujando(false)
+    }
+  }
+
+  // Partir un gráfico por capas en una capa del video por cada capa suya (en el mismo sitio), para que cada una entre
+  // a su tiempo: con su entrada y su retraso si los tiene; si no, una detrás de otra.
+  const partir = async () => {
+    const capa = editando
+    const g0 = borrador
+    if (!capa || !g0?.capas || g0.capas.length < 2 || g0.parte || dibujando) return
+    setDibujando(true)
+    try {
+      const grupo = grupoNuevo()
+      const visibles = g0.capas.map((c, i) => (c.oculta ? -1 : i)).filter((i) => i >= 0)
+      const conTiempos = g0.capas.some((c) => c.entrada || c.retraso)
+      let tl = timeline
+      let medios = proyecto.medios ?? []
+      let primera: string | null = null
+      for (const [k, i] of visibles.entries()) {
+        const r = await window.recorte.dibujarGrafico(proyecto.id, parteDeGrafico(g0, grupo, i), timeline.letras)
+        medios = r.project.medios ?? medios
+        const c = g0.capas[i]
+        const retraso = Math.min(conTiempos ? (c.retraso ?? 0) : k * 0.15, Math.max(0, capa.duracion - 0.3))
+        const { id: _id, fuente: _f, grafico: _g, inicio: _i, duracion: _d, orden: _o, entrada: _e, ...resto } = capa
+        const hecho = anadirCapa(
+          tl,
+          { ...resto, fuente: r.medio, grafico: r.grafico, inicio: capa.inicio + retraso, duracion: capa.duracion - retraso, orden: (capa.orden ?? 0) + k, entrada: c.entrada ?? (conTiempos ? capa.entrada : 'pop') },
+          { principal: proyecto.source.duration, ...duracionesDeMedios(medios) }
+        )
+        if (hecho.timeline === tl) continue
+        tl = hecho.timeline
+        primera ??= hecho.id
+      }
+      if (!primera) {
+        onAviso('No pude partir el gráfico.')
+        return
+      }
+      onMedios(medios)
+      historial.aplicar(borrarCapa(tl, capa.id))
+      onElegirCapa(primera)
+      onAviso('Listo: cada capa del gráfico es ahora su capa del video, en el mismo sitio. Muévelas en la línea de tiempo para que entren cuando quieras; lo que cambies aquí vale para todas.')
+    } catch (e) {
+      onAviso(sinPrefijo(e))
+    } finally {
+      setDibujando(false)
+    }
+  }
+
+  // Juntar otra vez las partes en una sola capa (desde la primera hasta la última, con el diseño entero).
+  const juntar = async () => {
+    const capa = editando
+    const parte = borrador?.parte
+    if (!capa || !parte || !borrador || dibujando) return
+    setDibujando(true)
+    try {
+      const { parte: _p, ...entero } = borrador
+      const partes = capasDeGrupo(timeline.capas, parte.grupo)
+      const r = await window.recorte.dibujarGrafico(proyecto.id, entero, timeline.letras)
+      const inicio = Math.min(...partes.map((c) => c.inicio))
+      const fin = Math.max(...partes.map((c) => c.inicio + c.duracion))
+      let tl = timeline
+      for (const c of partes) tl = borrarCapa(tl, c.id)
+      const { id: _id, fuente: _f, grafico: _g, inicio: _i, duracion: _d, orden: _o, ...resto } = partes[0] ?? capa
+      const medios = { principal: proyecto.source.duration, ...duracionesDeMedios(r.project.medios) }
+      const hecho = anadirCapa(tl, { ...resto, fuente: r.medio, grafico: r.grafico, inicio, duracion: fin - inicio, orden: partes[0]?.orden ?? capa.orden }, medios)
+      if (hecho.timeline === tl) {
+        onAviso('No pude juntar el gráfico.')
+        return
+      }
+      onMedios(r.project.medios ?? [])
+      enviado.current = JSON.stringify(r.grafico)
+      historial.aplicar(hecho.timeline)
+      onElegirCapa(hecho.id)
+      onAviso('Listo: el gráfico vuelve a ser una sola capa.')
+    } catch (e) {
+      onAviso(sinPrefijo(e))
+    } finally {
+      setDibujando(false)
+    }
+  }
+
   if (!editando || !borrador) {
     return (
       <div className="pz">
@@ -128,10 +295,14 @@ export function PanelGraficos({
             </button>
           ))}
         </div>
+        <span className="ed-seccion">Mis estilos{estilos.length ? ` · ${estilos.length}` : ''}</span>
+        <MisEstilosGrafico lista={estilos} ocupado={dibujando} onPoner={(e) => void ponerEstilo(e)} onLista={setEstilos} />
         {dibujando && <p className="tl-dim">Dibujando…</p>}
       </div>
     )
   }
+
+  const guardarComoEstilo = <GuardarEstiloGrafico sugerido={resumenGrafico(borrador).slice(0, 40)} ocupado={dibujando} onGuardar={guardarEstilo} />
 
   const g = borrador
   const cambiar = (c: Partial<Grafico>) => setBorrador({ ...g, ...c })
@@ -149,6 +320,50 @@ export function PanelGraficos({
   const imagenes = (proyecto.medios ?? []).filter((m) => m.tipo === 'imagen' && !esDibujoGrafico(m.ruta))
   const letras = [...Object.entries(FUENTES_TEXTO).map(([id, f]) => ({ id, nombre: f.nombre })), ...(timeline.letras ?? []).map((l) => ({ id: l.id, nombre: l.nombre }))]
   const numero = (v: string, d: number) => (Number.isFinite(Number(v)) && v !== '' ? Number(v) : d)
+
+  // Un gráfico por capas: la lista de sus capas, cada una con lo suyo.
+  if (g.capas?.length) {
+    return (
+      <div className="pz gr">
+        <span className="ed-seccion">
+          Gráfico: {resumenGrafico(g)} {dibujando && <span className="tl-dim">· dibujando…</span>}
+        </span>
+        <CapasGrafico
+          grafico={g}
+          letras={letras}
+          imagenes={imagenes}
+          hayLogo={Boolean(proyecto.brand.logo)}
+          onCambiar={setBorrador}
+          elegida={rutaGrafico}
+          onElegir={onRutaGrafico}
+        />
+        {g.parte ? (
+          <>
+            <p className="tl-dim">
+              Animado por partes: esta capa es «{nombreDeParte(g)}», y cada capa del gráfico es su capa del video en el mismo sitio. Lo que cambies aquí vale para todas; su entrada y su tiempo, en cada una.
+            </p>
+            <button className="ed-fila" disabled={dibujando} onClick={() => void juntar()}>
+              <Icon name="type" size={14} />
+              <span>Juntar en una sola capa</span>
+            </button>
+          </>
+        ) : (
+          <>
+            {g.capas.length > 1 && (
+              <button className="ed-fila" disabled={dibujando} onClick={() => void partir()}>
+                <Icon name="type" size={14} />
+                <span>Animar cada capa por separado</span>
+              </button>
+            )}
+            <p className="tl-dim">
+              Muévela, agrándala, anímala o dale entrada y salida como a cualquier capa. Para que cada capa del gráfico entre a su tiempo, pon su «Entra» y «Después de» y pulsa «Animar cada capa por separado».
+            </p>
+          </>
+        )}
+        {guardarComoEstilo}
+      </div>
+    )
+  }
 
   return (
     <div className="pz gr">
@@ -383,6 +598,7 @@ export function PanelGraficos({
         <input type="range" min={0} max={1} step={0.05} value={g.sombra ?? 0} onChange={(x) => cambiar({ sombra: Number(x.target.value) || undefined, colorSombra: Number(x.target.value) ? g.colorSombra : undefined })} />
       </label>
       <p className="tl-dim">Muévela, agrándala, anímala o dale entrada y salida como a cualquier capa.</p>
+      {guardarComoEstilo}
     </div>
   )
 }

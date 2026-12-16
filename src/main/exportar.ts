@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tamLetraRotulo } from '../shared/entradaTexto'
+import { zonasCristal, type ZonaCristal } from '../shared/grafico'
 import { escribirCube, leerCube, mezclarLut, type Lut3D } from '../shared/lut'
 import { rutaScriptPython } from './transcribir'
 import { extname, isAbsolute, join, resolve } from 'node:path'
@@ -36,7 +37,10 @@ import {
   finReal,
   textoEn,
   letraDe,
+  AMPLITUD_BUCLE,
   anclaDe,
+  BUCLES_CAPA,
+  FUERZA_BUCLE,
   type LetraTL,
   marcoCapa,
   SOMBRA_CAPA,
@@ -88,6 +92,9 @@ import {
   zonaEnPixeles,
   zonaEn,
   DESENFOQUE_CLIP,
+  pixelesRgb,
+  RESPLANDOR_RADIO,
+  RESPLANDOR_UMBRAL,
   exprClave,
   MODOS_FUSION,
   curvasDeClip,
@@ -95,7 +102,8 @@ import {
   FUNDIDO_SALIDA_MUSICA,
   type TramoMusica
 } from '../shared/timeline'
-import { EXPR_NUBE } from '../shared/transiciones'
+import { EXPR_NUBE, exprOnda, filtrosPropia, TRANSICIONES_PROPIAS, type TransicionPropia } from '../shared/transiciones'
+import { aplicarHomografia, esquinasRect, homografia, type Punto2 } from '../shared/perspectiva'
 import type { OpcionesExport } from '../shared/api'
 
 /**
@@ -566,10 +574,11 @@ async function exportarTimelineAhora(
     const m = proyecto.medios?.find((x) => x.id === f)
     return m?.ancho && m.alto ? m.alto / m.ancho : 1
   }
-  // Lo que se exporta es lo que se ve y suena: sin las pistas ocultas o silenciadas.
+  // Lo que se exporta es lo que se ve y suena: sin las pistas ocultas o silenciadas, y sin un render de subtítulos
+  // animado con otra marca (como en el monitor: se exportan las frases con su estilo).
   // La de entrada, tal cual: si hay que exportar otra vez sin el motor, se le vuelve a aplicar todo desde aquí.
   const timelineEntrada = timeline
-  timeline = timelineActiva(timeline)
+  timeline = timelineActiva(timeline, { marca: proyecto.brand })
   // Solo entre la entrada y la salida, si se pidió.
   const conTramo = opciones.desde !== undefined && opciones.hasta !== undefined && opciones.hasta - opciones.desde >= 0.1
   if (conTramo) timeline = soloTramo(timeline, opciones.desde!, opciones.hasta!)
@@ -640,9 +649,11 @@ async function exportarTimelineAhora(
   // libass no sabe de interlineado: con uno propio, los rótulos se pintan como en el monitor.
   // Solo esos (y solo si tienen o pueden tener varias líneas): pintarlos todos haría la exportación mucho más lenta.
   // Puede partirse si lleva un salto o si, a su tamaño, no cabe en el ancho (a lo ancho de una letra, por lo alto).
+  // La píldora de «pildora» (el fondo de color de la palabra que suena) tampoco la sabe hacer libass.
   const pideMonitor = (t: TextoTL) =>
-    t.interlineado !== undefined &&
-    (t.texto.trim().includes(String.fromCharCode(10)) || t.texto.trim().length * 0.7 * tamLetraRotulo(ancho, alto) * (t.tamano ?? 1) > 0.8 * ancho)
+    t.animacion === 'pildora' ||
+    (t.interlineado !== undefined &&
+    (t.texto.trim().includes(String.fromCharCode(10)) || t.texto.trim().length * 0.7 * tamLetraRotulo(ancho, alto) * (t.tamano ?? 1) > 0.8 * ancho))
   // Con ellos van los que comparten grupo y se ven a la vez: repartidos entre el motor y libass, cambiaría cuál tapa a cuál.
   const delMotor = new Set(timeline.textos.filter(pideMonitor))
   const mismoGrupo = (a: TextoTL, b: TextoTL) => Boolean(a.detras) === Boolean(b.detras) && Boolean(a.subtitulo) === Boolean(b.subtitulo)
@@ -905,10 +916,13 @@ async function exportarTimelineAhora(
     // mismos que el monitor saca de ajustesEn en el segundo de la fuente que se ve.
     const animaColor = Boolean(cl?.sepia?.length || cl?.tono?.length)
     const animaBorroso = Boolean(cl?.desenfoque?.length)
+    // La separación RGB y el resplandor, también con sus claves (rgbashift y blend reciben órdenes).
+    const animaRgb = Boolean(cl?.rgb?.length)
+    const animaLuz = Boolean(cl?.resplandor?.length)
     let ordenes = ''
     const inicial = ajustesEn(t.clip, t.clip.entrada)
     let sigmaInicial = 0
-    if (animaColor || animaBorroso) {
+    if (animaColor || animaBorroso || animaRgb || animaLuz) {
       const lineas: string[] = []
       let antes = ''
       const sigma = (aj: Required<AjustesClip>) => Math.max(0.01, aj.desenfoque * DESENFOQUE_CLIP * ancho)
@@ -920,6 +934,8 @@ async function exportarTimelineAhora(
           CANALES.forEach((n, q) => cosas.push(`colorchannelmixer@ef${i} ${n} ${m[q].toFixed(4)}`))
         }
         if (animaBorroso) cosas.push(`gblur@ef${i} sigma ${sigma(aj).toFixed(2)}`, `gblur@ef${i} sigmaV ${sigma(aj).toFixed(2)}`)
+        if (animaRgb) cosas.push(`rgbashift@ef${i} rh ${-pixelesRgb(aj.rgb, ancho)}`, `rgbashift@ef${i} bh ${pixelesRgb(aj.rgb, ancho)}`)
+        if (animaLuz) cosas.push(`blend@luz${i} all_opacity ${Math.min(1, Math.max(0, aj.resplandor)).toFixed(3)}`)
         const orden = cosas.join(', ')
         if (orden !== antes) lineas.push(`${(j / fps).toFixed(4)} ${orden};`)
         antes = orden
@@ -934,11 +950,13 @@ async function exportarTimelineAhora(
       ordenes +
       (m0 ? `,format=gbrp,colorchannelmixer${animaColor ? `@ef${i}` : ''}=${CANALES.map((n, j) => `${n}=${m0[j].toFixed(4)}`).join(':')}` : '') +
       (a.invertir >= 0.5 ? ',format=gbrp,negate' : '') +
+      cadenaRgb(animaRgb ? inicial.rgb : a.rgb, ancho, animaRgb ? `@ef${i}` : null) +
       (animaBorroso
         ? `,gblur@ef${i}=sigma=${sigmaInicial.toFixed(2)}`
         : a.desenfoque > 0.005
           ? `,gblur=sigma=${(a.desenfoque * DESENFOQUE_CLIP * ancho).toFixed(2)}`
-          : '')
+          : '') +
+      cadenaResplandor(animaLuz ? inicial.resplandor : a.resplandor, ancho, String(i), animaLuz)
     // Profundidad de campo: el fondo (profundidad 0) desenfocado si el foco está más cerca.
     const borroso = desenfoqueDeCampo(a, 0)
     const fondoBorroso = borroso > 0.005 ? `,gblur=sigma=${(borroso * DESENFOQUE_MAX * ancho).toFixed(2)}` : ''
@@ -1124,12 +1142,34 @@ async function exportarTimelineAhora(
       const d = t.clip.fundido
       if (d) {
         partes.push(`${previo}tpad=stop_mode=clone:stop_duration=${d.toFixed(3)}[vp${i}]`)
-        const pedida = TRANSICIONES.find((x) => x.id === (t.clip.transicion ?? 'fundido'))?.xfade ?? 'fade'
+        const id = t.clip.transicion ?? 'fundido'
+        const pedida = TRANSICIONES.find((x) => x.id === id)?.xfade ?? 'fade'
         // Un FFmpeg viejo sin esa transición: tapar y destapar se hacen empujando, y las demás con un fundido.
         const xf = hayTransicionXfade(pedida) ? pedida : /^(cover|reveal)/.test(pedida) ? pedida.replace(/^(cover|reveal)/, 'slide') : 'fade'
-        // La nube no es de FFmpeg: es una fórmula propia (EXPR_NUBE, la misma del monitor) con la transición «custom».
-        const tipo = xf === 'custom' ? `custom:expr='${EXPR_NUBE}'` : xf
-        partes.push(`[vp${i}][v${i}]xfade=transition=${tipo}:duration=${d.toFixed(3)}:offset=${acumulado.toFixed(3)}${salida}`)
+        const conFiltros = xf === 'custom' && id !== 'nube' && id !== 'onda' && TRANSICIONES_PROPIAS.includes(id as TransicionPropia) && t.fin - t.inicio > d + 0.05
+        if (conFiltros) {
+          // Giro y empujar rápido: la transición hecha con filtros (filtrosPropia, la misma cuenta del motor) a partir
+          // del cuadro quieto del anterior y del principio del que entra, puesta en lugar de ese principio; xfade solo
+          // la pone en su sitio (sin mezclar: su expresión deja el que entra tal cual).
+          const D = d.toFixed(3)
+          partes.push(
+            `[vp${i}]split[vpa${i}][vpb${i}]`,
+            // Los dos con los mismos tiempos (cuadro a cuadro): con los que traen (33333 y 33334 µs) no coinciden,
+            // y blend y hstack sacarían un cuadro por cada uno (el doble: la transición, a media velocidad).
+            `[vpb${i}]trim=start=${acumulado.toFixed(3)},setpts=N/(${fps}*TB)[tra${i}]`,
+            `[v${i}]split[vba${i}][vbb${i}]`,
+            `[vba${i}]trim=end=${D},setpts=N/(${fps}*TB)[trb${i}]`,
+            `[vbb${i}]trim=start=${D},setpts=PTS-STARTPTS[vresto${i}]`,
+            ...filtrosPropia(id as TransicionPropia, `[tra${i}]`, `[trb${i}]`, `[trh${i}]`, d, ancho, alto, String(i)),
+            `[trh${i}][vresto${i}]concat=n=2:v=1:a=0[vnuevo${i}]`,
+            `[vpa${i}][vnuevo${i}]xfade=transition=custom:expr='B':duration=${D}:offset=${acumulado.toFixed(3)}${salida}`
+          )
+        } else {
+          // La nube y la onda no son de FFmpeg: son fórmulas propias (las mismas del monitor) con la transición «custom».
+          // (Un giro o un empujar rápido en un clip más corto que su transición, por si acaso, se funde.)
+          const tipo = xf !== 'custom' ? xf : id === 'nube' ? `custom:expr='${EXPR_NUBE}'` : id === 'onda' ? `custom:expr='${exprOnda()}'` : 'fade'
+          partes.push(`[vp${i}][v${i}]xfade=transition=${tipo}:duration=${d.toFixed(3)}:offset=${acumulado.toFixed(3)}${salida}`)
+        }
       } else {
         partes.push(`${previo}[v${i}]concat=n=2:v=1:a=0${salida}`)
       }
@@ -1184,7 +1224,7 @@ async function exportarTimelineAhora(
     let capaBase = baseInicial
     // FFmpeg pone las capas en píxeles enteros: una que se mueve o crece despacio temblaría. Con alguna así,
     // se compone al doble de tamaño y luego se reduce (medio píxel de paso, imperceptible).
-    const sup = lista.some((c) => c.fin || c.claves || c.giro || c.profundidad != null || (c.entrada && !['pop', 'fundido'].includes(c.entrada))) ? 2 : 1
+    const sup = lista.some((c) => c.fin || c.claves || c.giro || c.bucle || c.profundidad != null || (c.entrada && !['pop', 'fundido'].includes(c.entrada))) ? 2 : 1
     const anchoC = ancho * sup
     const altoC = alto * sup
     if (sup > 1) {
@@ -1215,7 +1255,7 @@ async function exportarTimelineAhora(
       // Con giro, la capa va en un lienzo cuadrado fijo (lo que ocupa en su punto más grande y girada).
       // El punto de anclaje: la capa gira y crece alrededor de él, así que también va en el lienzo (aunque no gire).
       const ancla = anclaDe(c)
-      const gira = Boolean(c.giro) || Boolean(c.fin?.giro) || Boolean(c.claves?.giro) || Boolean(ancla)
+      const gira = Boolean(c.giro) || Boolean(c.fin?.giro) || Boolean(c.claves?.giro) || Boolean(ancla) || c.bucle?.tipo === 'balanceo'
       // Lo más grande que llega a ser (también por sus fotogramas clave).
       const anchoMax = Math.max(c.ancho, c.fin?.ancho ?? 0, ...(c.claves?.ancho ?? []).map((x) => x.v))
       // Esquinas, borde y sombra: la capa se trabaja a un tamaño fijo (el más grande que llega a tener) y luego se escala.
@@ -1270,7 +1310,17 @@ async function exportarTimelineAhora(
       // `fade` no acepta cuadros que cambian de tamaño («Frame size or format changed without filter graph
       // reinitialization»). Da lo mismo antes que después: solo multiplica la transparencia.
       const despues = `${giro}${animados.opacidad}${animados.desenfoque ?? desenfoque(desenfoqueCapa(timeline, c), anchoC)},setpts=PTS+${c.inicio.toFixed(3)}/TB[capa${i}]`
-      if (!marco) {
+      // Pegada a una superficie: la capa estirada al cuadro entero (con un borde transparente) y deformada hasta sus
+      // esquinas en cada cuadro (perspective), puesta en 0,0. Su desenfoque, sin margen: el lienzo ya es el cuadro.
+      const pegada = c.esquinas && !opciones.soloAudio ? perspectivaCapa(c, anchoC, altoC, aspectoDe(c.fuente), fps) : null
+      if (pegada) {
+        const borroso = animados.desenfoque
+          ? animados.desenfoque.replace(/,pad=[^,]*/, '')
+          : desenfoque(desenfoqueCapa(timeline, c), anchoC).replace(/,pad=[^,]*/, '')
+        partes.push(
+          `${inicioCapa}${animados.ordenes}${voltear}${fundido},scale=${pegada.w}:${pegada.h}:flags=bicubic${recorte},pad=w=iw+${2 * pegada.borde}:h=ih+${2 * pegada.borde}:x=${pegada.borde}:y=${pegada.borde}:color=black@0,scale=${anchoC}:${altoC}:flags=bicubic,${pegada.filtro},format=rgba${animados.opacidad}${borroso},setpts=PTS+${c.inicio.toFixed(3)}/TB[capa${i}]`
+        )
+      } else if (!marco) {
         partes.push(
           `${inicioCapa}${animados.ordenes}${voltear}${fundido},scale=w='max(2,trunc(${anchoC}*${en(ex.ancho, 't')}*${en(ex.escala, 't')}/2)*2)':h=-2:eval=frame:flags=bicubic${recorte}${despues}`
         )
@@ -1310,7 +1360,28 @@ async function exportarTimelineAhora(
       // Con anclaje, el lienzo está centrado en ese punto: donde queda al medir la capa por su ancho (sin su escala, que crece desde él).
       const dx = ancla ? `+${n3(ancla.x - 0.5)}*${anchoC}*${en(ex.ancho, T)}` : ''
       const dy = ancla ? `+${n3(ancla.y - 0.5)}*${anchoC}*${en(ex.ancho, T)}*${n3(aspectoDe(c.fuente))}` : ''
-      const donde = `x='${anchoC}*${en(ex.x, T)}${dx}-w/2':y='${altoC}*${en(ex.y, T)}${dy}-h/2':eval=frame:eof_action=pass:enable='between(t,${c.inicio.toFixed(3)},${(c.inicio + c.duracion).toFixed(3)})'`
+      const donde = `${pegada ? 'x=0:y=0' : `x='${anchoC}*${en(ex.x, T)}${dx}-w/2':y='${altoC}*${en(ex.y, T)}${dy}-h/2'`}:eval=frame:eof_action=pass:enable='between(t,${c.inicio.toFixed(3)},${(c.inicio + c.duracion).toFixed(3)})'`
+      // Cristal de un gráfico por capas: lo de debajo se desenfoca donde están sus cristales (el dibujo no puede: es una
+      // imagen aparte). Una máscara con las zonas sigue a la capa (el mismo volteo, fundido, tamaño, giro y sitio).
+      const zonas = c.grafico && f.tipo === 'imagen' && !opciones.soloAudio && !pegada ? zonasCristal(c.grafico) : []
+      if (zonas.length) {
+        const Wm = par(Math.max(64, Math.round(anchoC * anchoMax)))
+        const Hm = par(Math.max(2, Math.round(Wm * aspectoDe(c.fuente))))
+        entradas.push('-loop', '1', '-framerate', String(fps), '-t', c.duracion.toFixed(3), '-i', mascaraCristal(zonas, Wm, Hm, join(carpeta, `cristal-capa-${i}.png`)))
+        const km = n++
+        const sigma = Math.max(...zonas.map((z) => z.desenfoque)) * anchoC * c.ancho
+        const entre = `enable='between(t,${c.inicio.toFixed(3)},${(c.inicio + c.duracion).toFixed(3)})'`
+        partes.push(
+          `[${km}:v]setpts=PTS-STARTPTS,fps=${fps},format=rgba${voltear}${fundido},scale=w='max(2,trunc(${anchoC}*${en(ex.ancho, 't')}*${en(ex.escala, 't')}/2)*2)':h=-2:eval=frame:flags=bicubic${recorte}${giro},setpts=PTS+${c.inicio.toFixed(3)}/TB[crk${i}]`
+        )
+        partes.push(`color=c=black@0:s=${anchoC}x${altoC}:r=${fps}:d=${duracion.toFixed(3)},format=rgba[crz${i}]`)
+        partes.push(`[crz${i}][crk${i}]overlay=${donde}:format=auto,format=rgba,alphaextract[cra${i}]`)
+        partes.push(`${capaBase}split[cr1_${i}][cr2_${i}]`)
+        partes.push(`[cr1_${i}]gblur=sigma=${n3(Math.min(200, sigma))}:${entre},format=rgba[crb${i}]`)
+        partes.push(`[crb${i}][cra${i}]alphamerge[crm${i}]`)
+        partes.push(`[cr2_${i}][crm${i}]overlay=format=auto:eof_action=pass[crf${i}]`)
+        capaBase = `[crf${i}]`
+      }
       const modo = c.fusion ? MODOS_FUSION.find((m) => m.id === c.fusion) : undefined
       if (!modo) partes.push(`${capaBase}[capa${i}]overlay=${donde}${salida}`)
       else {
@@ -1680,6 +1751,46 @@ function pegarPortada(salida: string, portada: string): Promise<string | undefin
 }
 
 /**
+ * Una capa pegada a una superficie (CapaTL.esquinas), para FFmpeg: el tamaño al que se trabaja (`w`×`h`), el borde
+ * transparente que se le pone (para que perspective, que alarga el borde, no estire su último píxel) y el filtro
+ * perspective con sus cuatro esquinas en cada cuadro (recto entre puntos, como esquinasEn), en píxeles de un cuadro de
+ * `W`×`H`. Las esquinas que recibe perspective son las de la capa con su borde: las de la capa, prolongadas por la
+ * misma perspectiva. null si las esquinas no sirven.
+ */
+export function perspectivaCapa(c: CapaTL, W: number, H: number, aspecto: number, fps: number): { w: number; h: number; borde: number; filtro: string } | null {
+  const puntos = c.esquinas?.puntos
+  if (!puntos?.length) return null
+  const w = par(Math.max(64, Math.min(W, 2048)))
+  const h = par(Math.max(2, Math.round(w * aspecto)))
+  const borde = 4
+  const ex = borde / w
+  const ey = borde / h
+  // En cada punto, las esquinas de la capa con su borde (en el orden de perspective: arriba-izq, arriba-der, abajo-izq, abajo-der).
+  const conBorde: { f: number; c: Punto2[] }[] = []
+  for (const p of puntos) {
+    const m = homografia(esquinasRect(1, 1), p.c.map(([x, y]) => [x * W, y * H] as Punto2))
+    if (!m) return null
+    conBorde.push({ f: p.f, c: ([[-ex, -ey], [1 + ex, -ey], [-ex, 1 + ey], [1 + ex, 1 + ey]] as Punto2[]).map(([u, v]) => aplicarHomografia(m, u, v)) })
+  }
+  // Recto entre puntos sin anidar: el primero más lo que suma cada tramo (clip) en el segundo T de la capa. En
+  // perspective, `in` cuenta los cuadros desde 1 (el primero es in=1).
+  const T = `((in-1)/${fps})`
+  const tramos = (eje: 0 | 1, k: number) => {
+    let e = conBorde[0].c[k][eje].toFixed(2)
+    for (let j = 1; j < conBorde.length; j++) {
+      const a = conBorde[j - 1]
+      const b = conBorde[j]
+      const dv = b.c[k][eje] - a.c[k][eje]
+      if (Math.abs(dv) < 0.005) continue
+      e += `+${dv.toFixed(2)}*clip((${T}-${a.f.toFixed(3)})/${Math.max(1e-3, b.f - a.f).toFixed(3)},0,1)`
+    }
+    return e.replace(/\+-/g, '-')
+  }
+  const ejes = [0, 1, 2, 3].flatMap((k) => [`x${k}='${tramos(0, k)}'`, `y${k}='${tramos(1, k)}'`])
+  return { w, h, borde, filtro: `perspective=${ejes.join(':')}:interpolation=linear:sense=destination:eval=frame` }
+}
+
+/**
  * La opacidad y el desenfoque con fotogramas clave de una capa. `geq` los calculaba píxel a píxel (lentísimo) y
  * `gblur` no admite expresiones: en su lugar se escribe un archivo con el valor de cada cuadro y `sendcmd` se lo
  * manda a `colorchannelmixer` (la transparencia) y a `gblur` (el desenfoque), que aceptan órdenes en marcha.
@@ -1734,6 +1845,36 @@ function desenfoque(valor: number, anchoC: number): string {
  * imágenes de su máscara (las esquinas redondeadas de lo que se ve) y de su borde, y lo que se corre y difumina su
  * sombra. Los mismos números que el monitor (marcoCapa). `K` es cuánto más ancha queda con el margen de la sombra.
  */
+/**
+ * La máscara de los cristales de un gráfico (blanca y opaca donde desenfocan), del tamaño de trabajo de su capa. Cada
+ * zona es un rectángulo con esquinas redondeadas o una elipse, girada sobre su centro; con medio píxel de suavizado.
+ */
+export function expresionCristal(zonas: ZonaCristal[], W: number, H: number): string {
+  const n = (v: number) => (Math.round(v * 1000) / 1000).toString()
+  const una = (z: ZonaCristal) => {
+    const a = (z.giro * Math.PI) / 180
+    const cx = z.x * W
+    const cy = z.y * H
+    const hw = (z.w * W) / 2
+    const hh = (z.h * H) / 2
+    const dx = `(X+0.5-${n(cx)})`
+    const dy = `(Y+0.5-${n(cy)})`
+    // El punto, en los ejes de la zona (sin su giro).
+    const u = a ? `(${dx}*${n(Math.cos(a))}+${dy}*${n(Math.sin(a))})` : dx
+    const v = a ? `(${dy}*${n(Math.cos(a))}-${dx}*${n(Math.sin(a))})` : dy
+    if (z.elipse) return `clip((1-hypot(${u}/${n(Math.max(0.5, hw))},${v}/${n(Math.max(0.5, hh))}))*${n(Math.max(0.5, Math.min(hw, hh)))}+0.5,0,1)`
+    const r = Math.max(0.5, Math.min(z.rx * W, hw, hh))
+    return `clip(${n(r)}-hypot(max(abs(${u})-${n(hw - r)},0),max(abs(${v})-${n(hh - r)},0))+0.5,0,1)`
+  }
+  return zonas.map(una).reduce((acc, e) => (acc ? `max(${acc},${e})` : e), '')
+}
+
+function mascaraCristal(zonas: ZonaCristal[], W: number, H: number, ruta: string): string {
+  const r = spawnSync(rutaFfmpeg(), ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=black:s=${W}x${H}`, '-vf', `format=rgba,geq=r=255:g=255:b=255:a='255*${expresionCristal(zonas, W, H)}'`, '-frames:v', '1', ruta], { windowsHide: true })
+  if (r.status !== 0) throw new Error(`No pude preparar el cristal de una capa: ${String(r.stderr).trim().slice(-300)}`)
+  return ruta
+}
+
 function prepararMarco(
   c: CapaTL,
   i: number,
@@ -1825,6 +1966,11 @@ export function expresionesCapa(
   const P = `pow(1-clip((${n3(finReal(c))}-T)/${n3(durSalidaCapa(c) || 1)},0,1),3)`
   if (destino.x !== undefined) x = `(${x}+(${n3(destino.x)}-${x})*${P})`
   if (destino.y !== undefined) y = `(${y}+(${n3(destino.y)}-${y})*${P})`
+  // El movimiento en bucle (bucleCapaEn): flota, se mece o late, con una onda que empieza en cero.
+  const bu = c.bucle && BUCLES_CAPA.find((d) => d.id === c.bucle!.tipo)
+  const amp = bu ? AMPLITUD_BUCLE[bu.id] * (c.bucle!.fuerza ?? FUERZA_BUCLE) : 0
+  const onda = bu ? `(2*PI*T/${n3(bu.periodo)})` : '0'
+  if (bu?.id === 'flotar') y = `(${y}-${(Math.round(amp * c.ancho * 1e6) / 1e6).toString()}*sin(${onda}))`
   let ancho = k?.ancho ? `(${exprClave(k.ancho, 'T')})` : lerp(c.ancho, f?.ancho ?? c.ancho)
   if (ref) {
     // Escena 2.5D (aplicarParalaje): la cámara del clip de debajo, de cuando aparece la capa a ahora.
@@ -1890,11 +2036,39 @@ export function expresionesCapa(
     x,
     y,
     ancho,
-    giro: k?.giro ? `(${exprClave(k.giro, 'T')})` : lerp(c.giro ?? 0, f?.giro ?? c.giro ?? 0),
+    giro: `${k?.giro ? `(${exprClave(k.giro, 'T')})` : lerp(c.giro ?? 0, f?.giro ?? c.giro ?? 0)}${bu?.id === 'balanceo' ? `+${n3(amp)}*sin(${onda})` : ''}`,
     // El rebote del «pop»: entra al 45 %, se pasa al 117 % y se asienta en 0,24 s (o lo que dure su entrada); al
     // encogerse, se achica acelerando (animacionCapa).
-    escala: `(${c.entrada === 'pop' ? escalaPop(durEntradaCapa(c) / 0.24) : '1'})*(${c.salida === 'encoger' ? `1-pow(1-clip((${n3(finReal(c))}-T)/${n3(durSalidaCapa(c))},0,1),3)` : '1'})`
+    escala: `(${c.entrada === 'pop' ? escalaPop(durEntradaCapa(c) / 0.24) : '1'})*(${c.salida === 'encoger' ? `1-pow(1-clip((${n3(finReal(c))}-T)/${n3(durSalidaCapa(c))},0,1),3)` : '1'})${bu?.id === 'latido' ? `*(1+${(Math.round((amp / 2) * 1e6) / 1e6).toString()}*(1-cos(${onda})))` : ''}`
   }
+}
+
+/**
+ * La separación RGB de un clip en FFmpeg: el rojo a la izquierda y el azul a la derecha, los mismos píxeles enteros que
+ * el monitor y el motor (pixelesRgb). Con `nombre` (claves), el filtro va con nombre aunque empiece en 0, para recibir
+ * órdenes. Vacío si no hay nada que correr.
+ */
+export function cadenaRgb(rgb: number, ancho: number, nombre: string | null): string {
+  const px = pixelesRgb(rgb, ancho)
+  if (!px && nombre === null) return ''
+  return `,format=gbrp,rgbashift${nombre ?? ''}=rh=${-px}:bh=${px}`
+}
+
+/**
+ * El resplandor de un clip en FFmpeg: las luces (por encima de RESPLANDOR_UMBRAL, estiradas a 0–1) se desenfocan y se
+ * suman en «screen» con esa fuerza. Es lo mismo que el filtro SVG del monitor (screen de A con B·k = A + k·B·(1 − A)).
+ * Con `animar`, el blend va con nombre (blend@luz<id>) para recibir la fuerza en cada cuadro.
+ */
+export function cadenaResplandor(fuerza: number, ancho: number, id: string, animar: boolean): string {
+  if (fuerza <= 0.005 && !animar) return ''
+  const u = Math.round(RESPLANDOR_UMBRAL * 255)
+  const k = (1 / (1 - RESPLANDOR_UMBRAL)).toFixed(4)
+  const curva = `clip((val-${u})*${k}\\,0\\,255)`
+  const sigma = Math.max(0.5, RESPLANDOR_RADIO * ancho).toFixed(2)
+  return (
+    `,format=gbrp,split[luzA${id}][luzB${id}];[luzB${id}]lutrgb=r='${curva}':g='${curva}':b='${curva}',gblur=sigma=${sigma}[luzC${id}];` +
+    `[luzA${id}][luzC${id}]blend${animar ? `@luz${id}` : ''}=all_mode=screen:all_opacity=${Math.min(1, Math.max(0, fuerza)).toFixed(3)}`
+  )
 }
 
 /**
@@ -2200,7 +2374,9 @@ export function animarAss(t: TextoTL, lineas: string, libre: { x: number; y: num
       .join('')
     return { inicio: `\\2c${base}&\\1c${pintado}&`, cuerpo }
   }
-  if (!porPalabras(t.animacion) && t.animacion !== 'maquina') return { inicio: '', cuerpo: lineas }
+  // «Píldora» sin el motor (si falló): las palabras salen una a una al ritmo de la voz, sin su píldora.
+  const unaAUna = porPalabras(t.animacion) || t.animacion === 'pildora'
+  if (!unaAUna && t.animacion !== 'maquina') return { inicio: '', cuerpo: lineas }
   // El borde y la caja siguen a la letra: con caja, su transparencia es la del estilo (o opaca si es de color).
   const { letra, borde, sombra } = alfasAss(t)
   const paso = pasoAnimacion(t)
@@ -2209,13 +2385,13 @@ export function animarAss(t: TextoTL, lineas: string, libre: { x: number; y: num
   const visible = `\\1a&H${letra}&\\3a&H${borde}&\\4a&H${sombra}&`
   // Se trocea sin romper los saltos de línea (\N) ni los espacios.
   const nitida = t.animacion === 'palabras-desenfoque'
-  const piezas = porPalabras(t.animacion) ? lineas.split(/(\\N|\s+)/) : lineas.split(/(\\N)|/)
+  const piezas = unaAUna ? lineas.split(/(\\N|\s+)/) : lineas.split(/(\\N)|/)
   let n = 0
   const cuerpo = piezas
     .filter((x) => x !== undefined && x !== '')
     .map((x) => {
       if (x === '\\N' || /^\s+$/.test(x)) return x
-      const a = porPalabras(t.animacion) ? ms(palabras[n]?.inicio ?? n * paso) : ms(n * paso)
+      const a = unaAUna ? ms(palabras[n]?.inicio ?? n * paso) : ms(n * paso)
       n++
       // De borrosa a nítida: la palabra aparece desenfocada y se aclara mientras se ve.
       if (nitida) return `{${oculta}\\blur${borroso}\\t(${a},${a + ms(PALABRA_NITIDA_S)},${visible}\\blur0)}${x}`
