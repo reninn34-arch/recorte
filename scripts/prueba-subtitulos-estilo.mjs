@@ -149,6 +149,11 @@ const r4 = aplicarOperaciones(conArriba, validarOperaciones([{ op: 'cambiar_text
 const girado = r4.timeline.textos.find((t) => t.texto === 'TÍTULO')
 assert.equal(girado.y, 0.3, 'girar al pasar a subtítulo conserva la altura del estilo')
 assert.equal(girado.giro, 10)
+// Girar con una posición pedida: el ancla sale de esa posición y el giro se queda.
+const r5 = aplicarOperaciones(conArriba, validarOperaciones([{ op: 'cambiar_texto', texto_n: nTitulo, subtitulo: true, posicion: 'arriba', giro: 10 }]), { duracionFuente: 2, marca: m2, vertical })
+const giradoArriba = r5.timeline.textos.find((t) => t.texto === 'TÍTULO')
+assert.equal(giradoArriba.y, 0.12, 'girar con una posición pedida la pone en esa posición')
+assert.equal(giradoArriba.giro, 10, 'y conserva el giro')
 console.log('chat: el estilo elegido se ve en las frases ✓')
 
 // 4. La receta del agente: los subtítulos con pieza entran con su estilo (no blancos y abajo).

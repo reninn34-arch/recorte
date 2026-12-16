@@ -1001,9 +1001,10 @@ export function aplicarOperaciones(
         if (o.bloqueado !== undefined) cambio.bloqueado = o.bloqueado
         // Un texto que pasa a ser subtítulo toma primero el estilo de los demás; lo que pide este mismo cambio va encima.
         if (o.subtitulo === true && !t.subtitulo) tl = conEstiloActivo(tl, t.id)
-        // Girar o alinear pide un sitio propio: si no lo tiene, el del centro de su posición de siempre (ya con ese estilo).
+        // Girar o alinear pide un sitio propio: si no lo tiene, el del centro de su posición de siempre (ya con ese estilo);
+        // si este cambio pide una posición, el de esa posición.
         const ya = tl.textos.find((x) => x.id === t.id) ?? t
-        if ((o.giro || (o.alineacion && o.alineacion !== 'centro')) && typeof ya.x !== 'number' && cambio.x === undefined) {
+        if ((o.giro || (o.alineacion && o.alineacion !== 'centro')) && (typeof ya.x !== 'number' || cambio.posicion !== undefined) && cambio.x === undefined) {
           const pos = cambio.posicion ?? ya.posicion
           cambio.x = 0.5
           cambio.y = pos === 'arriba' ? 0.12 : pos === 'centro' ? 0.5 : 0.86
