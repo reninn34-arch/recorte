@@ -208,6 +208,11 @@ caso('por capas: el margen cuenta el giro y cada capa dice hasta dónde llega', 
   const conContorno = normalizarGrafico({ lienzo: { ancho: 400, alto: 200 }, capas: [{ tipo: 'texto', texto: 'HOLA', x: 200, y: 100, tamano: 80, contorno: 12 }] })
   assert.ok(htmlDeGrafico(conContorno, { familia: () => undefined, fuentesCss: '', imagen: () => undefined }).includes('data-a="6"'))
   assert.ok(margenCapas(conContorno.capas, conContorno.lienzo) >= 6)
+  // Desenfoque y sombra van encadenados: la sombra parte de la imagen ya difuminada, así que sus alcances se suman.
+  const solo = (aspecto) => margenCapas(normalizarGrafico({ lienzo: { ancho: 400, alto: 400 }, capas: [{ tipo: 'forma', x: 200, y: 200, ancho: 400, alto: 400, ...aspecto }] }).capas, { ancho: 400, alto: 400 })
+  const conDesenfoque = solo({ desenfoque: 100 })
+  const conSombraX = solo({ sombra: 1, sombraX: 200 })
+  assert.ok(solo({ desenfoque: 100, sombra: 1, sombraX: 200 }) >= Math.min(800, conDesenfoque + conSombraX), 'desenfoque y sombra juntos')
 })
 
 caso('por capas: sabe si queda algo que se ve (también lo que oculta un grupo)', () => {
