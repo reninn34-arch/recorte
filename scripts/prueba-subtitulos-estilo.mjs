@@ -201,6 +201,10 @@ console.log('chat: el estilo elegido se ve en las frases ✓')
   assert.equal(verde.textos[0].pintado, '#22cc88')
   assert.equal(verde.textos[1].pintado, '#00ff00', 'lo cambiado a mano se queda')
   assert.equal(conMarcaEnSubtitulos(mano, marca, marca, true), mano, 'con la misma marca, nada cambia')
+  // Con una marca amarilla (el amarillo de la píldora por defecto), una frase guardada pierde el campo: sigue siendo la marca.
+  const amarilla = { primary: '#ffe14d', secondary: marca.secondary }
+  const sinCampo = { ...tl, textos: tl.textos.map((t) => { const { pintado, ...resto } = t; return resto }) }
+  assert.equal(conMarcaEnSubtitulos(sinCampo, amarilla, { primary: '#22cc88', secondary: marca.secondary }, true).textos[0].pintado, '#22cc88', 'el amarillo por defecto también era la marca')
   console.log('marca: la píldora toma el color nuevo sin pisar lo hecho a mano ✓')
 }
 

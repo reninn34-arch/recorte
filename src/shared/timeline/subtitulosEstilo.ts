@@ -1,5 +1,5 @@
 import type { Timeline } from './documento'
-import { LIMITES_TAMANO, type PosicionTexto, type TextoTL } from './textos'
+import { COLOR_PINTADO, LIMITES_TAMANO, type PosicionTexto, type TextoTL } from './textos'
 
 // ===== El estilo de los subtítulos animados, en los propios textos =====
 //
@@ -186,6 +186,17 @@ export function estiloActivoDeSubtitulos(tl: Timeline, marca: ColoresMarca, vert
 }
 
 /**
+ * Lo que vale un campo de color de un texto tal como se dibuja: al guardar una frase se quitan los valores por defecto
+ * (el blanco de la letra, el amarillo de la píldora, el negro del contorno y de la sombra), así que una frase sin el campo
+ * se ve con ese color.
+ */
+const POR_DEFECTO: Partial<Record<keyof TextoTL, string>> = { color: '#ffffff', pintado: COLOR_PINTADO, colorContorno: '#000000', colorSombra: '#000000' }
+function efectivo(t: Partial<TextoTL>, k: keyof TextoTL): unknown {
+  const v = t[k] ?? POR_DEFECTO[k]
+  return typeof v === 'string' ? v.toLowerCase() : v
+}
+
+/**
  * Al cambiar la marca del proyecto: lo del estilo de los subtítulos que sale de la marca (una píldora «marca», por
  * ejemplo) pasa a sus colores nuevos en las frases que aún lo tenían; lo que se cambió a mano en una frase se queda.
  */
@@ -193,14 +204,14 @@ export function conMarcaEnSubtitulos(tl: Timeline, antes: ColoresMarca, despues:
   if (!tl.subtitulosHF || !tl.textos.some((t) => t.subtitulo)) return tl
   const a = estiloActivoDeSubtitulos(tl, antes, vertical)?.estilo ?? {}
   const b = estiloActivoDeSubtitulos(tl, despues, vertical)?.estilo ?? {}
-  const cambian = (Object.keys(b) as (keyof TextoTL)[]).filter((k) => a[k] !== b[k])
+  const cambian = (Object.keys(b) as (keyof TextoTL)[]).filter((k) => efectivo(a, k) !== efectivo(b, k))
   if (!cambian.length) return tl
   return {
     ...tl,
     textos: tl.textos.map((t) => {
       if (!t.subtitulo) return t
       const r = { ...t } as Record<string, unknown>
-      for (const k of cambian) if (t[k] === a[k]) r[k] = b[k]
+      for (const k of cambian) if (efectivo(t, k) === efectivo(a, k)) r[k] = b[k]
       return r as unknown as TextoTL
     })
   }
