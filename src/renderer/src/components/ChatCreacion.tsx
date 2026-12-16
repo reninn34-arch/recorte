@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { aplicarOperaciones, type MensajeChat } from '../../../shared/chat'
+import { estiloDelProyecto } from '../../../shared/timeline/subtitulosEstilo'
 import { duracionesDeMedios } from '../../../shared/timeline'
 import type { AjustesCreacion, Creacion, MensajeCreacion } from '../../../shared/creacion'
 import { textoGasto } from '../../../shared/equipo'
@@ -279,7 +280,8 @@ export function ChatCreacion({
         const hecho = aplicarOperaciones(actual.timeline, r.operaciones, {
           duracionFuente: ed.proyecto.source.duration,
           transcript: ed.proyecto.transcript,
-          medios: duracionesDeMedios(ed.proyecto.medios)
+          medios: duracionesDeMedios(ed.proyecto.medios),
+          ...estiloDelProyecto(ed.proyecto)
         })
         if (hecho.timeline !== actual.timeline && hecho.cambios.length) actual.aplicar(hecho.timeline)
         respuesta = {

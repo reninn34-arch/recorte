@@ -115,6 +115,7 @@ import {
   type ColorMarcador,
   type ZonaTL
 } from './timeline'
+import { type ColoresMarca, conEstiloDeSubtitulos, MARCA_POR_DEFECTO } from './timeline/subtitulosEstilo'
 import { INSTRUCCIONES_CRITERIO } from './gustos'
 import type { TranscriptSegment } from './types'
 
@@ -846,7 +847,14 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
 export function aplicarOperaciones(
   inicial: Timeline,
   ops: OperacionTL[],
-  contexto: { duracionFuente: number; transcript?: TranscriptSegment[]; medios?: Record<string, number> }
+  contexto: {
+    duracionFuente: number
+    transcript?: TranscriptSegment[]
+    medios?: Record<string, number>
+    /** La marca del proyecto y si es vertical: con ellas, el estilo de los subtítulos animados se copia a sus frases. */
+    marca?: ColoresMarca
+    vertical?: boolean
+  }
 ): { timeline: Timeline; cambios: string[]; fallos: string[] } {
   const medios = { [FUENTE_PRINCIPAL]: contexto.duracionFuente, ...(contexto.medios ?? {}) }
   let tl = inicial
@@ -1174,6 +1182,8 @@ export function aplicarOperaciones(
         }
         const antes = tl.subtitulosHF?.pieza === o.estilo ? tl.subtitulosHF.valores : {}
         tl = { ...tl, subtitulosHF: { pieza: o.estilo, valores: { ...antes, ...(o.valores ?? {}) } } }
+        // Las frases con el estilo elegido: mientras no estén animadas, el editor las dibuja como la pieza.
+        tl = conEstiloDeSubtitulos(tl, contexto.marca ?? MARCA_POR_DEFECTO, contexto.vertical ?? true)
         // Con el render hecho para esta misma timeline, quedan animados al día.
         if (o.render?.medio && o.render.huella === huellaSubtitulos(tl)) {
           tl = { ...tl, subtitulosHF: { ...tl.subtitulosHF!, ...o.render } }
