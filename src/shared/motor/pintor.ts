@@ -77,6 +77,8 @@ uniform bool invertir;
 uniform bool conZona;
 uniform vec3 zonaSel;
 uniform vec3 zonaCambio;
+// La separación RGB: cuántos píxeles del cuadro se corren el rojo (a la izquierda) y el azul (a la derecha).
+uniform float rgbPx;
 
 float suaveZona(float p) { return p <= 0.0 ? 0.0 : p >= 1.0 ? 1.0 : p * p * (3.0 - 2.0 * p); }
 float matizDe(vec3 c, float mx, float cr) {
@@ -116,10 +118,11 @@ float enCurva(float v, int canal) {
   return a + (b - a) * (x - float(i));
 }
 
-void main() {
-  vec2 p = (vista.xy + q * vista.zw) * cuadro;
+// El color del clip en un punto del cuadro final (0 a 1), antes de la cámara: la cadena de color del MP4.
+vec3 colorEn(vec2 en) {
+  vec2 p = (vista.xy + en * vista.zw) * cuadro;
   vec2 d = (p - destino.xy) / destino.zw;
-  if (d.x < 0.0 || d.y < 0.0 || d.x > 1.0 || d.y > 1.0) { color = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  if (d.x < 0.0 || d.y < 0.0 || d.x > 1.0 || d.y > 1.0) return vec3(0.0);
   vec3 c = texture(fuente, ventana.xy + d * ventana.zw).rgb;
   // El LUT del clip (trilineal, como lut3d de FFmpeg), mezclado con el original según su intensidad.
   if (conLut) c = mix(c, texture(lut, clamp(c, 0.0, 1.0) * ((nLut - 1.0) / nLut) + 0.5 / nLut).rgb, intensidadLut);
@@ -139,6 +142,19 @@ void main() {
   if (conZona) c = clamp(colorZona(clamp(c, 0.0, 1.0)), 0.0, 1.0);
   if (conMatriz) c = clamp(matriz * c, 0.0, 1.0);
   if (invertir) c = 1.0 - c;
+  return c;
+}
+
+void main() {
+  vec3 c = colorEn(q);
+  if (rgbPx > 0.0) {
+    // Como rgbashift de FFmpeg, ya en el cuadro final: el rojo se lee más a la derecha y el azul más a la izquierda (el
+    // borde del cuadro se estira, como su «smear»).
+    float k = rgbPx / cuadro.x;
+    float borde = 0.5 / cuadro.x;
+    c.r = colorEn(vec2(clamp(q.x + k, borde, 1.0 - borde), q.y)).r;
+    c.b = colorEn(vec2(clamp(q.x - k, borde, 1.0 - borde), q.y)).b;
+  }
   color = vec4(c, 1.0);
 }`
 
@@ -1076,6 +1092,7 @@ export class Pintor {
     // La matriz va por filas; GLSL la quiere por columnas.
     if (c.matriz) gl.uniformMatrix3fv(this.clip.u('matriz'), true, c.matriz)
     gl.uniform1i(this.clip.u('invertir'), c.invertir ? 1 : 0)
+    gl.uniform1f(this.clip.u('rgbPx'), c.rgb)
     gl.uniform1i(this.clip.u('conZona'), c.zona ? 1 : 0)
     if (c.zona) {
       gl.uniform3f(this.clip.u('zonaSel'), c.zona.matiz, c.zona.ancho, c.zona.suave)

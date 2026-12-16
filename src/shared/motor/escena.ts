@@ -1,6 +1,6 @@
 import { ajustesDe, tramos } from '../timeline/leer'
 import { ajustesEn } from '../timeline/claves'
-import { camaraEn, DESENFOQUE_CLIP, desenfoqueDeCampo, matrizColor } from '../timeline/efectos'
+import { camaraEn, DESENFOQUE_CLIP, desenfoqueDeCampo, matrizColor, pixelesRgb } from '../timeline/efectos'
 import { curvasDeClip, hayMovimiento, zonaColorActiva } from '../timeline/color'
 import { TRANSICIONES, zonaEn, zonaEnPixeles, type AjustesClip, type ClipTL } from '../timeline/clips'
 import { fuenteEnClip } from '../timeline/rampas'
@@ -46,6 +46,8 @@ export interface ColorPintura {
   /** Sepia y tono: una matriz 3×3 por filas sobre RGB; null si no hay. */
   matriz: number[] | null
   invertir: boolean
+  /** La separación RGB: los píxeles (enteros, del cuadro) que se corren el rojo a la izquierda y el azul a la derecha. */
+  rgb: number
   /** El color por zonas (cambia solo los colores cercanos a un tono), después del brillo y antes de sepia y tono. */
   zona: { matiz: number; ancho: number; suave: number; giro: number; sat: number; luz: number } | null
 }
@@ -159,10 +161,8 @@ const NEUTRO: Rect = { x: 0, y: 0, w: 1, h: 1 }
 
 /** Lo que el motor aún no pinta igual de un clip (para `faltan`). */
 function faltanDe(c: ClipTL, a: Required<AjustesClip>): string[] {
-  // Ya pinta todo lo de un clip (las transiciones también): queda para lo que se añada y el motor aún no sepa.
-  void c
-  void a
-  return []
+  // Pinta todo lo de un clip (las transiciones también) menos el resplandor, que necesita un halo desenfocado aparte.
+  return a.resplandor > 0.005 || c.claves?.resplandor?.length ? ['resplandor'] : []
 }
 
 /**
@@ -278,6 +278,7 @@ export function pinturaDeClip(c: ClipTL, enClip: number, largo: number, o: Opcio
       saturacion: a.saturacion,
       matriz: matrizColor(a),
       invertir: a.invertir >= 0.5,
+      rgb: pixelesRgb(a.rgb, W),
       zona: zonaColorActiva(a) ? { matiz: a.zonaMatiz, ancho: a.zonaAncho, suave: a.zonaSuave, giro: a.zonaGiro, sat: a.zonaSat, luz: a.zonaLuz } : null
     },
     // Como el MP4: cada zona se recorta (en píxeles pares, como crop y overlay en 4:2:0) y se difumina o se tapa.
@@ -323,7 +324,9 @@ export function escenaEn(tl: Timeline, t: number, o: OpcionesEscena): Escena {
     const largoPrevio = previo.fin - previo.inicio
     // El último cuadro del anterior, quieto.
     const ultimo = Math.max(0, largoPrevio - 1 / fps)
-    escena.pinturas.push(pinturaDeClip(previo.clip, ultimo, largoPrevio, o))
+    const quieto = pinturaDeClip(previo.clip, ultimo, largoPrevio, o)
+    escena.pinturas.push(quieto)
+    for (const x of faltanDe(previo.clip, ajustesEn(previo.clip, quieto.tFuente))) if (!escena.faltan.includes(x)) escena.faltan.push(x)
     actual.opacidad = enClip / d
     // Como xfade: el progreso va de 1 (al empezar) a 0.
     const tipo = TRANSICIONES.find((x) => x.id === (tramo.clip.transicion ?? 'fundido'))?.xfade ?? 'fade'

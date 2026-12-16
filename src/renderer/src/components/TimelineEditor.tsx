@@ -4213,7 +4213,9 @@ export function TimelineEditor({
                       ['desenfoque', 'Desenfoque', 0, 1, 0.01, (v: number) => (v ? `${Math.round(v * 100)} %` : 'no')],
                       ['sepia', 'Sepia', 0, 1, 0.01, (v: number) => (v ? `${Math.round(v * 100)} %` : 'no')],
                       ['tono', 'Tono', -180, 180, 1, (v: number) => (v ? `${v > 0 ? '+' : ''}${Math.round(v)}°` : 'no')],
-                      ['invertir', 'Negativo', 0, 1, 1, (v: number) => (v >= 0.5 ? 'sí' : 'no')]
+                      ['invertir', 'Negativo', 0, 1, 1, (v: number) => (v >= 0.5 ? 'sí' : 'no')],
+                      ['rgb', 'Separación RGB', 0, 1, 0.01, (v: number) => (v ? `${Math.round(v * 100)} %` : 'no')],
+                      ['resplandor', 'Resplandor', 0, 1, 0.01, (v: number) => (v ? `${Math.round(v * 100)} %` : 'no')]
                     ]
                   ],
                   [

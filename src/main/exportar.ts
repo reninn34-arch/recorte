@@ -89,6 +89,9 @@ import {
   zonaEnPixeles,
   zonaEn,
   DESENFOQUE_CLIP,
+  pixelesRgb,
+  RESPLANDOR_RADIO,
+  RESPLANDOR_UMBRAL,
   exprClave,
   MODOS_FUSION,
   curvasDeClip,
@@ -906,10 +909,13 @@ async function exportarTimelineAhora(
     // mismos que el monitor saca de ajustesEn en el segundo de la fuente que se ve.
     const animaColor = Boolean(cl?.sepia?.length || cl?.tono?.length)
     const animaBorroso = Boolean(cl?.desenfoque?.length)
+    // La separación RGB y el resplandor, también con sus claves (rgbashift y blend reciben órdenes).
+    const animaRgb = Boolean(cl?.rgb?.length)
+    const animaLuz = Boolean(cl?.resplandor?.length)
     let ordenes = ''
     const inicial = ajustesEn(t.clip, t.clip.entrada)
     let sigmaInicial = 0
-    if (animaColor || animaBorroso) {
+    if (animaColor || animaBorroso || animaRgb || animaLuz) {
       const lineas: string[] = []
       let antes = ''
       const sigma = (aj: Required<AjustesClip>) => Math.max(0.01, aj.desenfoque * DESENFOQUE_CLIP * ancho)
@@ -921,6 +927,8 @@ async function exportarTimelineAhora(
           CANALES.forEach((n, q) => cosas.push(`colorchannelmixer@ef${i} ${n} ${m[q].toFixed(4)}`))
         }
         if (animaBorroso) cosas.push(`gblur@ef${i} sigma ${sigma(aj).toFixed(2)}`, `gblur@ef${i} sigmaV ${sigma(aj).toFixed(2)}`)
+        if (animaRgb) cosas.push(`rgbashift@ef${i} rh ${-pixelesRgb(aj.rgb, ancho)}`, `rgbashift@ef${i} bh ${pixelesRgb(aj.rgb, ancho)}`)
+        if (animaLuz) cosas.push(`blend@luz${i} all_opacity ${Math.min(1, Math.max(0, aj.resplandor)).toFixed(3)}`)
         const orden = cosas.join(', ')
         if (orden !== antes) lineas.push(`${(j / fps).toFixed(4)} ${orden};`)
         antes = orden
@@ -935,11 +943,13 @@ async function exportarTimelineAhora(
       ordenes +
       (m0 ? `,format=gbrp,colorchannelmixer${animaColor ? `@ef${i}` : ''}=${CANALES.map((n, j) => `${n}=${m0[j].toFixed(4)}`).join(':')}` : '') +
       (a.invertir >= 0.5 ? ',format=gbrp,negate' : '') +
+      cadenaRgb(animaRgb ? inicial.rgb : a.rgb, ancho, animaRgb ? `@ef${i}` : null) +
       (animaBorroso
         ? `,gblur@ef${i}=sigma=${sigmaInicial.toFixed(2)}`
         : a.desenfoque > 0.005
           ? `,gblur=sigma=${(a.desenfoque * DESENFOQUE_CLIP * ancho).toFixed(2)}`
-          : '')
+          : '') +
+      cadenaResplandor(animaLuz ? inicial.resplandor : a.resplandor, ancho, String(i), animaLuz)
     // Profundidad de campo: el fondo (profundidad 0) desenfocado si el foco está más cerca.
     const borroso = desenfoqueDeCampo(a, 0)
     const fondoBorroso = borroso > 0.005 ? `,gblur=sigma=${(borroso * DESENFOQUE_MAX * ancho).toFixed(2)}` : ''
@@ -1947,6 +1957,34 @@ export function expresionesCapa(
     // encogerse, se achica acelerando (animacionCapa).
     escala: `(${c.entrada === 'pop' ? escalaPop(durEntradaCapa(c) / 0.24) : '1'})*(${c.salida === 'encoger' ? `1-pow(1-clip((${n3(finReal(c))}-T)/${n3(durSalidaCapa(c))},0,1),3)` : '1'})`
   }
+}
+
+/**
+ * La separación RGB de un clip en FFmpeg: el rojo a la izquierda y el azul a la derecha, los mismos píxeles enteros que
+ * el monitor y el motor (pixelesRgb). Con `nombre` (claves), el filtro va con nombre aunque empiece en 0, para recibir
+ * órdenes. Vacío si no hay nada que correr.
+ */
+export function cadenaRgb(rgb: number, ancho: number, nombre: string | null): string {
+  const px = pixelesRgb(rgb, ancho)
+  if (!px && nombre === null) return ''
+  return `,format=gbrp,rgbashift${nombre ?? ''}=rh=${-px}:bh=${px}`
+}
+
+/**
+ * El resplandor de un clip en FFmpeg: las luces (por encima de RESPLANDOR_UMBRAL, estiradas a 0–1) se desenfocan y se
+ * suman en «screen» con esa fuerza. Es lo mismo que el filtro SVG del monitor (screen de A con B·k = A + k·B·(1 − A)).
+ * Con `animar`, el blend va con nombre (blend@luz<id>) para recibir la fuerza en cada cuadro.
+ */
+export function cadenaResplandor(fuerza: number, ancho: number, id: string, animar: boolean): string {
+  if (fuerza <= 0.005 && !animar) return ''
+  const u = Math.round(RESPLANDOR_UMBRAL * 255)
+  const k = (1 / (1 - RESPLANDOR_UMBRAL)).toFixed(4)
+  const curva = `clip((val-${u})*${k}\\,0\\,255)`
+  const sigma = Math.max(0.5, RESPLANDOR_RADIO * ancho).toFixed(2)
+  return (
+    `,format=gbrp,split[luzA${id}][luzB${id}];[luzB${id}]lutrgb=r='${curva}':g='${curva}':b='${curva}',gblur=sigma=${sigma}[luzC${id}];` +
+    `[luzA${id}][luzC${id}]blend${animar ? `@luz${id}` : ''}=all_mode=screen:all_opacity=${Math.min(1, Math.max(0, fuerza)).toFixed(3)}`
+  )
 }
 
 /**

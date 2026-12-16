@@ -49,6 +49,9 @@ import {
   type Timeline,
   timelineActiva,
   filtroColorCss,
+  RESPLANDOR_RADIO,
+  RESPLANDOR_UMBRAL,
+  RGB_CLIP,
   curvasColor,
   hayMovimiento,
   ajustesDeCapa,
@@ -323,8 +326,14 @@ export function Monitor({
       .join(' ') || undefined
   // Profundidad de campo: el fondo (a profundidad 0) se desenfoca si el foco está más cerca.
   const fondoBorroso = desenfoqueDeCampo(a, 0)
+  // La separación RGB (antes del desenfoque, como en el MP4) y el resplandor (al final): filtros SVG. El filtro va antes
+  // del zoom de la cámara (transform), así que sus píxeles se dividen por el zoom para salir del tamaño del MP4.
+  const rgbPx = a.rgb > 0.0005 && !vacia ? (a.rgb * RGB_CLIP * cw) / Math.max(1, z) : 0
+  const luz = a.resplandor > 0.005 && !vacia ? Math.min(1, a.resplandor) : 0
+  if (rgbPx > 0.05) estiloImagen.filter = `${estiloImagen.filter ?? ''} url(#${idCurvas}-rgb)`.trim()
   if (a.desenfoque > 0.005) estiloImagen.filter = `${estiloImagen.filter ?? ''} blur(${(a.desenfoque * DESENFOQUE_CLIP * cw).toFixed(2)}px)`.trim()
   if (fondoBorroso > 0.005) estiloImagen.filter = `${estiloImagen.filter ?? ''} blur(${(fondoBorroso * DESENFOQUE_MAX * cw).toFixed(2)}px)`.trim()
+  if (luz) estiloImagen.filter = `${estiloImagen.filter ?? ''} url(#${idCurvas}-luz)`.trim()
   // El tamaño de letra sigue al de la exportación (una fracción del lado corto).
   const letra = tamLetraRotulo(cw, ch)
 
@@ -984,6 +993,39 @@ export function Monitor({
                         </feComponentTransfer>
                       </filter>
                     )
+                )}
+              </svg>
+            )}
+            {(rgbPx > 0.05 || luz > 0) && (
+              <svg className="monitor-curvas" width="0" height="0" aria-hidden="true" focusable="false">
+                {rgbPx > 0.05 && (
+                  // Como rgbashift: el rojo corrido a la izquierda, el verde quieto y el azul a la derecha, sumados.
+                  <filter id={`${idCurvas}-rgb`} colorInterpolationFilters="sRGB" x="0" y="0" width="100%" height="100%">
+                    <feOffset in="SourceGraphic" dx={-rgbPx} result="rojo0" />
+                    <feColorMatrix in="rojo0" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="rojo" />
+                    <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="verde" />
+                    <feOffset in="SourceGraphic" dx={rgbPx} result="azul0" />
+                    <feColorMatrix in="azul0" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="azul" />
+                    <feComposite in="rojo" in2="verde" operator="arithmetic" k2="1" k3="1" result="rojoVerde" />
+                    <feComposite in="rojoVerde" in2="azul" operator="arithmetic" k2="1" k3="1" />
+                  </filter>
+                )}
+                {luz > 0 && (
+                  // Como el MP4: las luces (por encima del umbral, estiradas) se desenfocan y se suman en «screen» con su fuerza.
+                  <filter id={`${idCurvas}-luz`} colorInterpolationFilters="sRGB">
+                    <feComponentTransfer in="SourceGraphic" result="luces">
+                      <feFuncR type="linear" slope={1 / (1 - RESPLANDOR_UMBRAL)} intercept={-RESPLANDOR_UMBRAL / (1 - RESPLANDOR_UMBRAL)} />
+                      <feFuncG type="linear" slope={1 / (1 - RESPLANDOR_UMBRAL)} intercept={-RESPLANDOR_UMBRAL / (1 - RESPLANDOR_UMBRAL)} />
+                      <feFuncB type="linear" slope={1 / (1 - RESPLANDOR_UMBRAL)} intercept={-RESPLANDOR_UMBRAL / (1 - RESPLANDOR_UMBRAL)} />
+                    </feComponentTransfer>
+                    <feGaussianBlur in="luces" stdDeviation={(RESPLANDOR_RADIO * cw) / Math.max(1, z)} result="halo0" />
+                    <feComponentTransfer in="halo0" result="halo">
+                      <feFuncR type="linear" slope={luz} />
+                      <feFuncG type="linear" slope={luz} />
+                      <feFuncB type="linear" slope={luz} />
+                    </feComponentTransfer>
+                    <feBlend in="SourceGraphic" in2="halo" mode="screen" />
+                  </filter>
                 )}
               </svg>
             )}

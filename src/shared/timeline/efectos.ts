@@ -11,6 +11,20 @@ import type { TextoTL } from './textos'
 /** Con desenfoque 1, cuánto se desenfoca el clip (fracción del ancho del cuadro). */
 export const DESENFOQUE_CLIP = 0.03
 
+/** Con separación RGB 1, cuánto se corren el rojo y el azul (fracción del ancho del cuadro, a cada lado). */
+export const RGB_CLIP = 0.012
+/** El resplandor: desde qué luz brilla (0 a 1), y lo que se abre su halo (sigma, fracción del ancho del cuadro). */
+export const RESPLANDOR_UMBRAL = 0.55
+export const RESPLANDOR_RADIO = 0.012
+
+/**
+ * Cuántos píxeles enteros se corren el rojo (a la izquierda) y el azul (a la derecha) con esa separación RGB, en un
+ * cuadro de `ancho` píxeles. Enteros, como rgbashift de FFmpeg: el monitor y el motor corren lo mismo.
+ */
+export function pixelesRgb(rgb: number, ancho: number): number {
+  return Math.round(Math.min(1, Math.max(0, rgb)) * RGB_CLIP * ancho)
+}
+
 /** El color y los efectos de un clip en neutro: lo que pone un look antes de aplicar lo suyo. */
 export const COLOR_NEUTRO: AjustesClip = {
   brillo: 0,
@@ -20,6 +34,8 @@ export const COLOR_NEUTRO: AjustesClip = {
   sepia: 0,
   tono: 0,
   invertir: 0,
+  rgb: 0,
+  resplandor: 0,
   exposicion: 0,
   altas: 0,
   sombras: 0,

@@ -221,6 +221,10 @@ export interface AjustesClip {
   tono?: number
   /** Efecto: negativo (1 = colores invertidos). */
   invertir?: number
+  /** Efecto: separación RGB, 0 a 1: el rojo se corre a la izquierda y el azul a la derecha (aberración, look de glitch). */
+  rgb?: number
+  /** Efecto: resplandor, 0 a 1: las luces del clip brillan hacia afuera (glow). */
+  resplandor?: number
   // ----- Color (como el panel Lumetri de Premiere): curvas que salen iguales en el monitor y en el MP4 -----
   /** Exposición en pasos de diafragma, -2 a 2; 0 neutro. */
   exposicion?: number
@@ -281,6 +285,8 @@ export const LIMITES_AJUSTES = {
   sepia: [0, 1, 0],
   tono: [-180, 180, 0],
   invertir: [0, 1, 0],
+  rgb: [0, 1, 0],
+  resplandor: [0, 1, 0],
   exposicion: [-2, 2, 0],
   altas: [-1, 1, 0],
   sombras: [-1, 1, 0],

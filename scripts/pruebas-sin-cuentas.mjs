@@ -29,6 +29,7 @@ const PRUEBAS = [
   'multicam',
   'curvas',
   'filtros-clip',
+  'perillas',
   'graficos',
   'catalogo',
   'receta-texto',

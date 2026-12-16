@@ -81,6 +81,8 @@ const CASOS = [
   { nombre: 'brillo, contraste y saturación', clips: [clip({ ajustes: { brillo: 0.08, contraste: 1.3, saturacion: 0.5 } })] },
   { nombre: 'sepia y tono', clips: [clip({ ajustes: { sepia: 0.6, tono: 40 } })] },
   { nombre: 'negativo', clips: [clip({ ajustes: { invertir: 1 } })] },
+  { nombre: 'separación RGB', clips: [clip({ ajustes: { rgb: 0.7 } })] },
+  { nombre: 'separación RGB con cámara que se acerca', clips: [clip({ ajustes: { rgb: 0.5, zoom: 1.3, acercar: 0.1, cx: 0.3 } })] },
   { nombre: 'color tipo Lumetri', clips: [clip({ ajustes: { exposicion: 0.4, temperatura: 0.5, sombras: 0.3 } })] },
   { nombre: 'curvas a mano', clips: [clip({ curvas: { rgb: [[0.3, 0.2], [0.7, 0.85]], b: [[0.5, 0.6]] } })] },
   { nombre: 'zoom hacia una esquina', clips: [clip({ ajustes: { zoom: 1.6, cx: 0.25, cy: 0.75 } })] },
