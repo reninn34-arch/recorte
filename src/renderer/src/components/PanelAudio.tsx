@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { NOMBRE_PROBLEMA, type ProblemaAudio } from '../../../shared/audio'
 import { aplicarOperaciones } from '../../../shared/chat'
+import { estiloDelProyecto } from '../../../shared/timeline/subtitulosEstilo'
 import { duracionesDeMedios, type Timeline } from '../../../shared/timeline'
 import type { Project } from '../../../shared/types'
 import type { Historial } from '../hooks/timeline'
@@ -53,7 +54,7 @@ export function PanelAudio({
     const a = x.arreglo
     if (!a) return tl
     if (a.tipo === 'ops') {
-      return aplicarOperaciones(tl, a.ops, { duracionFuente: proyecto.source.duration, transcript: proyecto.transcript, medios: duracionesDeMedios(proyecto.medios) }).timeline
+      return aplicarOperaciones(tl, a.ops, { duracionFuente: proyecto.source.duration, transcript: proyecto.transcript, medios: duracionesDeMedios(proyecto.medios), ...estiloDelProyecto(proyecto) }).timeline
     }
     const v = tl.voces?.find((y) => y.id === a.voz)
     // Una frase dividida o recortada se arregla en su archivo entero: rehacerla rompería sus pedazos.

@@ -4,7 +4,7 @@ import type { ClavesCapa, ClavesTexto } from './claves'
 import type { Timeline } from './documento'
 import { conClips, dividir } from './editar'
 import { duracionTimeline, tramos } from './leer'
-import { APARECER_S, pasoAnimacion, porPalabras, type TextoTL, tiemposPalabras } from './textos'
+import { APARECER_S, conPalabraQueSuena, pasoAnimacion, porPalabras, type TextoTL, tiemposPalabras } from './textos'
 
 /** Solo el tramo de `a` a `b` (para exportar entre la entrada y la salida): lo de antes y lo de después se quita. */
 /**
@@ -19,7 +19,7 @@ export function textoYaEmpezado(r0: TextoTL, corte: number, original: TextoTL = 
       ? { ...r0, claves: Object.fromEntries(Object.entries(r0.claves).map(([k, v]) => [k, (v ?? []).map((cl) => ({ ...cl, f: cl.f - corte }))])) as ClavesTexto }
       : r0
   if (!r.animacion || corte <= 0) return r
-  if (porPalabras(r.animacion) || r.animacion === 'pintar') {
+  if (porPalabras(r.animacion) || conPalabraQueSuena(r.animacion)) {
     return { ...r, tiempos: tiemposPalabras(original).map((w) => Math.round((w.inicio - corte) * 1000) / 1000) }
   }
   const entra = r.animacion === 'maquina' ? pasoAnimacion(r) * r.texto.replace(/\s/g, '').length + APARECER_S : 0.35

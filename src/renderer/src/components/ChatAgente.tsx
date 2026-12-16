@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { aplicarOperaciones, MAX_MENSAJES, type MensajeChat } from '../../../shared/chat'
+import { estiloDelProyecto } from '../../../shared/timeline/subtitulosEstilo'
 import { duracionesDeMedios, tramos, type Timeline } from '../../../shared/timeline'
 import type { AjustesCreacion } from '../../../shared/creacion'
 import type { Project } from '../../../shared/types'
@@ -148,7 +149,8 @@ export function ChatAgente({
         const r = aplicarOperaciones(actual.timeline, r0.operaciones, {
           duracionFuente: proyecto.source.duration,
           transcript: proyecto.transcript,
-          medios: duracionesDeMedios(proyectoAhora.current.medios)
+          medios: duracionesDeMedios(proyectoAhora.current.medios),
+          ...estiloDelProyecto(proyecto)
         })
         respuesta = {
           id: crypto.randomUUID(),

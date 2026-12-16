@@ -76,6 +76,7 @@ const PRUEBAS = [
   'letra-de',
   'transiciones-referencia',
   'textos-editables',
+  'subtitulos-estilo',
   'habilidades',
   'sonidos-ia',
   'paquete-sonidos',
