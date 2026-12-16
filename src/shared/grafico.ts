@@ -10,7 +10,7 @@
  */
 
 import type { OperacionTL } from './chat'
-import type { Timeline } from './timeline'
+import type { LetraTL, Timeline } from './timeline'
 
 export const ANCHO_DISENO = 1080
 
@@ -1144,12 +1144,36 @@ export function graficoCambiado(actual: Grafico, cambio?: Record<string, unknown
 export async function prepararGraficos(
   ops: OperacionTL[],
   tl: Timeline,
-  dibujar: (g: Grafico) => Promise<{ medio: string; ancho: number; grafico: Grafico }>,
-  anchoDeMedio: (medio: string) => number | undefined
+  /** `letras`: las que trae un estilo y el proyecto aún no tiene (van además de las del proyecto). */
+  dibujar: (g: Grafico, letras?: LetraTL[]) => Promise<{ medio: string; ancho: number; grafico: Grafico }>,
+  anchoDeMedio: (medio: string) => number | undefined,
+  /** Un estilo de la biblioteca por su nombre o id, con sus textos y la marca del proyecto (ver shared/estilografico.ts). */
+  estiloDe?: (
+    clave: string,
+    textos?: string[]
+  ) => Promise<{ grafico: Grafico; letras?: LetraTL[]; capa?: { y: number; escala: number; duracion: number; entrada?: string } } | null>
 ): Promise<string[]> {
   const fallos: string[] = []
   for (const o of ops) {
     try {
+      // Con "estilo": el diseño es el del estilo (con sus textos), y su altura, entrada y duración las del estilo si el
+      // agente no dijo otras. Sin ese estilo, la operación no se aplica (no se pone un rótulo cualquiera).
+      let escalaEstilo = 1
+      if (o.op === 'anadir_grafico' && o.estilo) {
+        const e = await estiloDe?.(o.estilo, o.textos)
+        if (!e) {
+          fallos.push(`No hay un estilo «${o.estilo}» en la biblioteca.`)
+          continue
+        }
+        o.grafico = e.grafico
+        if (e.letras?.length) o.letras = e.letras
+        if (e.capa) {
+          if (o.y === undefined) o.y = e.capa.y
+          if (o.duracion === undefined) o.duracion = e.capa.duracion
+          if (e.capa.entrada) o.entrada ??= e.capa.entrada as NonNullable<typeof o.entrada>
+          if (o.ancho === undefined) escalaEstilo = e.capa.escala
+        }
+      }
       if (o.op === 'anadir_grafico') {
         // Animado por partes: cada capa del diseño se dibuja sola (con el tamaño del entero) y va a su capa del video.
         const partes = partesDeGrafico(o.grafico)
@@ -1157,17 +1181,17 @@ export async function prepararGraficos(
           const grupo = grupoNuevo()
           const hechas: ParteDibujada[] = []
           for (const i of partes) {
-            const r = await dibujar(parteDeGrafico(o.grafico, grupo, i))
+            const r = await dibujar(parteDeGrafico(o.grafico, grupo, i), o.letras)
             hechas.push({ capa: i, medio: r.medio, ancho: r.ancho, grafico: r.grafico })
           }
           o.partes = hechas
           o.medio = hechas[0].medio
-          o.anchoReal = hechas[0].ancho
+          o.anchoReal = Math.min(1, hechas[0].ancho * escalaEstilo)
           continue
         }
-        const r = await dibujar(o.grafico)
+        const r = await dibujar(o.grafico, o.letras)
         o.medio = r.medio
-        o.anchoReal = r.ancho
+        o.anchoReal = Math.min(1, r.ancho * escalaEstilo)
         o.grafico = r.grafico
       } else if (o.op === 'cambiar_grafico') {
         const c = tl.capas?.[Math.round(o.capa_n) - 1]

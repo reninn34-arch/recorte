@@ -69,6 +69,7 @@ import {
   tramos,
   type PosicionTexto,
   type Timeline,
+  type LetraTL,
   cambiarPista,
   cambiarVelocidad,
   COLOR_NEUTRO,
@@ -194,7 +195,7 @@ export type OperacionTL =
    * Un gráfico editable (tarjeta, rótulo con caja, botón: src/shared/grafico.ts). El proceso principal lo dibuja antes de
    * aplicar y deja aquí su medio y el ancho que le toca a su tamaño de diseño; sin medio, no se pudo dibujar.
    */
-  | ({ op: 'anadir_grafico'; inicio: number; grafico: Grafico; medio?: string; anchoReal?: number; partes?: ParteDibujada[] } & CamposCapa)
+  | ({ op: 'anadir_grafico'; inicio: number; grafico: Grafico; medio?: string; anchoReal?: number; partes?: ParteDibujada[]; estilo?: string; textos?: string[]; letras?: LetraTL[] } & CamposCapa)
   /**
    * Cambia el diseño de un gráfico ya puesto: `grafico` con lo que cambia (lo demás se queda) o `textos` con los textos
    * nuevos en orden. El proceso principal arma el diseño final (`final`), lo dibuja y deja el medio y cuánto cambió su ancho.
@@ -547,10 +548,13 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
       }
       case 'anadir_grafico': {
         const i = num(x.inicio)
-        const g = normalizarGrafico(x.grafico)
+        // Uno de la biblioteca de estilos ("estilo" y sus "textos"): Obsicut lo busca y lo dibuja antes de aplicar.
+        const estilo = typeof x.estilo === 'string' && x.estilo.trim() ? x.estilo.trim().slice(0, 80) : undefined
+        const textos = Array.isArray(x.textos) ? x.textos.filter((t): t is string => typeof t === 'string').map((t) => t.slice(0, 400)) : undefined
+        const g = normalizarGrafico(x.grafico) ?? (estilo ? normalizarGrafico({ elementos: [{ tipo: 'texto', texto: textos?.[0] || estilo }] }) : null)
         if (i === null || !g) break
         delete g.parte // las partes las arma Obsicut (con "entrada"/"retraso" en sus capas)
-        ops.push({ op: 'anadir_grafico', inicio: i, grafico: g, ...camposCapa(x) })
+        ops.push({ op: 'anadir_grafico', inicio: i, grafico: g, ...(estilo ? { estilo } : {}), ...(estilo && textos?.length ? { textos } : {}), ...camposCapa(x) })
         break
       }
       case 'cambiar_grafico': {
@@ -1032,6 +1036,9 @@ export function aplicarOperaciones(
           fallos.push(`No pude dibujar el gráfico «${resumenGrafico(o.grafico)}».`)
           break
         }
+        // Las letras de «Mis letras» que trae un estilo y el proyecto aún no tiene (las copió Obsicut al dibujarlo).
+        const faltan = (o.letras ?? []).filter((l) => !(tl.letras ?? []).some((x) => x.id === l.id))
+        if (faltan.length) tl = { ...tl, letras: [...(tl.letras ?? []), ...faltan] }
         if (o.partes?.length) {
           // Animado por partes: una capa del video por cada capa del diseño, en el mismo sitio, cada una con su entrada.
           const { op: _op, inicio, grafico, medio: _m, anchoReal, partes, entrada: _e, duracion, ...campos } = o
@@ -2013,6 +2020,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
   FUSIÓN: "fusion" mezcla la capa con lo de debajo, como en Premiere: ${MODOS_FUSION.map((m) => `${m.id} (${m.para})`).join(', ')}; "normal" lo quita. Así una textura de papel con multiplicar, o luz, fuego y polvo sobre fondo negro con pantalla, se funden sin recortarlos.
   PISTAS: "pista" (1 en adelante, sin límite) es en qué pista de video de «Encima» va la capa (sin ella, la 1): las de una pista más alta tapan a las de abajo. "pista" 0 o negativa (0, -1, -2…) es «Debajo»: va por detrás del video principal y solo se ve donde este deja hueco (un clip achicado, girado o movido con Transformar), como el fondo en CapCut. Úsalo para apilar varias cosas a la vez (una toma de apoyo en la 1, un marco en la 2 y el logo en la 3).
 - {"op":"anadir_grafico","inicio":T,"duracion":S,"x":0.5,"y":0.5,"grafico":{…}}  pone un GRÁFICO EDITABLE: una tarjeta con palabra clave, un rótulo con su caja, un botón de llamada a la acción, un dato, el logo con un texto. Es TEXTO DE VERDAD con su caja diseñada (como los gráficos de Premiere o los textos de CapCut): el usuario cambia después las palabras, la letra y los colores en la pestaña «Gráficos». Úsalo en vez de una imagen hecha con el texto dentro. Entra con pop; lleva "entrada", "salida", "ancho" (sin él, su tamaño de diseño), claves… como cualquier capa.
+- {"op":"anadir_grafico","inicio":T,"estilo":"NOMBRE","textos":["PALABRA","la frase"]}  pone uno de los GRÁFICOS GUARDADOS del usuario («Mis estilos», si los hay te los digo con su nombre) con sus palabras: un texto por cada texto del estilo, en su orden (los que no pongas quedan como estaban). Lleva los colores de la marca del proyecto, y su tamaño, altura, entrada y duración (pon "x", "y", "ancho", "duracion" o "entrada" solo para cambiarlos). Si uno encaja, úsalo antes que componer otro.
   "grafico": {"disposicion":"columna|fila","alinear":"izquierda|centro|derecha","separacion":12,"margenX":40,"margenY":28,"ancho":PX opcional,
     "fondo":{"color":"#rrggbb","color2":"#rrggbb" (degradado, opcional),"angulo":90,"radio":24,"opacidad":1,"borde":0,"colorBorde":"#ffffff"} (sin fondo, solo los textos),
     "acento":{"lado":"izquierda|arriba|abajo","color":"#rrggbb","grosor":12} (una barra de color, como en un rótulo de nombre),

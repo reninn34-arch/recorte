@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { arrastreEnCapa, cajasDeCapas, capaEnPunto, capaEnRuta, conCapaCambiada, conCapaLlevada, tamanoDibujo, capasDeGrupo, capasPlanas, zonasCristal, elementosDeGrafico, parteDeGrafico, partesDeGrafico, esDibujoGrafico, graficoCambiado, htmlDeGrafico, margenCapas, margenSombra, normalizarGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, prepararGraficos, resumenGrafico } from '../src/shared/grafico.ts'
 import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../src/shared/chat.ts'
 import { MAX_IMAGEN, normalizarTimeline } from '../src/shared/timeline.ts'
-import { buscarEstiloGrafico, graficoDeEstilo, letrasDeGrafico, limpiarEstiloGrafico, movimientoDeCapa, textosDeEstilo } from '../src/shared/estilografico.ts'
+import { buscarEstiloGrafico, estilosParaPrompt, graficoDeEstilo, letrasDeGrafico, limpiarEstiloGrafico, movimientoDeCapa, textosDeEstilo } from '../src/shared/estilografico.ts'
 
 let bien = 0
 const caso = (nombre, fn) => {
@@ -473,6 +473,61 @@ caso('biblioteca de estilos: ponerlo en otro proyecto cambia textos, colores de 
   const conLetra = limpiarEstiloGrafico({ id: 'estilo-4', grafico: { ...CRISTAL, capas: [{ ...CRISTAL.capas[1], fuente: 'letra-0123abcd' }] } })
   assert.deepEqual(letrasDeGrafico(conLetra.grafico), ['letra-0123abcd'])
   assert.deepEqual(letrasDeGrafico(e.grafico), [])
+})
+
+// El agente pone un estilo de la biblioteca: lo busca Obsicut, con sus textos, sus letras y cómo va la capa.
+const estiloRotulo = limpiarEstiloGrafico({
+  id: 'estilo-ab12',
+  nombre: 'Rótulo rosa',
+  para: 'palabra clave',
+  grafico: { fondo: { color: '#ff4fa3', radio: 20 }, elementos: [{ tipo: 'texto', texto: 'PALABRA', fuente: 'letra-0123abcd' }, { tipo: 'texto', texto: 'la frase' }] },
+  capa: { y: 0.2, escala: 0.5, duracion: 2.5, entrada: 'arriba' }
+})
+const letraRosa = { id: 'letra-0123abcd', nombre: 'Rosa', familia: 'Rosa', archivo: 'fuentes/Rosa.ttf', linea: 1.2 }
+const pedidos = []
+const estiloDe = async (clave, textos) => {
+  pedidos.push([clave, textos])
+  const e = buscarEstiloGrafico([estiloRotulo], clave)
+  return e ? { grafico: graficoDeEstilo(e, { textos }), letras: [letraRosa], capa: e.capa } : null
+}
+const letrasDibujo = []
+const dibujarE = async (g, extra) => {
+  letrasDibujo.push(extra)
+  return { medio: 'm-e1', ancho: 600 / 1080, grafico: g }
+}
+const opsE = validarOperaciones([
+  { op: 'anadir_grafico', inicio: 2, estilo: 'rotulo ROSA', textos: ['AÑO NUEVO', 'y más'] },
+  { op: 'anadir_grafico', inicio: 4, estilo: 'Rótulo rosa', y: 0.8, ancho: 0.4 },
+  { op: 'anadir_grafico', inicio: 6, estilo: 'No existe' }
+])
+const fallosE = await prepararGraficos(opsE, base, dibujarE, () => undefined, estiloDe)
+const rE = aplicarOperaciones(base, opsE, { duracionFuente: 10, medios: { ...medios, 'm-e1': MAX_IMAGEN } })
+caso('estilos: el agente pide uno por su nombre, con sus textos, y queda con su altura, tamaño, entrada y letra', () => {
+  assert.equal(opsE.length, 3)
+  assert.equal(opsE[0].estilo, 'rotulo ROSA')
+  assert.deepEqual(pedidos.map((p) => p[0]), ['rotulo ROSA', 'Rótulo rosa', 'No existe'])
+  assert.deepEqual(fallosE, ['No hay un estilo «No existe» en la biblioteca.'])
+  // La letra del estilo entra al dibujo y a la timeline (una sola vez aunque la usen dos).
+  assert.deepEqual(letrasDibujo[0], [letraRosa])
+  assert.deepEqual(rE.timeline.letras.map((l) => l.id), ['letra-0123abcd'])
+  const [a, b] = rE.timeline.capas
+  assert.deepEqual(elementosDeGrafico(a.grafico).map((x) => x.texto), ['AÑO NUEVO', 'y más'])
+  assert.equal(a.y, 0.2)
+  assert.equal(a.duracion, 2.5)
+  assert.equal(a.entrada, 'arriba')
+  assert.ok(Math.abs(a.ancho - (600 / 1080) * 0.5) < 0.001)
+  // Lo que el agente dijo manda sobre el estilo.
+  assert.equal(b.y, 0.8)
+  assert.equal(b.ancho, 0.4)
+  assert.deepEqual(elementosDeGrafico(b.grafico).map((x) => x.texto), ['PALABRA', 'la frase'])
+  assert.equal(rE.timeline.capas.length, 2)
+})
+
+caso('estilos: el agente ve los guardados con su nombre y sus textos, y nada si no hay', () => {
+  assert.equal(estilosParaPrompt([]), '')
+  const t = estilosParaPrompt([estiloRotulo])
+  assert.ok(t.includes('«Rótulo rosa» (palabra clave): PALABRA | la frase'))
+  assert.ok(t.includes('"estilo":"NOMBRE"'))
 })
 
 console.log(`\n${bien} bien`)

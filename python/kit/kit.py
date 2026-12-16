@@ -5882,6 +5882,110 @@ def grafico(diseno, salida, ancho_video=1080):
     return hecho
 
 
+def _pedir_estilos(cuerpo):
+    """Un pedido a la biblioteca de estilos de gráfico de Obsicut (la de «Mis estilos» del editor)."""
+    import urllib.request
+    import urllib.error
+    datos = _R.get('estilos') or {}
+    if not datos.get('url') or not datos.get('token'):
+        raise SystemExit('Este Obsicut no trae la biblioteca de estilos (o no está abierto): compón el gráfico con capas.')
+    pedido = urllib.request.Request(datos['url'], data=json.dumps(cuerpo).encode('utf-8'), method='POST',
+                                    headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + datos['token']})
+    try:
+        with urllib.request.urlopen(pedido, timeout=60) as r:
+            return json.loads(r.read().decode('utf-8'))
+    except urllib.error.HTTPError as e:
+        try:
+            motivo = json.loads(e.read().decode('utf-8')).get('error')
+        except Exception:
+            motivo = str(e)
+        raise SystemExit(f'Estilos: {motivo}')
+    except urllib.error.URLError:
+        raise SystemExit('Obsicut no responde (¿se cerró?): no puedo usar la biblioteca de estilos.')
+
+
+def _colores(marca):
+    return [c.strip() for c in (marca or '').split(',') if re.match(r'^#[0-9a-fA-F]{6}$', c.strip())][:2]
+
+
+def estilos(poner=None, guardar=None, textos=None, marca=None, logo=None, nombre=None, para=None, salida=None, ancho_video=1080):
+    """La biblioteca de estilos de gráfico del usuario. Sin nada: la lista (nombre, para qué sirve, sus textos). Con
+    `poner`: ese estilo con estos textos, los colores de esta marca y este logo, dibujado como `kit.py grafico` (devuelve
+    la capa lista para la receta, con su altura y su entrada). Con `guardar`: un diseño que salió bien queda en la
+    biblioteca (el usuario lo ve en «Mis estilos» y lo usa en cualquier proyecto)."""
+    if guardar:
+        texto = guardar
+        if os.path.isfile(guardar):
+            with open(guardar, encoding='utf-8-sig') as f:
+                texto = f.read()
+        try:
+            g = json.loads(texto)
+        except ValueError as e:
+            raise SystemExit(f'El diseño no es un JSON válido: {e}')
+        if isinstance(g, dict) and isinstance(g.get('grafico'), dict):
+            g = g['grafico']
+        if not nombre:
+            raise SystemExit('Dale un nombre al estilo (--nombre).')
+        cuerpo = {'accion': 'guardar', 'grafico': g, 'nombre': nombre, 'base': os.path.abspath(os.getcwd()), 'marca': _colores(marca)}
+        if para:
+            cuerpo['para'] = para
+        if logo:
+            cuerpo['logo'] = logo
+        return _pedir_estilos(cuerpo)
+    if not poner:
+        return _pedir_estilos({'accion': 'ver'})
+    if not salida:
+        raise SystemExit('Dime dónde dejar el PNG (--salida graficos/x.png).')
+    cuerpo = {'accion': 'poner', 'estilo': poner, 'marca': _colores(marca)}
+    if textos:
+        cuerpo['textos'] = [t.strip() for t in textos.split('|')]
+    if logo:
+        cuerpo['logo'] = logo
+    res = _pedir_estilos(cuerpo)
+    g = res['grafico']
+    # Sus letras de «Mis letras» van a fuentes/ y el diseño las usa por archivo (así el editor las encuentra).
+    ids = {}
+    for l in res.get('letras') or []:
+        archivo = os.path.basename(l.get('archivo') or '')
+        if not archivo or not os.path.isfile(l.get('ruta') or ''):
+            continue
+        os.makedirs('fuentes', exist_ok=True)
+        destino = os.path.join('fuentes', archivo)
+        if not os.path.exists(destino):
+            shutil.copyfile(l['ruta'], destino)
+        ids[l['id']] = 'fuentes/' + archivo
+
+    def cambiar(capas):
+        for c in capas or []:
+            if c.get('tipo') == 'texto' and c.get('fuente') in ids:
+                c['fuente'] = ids[c['fuente']]
+            cambiar(c.get('capas'))
+    cambiar(g.get('capas'))
+    cambiar(g.get('elementos'))
+    # El diseño queda al lado del PNG, por si hay que retocarlo y volver a dibujarlo con `kit.py grafico`.
+    diseno = os.path.splitext(salida)[0] + '.json'
+    os.makedirs(os.path.dirname(os.path.abspath(diseno)), exist_ok=True)
+    with open(diseno, 'w', encoding='utf-8') as f:
+        json.dump(g, f, ensure_ascii=False, indent=1)
+    hecho = grafico(diseno, salida, ancho_video)
+    capa = res.get('capa') or {}
+    escala = capa.get('escala') or 1
+    for c in [hecho.get('capa')] + list(hecho.get('capas') or []):
+        if not c:
+            continue
+        if c.get('ancho'):
+            c['ancho'] = round(min(1.0, c['ancho'] * escala), 3)
+        if 'y' in capa:
+            c.setdefault('y', capa['y'])
+        if capa.get('entrada') and not hecho.get('capas'):
+            c.setdefault('entrada', capa['entrada'])
+    hecho['estilo'] = res.get('nombre')
+    hecho['diseno'] = diseno.replace(os.sep, '/')
+    if capa.get('duracion'):
+        hecho['duracion'] = capa['duracion']
+    return hecho
+
+
 def _norm_letra(s):
     import unicodedata
     s = unicodedata.normalize('NFD', str(s)).encode('ascii', 'ignore').decode().lower()
@@ -6383,6 +6487,16 @@ def main():
     gr.add_argument('diseno', help='un .json con el diseño (o el JSON mismo)')
     gr.add_argument('--salida', required=True, help='el PNG, dentro de la carpeta de trabajo (p. ej. graficos/tarjeta-1.png)')
     gr.add_argument('--ancho-video', type=int, default=1080, help='el ancho del video (1080 en vertical; 1920 en horizontal)')
+    es = sub.add_parser('estilos', help='la biblioteca de estilos de gráfico del usuario: verlos, poner uno o guardar uno nuevo')
+    es.add_argument('--poner', help='el nombre (o id) del estilo que pones')
+    es.add_argument('--guardar', help='un .json (o el JSON mismo) con un diseño que salió bien, para la biblioteca')
+    es.add_argument('--textos', help='sus textos en orden, separados por "|" (el principal, el secundario…)')
+    es.add_argument('--marca', help='los colores de la marca: "#principal,#secundario"')
+    es.add_argument('--logo', help='el logo de la marca en tu carpeta (p. ej. entrada/logo.png)')
+    es.add_argument('--nombre', help='al guardar: su nombre')
+    es.add_argument('--para', help='al guardar: para qué sirve, en una frase')
+    es.add_argument('--salida', help='al poner: el PNG, dentro de la carpeta de trabajo (p. ej. graficos/titulo-1.png)')
+    es.add_argument('--ancho-video', type=int, default=1080, help='el ancho del video (1080 en vertical; 1920 en horizontal)')
     x = p.parse_args()
     if x.orden == 'palabras':
         print(json.dumps(palabras(x.transcripcion, x.guion, x.desde, x.salida), ensure_ascii=False))
@@ -6400,6 +6514,8 @@ def main():
         print(json.dumps(letra_de(x.video, x.segundo, x.texto, x.zona, entra=x.entra, sale=x.sale, sin_red=x.sin_red), ensure_ascii=False, indent=1))
     elif x.orden == 'grafico':
         print(json.dumps(grafico(x.diseno, x.salida, x.ancho_video), ensure_ascii=False))
+    elif x.orden == 'estilos':
+        print(json.dumps(estilos(x.poner, x.guardar, x.textos, x.marca, x.logo, x.nombre, x.para, x.salida, x.ancho_video), ensure_ascii=False, indent=1))
     elif x.orden == 'voz':
         voz(x.archivo, nueva=x.nueva)
     elif x.orden == 'medios':

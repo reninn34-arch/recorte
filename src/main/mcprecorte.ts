@@ -104,6 +104,8 @@ export interface ContextoMcp {
   abrirEnApp: (id: string) => void
   /** Dibuja un gráfico editable a un PNG de la biblioteca: su medio y el ancho de capa a su tamaño de diseño. */
   dibujarGrafico?: (id: string, grafico: Grafico, letras?: LetraTL[]) => Promise<{ project: Project; medio: string; ancho: number; grafico: Grafico }>
+  /** Un estilo de la biblioteca de estilos de gráfico, con la marca y las imágenes del proyecto (op "anadir_grafico" con "estilo"). */
+  estiloGrafico?: (id: string, letras?: LetraTL[]) => Parameters<typeof prepararGraficos>[4]
   /** Las herramientas de un clip que corren en el equipo: congelar un cuadro, estabilizar, seguir una zona y cargar un LUT. */
   clip?: {
     /** El cuadro de un video en un segundo de su fuente, como imagen de la biblioteca. */
@@ -821,7 +823,13 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         if (ctx.dibujarGrafico && (ops as OperacionTL[]).some((o) => o.op === 'anadir_grafico' || o.op === 'cambiar_grafico')) {
           const dibujar = ctx.dibujarGrafico
           const tlBase = timelineDe(p)
-          const fallos = await prepararGraficos(ops as OperacionTL[], tlBase, (g) => dibujar(p.id, g, tlBase.letras), (m) => ctx.proyectos.get(p.id)?.medios?.find((x) => x.id === m)?.ancho)
+          const fallos = await prepararGraficos(
+            ops as OperacionTL[],
+            tlBase,
+            (g, extra) => dibujar(p.id, g, [...(tlBase.letras ?? []), ...(extra ?? [])]),
+            (m) => ctx.proyectos.get(p.id)?.medios?.find((x) => x.id === m)?.ancho,
+            ctx.estiloGrafico?.(p.id, tlBase.letras)
+          )
           if (fallos.length) falloPersona = [falloPersona, ...fallos].filter(Boolean).join(' ')
           const fresco = ctx.proyectos.get(p.id)
           if (fresco) p.medios = fresco.medios

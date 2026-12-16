@@ -209,6 +209,13 @@ NUNCA los pegues con un script aparte: así quedan en las pistas «Encima» y «
   `fundido`, `izquierda`, `derecha`, `arriba`, `abajo`) y `"retraso"` (segundos). `kit.py grafico` devuelve entonces
   `"capas"`: ponlas TODAS en `"capas"` de la receta, con el mismo `desde`, `hasta`, `x` e `y`; cada una entra a su tiempo, y en
   el editor siguen siendo un solo diseño que se cambia junto.
+- **Mira primero la biblioteca de estilos del usuario**: `python kit/kit.py estilos` lista sus gráficos guardados (nombre,
+  para qué sirve, sus textos). Si uno sirve, ponlo con sus palabras y la marca de este video: `python kit/kit.py estilos
+  --poner "Nombre" --textos "PALABRA|la frase" --marca "#ff4fa3,#ffffff" --logo entrada/logo.png --salida graficos/x.png
+  --ancho-video 1080` (devuelve la capa como `kit.py grafico`, ya con su tamaño, altura y entrada; `"duracion"` es lo que
+  suele durar). Si compones uno nuevo que sale bien y sirve para otros videos, guárdalo: `python kit/kit.py estilos
+  --guardar graficos/x.json --nombre "Rótulo cristal rosa" --para "palabra clave" --marca "#ff4fa3,#ffffff"` (los colores
+  de la marca quedan como huecos y el usuario lo ve en «Mis estilos»).
 - `sonido`: uno de los 34 que trae Obsicut (`python kit/kit.py sonidos` da la lista con para qué sirve cada uno y lo que
   dura; `--tipo` filtra). O `archivo` con uno propio. `volumen` por defecto 0.6. Los hay de seis tipos:
   - **transiciones**: `whoosh` (un cambio rápido), `swish` (algo corto que pasa), `reversa` (el aire que se recoge antes de

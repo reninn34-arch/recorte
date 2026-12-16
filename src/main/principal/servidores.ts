@@ -5,6 +5,7 @@ import { armarConEditor } from '../armareditor'
 import { duracionMedio } from '../ffmpeg'
 import { estadoFlow, pedirFlow } from '../flow'
 import { dibujarGrafico } from '../graficos'
+import { estilosParaKit } from './estiloskit'
 import { pararTrabajo } from '../ia'
 import { iniciarMcpRecorte } from '../mcpapp'
 import { herramientasRecorte, type ContextoMcp } from '../mcprecorte'
@@ -23,7 +24,7 @@ import { exportarProyecto } from './exportacion'
 import { animarImagen, borrarObjeto, cambiarCielo, congelarCuadro, estabilizarClip, quitarFondo, recortarObjeto, recortarPersona, seguirZona } from './herramientasclip'
 import { ingerir } from './ingesta'
 import { seguirCreacion } from './pausasagente'
-import { animarPieza, dibujarGraficoEn, subtitulosListos } from './piezasgraficos'
+import { animarPieza, dibujarGraficoEn, estiloParaAgente, subtitulosListos } from './piezasgraficos'
 import { transcribirProyecto } from './proyectoseditor'
 import { crearAnimacionLibre, guiaAnimacionLibre } from './tallermcp'
 import { usoAhora } from './usoagentes'
@@ -70,7 +71,9 @@ export function registrarServidores(): void {
     // El video del agente lo arma el editor (`kit.py armar`): lo mismo que el usuario abre y exporta.
     (pedido, onProgreso) => armarConEditor(pedido, onProgreso),
     // La letra de una referencia (`kit.py letra`): de «Mis letras» o de Google Fonts, para que el texto siga siendo texto.
-    (pedido) => letraParaKit(pedido)
+    (pedido) => letraParaKit(pedido),
+    // La biblioteca de estilos de gráfico (`kit.py estilos`): la misma de «Mis estilos» del editor.
+    estilosParaKit
   ).catch(() => {})
   const contexto: ContextoMcp = {
     proyectos,
@@ -97,6 +100,7 @@ export function registrarServidores(): void {
     piezas: { listar: listarPiezas, animar: animarPieza },
     taller: { guia: guiaAnimacionLibre, crear: crearAnimacionLibre },
     dibujarGrafico: (id, g, letras) => dibujarGraficoEn(id, g, letras),
+    estiloGrafico: (id, letras) => estiloParaAgente(id, letras),
     subtitulos: (id, tl) => subtitulosListos(id, tl),
     persona: async (id, tl, clip) => {
       const r = await recortarPersona(id, tl, clip)

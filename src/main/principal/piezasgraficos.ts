@@ -128,6 +128,29 @@ export async function ponerEstiloEn(id: string, clave: string, textos?: string[]
 }
 
 /**
+ * Para el agente (el op "anadir_grafico" con "estilo"): el estilo de la biblioteca por su nombre o id, con la marca, los
+ * textos y las imágenes de este proyecto, y las letras de «Mis letras» que le faltan al proyecto (copiadas a su carpeta).
+ * Devuelve null si no hay tal estilo o no le queda nada que se vea.
+ */
+export function estiloParaAgente(id: string, letrasActuales?: LetraTL[]) {
+  return async (clave: string, textos?: string[]) => {
+    const p = proyectos.abrir(id)
+    const e = p ? buscarEstiloGrafico(leerEstilosGrafico(), clave) : null
+    if (!p || !e) return null
+    const grafico = graficoDeEstilo(e, { marca: p.brand, textos, medios: (p.medios ?? []).filter((m) => m.tipo === 'imagen').map((m) => m.id) })
+    if (!grafico) return null
+    const tiene = normalizarLetras(letrasActuales ?? p.timeline?.letras)
+    const letras: LetraTL[] = []
+    for (const f of letrasDeGrafico(grafico)) {
+      if (tiene.some((l) => l.id === f)) continue
+      const l = letraDeBibliotecaParaProyecto(proyectos.carpeta(id), f)
+      if (l) letras.push(l)
+    }
+    return { grafico, letras, ...(e.capa ? { capa: e.capa } : {}) }
+  }
+}
+
+/**
  * Dibuja un gráfico editable (src/shared/grafico.ts) a un PNG y lo deja en la biblioteca (el mismo diseño, el mismo
  * medio). Devuelve el medio y el ancho que le toca a la capa (en fracción del cuadro) para verse a su tamaño de diseño.
  */

@@ -14,6 +14,8 @@ import { ANCHO_DISENO, grupoNuevo, normalizarGrafico, parteDeGrafico, partesDeGr
 let datos: { url: string; token: string } | null = null
 /** Si este Obsicut trae letras al kit (`POST /letra`). */
 let conLetra = false
+/** Si este Obsicut trae la biblioteca de estilos al kit (`POST /estilos`). */
+let conEstilos = false
 let servidor: Server | null = null
 
 /** Dónde pedir un dibujo (para `rutas.json` del kit), o null si no está andando. */
@@ -27,6 +29,16 @@ type Armar = (pedido: { receta: string; trabajo: string; prueba?: number[] }, on
 
 /** Trae una letra para el kit (`kit.py letra`): de «Mis letras» o de Google Fonts, copiada a la carpeta de trabajo. */
 type Letra = (pedido: { base: string; raiz?: string; carpeta?: { dev: bigint; ino: bigint }; consulta?: string; familia?: string; peso?: number; cursiva?: boolean; probar?: boolean; incorporar?: boolean }) => Promise<unknown>
+
+/**
+ * La biblioteca de estilos de gráfico para el kit (`kit.py estilos`): verlos, el diseño de uno con sus textos y la marca
+ * (con las rutas de sus letras de «Mis letras», que el kit copia a su carpeta) y guardar uno nuevo desde la carpeta de trabajo.
+ */
+export interface EstilosKit {
+  ver: () => unknown
+  poner: (pedido: { estilo: string; textos?: string[]; marca?: string[]; logo?: string }) => unknown
+  guardar: (pedido: { grafico: Grafico; nombre: string; para?: string; marca?: string[]; logo?: string; base: string }) => Promise<unknown>
+}
 
 /** El secreto con que se firma la contraseña de `/letra` de cada creación (cambia en cada arranque). */
 const secretoLetra = randomBytes(32)
@@ -49,6 +61,11 @@ const tokenLetra = (trabajo: string): string => createHmac('sha256', secretoLetr
  */
 export function datosServidorLetra(trabajo: string): { url: string; token: string } | null {
   return datos && conLetra ? { url: datos.url.replace(/\/grafico$/, '/letra'), token: tokenLetra(trabajo) } : null
+}
+
+/** Dónde pedir la biblioteca de estilos de gráfico (para `rutas.json` del kit), o null si no está andando. */
+export function datosServidorEstilos(): { url: string; token: string } | null {
+  return datos && conEstilos ? { url: datos.url.replace(/\/grafico$/, '/estilos'), token: datos.token } : null
 }
 
 /** Dónde pedir que el editor arme una receta (para `rutas.json` del kit), o null si no está andando. */
@@ -102,9 +119,10 @@ function leer(req: IncomingMessage, max = 1_000_000, plazoMs = 0): Promise<strin
   })
 }
 
-export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, letra?: Letra): Promise<void> {
+export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, letra?: Letra, estilos?: EstilosKit): Promise<void> {
   if (servidor) return Promise.resolve()
   conLetra = Boolean(letra)
+  conEstilos = Boolean(estilos)
   // Un armado cada vez: dos a la vez se quitarían el equipo el uno al otro.
   let cola: Promise<unknown> = Promise.resolve()
   const token = randomBytes(24).toString('hex')
@@ -117,8 +135,8 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
       const host = (req.headers.host ?? '').replace(/:\d+$/, '')
       if (!['127.0.0.1', 'localhost'].includes(host) || req.headers.origin) return responder(res, 403, { error: 'No permitido' })
       const ruta = (req.url ?? '').split('?')[0]
-      if (req.method !== 'POST' || (ruta !== '/grafico' && !(ruta === '/armar' && armar) && !(ruta === '/letra' && letra)))
-        return responder(res, 404, { error: 'Usa POST /grafico, /armar o /letra' })
+      if (req.method !== 'POST' || (ruta !== '/grafico' && !(ruta === '/armar' && armar) && !(ruta === '/letra' && letra) && !(ruta === '/estilos' && estilos)))
+        return responder(res, 404, { error: 'Usa POST /grafico, /armar, /letra o /estilos' })
       const dado = Buffer.from(/^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1]?.trim() ?? '')
       const igual = (esperado: Buffer) => dado.length === esperado.length && timingSafeEqual(dado, esperado)
       // `/letra` tiene su propia contraseña por creación (se mira abajo, con la carpeta del pedido).
@@ -151,6 +169,33 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
         linea({ fin })
         res.end()
         return
+      }
+      if (ruta === '/estilos' && estilos) {
+        const pedido = JSON.parse(await leer(req)) as { accion?: unknown; estilo?: unknown; textos?: unknown; marca?: unknown; grafico?: unknown; nombre?: unknown; para?: unknown; logo?: unknown; base?: unknown }
+        const textos = Array.isArray(pedido.textos) ? pedido.textos.filter((t): t is string => typeof t === 'string').map((t) => t.slice(0, 400)).slice(0, 20) : undefined
+        const marca = Array.isArray(pedido.marca) ? pedido.marca.filter((c): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)).slice(0, 2) : undefined
+        try {
+          if (pedido.accion === 'ver') return responder(res, 200, estilos.ver())
+          if (pedido.accion === 'poner') {
+            if (typeof pedido.estilo !== 'string' || !pedido.estilo.trim()) return responder(res, 400, { error: 'Dime "estilo": su id o su nombre (míralos con kit.py estilos).' })
+            const logo = typeof pedido.logo === 'string' && pedido.logo.trim() && !isAbsolute(pedido.logo) ? pedido.logo.trim().slice(0, 400) : undefined
+            return responder(res, 200, estilos.poner({ estilo: pedido.estilo.trim().slice(0, 80), ...(textos ? { textos } : {}), ...(marca?.length ? { marca } : {}), ...(logo ? { logo } : {}) }))
+          }
+          if (pedido.accion === 'guardar') {
+            const grafico = normalizarGrafico(pedido.grafico)
+            if (!grafico) return responder(res, 400, { error: 'El gráfico no lleva nada que se vea (ni un texto ni una imagen).' })
+            const base = typeof pedido.base === 'string' && isAbsolute(pedido.base) ? pedido.base : ''
+            if (!base || !dentroReal(raiz, base)) return responder(res, 400, { error: 'Guarda desde la carpeta de trabajo de la creación.' })
+            const nombre = typeof pedido.nombre === 'string' && pedido.nombre.trim() ? pedido.nombre.trim().slice(0, 40) : ''
+            if (!nombre) return responder(res, 400, { error: 'Dale un nombre al estilo ("nombre").' })
+            const para = typeof pedido.para === 'string' && pedido.para.trim() ? pedido.para.trim().slice(0, 160) : undefined
+            const logo = typeof pedido.logo === 'string' && pedido.logo.trim() ? pedido.logo.trim().slice(0, 400) : undefined
+            return responder(res, 200, await estilos.guardar({ grafico, nombre, ...(para ? { para } : {}), ...(marca?.length ? { marca } : {}), ...(logo ? { logo } : {}), base: canonica(base) }))
+          }
+          return responder(res, 400, { error: '"accion" es ver, poner o guardar.' })
+        } catch (e) {
+          return responder(res, 400, { error: e instanceof Error ? e.message : String(e) })
+        }
       }
       if (ruta === '/letra' && letra) {
         // Antes de leer el cuerpo (la contraseña depende de la carpeta que trae): sin una contraseña con la forma de las

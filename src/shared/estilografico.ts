@@ -137,3 +137,18 @@ export function buscarEstiloGrafico<T extends { id: string; nombre: string }>(li
   const n = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase()
   return lista.find((x) => x.id === clave) ?? lista.find((x) => n(x.nombre) === n(clave))
 }
+
+/** Para el agente que edita: los estilos guardados (nombre, para qué sirve, sus textos), o nada si no hay. */
+export function estilosParaPrompt(lista: EstiloGrafico[]): string {
+  if (!lista.length) return ''
+  const lineas = lista.slice(0, 30).map((e) => {
+    const textos = textosDeEstilo(e).map((t) => t.replace(/\s+/g, ' ').slice(0, 40))
+    return `- «${e.nombre}»${e.para ? ` (${e.para})` : ''}${textos.length ? `: ${textos.join(' | ')}` : ''}`
+  })
+  return (
+    'GRÁFICOS GUARDADOS DEL USUARIO («Mis estilos» en la pestaña Gráficos). Si uno encaja, úsalo antes que componer otro: ' +
+    '{"op":"anadir_grafico","inicio":T,"estilo":"NOMBRE","textos":["PALABRA","la frase"]} (un texto por cada texto del ' +
+    'estilo, en su orden; lleva sus colores de marca, su tamaño, altura y entrada).\n' +
+    lineas.join('\n')
+  )
+}

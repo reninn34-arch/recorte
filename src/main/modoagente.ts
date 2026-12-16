@@ -1,4 +1,4 @@
-import { datosServidorArmar, datosServidorGraficos, datosServidorLetra } from './servidorgraficos'
+import { datosServidorArmar, datosServidorEstilos, datosServidorGraficos, datosServidorLetra } from './servidorgraficos'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
@@ -133,9 +133,11 @@ function copiarKit(trabajo: string): boolean {
   const armar = datosServidorArmar()
   // Y dónde pedir la letra que falta (`kit.py letra`): de «Mis letras» o de Google Fonts.
   const letra = datosServidorLetra(trabajo)
+  // Y la biblioteca de estilos de gráfico del usuario (`kit.py estilos`).
+  const estilos = datosServidorEstilos()
   writeFileSync(
     join(destino, 'rutas.json'),
-    JSON.stringify({ ffmpeg: resolverBinario('ffmpeg'), ffprobe: resolverBinario('ffprobe'), ...(grafico ? { grafico } : {}), ...(armar ? { armar } : {}), ...(letra ? { letra } : {}) })
+    JSON.stringify({ ffmpeg: resolverBinario('ffmpeg'), ffprobe: resolverBinario('ffprobe'), ...(grafico ? { grafico } : {}), ...(armar ? { armar } : {}), ...(letra ? { letra } : {}), ...(estilos ? { estilos } : {}) })
   )
   return true
 }

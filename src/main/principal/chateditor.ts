@@ -4,12 +4,14 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { aplicarOperaciones, type MensajeChat, type OperacionTL } from '../../shared/chat'
 import { type AjustesCreacion, type EleccionTarea, VOCES_GEMINI } from '../../shared/creacion'
+import { estilosParaPrompt } from '../../shared/estilografico'
 import { prepararGraficos } from '../../shared/grafico'
 import { duracionesDeMedios, frasesSubtitulos, normalizarTimeline, subtitulosAlDia, type Timeline } from '../../shared/timeline'
 import { tomasDelProyecto } from '../analizarvideo'
 import { turnoAgente } from '../chat'
 import { AGENTES_CHAT_HERRAMIENTAS, turnoChatHerramientas } from '../chatherramientas'
 import { duracionMedio } from '../ffmpeg'
+import { leerEstilosGrafico } from '../estilosgraficos'
 import { agregarGustos, bloqueGustos } from '../gustos'
 import { empezarTrabajo, pararTrabajo, terminarTrabajo } from '../ia'
 import { comandoAgentico } from '../modoagente'
@@ -19,7 +21,7 @@ import { configParaTarea } from './agentesconectados'
 import { copiarSonidoIncluido } from './bibliotecaproyecto'
 import { ajustes, proyectos } from './estado'
 import { borrarObjeto, cambiarCielo, recortarObjeto, recortarPersona } from './herramientasclip'
-import { animarPieza, animarSubtitulos, crearPieza, dibujarGraficoEn } from './piezasgraficos'
+import { animarPieza, animarSubtitulos, crearPieza, dibujarGraficoEn, estiloParaAgente } from './piezasgraficos'
 import { mcp } from './servidores'
 
 /** El chat del editor: el agente cambia la timeline con operaciones (y genera la voz que hagan falta). */
@@ -151,7 +153,7 @@ export function registrarChatEditor(): void {
             historial: mensajes,
             peticion: peticion.slice(0, 4000),
             referencia: typeof referencia === 'string' ? referencia.slice(0, 500) : dondeEsta(id),
-            gustos: bloqueGustos(),
+            gustos: [bloqueGustos(), estilosParaPrompt(leerEstilosGrafico())].filter(Boolean).join('\n\n'),
             base: agentico.orden,
             mcp: { url: estadoMcp.url, contrasena: estadoMcp.contrasena },
             carpeta: join(app.getPath('userData'), 'chat-agente', id),
@@ -171,7 +173,7 @@ export function registrarChatEditor(): void {
           config,
           clave,
           senal,
-          bloqueGustos(),
+          [bloqueGustos(), estilosParaPrompt(leerEstilosGrafico())].filter(Boolean).join('\n\n'),
           await tomasDelProyecto(proyecto, proyectos.carpeta(id)).catch(() => '')
         )
         // La voz que pidió cambiar o añadir se genera aquí, antes de aplicar nada: así la
@@ -297,13 +299,14 @@ No pude borrar el objeto: ${e instanceof Error ? e.message : String(e)}`
           const fallosGrafico = await prepararGraficos(
             turno.operaciones,
             base,
-            async (g) => {
-              const r = await dibujarGraficoEn(id, g, base.letras)
+            async (g, extra) => {
+              const r = await dibujarGraficoEn(id, g, [...(base.letras ?? []), ...(extra ?? [])])
               const { transcript: _t, ...ligero } = r.project
               for (const w of BrowserWindow.getAllWindows()) w.webContents.send('proyecto:externo', { proyecto: ligero, quien: 'recorte', conTimeline: false })
               return r
             },
-            (m) => proyectos.abrir(id)?.medios?.find((x) => x.id === m)?.ancho
+            (m) => proyectos.abrir(id)?.medios?.find((x) => x.id === m)?.ancho,
+            estiloParaAgente(id, base.letras)
           )
           if (fallosGrafico.length) turno.mensaje = `${turno.mensaje}\n\nNo pude dibujar un gráfico: ${fallosGrafico.join(' ')}`
         }
