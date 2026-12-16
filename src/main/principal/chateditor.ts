@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { aplicarOperaciones, type MensajeChat, type OperacionTL } from '../../shared/chat'
+import { estiloDelProyecto } from '../../shared/timeline/subtitulosEstilo'
 import { type AjustesCreacion, type EleccionTarea, VOCES_GEMINI } from '../../shared/creacion'
 import { prepararGraficos } from '../../shared/grafico'
 import { duracionesDeMedios, frasesSubtitulos, normalizarTimeline, subtitulosAlDia, type Timeline } from '../../shared/timeline'
@@ -313,7 +314,7 @@ No pude borrar el objeto: ${e instanceof Error ? e.message : String(e)}`
           try {
             const actual = proyectos.abrir(id) ?? proyecto
             const base = normalizarTimeline(timeline, actual.source.duration, duracionesDeMedios(actual.medios))
-            const despues = aplicarOperaciones(base, turno.operaciones, { duracionFuente: actual.source.duration, transcript: actual.transcript, medios: duracionesDeMedios(actual.medios) }).timeline
+            const despues = aplicarOperaciones(base, turno.operaciones, { duracionFuente: actual.source.duration, transcript: actual.transcript, medios: duracionesDeMedios(actual.medios), ...estiloDelProyecto(actual) }).timeline
             if (despues.subtitulosHF && !subtitulosAlDia(despues) && frasesSubtitulos(despues).frases.length) {
               const r = await animarSubtitulos(id, despues)
               turno.operaciones.push({ op: 'subtitulos_animados', estilo: despues.subtitulosHF.pieza, valores: {}, render: r.timeline.subtitulosHF })
