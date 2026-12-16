@@ -1575,7 +1575,7 @@ export async function revisarYPublicar(
           const archivo = `salidas/agente-v${version}-subtitulos${extname(marca.subtitulos.ruta) || '.webm'}`
           try {
             copyFileSync(marca.subtitulos.ruta, join(carpeta, archivo))
-            subtitulos = { archivo, huella: marca.subtitulos.huella, inicio: marca.subtitulos.inicio, duracion: marca.subtitulos.duracion }
+            subtitulos = { archivo, huella: marca.subtitulos.huella, ...(marca.subtitulos.marca ? { marca: marca.subtitulos.marca } : {}), inicio: marca.subtitulos.inicio, duracion: marca.subtitulos.duracion }
           } catch {
             // Sin ellos, el editor los vuelve a animar.
           }

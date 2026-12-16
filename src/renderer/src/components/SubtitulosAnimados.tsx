@@ -47,7 +47,7 @@ export function SubtitulosAnimados({
   const s = timeline.subtitulosHF
   const hay = timeline.textos.some((x) => x.subtitulo)
   const elegido = estilos.find((p) => p.id === s?.pieza)
-  const alDia = subtitulosAlDia(timeline)
+  const alDia = subtitulosAlDia(timeline, proyecto.brand)
   // Cada cambio de estilo se copia a las frases: sin render al día, el editor las dibuja como la pieza.
   const conEstilo = (tl: Timeline): Timeline => {
     const { marca, vertical } = estiloDelProyecto(proyecto)

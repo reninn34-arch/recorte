@@ -63,10 +63,19 @@ export function huellaSubtitulos(tl: Timeline): string {
   return huellaTexto(JSON.stringify({ pieza: s.pieza, valores: s.valores, inicio, duracion, frases }))
 }
 
-/** Si los subtítulos animados están puestos y al día con lo que dice el editor. */
-export function subtitulosAlDia(tl: Timeline): boolean {
+/** Los colores de una marca, resumidos: con qué marca se animaron los subtítulos (sus colores «marca»). */
+export function huellaMarca(marca: { primary: string; secondary: string; logo?: string }): string {
+  return huellaTexto(JSON.stringify([marca.primary, marca.secondary, marca.logo ?? '']))
+}
+
+/**
+ * Si los subtítulos animados están puestos y al día con lo que dice el editor. Con `marca` (la del proyecto), un render
+ * hecho con otra marca tampoco está al día: sus colores «marca» serían los de antes. Los renders de antes, sin marca
+ * guardada, se dan por buenos.
+ */
+export function subtitulosAlDia(tl: Timeline, marca?: { primary: string; secondary: string; logo?: string }): boolean {
   const s = tl.subtitulosHF
-  return !!(s && s.medio && s.huella && s.huella === huellaSubtitulos(tl))
+  return !!(s && s.medio && s.huella && s.huella === huellaSubtitulos(tl) && (!marca || !s.marca || s.marca === huellaMarca(marca)))
 }
 
 /** El id de la capa que dibuja los subtítulos animados (no se edita: se rehace). */
@@ -76,9 +85,9 @@ export const CAPA_SUBTITULOS = 'subtitulos-animados'
  * Con los subtítulos animados al día, los textos de subtítulo dejan su sitio a la capa del render (encima de todo).
  * Si no están al día, se ven como texto normal hasta que se vuelvan a animar.
  */
-export function conSubtitulosAnimados(tl: Timeline): Timeline {
+export function conSubtitulosAnimados(tl: Timeline, marca?: { primary: string; secondary: string; logo?: string }): Timeline {
   const s = tl.subtitulosHF
-  if (!s || !s.medio || !subtitulosAlDia(tl)) return tl
+  if (!s || !s.medio || !subtitulosAlDia(tl, marca)) return tl
   const capa: CapaTL = {
     id: CAPA_SUBTITULOS,
     fuente: s.medio,

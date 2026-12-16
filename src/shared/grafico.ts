@@ -408,6 +408,11 @@ export function textosVisibles(g: Grafico): (TextoGrafico | TextoCapa)[] {
   return r
 }
 
+/** Si queda alguna capa que se ve (que no sea un grupo): ni oculta ni dentro de un grupo oculto. */
+export function hayCapaVisible(capas: CapaGrafico[]): boolean {
+  return capas.some((c) => !c.oculta && (c.tipo === 'grupo' ? hayCapaVisible(c.capas) : true))
+}
+
 /** Si un texto de la lista de capas (por su orden en elementosDeGrafico) no se ve: oculto o dentro de un grupo oculto. */
 export function textosOcultos(g: Grafico): boolean[] {
   if (!g.capas?.length) return g.elementos.filter((e) => e.tipo === 'texto').map(() => false)
@@ -620,6 +625,9 @@ function alcancePropio(c: AspectoCapa): number {
   if (c.sombra) r = Math.max(r, Math.hypot(c.sombraX ?? 0, c.sombraY ?? 3 + 10 * c.sombra) + 3 * radioSombra(c.sombra))
   if (c.brillo) r = Math.max(r, 3 * radioBrillo(c.brillo))
   if (c.desenfoque) r = Math.max(r, 3 * c.desenfoque)
+  // El contorno de un texto se pinta a los dos lados del borde de la letra: sale la mitad de su grosor (y su sombra con él).
+  const contorno = (c as { contorno?: unknown }).contorno
+  if (typeof contorno === 'number' && contorno > 0) r += contorno / 2
   return r
 }
 
