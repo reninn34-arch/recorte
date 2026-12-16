@@ -85,12 +85,12 @@ export async function animarSubtitulos(id: string, tl: Timeline, onProgreso?: (p
     project = hecho.project
     medio = hecho.agregados[0]
   }
-  const timeline: Timeline = { ...tl, subtitulosHF: { ...s, medio, huella: r.huella, inicio: r.inicio, duracion: r.duracion } }
+  const timeline: Timeline = { ...tl, subtitulosHF: { ...s, medio, huella: r.huella, marca: r.marca, inicio: r.inicio, duracion: r.duracion } }
   return { project, timeline }
 }
 /** Antes de exportar (o de que el agente mire): si los subtítulos animados quedaron atrás, se vuelven a animar. */
 export async function subtitulosListos(id: string, tl: Timeline, onProgreso?: (pct: number, texto?: string) => void): Promise<Timeline> {
-  if (!tl.subtitulosHF || subtitulosAlDia(tl) || !frasesSubtitulos(tl).frases.length) return tl
+  if (!tl.subtitulosHF || subtitulosAlDia(tl, proyectos.abrir(id)?.brand) || !frasesSubtitulos(tl).frases.length) return tl
   const r = await animarSubtitulos(id, tl, onProgreso)
   // Que el editor también los tenga al día (si no lo cambiaron mientras tanto).
   const guardado = proyectos.abrir(id)

@@ -161,6 +161,8 @@ export interface SubtitulosHF {
   valores: Record<string, string | number | boolean>
   medio?: FuenteId
   huella?: string
+  /** Con qué marca se animó el render (`huellaMarca`): con otra marca en el proyecto, hay que volver a animarlo. */
+  marca?: string
   /** Dónde empieza la capa del render (segundo de la timeline). */
   inicio?: number
   duracion?: number

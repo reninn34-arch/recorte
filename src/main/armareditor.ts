@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, 
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../shared/chat'
-import { duracionesDeMedios, duracionTimeline, frasesSubtitulos, type Timeline } from '../shared/timeline'
+import { duracionesDeMedios, duracionTimeline, frasesSubtitulos, huellaMarca, type Timeline } from '../shared/timeline'
 import { type ColoresMarca, MARCA_POR_DEFECTO } from '../shared/timeline/subtitulosEstilo'
 import type { MedioProyecto, Project } from '../shared/types'
 import { ejecutar } from './crear'
@@ -59,7 +59,7 @@ export interface MarcaArmado {
   /** La receta con que se armó (ruta absoluta): la de un motor 3D no es la `receta.json` del kit. */
   receta?: string
   /** Los subtítulos animados de este armado (ruta absoluta del WebM, junto al MP4) y con qué textos (`huella`). */
-  subtitulos?: { ruta: string; huella: string; inicio: number; duracion: number }
+  subtitulos?: { ruta: string; huella: string; inicio: number; duracion: number; marca?: string }
 }
 
 /** Dónde queda la marca del armado de un MP4. */
@@ -134,7 +134,7 @@ export async function pintarConKit(rutaReceta: string, trabajo: string, receta: 
 }
 
 /** Anima los subtítulos de una timeline con su pieza de estilo (piezas.ts); en las pruebas, otro que no use HyperFrames. */
-export type AnimarSubtitulos = (carpetaProyecto: string, tl: Timeline, ancho: number, alto: number) => Promise<{ ruta: string; inicio: number; duracion: number; huella: string }>
+export type AnimarSubtitulos = (carpetaProyecto: string, tl: Timeline, ancho: number, alto: number) => Promise<{ ruta: string; inicio: number; duracion: number; huella: string; marca?: string }>
 
 // Con la marca del proyecto que se abrirá en el editor: si no, los colores «marca» del estilo de subtítulos salían
 // blancos en el video del agente y de otro color en el editor.
@@ -202,7 +202,7 @@ export async function armarConEditor(
   const editor = aplicado.editor
   const nombresMedios: Record<string, string> = Object.fromEntries((armado.medios ?? []).map((m) => [m.id, m.nombre]))
   const inventario = describirTimelineParaAgente(timeline, undefined, duracion, 12_000, nombresMedios, { compacto: true, secciones: ['clips', 'textos', 'capas', 'sonido'] })
-  let subtitulos: { ruta: string; huella: string; inicio: number; duracion: number } | null = null
+  let subtitulos: { ruta: string; huella: string; inicio: number; duracion: number; marca: string } | null = null
   // Los subtítulos con su pieza de estilo (los del Explicativo de un video 3D) se animan antes, como al exportar.
   if (timeline.subtitulosHF && frasesSubtitulos(timeline).frases.length) {
     onProgreso(0.04, 'Animo los subtítulos')
@@ -211,8 +211,9 @@ export async function armarConEditor(
       const info = await probeVideo(r.ruta)
       const medio: MedioProyecto = { id: `m-subtitulos`, ruta: r.ruta, nombre: 'Subtítulos animados', tipo: 'video', duracion: info.duration || r.duracion, ancho: info.width, alto: info.height, conAudio: false }
       proyecto.medios = [...(proyecto.medios ?? []), medio]
-      timeline = { ...timeline, subtitulosHF: { ...timeline.subtitulosHF, medio: medio.id, huella: r.huella, inicio: r.inicio, duracion: r.duracion } }
-      subtitulos = r
+      const deMarca = r.marca ?? huellaMarca(marca)
+      timeline = { ...timeline, subtitulosHF: { ...timeline.subtitulosHF, medio: medio.id, huella: r.huella, marca: deMarca, inicio: r.inicio, duracion: r.duracion } }
+      subtitulos = { ...r, marca: deMarca }
     } catch (e) {
       avisos.push(`No pude animar los subtítulos (salen como texto simple; el editor los anima al exportar): ${e instanceof Error ? e.message : String(e)}`)
     }
