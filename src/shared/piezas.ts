@@ -37,6 +37,16 @@ export interface PiezaAnimada {
 
 export type ValoresPieza = Record<string, string | number | boolean>
 
+/**
+ * Los valores de una pieza con lo que trae de su ficha en lo que no se dio (colores, números, sí/no y opciones; los
+ * textos e imágenes no): así el editor copia a las frases el mismo estilo que usa el render.
+ */
+export function valoresConDefectos(pieza: PiezaAnimada, valores: ValoresPieza = {}): ValoresPieza {
+  const r: ValoresPieza = {}
+  for (const x of pieza.vars) if (x.tipo !== 'texto' && x.tipo !== 'imagen' && x.defecto !== undefined && x.defecto !== '') r[x.id] = x.defecto
+  return { ...r, ...valores }
+}
+
 /** Los valores con los de la marca resueltos (los colores «marca»/«marca2» y el logo). */
 export function valoresConMarca(pieza: PiezaAnimada, valores: ValoresPieza, marca: { primary: string; secondary: string; logo?: string }): ValoresPieza {
   const salida: ValoresPieza = {}
