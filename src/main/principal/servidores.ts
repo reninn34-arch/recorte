@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'node:path'
 import type { Creacion } from '../../shared/creacion'
+import { MARCA_POR_DEFECTO } from '../../shared/timeline/subtitulosEstilo'
 import { armarConEditor } from '../armareditor'
 import { duracionMedio } from '../ffmpeg'
 import { estadoFlow, pedirFlow } from '../flow'
@@ -69,7 +70,12 @@ export function registrarServidores(): void {
     join(app.getPath('userData'), 'creaciones'),
     (g, o) => dibujarGrafico(o.base, g, { imagenes: {}, escala: o.escala, base: o.base, salida: o.salida }),
     // El video del agente lo arma el editor (`kit.py armar`): lo mismo que el usuario abre y exporta.
-    (pedido, onProgreso) => armarConEditor(pedido, onProgreso),
+    // Con la marca que llevará el proyecto al abrirlo (la de Ajustes de marca, o la de siempre): sus colores «marca» se
+    // ven igual en el video del agente que en el editor.
+    async (pedido, onProgreso) => {
+      const guardada = (await ajustes.preferencias().catch(() => null))?.marca
+      return armarConEditor(pedido, onProgreso, undefined, guardada ? { primary: guardada.primary, secondary: guardada.secondary } : MARCA_POR_DEFECTO)
+    },
     // La letra de una referencia (`kit.py letra`): de «Mis letras» o de Google Fonts, para que el texto siga siendo texto.
     (pedido) => letraParaKit(pedido),
     // La biblioteca de estilos de gráfico (`kit.py estilos`): la misma de «Mis estilos» del editor.

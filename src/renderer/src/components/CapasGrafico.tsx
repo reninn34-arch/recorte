@@ -4,6 +4,7 @@ import {
   conCapaCambiada,
   conCapaLlevada,
   DESENFOQUE_CRISTAL,
+  normalizarGrafico,
   type CapaGrafico,
   type EntradaParte,
   type Grafico,
@@ -45,6 +46,15 @@ const ENTRADAS: { id: EntradaParte; nombre: string }[] = [
   { id: 'abajo', nombre: 'Desde abajo' }
 ]
 
+/** Las capas sin los grupos que quedaron vacíos. */
+function sinVacios(capas: CapaGrafico[]): CapaGrafico[] {
+  return capas.flatMap((c): CapaGrafico[] => {
+    if (c.tipo !== 'grupo') return [c]
+    const dentro = sinVacios(c.capas)
+    return dentro.length ? [{ ...c, capas: dentro }] : []
+  })
+}
+
 const NOMBRE: Record<CapaGrafico['tipo'], string> = { forma: 'Forma', texto: 'Texto', imagen: 'Imagen', grupo: 'Grupo' }
 
 /**
@@ -84,8 +94,12 @@ export function CapasGrafico({
   // Animado por partes: cada capa de arriba del todo es su capa del video, así que esas no se cambian de sitio ni se quitan.
   const porPartes = Boolean(grafico.parte)
   const cambiar = (ruta: Ruta, c: Partial<CapaGrafico>) => onCambiar({ ...grafico, capas: conCapaCambiada(capas, ruta, (x) => ({ ...x, ...c }) as CapaGrafico) })
+  const sinLa = (r: Ruta) => ({ ...grafico, capas: conCapaCambiada(capas, r, () => null) })
+  // Quitar una capa vale si queda algo que se ve (en cualquier grupo); un grupo vacío se va con ella.
+  const sePuedeQuitar = (r: Ruta) => normalizarGrafico(sinLa(r)) !== null
   const quitar = (r: Ruta) => {
-    onCambiar({ ...grafico, capas: conCapaCambiada(capas, r, () => null) })
+    if (!sePuedeQuitar(r)) return
+    onCambiar({ ...grafico, capas: sinVacios(sinLa(r).capas) })
     elegir(null)
   }
   const llevar = (r: Ruta, hasta: number) => {
@@ -201,7 +215,7 @@ export function CapasGrafico({
               <button className="chip" title="Debajo" disabled={i === 0} onClick={() => llevar(ruta, i - 1)}>
                 ↓
               </button>
-              <button className="chip" title="Quitar" disabled={hondura === 0 && capas.length < 2} onClick={() => quitar(ruta)}>
+              <button className="chip" title="Quitar" disabled={!sePuedeQuitar(ruta)} onClick={() => quitar(ruta)}>
                 <Icon name="trash" size={12} />
               </button>
             </span>
@@ -262,7 +276,13 @@ export function CapasGrafico({
               <label className="pz-campo">
                 <span>Relleno</span>
                 <span className="pz-color">
-                  <input type="checkbox" checked={Boolean(c.relleno)} onChange={(x) => cambiar(ruta, { relleno: x.target.checked ? '#ffffff' : undefined, relleno2: undefined })} />
+                  <input
+                    type="checkbox"
+                    checked={Boolean(c.relleno)}
+                    disabled={Boolean(c.relleno) && !c.borde && !c.cristal}
+                    title={c.relleno && !c.borde && !c.cristal ? 'Una forma sin borde ni cristal necesita relleno' : undefined}
+                    onChange={(x) => cambiar(ruta, { relleno: x.target.checked ? '#ffffff' : undefined, relleno2: undefined })}
+                  />
                   {c.relleno && <input type="color" className="tl-color" value={c.relleno} onChange={(x) => cambiar(ruta, { relleno: x.target.value })} />}
                 </span>
               </label>
@@ -278,7 +298,13 @@ export function CapasGrafico({
               <label className="pz-campo">
                 <span>Cristal</span>
                 <span className="pz-color">
-                  <input type="checkbox" checked={Boolean(c.cristal)} onChange={(x) => cambiar(ruta, { cristal: x.target.checked ? { tinte: '#ffffff', opacidad: 0.35 } : undefined })} />
+                  <input
+                    type="checkbox"
+                    checked={Boolean(c.cristal)}
+                    disabled={Boolean(c.cristal) && !c.relleno && !c.borde}
+                    title={c.cristal && !c.relleno && !c.borde ? 'Una forma sin relleno ni borde necesita el cristal' : undefined}
+                    onChange={(x) => cambiar(ruta, { cristal: x.target.checked ? { tinte: '#ffffff', opacidad: 0.35 } : undefined })}
+                  />
                   {c.cristal && <input type="color" className="tl-color" value={c.cristal.tinte} onChange={(x) => cambiar(ruta, { cristal: { ...c.cristal!, tinte: x.target.value } })} />}
                 </span>
               </label>

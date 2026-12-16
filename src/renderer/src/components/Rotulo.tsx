@@ -128,9 +128,60 @@ function estiloAnimado(r: TextoTL, dt: number, transformLibre: string | null): C
 /** Lo que tarda cada palabra en pasar de borrosa a nítida (como el MP4: PALABRA_NITIDA_S en exportar.ts). */
 const PALABRA_NITIDA_S = 0.3
 
+/** «Píldora»: lo que tarda cada palabra en saltar a su sitio (como el estilo de subtítulos Píldora). */
+const SALTO_PILDORA_S = 0.16
+/** El rebote del salto (back.out(3) de GSAP): pasa un poco de 1 y vuelve. */
+const rebote = (p: number): number => {
+  const c = 3
+  const x = Math.max(0, Math.min(1, p)) - 1
+  return 1 + (c + 1) * x * x * x + c * x * x
+}
+
+/**
+ * «Píldora» (el estilo de subtítulos de TikTok): cada palabra salta a su sitio cuando se dice y la que suena va sobre
+ * una píldora de color (`pintado`). Las resaltadas (*así*) van en su color y, sobre la píldora, en blanco.
+ */
+function TextoPildora({ texto, dt }: { texto: TextoTL; dt: number }) {
+  const tiempos = tiemposPalabras(texto)
+  const pildora = texto.pintado ?? COLOR_PINTADO
+  const clave = texto.colorClave ?? COLOR_PINTADO
+  const piezas = partesClave(texto.texto).flatMap((p) => p.texto.split(/(\s+)/).map((x) => ({ x, clave: p.clave })))
+  let n = 0
+  return (
+    <>
+      {piezas.map(({ x, clave: esClave }, i) => {
+        if (!x || /^\s+$/.test(x)) return x
+        const w = tiempos[n++]
+        const desde = w?.inicio ?? 0
+        const suena = w ? dt >= desde && dt < desde + w.dura : false
+        const p = (dt - desde) / SALTO_PILDORA_S
+        const salto = rebote(p)
+        return (
+          <span
+            key={i}
+            style={{
+              display: 'inline-block',
+              whiteSpace: 'pre',
+              opacity: Math.max(0, Math.min(1, p)),
+              borderRadius: '0.2em',
+              padding: '0 0.16em',
+              margin: '0 -0.16em',
+              ...(p < 1 ? { transform: `translateY(${(0.25 * (1 - salto)).toFixed(3)}em) scale(${(0.55 + 0.45 * salto).toFixed(4)})` } : {}),
+              ...(suena ? { background: pildora, textShadow: 'none', ...(esClave ? { color: '#ffffff' } : {}) } : esClave ? { color: clave } : {})
+            }}
+          >
+            {x}
+          </span>
+        )
+      })}
+    </>
+  )
+}
+
 function TextoAnimado({ texto, dt }: { texto: TextoTL; dt: number }) {
   // Las que mueven el rótulo entero las hace estiloAnimado sobre el rótulo (con su caja): aquí, la letra quieta.
   if (animaEntero(texto.animacion)) return <ConClave texto={texto} />
+  if (texto.animacion === 'pildora') return <TextoPildora texto={texto} dt={dt} />
   const paso = pasoAnimacion(texto)
   const tiempos = tiemposPalabras(texto)
   if (texto.animacion === 'pintar') {
