@@ -1,4 +1,4 @@
-import { normalizarGrafico, type CapaGrafico, type Grafico } from '../../../shared/grafico'
+import { hayCapaVisible, normalizarGrafico, type CapaGrafico, type Grafico } from '../../../shared/grafico'
 import type { MedioProyecto } from '../../../shared/types'
 import { Icon } from '../Icons'
 
@@ -65,12 +65,15 @@ export function CapasGrafico({
   const capas = grafico.capas ?? []
   const cambiar = (ruta: Ruta, c: Partial<CapaGrafico>) => onCambiar({ ...grafico, capas: conCambio(capas, ruta, (x) => ({ ...x, ...c }) as CapaGrafico) })
   const sinLa = (ruta: Ruta) => ({ ...grafico, capas: conCambio(capas, ruta, () => null) })
-  // Quitar una capa vale si queda algo que se ve (en cualquier grupo); un grupo vacío se va con ella.
-  const quitar = (ruta: Ruta) => {
-    const g = normalizarGrafico(sinLa(ruta))
-    if (g?.capas) onCambiar({ ...grafico, capas: sinVacios(sinLa(ruta).capas) })
+  // Quitar una capa vale si el gráfico sigue siendo válido y no se queda sin nada que se vea (contando lo que oculta un
+  // grupo); un grupo vacío se va con ella.
+  const sePuedeQuitar = (ruta: Ruta) => {
+    const sin = sinLa(ruta)
+    return normalizarGrafico(sin) !== null && (!hayCapaVisible(capas) || hayCapaVisible(sin.capas))
   }
-  const sePuedeQuitar = (ruta: Ruta) => normalizarGrafico(sinLa(ruta)) !== null
+  const quitar = (ruta: Ruta) => {
+    if (sePuedeQuitar(ruta)) onCambiar({ ...grafico, capas: sinVacios(sinLa(ruta).capas) })
+  }
   const mover = (ruta: Ruta, d: -1 | 1) => onCambiar({ ...grafico, capas: conMovida(capas, ruta, d) })
   const numero = (v: string, d: number) => (Number.isFinite(Number(v)) && v !== '' ? Number(v) : d)
 
