@@ -169,6 +169,26 @@ assert.equal(giradoArriba.giro, 10, 'y conserva el giro')
 console.log('chat: el estilo elegido se ve en las frases ✓')
 
 // 4. La receta del agente: los subtítulos con pieza entran con su estilo (no blancos y abajo).
+// Una frase sin color (blanca) también recupera su blanco al volver a «cada frase con su color».
+{
+  const blanca = { ...timelineVacia(), textos: [{ id: 'b', inicio: 0, duracion: 1, texto: 'hola', posicion: 'abajo', subtitulo: true }], subtitulosHF: { pieza: 'subtitulos-explicativo', valores: { colorFrases: false, colorTexto: '#123456' } } }
+  const comun = conEstiloDeSubtitulos(blanca, marca, true)
+  assert.equal(comun.textos[0].color, '#123456')
+  const vuelta = conEstiloDeSubtitulos({ ...comun, subtitulosHF: { ...comun.subtitulosHF, valores: { colorFrases: true, colorTexto: '#123456' } } }, marca, true)
+  assert.equal(vuelta.textos[0].color, '#ffffff', 'vuelve el blanco de la frase')
+  console.log('colorFrases: el blanco implícito también vuelve ✓')
+}
+
+// Adjuntar solo el render (el que hace el chat al animar) no vuelve a poner el estilo: lo cambiado a mano se queda.
+{
+  const tl = { ...timelineVacia(), textos: [{ id: 'a', inicio: 0, duracion: 1, texto: 'hola', posicion: 'arriba', y: 0.1, subtitulo: true }], subtitulosHF: { pieza: 'subtitulos-pildora', valores: {} } }
+  const render = { pieza: 'subtitulos-pildora', valores: {}, medio: 'm-r', huella: huellaSubtitulos(tl), inicio: 0, duracion: 1 }
+  const r = aplicarOperaciones(tl, [{ op: 'subtitulos_animados', estilo: 'subtitulos-pildora', valores: {}, render }], { duracionFuente: 10, medios: { 'm-r': 1 }, marca, vertical: true })
+  assert.equal(r.timeline.textos[0].posicion, 'arriba')
+  assert.equal(r.timeline.subtitulosHF.medio, 'm-r', 'el render queda puesto')
+  console.log('chat: adjuntar el render no pisa la posición de una frase ✓')
+}
+
 // Un render animado con otra marca ya no está al día: sus colores «marca» serían los de antes.
 {
   const base = { ...timelineVacia(), textos: [{ id: 's', inicio: 0, duracion: 1, texto: 'hola', posicion: 'abajo', subtitulo: true }], subtitulosHF: { pieza: 'subtitulos-pildora', valores: { colorPildora: 'marca' } } }
