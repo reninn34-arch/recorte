@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../shared/chat'
 import { duracionesDeMedios, duracionTimeline, frasesSubtitulos, type Timeline } from '../shared/timeline'
+import { type ColoresMarca, MARCA_POR_DEFECTO } from '../shared/timeline/subtitulosEstilo'
 import type { MedioProyecto, Project } from '../shared/types'
 import { ejecutar } from './crear'
 import { exportarTimeline } from './exportar'
@@ -135,14 +136,22 @@ export async function pintarConKit(rutaReceta: string, trabajo: string, receta: 
 /** Anima los subtítulos de una timeline con su pieza de estilo (piezas.ts); en las pruebas, otro que no use HyperFrames. */
 export type AnimarSubtitulos = (carpetaProyecto: string, tl: Timeline, ancho: number, alto: number) => Promise<{ ruta: string; inicio: number; duracion: number; huella: string }>
 
-const animarConPieza: AnimarSubtitulos = (carpeta, tl, ancho, alto) => renderizarSubtitulos(carpeta, tl, ancho, alto, { primary: '#ffffff', secondary: '#000000' })
+// Con la marca del proyecto que se abrirá en el editor: si no, los colores «marca» del estilo de subtítulos salían
+// blancos en el video del agente y de otro color en el editor.
+const animarConPieza =
+  (marca: ColoresMarca): AnimarSubtitulos =>
+  (carpeta, tl, ancho, alto) =>
+    renderizarSubtitulos(carpeta, tl, ancho, alto, marca)
 
 /** La receta convertida y exportada con el motor del editor (el MP4 o los fotogramas de prueba). */
 export async function armarConEditor(
   pedido: PedidoArmar,
   onProgreso: (pct: number, texto?: string) => void = () => {},
-  animarSubtitulos: AnimarSubtitulos = animarConPieza
+  animarSubtitulos?: AnimarSubtitulos,
+  /** La marca con que se abrirá el proyecto en el editor (la guardada en Ajustes, o la de siempre). */
+  marca: ColoresMarca = MARCA_POR_DEFECTO
 ): Promise<ResultadoArmar> {
+  const animar = animarSubtitulos ?? animarConPieza(marca)
   let receta: Record<string, unknown>
   try {
     receta = JSON.parse(readFileSync(pedido.receta, 'utf8').replace(/^﻿/, '')) as Record<string, unknown>
@@ -159,7 +168,7 @@ export async function armarConEditor(
   rmSync(carpeta, { recursive: true, force: true })
   mkdirSync(carpeta, { recursive: true })
   onProgreso(0.01, 'Convierto la receta en el proyecto del editor')
-  const armado = await proyectoDesdeReceta(pedido.receta, pedido.trabajo, carpeta, duracion)
+  const armado = await proyectoDesdeReceta(pedido.receta, pedido.trabajo, carpeta, duracion, marca)
   if (!armado) return { ok: false, error: 'La receta no trae nada que montar (ni un momento a pantalla completa).' }
   // Lo que el editor no sabe armar lo pinta el kit, sin textos (van en las pistas), solo en esos segundos.
   let principal = ''
@@ -177,7 +186,7 @@ export async function armarConEditor(
     id: 'agente',
     name: basename(pedido.receta, extname(pedido.receta)),
     source: { path: principal, name: basename(principal || pedido.receta), duration: duracion, width: W, height: H, fps },
-    brand: { name: '', primary: '#ffffff', secondary: '#000000', font: 'Inter' },
+    brand: { name: '', primary: marca.primary, secondary: marca.secondary, font: 'Inter' },
     createdAt: ahora,
     updatedAt: ahora,
     transcription: 'pendiente',
@@ -188,7 +197,7 @@ export async function armarConEditor(
   // Todo lo que sabe el editor: la receta puede traer `editor`, una lista de operaciones del editor (las mismas del chat y del
   // MCP: claves de posición y tamaño con curva, animaciones de texto, zoom, color, rampas, transiciones…) que se aplican
   // sobre lo armado antes de exportar. El inventario dice la numeración (clip 3, texto 2, capa 5) para escribirlas.
-  const aplicado = await aplicarEditorDeReceta(receta, timeline, duracion, armado.medios ?? [], carpeta)
+  const aplicado = await aplicarEditorDeReceta(receta, timeline, duracion, armado.medios ?? [], carpeta, marca)
   timeline = aplicado.timeline
   const editor = aplicado.editor
   const nombresMedios: Record<string, string> = Object.fromEntries((armado.medios ?? []).map((m) => [m.id, m.nombre]))
@@ -198,7 +207,7 @@ export async function armarConEditor(
   if (timeline.subtitulosHF && frasesSubtitulos(timeline).frases.length) {
     onProgreso(0.04, 'Animo los subtítulos')
     try {
-      const r = await animarSubtitulos(carpeta, timeline, W, H)
+      const r = await animar(carpeta, timeline, W, H)
       const info = await probeVideo(r.ruta)
       const medio: MedioProyecto = { id: `m-subtitulos`, ruta: r.ruta, nombre: 'Subtítulos animados', tipo: 'video', duracion: info.duration || r.duracion, ancho: info.width, alto: info.height, conAudio: false }
       proyecto.medios = [...(proyecto.medios ?? []), medio]
@@ -254,7 +263,7 @@ export async function armarConEditor(
       // Sin la copia, el editor los vuelve a animar.
     }
   }
-  const marca: MarcaArmado = {
+  const marcaArmado: MarcaArmado = {
     tamano: statSync(salida).size,
     editables: armado.editables,
     fijos: armado.fijos,
@@ -262,7 +271,7 @@ export async function armarConEditor(
     receta: pedido.receta,
     ...(subtitulosJunto ? { subtitulos: subtitulosJunto } : {})
   }
-  writeFileSync(rutaMarcaArmado(salida), JSON.stringify(marca), 'utf8')
+  writeFileSync(rutaMarcaArmado(salida), JSON.stringify(marcaArmado), 'utf8')
   return { ok: true, salida, editables: armado.editables, fijos: armado.fijos, ...(avisos.length ? { avisos } : {}), ...(editor ? { editor } : {}), inventario }
 }
 
@@ -282,7 +291,8 @@ export async function aplicarEditorDeReceta(
   timeline: Timeline,
   duracion: number,
   medios: MedioProyecto[],
-  carpetaProyecto: string
+  carpetaProyecto: string,
+  marca: ColoresMarca = MARCA_POR_DEFECTO
 ): Promise<{ timeline: Timeline; editor?: { aplicadas: number; fallos: string[] } }> {
   if (!Array.isArray(receta.editor) || !receta.editor.length) return { timeline }
   const ops = validarOperaciones(receta.editor)
@@ -312,7 +322,7 @@ export async function aplicarEditorDeReceta(
     let j = i + 1
     if (ops[i].op === 'borrar_tramo') while (j < ops.length && ops[j].op === 'borrar_tramo') j++
     const lote = ops.slice(i, j)
-    const r = aplicarOperaciones(tl, lote, { duracionFuente: duracion, medios: mediosDur })
+    const r = aplicarOperaciones(tl, lote, { duracionFuente: duracion, medios: mediosDur, marca, vertical: num(receta.alto, 1920) > num(receta.ancho, 1080) })
     tl = r.timeline
     if (r.cambios.length) aplicadas += lote.length
     fallos.push(...r.fallos)
