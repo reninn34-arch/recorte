@@ -68,8 +68,9 @@ export function CapasGrafico({
   // Quitar una capa vale si el gráfico sigue siendo válido y no se queda sin nada que se vea (contando lo que oculta un
   // grupo); un grupo vacío se va con ella.
   const sePuedeQuitar = (ruta: Ruta) => {
-    const sin = sinLa(ruta)
-    return normalizarGrafico(sin) !== null && (!hayCapaVisible(capas) || hayCapaVisible(sin.capas))
+    // Lo que queda, tal como se dibuja (sin los textos vacíos que el normalizador quita).
+    const queda = normalizarGrafico(sinLa(ruta))
+    return queda !== null && (!hayCapaVisible(normalizarGrafico(grafico)?.capas ?? []) || hayCapaVisible(queda.capas ?? []))
   }
   const quitar = (ruta: Ruta) => {
     if (sePuedeQuitar(ruta)) onCambiar({ ...grafico, capas: sinVacios(sinLa(ruta).capas) })
