@@ -647,9 +647,11 @@ async function exportarTimelineAhora(
   // libass no sabe de interlineado: con uno propio, los rótulos se pintan como en el monitor.
   // Solo esos (y solo si tienen o pueden tener varias líneas): pintarlos todos haría la exportación mucho más lenta.
   // Puede partirse si lleva un salto o si, a su tamaño, no cabe en el ancho (a lo ancho de una letra, por lo alto).
+  // La píldora de «pildora» (el fondo de color de la palabra que suena) tampoco la sabe hacer libass.
   const pideMonitor = (t: TextoTL) =>
-    t.interlineado !== undefined &&
-    (t.texto.trim().includes(String.fromCharCode(10)) || t.texto.trim().length * 0.7 * tamLetraRotulo(ancho, alto) * (t.tamano ?? 1) > 0.8 * ancho)
+    t.animacion === 'pildora' ||
+    (t.interlineado !== undefined &&
+    (t.texto.trim().includes(String.fromCharCode(10)) || t.texto.trim().length * 0.7 * tamLetraRotulo(ancho, alto) * (t.tamano ?? 1) > 0.8 * ancho))
   // Con ellos van los que comparten grupo y se ven a la vez: repartidos entre el motor y libass, cambiaría cuál tapa a cuál.
   const delMotor = new Set(timeline.textos.filter(pideMonitor))
   const mismoGrupo = (a: TextoTL, b: TextoTL) => Boolean(a.detras) === Boolean(b.detras) && Boolean(a.subtitulo) === Boolean(b.subtitulo)
@@ -2320,7 +2322,9 @@ export function animarAss(t: TextoTL, lineas: string, libre: { x: number; y: num
       .join('')
     return { inicio: `\\2c${base}&\\1c${pintado}&`, cuerpo }
   }
-  if (!porPalabras(t.animacion) && t.animacion !== 'maquina') return { inicio: '', cuerpo: lineas }
+  // «Píldora» sin el motor (si falló): las palabras salen una a una al ritmo de la voz, sin su píldora.
+  const unaAUna = porPalabras(t.animacion) || t.animacion === 'pildora'
+  if (!unaAUna && t.animacion !== 'maquina') return { inicio: '', cuerpo: lineas }
   // El borde y la caja siguen a la letra: con caja, su transparencia es la del estilo (o opaca si es de color).
   const { letra, borde, sombra } = alfasAss(t)
   const paso = pasoAnimacion(t)
@@ -2329,13 +2333,13 @@ export function animarAss(t: TextoTL, lineas: string, libre: { x: number; y: num
   const visible = `\\1a&H${letra}&\\3a&H${borde}&\\4a&H${sombra}&`
   // Se trocea sin romper los saltos de línea (\N) ni los espacios.
   const nitida = t.animacion === 'palabras-desenfoque'
-  const piezas = porPalabras(t.animacion) ? lineas.split(/(\\N|\s+)/) : lineas.split(/(\\N)|/)
+  const piezas = unaAUna ? lineas.split(/(\\N|\s+)/) : lineas.split(/(\\N)|/)
   let n = 0
   const cuerpo = piezas
     .filter((x) => x !== undefined && x !== '')
     .map((x) => {
       if (x === '\\N' || /^\s+$/.test(x)) return x
-      const a = porPalabras(t.animacion) ? ms(palabras[n]?.inicio ?? n * paso) : ms(n * paso)
+      const a = unaAUna ? ms(palabras[n]?.inicio ?? n * paso) : ms(n * paso)
       n++
       // De borrosa a nítida: la palabra aparece desenfocada y se aclara mientras se ve.
       if (nitida) return `{${oculta}\\blur${borroso}\\t(${a},${a + ms(PALABRA_NITIDA_S)},${visible}\\blur0)}${x}`
