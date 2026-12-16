@@ -127,7 +127,8 @@ const r3 = aplicarOperaciones(
   conClip,
   validarOperaciones([
     { op: 'cambiar_texto', texto_n: nTitulo, subtitulo: true, color: '#00ff00' },
-    { op: 'anadir_texto', inicio: 1.2, texto: 'frase nueva', subtitulo: true }
+    { op: 'anadir_texto', inicio: 1.2, texto: 'frase nueva', subtitulo: true },
+    { op: 'anadir_texto', inicio: 0.4, texto: 'frase arriba', subtitulo: true, posicion: 'arriba' }
   ]),
   { duracionFuente: 2, marca: m2, vertical }
 )
@@ -138,6 +139,16 @@ assert.equal(nueva.y, 0.3)
 const titulo = r3.timeline.textos.find((t) => t.texto === 'TÍTULO')
 assert.equal(titulo.animacion, 'pildora', 'un texto que pasa a ser subtítulo toma el estilo')
 assert.equal(titulo.color, '#00ff00', 'y lo que pide el mismo cambio va encima')
+const arriba = r3.timeline.textos.find((t) => t.texto === 'frase arriba')
+assert.equal(arriba.posicion, 'arriba', 'la posición que pide una frase nueva gana al estilo')
+assert.equal(arriba.y, undefined)
+assert.equal(arriba.animacion, 'pildora')
+// Girar al convertir: el ancla sale de la altura del estilo, no de la posición de antes.
+const conArriba = { ...conClip, textos: conClip.textos.map((t) => (t.texto === 'TÍTULO' ? { ...t, posicion: 'arriba', x: undefined, y: undefined } : t)) }
+const r4 = aplicarOperaciones(conArriba, validarOperaciones([{ op: 'cambiar_texto', texto_n: nTitulo, subtitulo: true, giro: 10 }]), { duracionFuente: 2, marca: m2, vertical })
+const girado = r4.timeline.textos.find((t) => t.texto === 'TÍTULO')
+assert.equal(girado.y, 0.3, 'girar al pasar a subtítulo conserva la altura del estilo')
+assert.equal(girado.giro, 10)
 console.log('chat: el estilo elegido se ve en las frases ✓')
 
 // 4. La receta del agente: los subtítulos con pieza entran con su estilo (no blancos y abajo).
