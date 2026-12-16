@@ -119,13 +119,17 @@ const CASOS = [
   ...[
     'a-negro', 'gris', 'desenfoque', 'nube', 'barrido-izquierda', 'barrido-abajo', 'tapar-derecha', 'destapar-arriba', 'cortina-izquierda',
     'suave-abajo', 'reloj', 'circulo', 'circulo-cierra', 'abrir-vertical', 'cerrar-horizontal', 'iris-negro', 'cuadro-negro', 'zoom',
-    'aplastar-vertical', 'aplastar-horizontal'
+    'aplastar-vertical', 'aplastar-horizontal',
+    // Etapa 6c: las propias hechas con filtros (giro, empujar rápido) y con expresión (onda).
+    'giro-derecha', 'giro-izquierda', 'onda', 'borroso-izquierda', 'borroso-derecha', 'borroso-arriba', 'borroso-abajo'
   ].map((transicion) => ({
     nombre: `transición «${transicion}»`,
     clips: [clip({ salida: 1.5 }), { id: 'c2', fuente: 'cuatro', entrada: 0.2, salida: 2, fundido: 0.8, transicion, mudo: true }],
     // En cuadros justos (38 y 47 a 30 por segundo): una transición que se mueve cambia mucho de un cuadro a otro.
     // (En «zoom», de la mitad al final el que sale es solo su píxel del centro: se mira la primera mitad.)
-    tiempos: transicion === 'zoom' ? [34 / 30, 38 / 30] : [38 / 30, 47 / 30]
+    tiempos: transicion === 'zoom' ? [34 / 30, 38 / 30] : [38 / 30, 47 / 30],
+    // El giro pasa por rotate, que calcula el seno a su manera (int_sin): los bordes finos quedan medio píxel corridos.
+    ...(transicion.startsWith('giro') ? { minimo: 25 } : {})
   }))
 ]
 

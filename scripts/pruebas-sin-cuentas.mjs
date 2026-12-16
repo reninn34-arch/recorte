@@ -31,6 +31,7 @@ const PRUEBAS = [
   'filtros-clip',
   'perillas',
   'bucles-capa',
+  'transiciones-propias',
   'graficos',
   'catalogo',
   'receta-texto',

@@ -96,8 +96,10 @@ Cada momento puede entrar con `"transicion"`: `fundido` (por defecto), `barrido-
 transiciones de cada corte. Úsalas con medida: en los cambios de tema o de escena; lo demás, cortes y fundidos (el «whoosh»
 solo si el usuario quiere efectos). El editor tiene más: `a-negro`, `gris`, `tapar-*`, `destapar-*`, `cortina-*`, `suave-*`
 (cada una con `-izquierda`, `-derecha`, `-arriba` o `-abajo`), `reloj`, `circulo-cierra`, `abrir-vertical`,
-`cerrar-vertical`, `abrir-horizontal`, `cerrar-horizontal`, `iris-negro`, `cuadro-negro`, `aplastar-vertical` y
-`aplastar-horizontal`.
+`cerrar-vertical`, `abrir-horizontal`, `cerrar-horizontal`, `iris-negro`, `cuadro-negro`, `aplastar-vertical`,
+`aplastar-horizontal`, `nube`, y las de redes: `giro-derecha` y `giro-izquierda` (da una vuelta encogiéndose),
+`borroso-izquierda`, `borroso-derecha`, `borroso-arriba` y `borroso-abajo` (empuja con estela de movimiento) y `onda`
+(ondula como agua). Todas quedan editables en el editor (tipo y duración), nunca como video.
 **Con un video de referencia, copia las suyas:** `kit.py analizar` reconoce cómo entra cada toma (`entra_con` en
 `analisis.json`, la columna «entra con» de `tomas.md` y «Las transiciones» de `ANALISIS.md`). Pon su `tipo` en
 `"transicion"` y su `dura` en `"entra"` del momento que empieza en ese corte; un «corte seco», `"entra": 0`. Quedan como

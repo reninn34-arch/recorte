@@ -135,7 +135,8 @@ export interface Escena {
   capas: PinturaCapa[]
   /**
    * Con una transición entre dos clips (pinturas[0] sale, pinturas[1] entra): cuál (el nombre de xfade en FFmpeg:
-   * fade, wipeleft, circleopen…, o «custom» para la nube) y su progreso como en xfade (1 al empezar, 0 al acabar).
+   * fade, wipeleft, circleopen…, o «custom:» y el id para las propias: custom:nube, custom:giro-derecha…) y su
+   * progreso como en xfade (1 al empezar, 0 al acabar).
    */
   transicion: { tipo: string; progreso: number } | null
   /** Lo que hay en este cuadro y el motor aún no pinta igual que el MP4 (vacío si todo). */
@@ -329,7 +330,9 @@ export function escenaEn(tl: Timeline, t: number, o: OpcionesEscena): Escena {
     for (const x of faltanDe(previo.clip, ajustesEn(previo.clip, quieto.tFuente))) if (!escena.faltan.includes(x)) escena.faltan.push(x)
     actual.opacidad = enClip / d
     // Como xfade: el progreso va de 1 (al empezar) a 0.
-    const tipo = TRANSICIONES.find((x) => x.id === (tramo.clip.transicion ?? 'fundido'))?.xfade ?? 'fade'
+    const tr = TRANSICIONES.find((x) => x.id === (tramo.clip.transicion ?? 'fundido'))
+    // Las propias (xfade «custom»: la nube, el giro…) llevan su nombre: el motor tiene una cuenta para cada una.
+    const tipo = tr?.xfade === 'custom' ? `custom:${tr.id}` : (tr?.xfade ?? 'fade')
     escena.transicion = { tipo, progreso: Math.min(1, Math.max(0, 1 - enClip / d)) }
   }
   escena.pinturas.push(actual)

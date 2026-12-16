@@ -369,6 +369,14 @@ vec3 mezcla(vec3 p, vec3 q, float m) { return p * m + q * (1.0 - m); }
 float suave(float e0, float e1, float v) { float t = clamp((v - e0) / (e1 - e0), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 int envolver(int i, int n) { return int(mod(float(i), float(n))); }
 float gris(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+// El cuadro del giro encogido a gw×gh (el vecino más cercano, como scale) y puesto en (gx, gy) sobre negro (pad).
+vec3 encogido(int cual, int px, int py, float gx, float gy, float gw, float gh) {
+  float u = float(px) - gx, v = float(py) - gy;
+  if (u < 0.0 || u >= gw || v < 0.0 || v >= gh) return vec3(0.0);
+  int sx = min(tam.x - 1, int(floor((u + 0.5) * float(tam.x) / gw)));
+  int sy = min(tam.y - 1, int(floor((v + 0.5) * float(tam.y) / gh)));
+  return cual == 0 ? a(sx, sy) : b(sx, sy);
+}
 float nube(float u, float v) {
   return 0.5 + 0.18 * (sin(7.1 * u + 2.0 * sin(5.3 * v)) + sin(6.7 * v + 2.0 * sin(4.9 * u + 1.3)) + 0.5 * sin(11.3 * (u + v) + 0.7) + 0.25 * sin(23.7 * u - 17.9 * v + 2.1));
 }
@@ -449,6 +457,55 @@ void main() {
   } else if (tipo == 38) {
     float k = clamp(((1.0 - P) * 1.15 - nube(float(x) / fw, float(y) / fh)) / 0.15, 0.0, 1.0);
     r = A0 + (B0 - A0) * k;
+  } else if (tipo >= 39 && tipo <= 40) {
+    // Giro (transiciones.ts: GIRO, encogidoGiro y muestraPropia hacen esta misma cuenta, como scale + pad + rotate).
+    float q = 1.0 - P;
+    float sc = 1.0 - 0.85 * sin(3.141592654 * q);
+    float gw = max(2.0, trunc(fw * sc / 2.0) * 2.0), gh = max(2.0, trunc(fh * sc / 2.0) * 2.0);
+    float gx = floor((fw - gw) / 4.0) * 2.0, gy = floor((fh - gh) / 4.0) * 2.0;
+    float ang = (tipo == 39 ? 1.0 : -1.0) * 6.283185307 * suave(0.0, 1.0, q);
+    float c = cos(ang), s = sin(ang);
+    float dx = float(x) - (fw - 1.0) / 2.0, dy = float(y) - (fh - 1.0) / 2.0;
+    float xs = (fw - 1.0) / 2.0 + dx * c + dy * s;
+    float ys = (fh - 1.0) / 2.0 - dx * s + dy * c;
+    float x1 = floor(xs), y1 = floor(ys);
+    if (x1 < -1.0 || x1 > fw || y1 < -1.0 || y1 > fh) r = vec3(0.0);
+    else {
+      float fx = xs - x1, fy = ys - y1;
+      int ix = int(clamp(x1, 0.0, fw - 1.0)), iy = int(clamp(y1, 0.0, fh - 1.0));
+      int ix1 = min(ix + 1, W - 1), iy1 = min(iy + 1, H - 1);
+      vec3 ra = mix(mix(encogido(0, ix, iy, gx, gy, gw, gh), encogido(0, ix1, iy, gx, gy, gw, gh), fx), mix(encogido(0, ix, iy1, gx, gy, gw, gh), encogido(0, ix1, iy1, gx, gy, gw, gh), fx), fy);
+      vec3 rb = mix(mix(encogido(1, ix, iy, gx, gy, gw, gh), encogido(1, ix1, iy, gx, gy, gw, gh), fx), mix(encogido(1, ix, iy1, gx, gy, gw, gh), encogido(1, ix1, iy1, gx, gy, gw, gh), fx), fy);
+      r = mix(ra, rb, clamp((q - 0.4) / 0.2, 0.0, 1.0));
+    }
+  } else if (tipo == 41) {
+    // Onda (transiciones.ts: ONDA y exprOnda).
+    float q = 1.0 - P;
+    float u = float(x) + 0.04 * fw * sin(3.141592654 * q) * sin(6.283185307 * (3.0 * float(y) / fh + 2.0 * q));
+    int ux = int(clamp(u + 0.5, 0.0, fw - 1.0));
+    r = mix(a(ux, y), b(ux, y), suave(0.35, 0.65, q));
+  } else if (tipo >= 42) {
+    // Empujar rápido (42 ←, 43 →, 44 ↑, 45 ↓; transiciones.ts: BORROSO y recortesBorroso): siete recortes de la tira
+    // de los dos clips, corridos según la velocidad, y su media.
+    float q = 1.0 - P;
+    bool hz = tipo == 42 || tipo == 43;
+    bool adelante = tipo == 42 || tipo == 44;
+    int n = hz ? W : H;
+    float fn = float(n);
+    float o = suave(0.0, 1.0, q) * fn;
+    float paso = 0.16 * q * (1.0 - q) * fn;
+    vec3 suma = vec3(0.0);
+    for (int k = 0; k < 7; k++) {
+      float corre = o + float(k - 3) * paso;
+      int rc = int(clamp(roundEven(adelante ? corre : fn - corre), 0.0, fn));
+      rc = rc / 2 * 2;
+      int pos = (hz ? x : y) + rc;
+      bool primero = pos < n;
+      int t = primero ? pos : pos - n;
+      bool deA = primero == adelante;
+      suma += hz ? (deA ? a(t, y) : b(t, y)) : (deA ? a(x, t) : b(x, t));
+    }
+    r = suma / 7.0;
   }
   color = vec4(r, 1.0);
 }`
@@ -525,7 +582,10 @@ void main() {
   }
 }`
 
-const TIPOS_TRANSICION = ['fade', 'fadeblack', 'fadewhite', 'fadegrays', 'hblur', 'wipeleft', 'wiperight', 'wipeup', 'wipedown', 'slideleft', 'slideright', 'slideup', 'slidedown', 'coverleft', 'coverright', 'coverup', 'coverdown', 'revealleft', 'revealright', 'revealup', 'revealdown', 'smoothleft', 'smoothright', 'smoothup', 'smoothdown', 'circleopen', 'circleclose', 'circlecrop', 'rectcrop', 'radial', 'horzopen', 'horzclose', 'vertopen', 'vertclose', 'squeezeh', 'squeezev', 'zoomin', 'custom']
+const TIPOS_TRANSICION = ['fade', 'fadeblack', 'fadewhite', 'fadegrays', 'hblur', 'wipeleft', 'wiperight', 'wipeup', 'wipedown', 'slideleft', 'slideright', 'slideup', 'slidedown', 'coverleft', 'coverright', 'coverup', 'coverdown', 'revealleft', 'revealright', 'revealup', 'revealdown', 'smoothleft', 'smoothright', 'smoothup', 'smoothdown', 'circleopen', 'circleclose', 'circlecrop', 'rectcrop', 'radial', 'horzopen', 'horzclose', 'vertopen', 'vertclose', 'squeezeh', 'squeezev', 'zoomin', 'custom:nube',
+  // Las propias (TRANSICIONES_PROPIAS de transiciones.ts, en el mismo orden): tipos 39 a 45 del sombreador.
+  'custom:giro-derecha', 'custom:giro-izquierda', 'custom:onda',
+  'custom:borroso-izquierda', 'custom:borroso-derecha', 'custom:borroso-arriba', 'custom:borroso-abajo']
 
 interface Programa {
   p: WebGLProgram

@@ -102,7 +102,7 @@ import {
   FUNDIDO_SALIDA_MUSICA,
   type TramoMusica
 } from '../shared/timeline'
-import { EXPR_NUBE } from '../shared/transiciones'
+import { EXPR_NUBE, exprOnda, filtrosPropia, TRANSICIONES_PROPIAS, type TransicionPropia } from '../shared/transiciones'
 import type { OpcionesExport } from '../shared/api'
 
 /**
@@ -1138,12 +1138,32 @@ async function exportarTimelineAhora(
       const d = t.clip.fundido
       if (d) {
         partes.push(`${previo}tpad=stop_mode=clone:stop_duration=${d.toFixed(3)}[vp${i}]`)
-        const pedida = TRANSICIONES.find((x) => x.id === (t.clip.transicion ?? 'fundido'))?.xfade ?? 'fade'
+        const id = t.clip.transicion ?? 'fundido'
+        const pedida = TRANSICIONES.find((x) => x.id === id)?.xfade ?? 'fade'
         // Un FFmpeg viejo sin esa transición: tapar y destapar se hacen empujando, y las demás con un fundido.
         const xf = hayTransicionXfade(pedida) ? pedida : /^(cover|reveal)/.test(pedida) ? pedida.replace(/^(cover|reveal)/, 'slide') : 'fade'
-        // La nube no es de FFmpeg: es una fórmula propia (EXPR_NUBE, la misma del monitor) con la transición «custom».
-        const tipo = xf === 'custom' ? `custom:expr='${EXPR_NUBE}'` : xf
-        partes.push(`[vp${i}][v${i}]xfade=transition=${tipo}:duration=${d.toFixed(3)}:offset=${acumulado.toFixed(3)}${salida}`)
+        const conFiltros = xf === 'custom' && id !== 'nube' && id !== 'onda' && TRANSICIONES_PROPIAS.includes(id as TransicionPropia) && t.fin - t.inicio > d + 0.05
+        if (conFiltros) {
+          // Giro y empujar rápido: la transición hecha con filtros (filtrosPropia, la misma cuenta del motor) a partir
+          // del cuadro quieto del anterior y del principio del que entra, puesta en lugar de ese principio; xfade solo
+          // la pone en su sitio (sin mezclar: su expresión deja el que entra tal cual).
+          const D = d.toFixed(3)
+          partes.push(
+            `[vp${i}]split[vpa${i}][vpb${i}]`,
+            `[vpb${i}]trim=start=${acumulado.toFixed(3)},setpts=PTS-STARTPTS[tra${i}]`,
+            `[v${i}]split[vba${i}][vbb${i}]`,
+            `[vba${i}]trim=end=${D},setpts=PTS-STARTPTS[trb${i}]`,
+            `[vbb${i}]trim=start=${D},setpts=PTS-STARTPTS[vresto${i}]`,
+            ...filtrosPropia(id as TransicionPropia, `[tra${i}]`, `[trb${i}]`, `[trh${i}]`, d, ancho, alto, String(i)),
+            `[trh${i}][vresto${i}]concat=n=2:v=1:a=0[vnuevo${i}]`,
+            `[vpa${i}][vnuevo${i}]xfade=transition=custom:expr='B':duration=${D}:offset=${acumulado.toFixed(3)}${salida}`
+          )
+        } else {
+          // La nube y la onda no son de FFmpeg: son fórmulas propias (las mismas del monitor) con la transición «custom».
+          // (Un giro o un empujar rápido en un clip más corto que su transición, por si acaso, se funde.)
+          const tipo = xf !== 'custom' ? xf : id === 'nube' ? `custom:expr='${EXPR_NUBE}'` : id === 'onda' ? `custom:expr='${exprOnda()}'` : 'fade'
+          partes.push(`[vp${i}][v${i}]xfade=transition=${tipo}:duration=${d.toFixed(3)}:offset=${acumulado.toFixed(3)}${salida}`)
+        }
       } else {
         partes.push(`${previo}[v${i}]concat=n=2:v=1:a=0${salida}`)
       }
