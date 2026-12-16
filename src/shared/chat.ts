@@ -115,7 +115,7 @@ import {
   type ColorMarcador,
   type ZonaTL
 } from './timeline'
-import { type ColoresMarca, conEstiloDeSubtitulos, MARCA_POR_DEFECTO } from './timeline/subtitulosEstilo'
+import { type ColoresMarca, conEstiloDeSubtitulo, conEstiloDeSubtitulos, estiloActivoDeSubtitulos, MARCA_POR_DEFECTO } from './timeline/subtitulosEstilo'
 import { INSTRUCCIONES_CRITERIO } from './gustos'
 import type { TranscriptSegment } from './types'
 
@@ -885,6 +885,11 @@ export function aplicarOperaciones(
     const o = lista[i]
     const clipEn = (n: number) => tl.clips[Math.round(n) - 1]
     const textoEn = (n: number) => tl.textos[Math.round(n) - 1]
+    /** La timeline con el estilo de sus subtítulos animados puesto en el texto `id` (si hay pieza; si no, igual). */
+    const conEstiloActivo = (t0: Timeline, id: string): Timeline => {
+      const e = estiloActivoDeSubtitulos(t0, contexto.marca ?? MARCA_POR_DEFECTO, contexto.vertical ?? true)
+      return e ? { ...t0, textos: t0.textos.map((x) => (x.id === id ? conEstiloDeSubtitulo(x, e.estilo, e.cuales) : x)) } : t0
+    }
 
     switch (o.op) {
       case 'quitar_pausas': {
@@ -943,6 +948,8 @@ export function aplicarOperaciones(
           break
         }
         tl = cambiarTexto(r.timeline, r.id, { duracion: o.duracion ?? 3, posicion: o.posicion ?? 'abajo', ...(o.subtitulo ? { subtitulo: true } : {}), ...(o.detras ? { detras: true } : {}) })
+        // Una frase de subtítulo nueva se ve como las demás (el estilo de sus subtítulos animados).
+        if (o.subtitulo) tl = conEstiloActivo(tl, r.id)
         cambios.push(`Añadí el texto «${o.texto}» en ${mmss(o.inicio)}`)
         break
       }
@@ -994,6 +1001,8 @@ export function aplicarOperaciones(
           cambio.x = 0.5
           cambio.y = t.posicion === 'arriba' ? 0.12 : t.posicion === 'centro' ? 0.5 : 0.86
         }
+        // Un texto que pasa a ser subtítulo toma primero el estilo de los demás; lo que pide este mismo cambio va encima.
+        if (o.subtitulo === true && !t.subtitulo) tl = conEstiloActivo(tl, t.id)
         tl = cambiarTexto(tl, t.id, cambio)
         cambios.push(`Cambié el texto ${o.texto_n}`)
         break

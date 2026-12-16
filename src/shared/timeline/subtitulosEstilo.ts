@@ -97,7 +97,8 @@ export function estiloDeSubtitulosHF(pieza: string, valores: Valores, marca: Col
   const v: Valores = { ...(nuestra ? DEFECTOS[pieza] : {}), ...valores }
   const letra = nuestra ? LETRA_PIEZA[pieza] : undefined
   const escala = Math.max(0.3, Math.min(2.5, numero(v.tamano, 100) / 100))
-  const tamano = letra ? tamanoEditor((vertical ? letra[1] : letra[0]) * escala, vertical) : Math.abs(escala - 1) > 0.01 ? redondo(escala) : undefined
+  // En las piezas de otros, un tamaño que se pide (aunque sea el de siempre) se pasa: así deshace uno de antes.
+  const tamano = letra ? tamanoEditor((vertical ? letra[1] : letra[0]) * escala, vertical) : Math.abs(escala - 1) > 0.01 || 'tamano' in valores ? redondo(escala) : undefined
   // La altura: el centro de la frase en % desde arriba. El explicativo, sin ella (0), va arriba en vertical y en el
   // tercio de abajo en horizontal (como su pieza).
   const yCruda = numero(v.y, 0)
@@ -124,7 +125,8 @@ export function estiloDeSubtitulosHF(pieza: string, valores: Valores, marca: Col
       return { ...base, sinCaja: true, animacion: 'palabras-desenfoque', ...(si(v.sombra) ? { sombra: 0.06 } : { contorno: 0 }) }
     default: {
       const caja = color(v.colorCaja, marca)
-      const otro: Partial<TextoTL> = { ...base, ...(caja ? { caja } : {}), ...(si(v.mayusculas) ? { mayusculas: true } : {}) }
+      // Lo que la pieza pide va aunque sea «no» (sin mayúsculas; con su caja, aunque antes fuera sin caja).
+      const otro: Partial<TextoTL> = { ...base, ...(caja ? { caja, sinCaja: false } : {}), ...('mayusculas' in v ? { mayusculas: si(v.mayusculas) } : {}) }
       return Object.keys(otro).length ? otro : null
     }
   }
@@ -143,10 +145,21 @@ export function conEstiloDeSubtitulo(t: TextoTL, estilo: Partial<TextoTL>, cuale
  * se entiende nada), la misma timeline.
  */
 export function conEstiloDeSubtitulos(tl: Timeline, marca: ColoresMarca, vertical: boolean): Timeline {
+  if (!tl.textos.some((t) => t.subtitulo)) return tl
+  const e = estiloActivoDeSubtitulos(tl, marca, vertical)
+  if (!e) return tl
+  return { ...tl, textos: tl.textos.map((t) => (t.subtitulo ? conEstiloDeSubtitulo(t, e.estilo, e.cuales) : t)) }
+}
+
+/**
+ * El estilo que llevan ahora los subtítulos de la timeline (el de su pieza animada) y qué campos pisa, o null si no hay
+ * pieza o no se entiende nada de ella. Sirve para dárselo también a una frase de subtítulo nueva.
+ */
+export function estiloActivoDeSubtitulos(tl: Timeline, marca: ColoresMarca, vertical: boolean): { estilo: Partial<TextoTL>; cuales: (keyof TextoTL)[] } | null {
   const s = tl.subtitulosHF
-  if (!s || !tl.textos.some((t) => t.subtitulo)) return tl
+  if (!s) return null
   const calculado = estiloDeSubtitulosHF(s.pieza, s.valores, marca, vertical)
-  if (!calculado) return tl
+  if (!calculado) return null
   // Con «colorFrases» cada frase trae su propio color (el motor 3D los elige según el fondo): ese no se toca.
   const propioColor = si(s.valores.colorFrases)
   const estilo: Partial<TextoTL> = { ...calculado }
@@ -155,8 +168,8 @@ export function conEstiloDeSubtitulos(tl: Timeline, marca: ColoresMarca, vertica
   const cuales = (estiloDeObsicut(s.pieza) ? CLAVES_ESTILO : (Object.keys(estilo) as (keyof TextoTL)[])).filter(
     (k) => !(propioColor && k === 'color')
   )
-  if (!Object.keys(estilo).length) return tl
-  return { ...tl, textos: tl.textos.map((t) => (t.subtitulo ? conEstiloDeSubtitulo(t, estilo, cuales) : t)) }
+  if (!Object.keys(estilo).length) return null
+  return { estilo, cuales }
 }
 
 /** Lo que necesitan las operaciones del editor para copiar el estilo de los subtítulos: la marca y si es vertical. */

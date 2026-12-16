@@ -531,11 +531,12 @@ export async function proyectoDesdeReceta(
       y: pinza(num(subs.pos, 0.78), 0.05, 0.95),
       // Los estilos de Obsicut mandan enteros; de los que crea el agente, solo lo que se entiende de sus valores.
       ...(estiloPieza && piezaSub && estiloDeObsicut(piezaSub) ? {} : estiloSub),
+      // La animación y el pintado de la receta, salvo que el estilo de la pieza traiga los suyos.
+      ...(animSub ? { animacion: animSub } : {}),
+      ...(pintadoSub ? { pintado: pintadoSub } : {}),
       ...(estiloPieza ?? {}),
       // Una frase con su color (la de un capítulo claro de un motor 3D, en letra oscura).
       ...(hex(x.color) ? { color: hex(x.color) } : {}),
-      ...(animSub && !estiloPieza ? { animacion: animSub } : {}),
-      ...(pintadoSub && !estiloPieza ? { pintado: pintadoSub } : {}),
       ...(tiempos ? { tiempos } : {}),
       subtitulo: true
     })
