@@ -146,12 +146,20 @@ function TextoPildora({ texto, dt }: { texto: TextoTL; dt: number }) {
   const pildora = texto.pintado ?? COLOR_PINTADO
   const clave = texto.colorClave ?? COLOR_PINTADO
   const piezas = partesClave(texto.texto).flatMap((p) => p.texto.split(/(\s+)/).map((x) => ({ x, clave: p.clave })))
-  let n = 0
+  // Una palabra puede venir en trozos (*timidez*, con su coma pegada): todos sus trozos van con el tiempo de esa palabra.
+  let n = -1
+  let pegado = false
   return (
     <>
       {piezas.map(({ x, clave: esClave }, i) => {
-        if (!x || /^\s+$/.test(x)) return x
-        const w = tiempos[n++]
+        if (!x) return x
+        if (/^\s+$/.test(x)) {
+          pegado = false
+          return x
+        }
+        if (!pegado) n++
+        pegado = true
+        const w = tiempos[n]
         const desde = w?.inicio ?? 0
         const suena = w ? dt >= desde && dt < desde + w.dura : false
         const p = (dt - desde) / SALTO_PILDORA_S
