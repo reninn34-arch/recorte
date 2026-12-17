@@ -184,6 +184,7 @@ function BotonUso({ agenteId }: { agenteId?: string }) {
  * la caja hasta enviar el mensaje (viaja con él) y, mientras el agente trabaja, el botón de enviar es el de parar.
  */
 export interface CajaEnChat {
+  ajusteLocal?: (texto: string) => boolean
   /** Lo elegido hasta ahora: el de una conversación o el del chat de un proyecto del editor. */
   creacion: AjustesCreacion
   ocupado: boolean
@@ -191,6 +192,7 @@ export interface CajaEnChat {
   /** `adjuntos`: lo que añadió con el «+», soltando o pegando; false si no se pudo enviar (se queda en la caja). */
   onEnviar: (texto: string, adjuntos: string[]) => void | Promise<boolean | { ok: boolean; nota: string } | void>
   onAjustar: (ajustes: AjustesCreacion) => void
+  enEditor?: boolean
   placeholder?: string
 }
 
@@ -220,6 +222,7 @@ export function CajaCrear({
   // Las carpetas elegidas van en `adjuntos` (el proceso principal las recorre); aquí se marcan para verlas como carpeta.
   const [carpetas, setCarpetas] = useState<string[]>([])
   // Un aviso bajo los adjuntos (no cupieron todos, falta el texto…).
+  const [preferirSonnet, setPreferirSonnet] = useState(false)
   const [nota, setNota] = useState<string | null>(null)
   function sumar(rutas: string[]) {
     const todos = [...new Set([...adjuntos, ...rutas])]
@@ -271,12 +274,14 @@ export function CajaCrear({
         setVozConectada(e.tieneClave || Boolean(e.google?.correo))
       })
       .catch(() => {})
-    // En el chat manda lo que ya eligió para esta creación.
-    if (chat) return
-    void window.recorte
-      .preferenciasCargar()
-      .then((p) => setDirecto(Boolean(p.crearDirecto)))
-      .catch(() => {})
+    const cargar = () => void window.recorte.preferenciasCargar()
+      .then(p => setPreferirSonnet(Boolean(p.preferirSonnet))).catch(() => {})
+    void window.recorte.preferenciasCargar().then(p => {
+      if (!chat) setDirecto(Boolean(p.crearDirecto))
+      setPreferirSonnet(Boolean(p.preferirSonnet))
+    }).catch(() => {})
+    window.addEventListener('recorte:modelo-auto', cargar)
+    return () => window.removeEventListener('recorte:modelo-auto', cargar)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const [falta, setFalta] = useState(false)
@@ -334,6 +339,9 @@ export function CajaCrear({
 
   const conectados = agentes.lista.filter((a) => a.conectado && a.instalado)
   const activo = agentes.activo
+  const local = Boolean(!adjuntos.length && peticion.trim() && chat?.ajusteLocal?.(peticion))
+  const sinConexion = !local && agentes.cargado && tVideo && !conectados.some(a => a.id === tVideo.agente)
+  const sonnetAuto = preferirSonnet && (tVideo?.agente ?? activo?.id) === 'claude' && !tVideo?.modelo && !tVideo?.nivel
   // El agente que el usuario eligió pero cuya sesión cayó (por ejemplo Antigravity tras pasar a su programa nuevo): sigue a la vista, pidiendo conectar.
   const caido = !activo && agentes.ajustes?.activa && agentes.ajustes.proveedor === 'cli' ? agentes.lista.find((a) => a.comando === agentes.ajustes?.comandoCli && a.instalado && !a.conectado) : undefined
   const hayFotos = adjuntos.some((r) => /\.(jpe?g|png|webp|heic|heif|zip)$/i.test(r))
@@ -402,6 +410,7 @@ export function CajaCrear({
   }, [voz, vozConectada, directo, modeloImagen, modeloVideo, tVideo, conFlow, conChatGPT])
 
   function enviar() {
+    if (sinConexion || (chat && !local && !agentes.listo)) return
     if (chat) {
       if ((!peticion.trim() && !adjuntos.length) || chat.ocupado) return
       const [texto, rutas, deCarpeta] = [peticion.trim(), adjuntos, carpetas]
@@ -498,7 +507,7 @@ export function CajaCrear({
             e.preventDefault()
             adjuntarArchivos(archivos)
           }}
-          autoFocus
+          autoFocus={!chat?.enEditor}
           value={peticion}
           rows={chat ? 2 : 3}
           placeholder={chat ? (chat.placeholder ?? 'Escríbele al agente…') : 'Qué video quieres… un reel con 3 trucos para fotografiar comida'}
@@ -510,6 +519,9 @@ export function CajaCrear({
             if (e.key === 'Escape' && chat?.ocupado) {
               e.preventDefault()
               chat.onParar()
+            } else if (e.key === 'Escape' && chat?.enEditor) {
+              e.stopPropagation()
+              e.currentTarget.blur()
             } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
               enviar()
@@ -529,6 +541,11 @@ export function CajaCrear({
             ))}
           </div>
         )}
+        {local && <p className="cc-nota" role="status">En este equipo · Sin consultar al modelo</p>}
+        {!local && !agentes.listo && chat?.ajusteLocal && agentes.cargado && !sinConexion && (
+          <p className="cc-nota">Puedes pedir «Divide en el segundo 2». Para otros cambios, <button type="button" onClick={onConectar}>conecta un agente</button>.</p>
+        )}
+        {sinConexion && <p className="cc-nota" role="alert">El agente elegido está desconectado. Conéctalo en Ajustes o elige otro aquí antes de enviar.</p>}
         {nota && <p className="cc-nota" role="status">{nota}</p>}
         <div className="cc-fila">
           <Menu
@@ -560,15 +577,18 @@ export function CajaCrear({
               )}
             </Menu>
           )}
-          {enAgente && (
-            <Menu ancho={560} activo={Boolean(tVideo)} etiqueta={<>{logoQuien(tVideo)} {corto(tVideo)}</>}>
-              {(cerrar) =>
-                conectados.length ? (
-                  <ElegirModelo agentes={conectados} valor={tVideo ?? (activo ? { agente: activo.id } : null)} onElegir={setTVideo} cerrar={cerrar} />
+          {(enAgente || tVideo) && (
+            <Menu ancho={560} activo={Boolean(tVideo)} etiqueta={<>{logoQuien(tVideo)} {sonnetAuto ? 'Sonnet · Auto' : corto(tVideo)}</>}>
+              {(cerrar) => <>
+                {tVideo && (activo || agentes.apiActivo) && <Opcion elegida={false} onClick={() => { setTVideo(null); cerrar() }} nota="Automático">
+                  Usar {activo?.nombre ?? agentes.apiActivo?.nombre} de Ajustes
+                </Opcion>}
+                {conectados.length ? (
+                  <ElegirModelo agentes={conectados} valor={tVideo ?? (activo ? { agente: activo.id } : null)} onElegir={setTVideo} cerrar={cerrar} preferirSonnet={preferirSonnet} />
                 ) : (
                   <p className="cc-nota">Conecta un agente en Inicio para elegir quién hace el video.</p>
-                )
-              }
+                )}
+              </>}
             </Menu>
           )}
 
@@ -750,7 +770,7 @@ export function CajaCrear({
           <span className="tl-flex" />
           <BotonUso agenteId={tVideo?.agente ?? activo?.id ?? caido?.id} />
           {chat?.ocupado ? (
-            <button type="button" className="cc-enviar is-parar" onClick={chat.onParar} title="Parar al agente: deja de gastar al instante (Esc)" aria-label="Parar">
+            <button type="button" className="cc-enviar is-parar" onClick={chat.onParar} title="Parar al agente. Puede haber consumo ya realizado (Esc)" aria-label="Parar">
               <span className="chat-cuadro" />
             </button>
           ) : (
@@ -758,8 +778,8 @@ export function CajaCrear({
               type="button"
               className="cc-enviar"
               onClick={enviar}
-              disabled={creando || !agentes.listo || (chat ? !peticion.trim() && !adjuntos.length : !enAgente)}
-              title={!agentes.listo || (!chat && !enAgente) ? 'Conecta un agente primero' : chat ? 'Enviar (Enter)' : 'Crear (Enter)'}
+              disabled={Boolean(sinConexion) || creando || (!local && !agentes.listo) || (chat ? !peticion.trim() && !adjuntos.length : !enAgente)}
+              title={(!local && !agentes.listo) || (!chat && !enAgente) ? 'Conecta un agente primero' : chat ? 'Enviar (Enter)' : 'Crear (Enter)'}
               aria-label={chat ? 'Enviar' : 'Crear'}
             >
               <Icon name={creando ? 'clock' : 'enviar'} size={18} />

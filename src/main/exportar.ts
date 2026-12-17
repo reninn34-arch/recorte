@@ -472,6 +472,7 @@ export function dejarDePreparar(id?: string): void {
  */
 export async function prepararTimeline(proyecto: Project, timeline: Timeline, carpeta: string, opciones: OpcionesExport): Promise<void> {
   preparando?.abort()
+  if (!hayExportadorRapido() || opciones.codec === 'h265') return
   const corte = new AbortController()
   preparando = corte
   preparandoId = proyecto.id
@@ -543,7 +544,7 @@ async function exportarTimelineAhora(
   proyecto: Project,
   timeline: Timeline,
   carpeta: string,
-  opciones: OpcionesExport & { preparar?: AbortSignal },
+  opciones: OpcionesExport & { preparar?: AbortSignal; vista?: 'fotograma' | 'fotograma-chat' | 'png' | 'monitor' | 'ultimo' | 'tramo' | { cuadros: number; alAnalizar: (log: string) => void } },
   onProgreso: (pct: number, texto?: string) => void,
   /** La carpeta del usuario donde dejar el MP4 (si no, `salidas/` del proyecto). */
   destino?: string,
@@ -552,9 +553,16 @@ async function exportarTimelineAhora(
 ): Promise<ResultadoRender> {
   // H.265 solo lo codifica el camino de FFmpeg (el de la exportación rápida escribe H.264).
   if (opciones.codec === 'h265' && opciones.rapida) opciones = { ...opciones, rapida: false }
+  // Las comprobaciones visuales internas no necesitan mezcla de audio, portada ni una segunda codificación.
+  const foto = Boolean(opciones.vista) && opciones.vista !== 'tramo'
+  const monitor = opciones.vista === 'monitor' || opciones.vista === 'ultimo'
+  const png = opciones.vista === 'png'
+  const revision = typeof opciones.vista === 'object' ? opciones.vista : undefined
   let principalConAudio = true
   try {
-    principalConAudio = (await probeVideo(proyecto.source.path)).hasAudio
+    if (!opciones.vista && timeline.clips.some(c => c.fuente === FUENTE_PRINCIPAL && !c.mudo)) {
+      principalConAudio = (await probeVideo(proyecto.source.path)).hasAudio
+    }
   } catch {
     // Si ffprobe falla aquí, FFmpeg dará un error más claro al exportar.
   }
@@ -586,17 +594,17 @@ async function exportarTimelineAhora(
   if (lista.length === 0) return { ok: false, error: 'La timeline está vacía: no hay nada que exportar.' }
   const duracion = duracionTimeline(timeline)
   // Con que un clip tenga sonido, la salida lleva audio; los demás aportan silencio.
-  const conAudio = lista.some((t) => fuenteDe(t.clip.fuente)!.conAudio && !t.clip.mudo)
+  const conAudio = !opciones.vista && lista.some((t) => fuenteDe(t.clip.fuente)!.conAudio && !t.clip.mudo)
   // La narración: cada frase es un archivo de la carpeta del proyecto, en su segundo.
-  const frases = (timeline.voces ?? []).filter((v) => existsSync(join(carpeta, v.archivo)))
+  const frases = opciones.vista ? [] : (timeline.voces ?? []).filter((v) => existsSync(join(carpeta, v.archivo)))
   // Los efectos de sonido (un «whoosh», un «pop»): suenan con la narración, a su volumen.
-  const efectos = (timeline.sonidos ?? []).filter((s) => existsSync(join(carpeta, s.archivo)))
+  const efectos = opciones.vista ? [] : (timeline.sonidos ?? []).filter((s) => existsSync(join(carpeta, s.archivo)))
   /** Hay «voz» que mezclar con la música: el sonido de los clips, la narración, los efectos. */
   const hayBus = conAudio || frases.length > 0 || efectos.length > 0
 
   // La música vive en la carpeta del proyecto; normalizarMusica ya validó la ruta.
   let musica: { ruta: string; volumen: number; ducking: boolean; entra: number; sale: number; tramos?: TramoMusica[] } | null = null
-  if (timeline.musica) {
+  if (!opciones.vista && timeline.musica) {
     const ruta = join(carpeta, timeline.musica.archivo)
     if (!existsSync(ruta)) return { ok: false, error: `No encuentro la música «${timeline.musica.nombre}». Vuelve a añadirla.` }
     const trozos = timeline.musica.tramos ? tramosMusica(timeline) : undefined
@@ -617,7 +625,7 @@ async function exportarTimelineAhora(
   const salidas = destino ?? join(carpeta, 'salidas')
   mkdirSync(salidas, { recursive: true })
   const base = opciones.nombre || `timeline-${nombreSeguro(proyecto.name)}-${opciones.formato}${conTramo ? '-tramo' : ''}`
-  const extension = opciones.soloAudio ?? 'mp4'
+  const extension = png ? 'png' : foto ? 'jpg' : opciones.soloAudio ?? 'mp4'
   let salida = join(salidas, `${base}.${extension}`)
   // Con un nombre elegido por el usuario no se pisa un archivo que ya está: se agrega (2), (3)…
   // Tampoco la portada (.jpg) ni los subtítulos (.srt) que van al lado.
@@ -1519,6 +1527,18 @@ async function exportarTimelineAhora(
   // Volumen normalizado para redes (−14 LUFS, picos por debajo de −1.5 dB), como piden YouTube, Instagram y TikTok.
   const audioFinal = salidaAudio && opciones.normalizar ? '[afin]' : '[aout]'
   if (salidaAudio && opciones.normalizar) partes.push('[aout]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[afin]')
+  const miniatura = opciones.vista === 'fotograma-chat'
+  if (revision) {
+    // Analizar cada cuadro antes de muestrear la hoja. No cortar la lectura al completar la primera hoja.
+    const cantidad = revision.cuadros
+    const escala = ancho >= alto ? '400:-2' : '-2:360'
+    partes.push(`[vout]trim=duration=${duracion},blackdetect=d=0.3:pix_th=0.1,freezedetect=n=0.003:d=2,fps=${(cantidad / duracion).toFixed(8)},scale=${escala},tile=4x${Math.ceil(cantidad / 4)}:nb_frames=${cantidad}:padding=4:color=white,select='eq(n,0)'[miniatura]`)
+  } else if (monitor) {
+    // El grafo previo al codificador puede traer RGB, YUV sin etiqueta o BT.709.
+    // Forzar BT.709 en la entrada altera los colores del cuadro de salida de una foto.
+    partes.push('[vout]scale=out_color_matrix=bt601:out_range=pc,format=yuvj420p[miniatura]')
+  } else if (png) partes.push('[vout]scale=out_range=pc,format=rgb24[miniatura]')
+  else if (miniatura) partes.push("[vout]scale='min(960,iw)':-2[miniatura]")
   const archivoFiltro = 'filtro-timeline.txt'
   writeFileSync(join(carpeta, archivoFiltro), partes.join(';' + String.fromCharCode(10)), 'utf8')
 
@@ -1545,7 +1565,12 @@ async function exportarTimelineAhora(
   // Dos por filtro bastan: el trabajo lo reparten entre todos.
   const muchas = entradas.filter((x) => x === '-i').length > 30
   const hilosFiltros = muchas ? ['-filter_complex_threads', '2'] : []
-  const argumentos = soloAudio
+  const argumentos = foto
+    ? ['-y', '-hide_banner', '-nostats', '-loglevel', revision ? 'info' : 'error', ...hilosFiltros, ...cortas,
+       '-/filter_complex', archivoFiltro, '-map', miniatura || monitor || png || revision ? '[miniatura]' : '[vout]', '-an',
+       ...(revision || opciones.vista === 'ultimo' ? [] : ['-frames:v', '1']),
+       ...(png ? [] : ['-q:v', monitor ? '2' : miniatura || revision ? '4' : '3']), '-update', '1', salida]
+    : soloAudio
     ? ['-y', '-hide_banner', '-loglevel', 'error', ...hilosFiltros, ...cortas, '-/filter_complex', archivoFiltro, ...soloAudio]
     : [
     '-y',
@@ -1677,7 +1702,7 @@ async function exportarTimelineAhora(
       }
     })
     hijo.stderr.on('data', (buffer) => {
-      error = (error + buffer.toString()).slice(-4000)
+      error = (error + buffer.toString()).slice(revision ? -400_000 : -4000)
     })
     hijo.on('error', (fallo) => terminar({ ok: false, error: `No pude iniciar FFmpeg: ${fallo.message}` }))
     hijo.on('close', (codigo) => {
@@ -1691,6 +1716,13 @@ async function exportarTimelineAhora(
       for (const ruta of Object.values(capasTexto)) rmSync(ruta, { force: true })
       if (codigo !== 0) {
         terminar({ ok: false, error: error.trim() || `FFmpeg terminó con código ${codigo}.` })
+        return
+      }
+      if (opciones.vista) {
+        if (!existsSync(salida)) return terminar({ ok: false, error: 'No se pudo dibujar la vista solicitada.' })
+        revision?.alAnalizar(error)
+        onProgreso(1, 'Vista lista')
+        terminar({ ok: true, output: salida })
         return
       }
       if (opciones.soloAudio) {

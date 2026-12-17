@@ -3,6 +3,14 @@
 // subrayado en rojo cuando la voz lo dice), la imagen real con su pie y su fuente, el botón (con «no» que parpadea y se
 // queda rojo), el versus, los íconos y el post. Entran como en Sloth: desenfocadas, un poco más grandes, y se asientan.
 
+// Un formateador por precisión para toda la escena, incluso al saltar de cuadro.
+const formatos = new Map()
+function formatear(tj, valor) {
+  const dec = Number(tj.decimales ?? (String(tj.cuenta[1]).split('.')[1]?.length || 0))
+  if (!formatos.has(dec)) formatos.set(dec, new Intl.NumberFormat('es', { minimumFractionDigits: dec, maximumFractionDigits: dec }))
+  return (tj.prefijo ?? '') + formatos.get(dec).format(valor) + (tj.sufijo ?? '')
+}
+
 const MONO = "Consolas, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace"
 const LETRA = 'FigtreeSubs, sans-serif'
 export const ROJO = '#e5484d'
@@ -89,11 +97,13 @@ export function dibujar(ctx, tj, op) {
       // el número corre de un valor al otro y frena al llegar
       const k = Math.min(1, Math.max(0, (t - op.en) / 1.1)), e = 1 - (1 - k) ** 3
       const v = tj.cuenta[0] + (tj.cuenta[1] - tj.cuenta[0]) * e
-      const dec = Number(tj.decimales ?? (String(tj.cuenta[1]).split('.')[1]?.length || 0))
-      valor = `${tj.prefijo ?? ''}${v.toLocaleString('es', { minimumFractionDigits: dec, maximumFractionDigits: dec })}${tj.sufijo ?? ''}`
+      valor = formatear(tj, v)
     }
     ctx.font = `700 ${tam}px ${MONO}`
-    const wv = ctx.measureText(tj.cuenta ? `${tj.prefijo ?? ''}${Number(tj.cuenta[1]).toLocaleString('es')}${tj.sufijo ?? ''}` : valor).width
+    // La caja es fija durante la animación, también al contar hacia atrás con decimales.
+    const wv = tj.cuenta
+      ? Math.max(...tj.cuenta.map(v => ctx.measureText(formatear(tj, v)).width))
+      : ctx.measureText(valor).width
     ctx.font = `600 ${tam * 0.3}px ${LETRA}`
     const wn = tj.nota ? ctx.measureText(tj.nota).width : 0
     ctx.font = `500 ${tam * 0.2}px ${LETRA}`
@@ -175,8 +185,8 @@ export function dibujar(ctx, tj, op) {
       if (img) ctx.drawImage(img, x + 18 * E, y + 18 * E, w, hi)
       ctx.restore()
       let cy = y + 18 * E + hi + 18 * E + 30 * E
-      if (tj.pie) { ctx.font = `700 ${34 * E}px ${LETRA}`; ctx.fillStyle = col.texto; ctx.fillText(tj.pie, x + 18 * E, cy); cy += 32 * E }
-      if (tj.fuente) { ctx.font = `500 ${25 * E}px ${LETRA}`; ctx.fillStyle = col.tenue; ctx.fillText(tj.fuente, x + 18 * E, cy) }
+      if (tj.pie) { ctx.font = `700 ${34 * E}px ${LETRA}`; ctx.fillStyle = col.texto; ctx.fillText(tj.pie, x + 18 * E, cy, w); cy += 32 * E }
+      if (tj.fuente) { ctx.font = `500 ${25 * E}px ${LETRA}`; ctx.fillStyle = col.tenue; ctx.fillText(tj.fuente, x + 18 * E, cy, w) }
     }
     return { w: w + 36 * E, h }
   }

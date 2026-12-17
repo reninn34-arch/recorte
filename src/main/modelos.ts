@@ -1,4 +1,5 @@
-import { ID_MODELO_ACP, ID_SEGURO, type AgenteId, type ModeloAgente, type NivelModelo } from '../shared/creacion'
+import type { EstadoAgente } from '../shared/api'
+import { ID_MODELO_ACP, ID_SEGURO, type AgenteId, type EleccionTarea, type ModeloAgente, type NivelModelo } from '../shared/creacion'
 import { recetaDe } from './recetas'
 
 /**
@@ -41,6 +42,26 @@ export function modeloDeNivel(agente: AgenteId, nivel: NivelModelo, lista: Model
     return masNuevo(vigentes.filter((m) => !rapido(m) && !maximo(m)))
   }
   return undefined
+}
+
+/** Un pedido explícito no autoriza a gastar cuota con otra cuenta ni con el modelo predeterminado. */
+export function comandoSolicitado(
+  pedido: EleccionTarea,
+  vigente: EleccionTarea,
+  agente?: Pick<EstadoAgente, 'id' | 'nombre' | 'instalado' | 'conectado' | 'comando'>
+): string {
+  if (!agente?.instalado || !agente.conectado || agente.id !== pedido.agente) {
+    throw new Error(`El agente elegido (${agente?.nombre ?? pedido.agente}) no está disponible. Conéctalo en Ajustes o elige otro agente para continuar.`)
+  }
+  if (pedido.modelo !== vigente.modelo || pedido.agente !== vigente.agente) {
+    throw new Error(`El modelo elegido (${pedido.modelo}) ya no figura en el catálogo de ${agente.nombre}. Elige otro modelo para continuar.`)
+  }
+  if (pedido.esfuerzo !== vigente.esfuerzo) {
+    throw new Error('El esfuerzo elegido ya no está disponible. Revisa el modelo y el esfuerzo antes de continuar.')
+  }
+  const comando = comandoConEleccion(agente.comando, pedido.agente, vigente)
+  if (pedido.modelo && comando === agente.comando) throw new Error('No se pudo seleccionar ese modelo. Revisa la configuración del agente.')
+  return comando
 }
 
 /** El comando del agente con el flag de modelo del nivel pedido (si existe). */

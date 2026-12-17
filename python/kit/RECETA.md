@@ -538,5 +538,10 @@ Cuando el video no sale de una receta (el «Explicativo 3D», por ejemplo), el k
        "sonidos": [{"sonido": "pop", "en": 2.4, "volumen": 0.5}, {"sonido": "whoosh", "en": 9.8, "volumen": 0.4}],
        "audio_del_video": false}
 
+  Conserva cada audio original dentro de `trabajo/` y entrega exactamente el archivo de `salida`.
+  El kit escribe junto a él una receta oculta como `.final.mp4.mezcla.json`. Obsicut la guarda con
+  esa versión para reconstruir voz, música y efectos. Con `audio_del_video`, también guarda el sonido
+  original en FLAC. Conserva esos archivos. Si vuelves a codificar la salida se pierde la asociación.
+
   La música (solo si el usuario la pidió) baja sola mientras habla la voz y se funde al final; los efectos (solo si el usuario los quiere o lo que se ve hace ese ruido: ver «Capas encima y efectos de sonido») son los de `kit.py sonidos` (o
   `"archivo"`). Pon cada efecto en el segundo en que entra lo que suena (el `desde` de su palabra en palabras.json).

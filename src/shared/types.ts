@@ -79,13 +79,26 @@ export interface Project {
   thumbnail?: string
   /** La edición viva: lo que se ve en el monitor y lo que se exporta. */
   timeline?: Timeline
-  /**
-   * Una versión nueva del agente que todavía no se puso en la timeline: el editor la aplica
-   * como un paso de deshacer (Ctrl+Z vuelve a la versión anterior, con lo retocado a mano).
-   */
+  /** Cambia cuando se guarda una edición distinta, no al completar un proxy. */
+  revisionEdicion?: number
+  /** Entrega en revisión. Ni el monitor ni los agentes la usan antes de aceptarla. */
   timelinePendiente?: Timeline
+  entregaPendiente?: { id: string; version: number; salida: string; aviso?: string; base?: Timeline }
+  /** Última edición anterior a una intervención del agente, incluso tras reiniciar. */
+  antesDelAgente?: Timeline
+  revisionAgente?: number
+  /** Al deshacer o rehacer, la referencia para el próximo agente sigue la versión visible. */
+  cambioEntrega?: {
+    anterior: { salida?: string; aviso?: string }
+    aceptada: { salida?: string; aviso?: string; huella: string }
+  }
+  /** La entrega sobre la que realmente se hicieron los retoques. */
+  salidaAceptada?: string
+  avisoEntrega?: string
   /** Más videos e imágenes del proyecto, además del principal (la biblioteca de Medios). */
   medios?: MedioProyecto[]
+  /** Referencias retiradas de la biblioteca que aún puede necesitar Deshacer. */
+  mediosRetirados?: MedioProyecto[]
   /** Último MP4 exportado desde la timeline. */
   timelineSalida?: string
   /** La conversación con el agente que edita este proyecto. */

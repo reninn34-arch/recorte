@@ -8,11 +8,13 @@ import { subtitulosAlDia, type Timeline } from '../../../shared/timeline'
  * - Los subtítulos con su estilo mientras se animan (hasta entonces se ven como texto simple).
  */
 export function PreparandoEditor({
+  aviso,
   proyectoId,
   timeline,
   version,
   progreso
 }: {
+  aviso?: string
   proyectoId: string
   timeline: Timeline
   /** La versión nueva del agente todavía no llega: lo que está abierto es la anterior. */
@@ -35,7 +37,13 @@ export function PreparandoEditor({
   }, [version])
 
   const subtitulos = pct !== null && Boolean(timeline.subtitulosHF) && !subtitulosAlDia(timeline)
-  if (!version && !subtitulos) return null
+  const [oculto, setOculto] = useState<string>()
+  if (!version && !subtitulos) return aviso && oculto !== aviso ? (
+    <div className="prep-chip prep-aviso" role="status">
+      <span>{aviso}</span>
+      <button type="button" onClick={() => setOculto(aviso)} aria-label="Ocultar aviso de entrega">×</button>
+    </div>
+  ) : null
 
   if (version && tapa) {
     return (
@@ -43,7 +51,7 @@ export function PreparandoEditor({
         <div className="prep-caja">
           <span className="prep-gira" aria-hidden="true" />
           <strong>Preparando la versión nueva del agente…</strong>
-          <p>Lo que ves es tu versión anterior. Cuando la nueva esté lista entra sola, y Ctrl+Z vuelve a esta.</p>
+          <p>Puedes seguir editando. Cuando la nueva versión esté lista podrás revisarla antes de decidir qué conservar.</p>
           <button type="button" className="prep-boton" onClick={() => setTapa(false)}>
             Editar igual
           </button>

@@ -104,3 +104,33 @@ export function timelineActiva(entrada: Timeline, opciones: { conSolo?: boolean;
     ...(musica && !p.musica?.oculta ? { musica: vMusica !== 1 ? { ...musica, volumen: musica.volumen * vMusica } : musica } : {})
   }
 }
+
+/** Comprueba el resultado de una operación o de un lote entero, incluidos los
+ * efectos indirectos de un recorte sobre otras pistas. Sólo la persona desbloquea. */
+export function cambioProtegido(antes: Timeline, despues: Timeline): string | undefined {
+  const igual = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
+  const contenido = (t: Timeline, pista: PistaId) => {
+    switch (pista) {
+      case 'video': return [t.clips, t.multicam]
+      case 'texto': return [t.textos, t.subtitulosHF, t.letras]
+      case 'ajuste': return t.ajustesCapa
+      case 'voz': return t.voces
+      case 'sonidos': return t.sonidos
+      case 'musica': return t.musica
+      case 'encima': case 'debajo': return (t.capas ?? []).filter(c => esDebajo(c) === (pista === 'debajo'))
+    }
+  }
+  for (const { id, nombre } of PISTAS) {
+    if (!antes.pistas?.[id]?.bloqueada) continue
+    if (!igual(antes.pistas[id], despues.pistas?.[id]) || !igual(contenido(antes, id), contenido(despues, id))) {
+      return `La pista «${nombre}» está bloqueada. Desbloquéala en el editor para modificarla.`
+    }
+  }
+  function cambio<T extends { id: string; bloqueado?: boolean }>(lista: T[], nueva: T[]) {
+    if (lista === nueva || !lista.some(x => x.bloqueado)) return false
+    const porId = new Map(nueva.map(x => [x.id, x]))
+    return lista.some(x => x.bloqueado && !igual(x, porId.get(x.id)))
+  }
+  if (cambio(antes.textos, despues.textos)) return 'Hay un texto bloqueado. Desbloquéalo en el editor para modificarlo.'
+  if (cambio(antes.capas ?? [], despues.capas ?? [])) return 'Hay una capa bloqueada. Desbloquéala en el editor para modificarla.'
+}

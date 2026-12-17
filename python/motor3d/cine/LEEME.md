@@ -123,3 +123,9 @@ new THREE.Mesh(new K.RoundedBoxGeometry(w, h, d, 6, radio), mat.esmalte)
   dice. Escena tras escena: cambia de lugar (`estudio` → `cuarto` → `exterior`), de luz (`luz.poner`) y de color.
 - Mira la hoja de previas: que cada cuadro enseñe lo que se dice en ese segundo, que el texto no tape el objeto y que se
   entienda sin sonido.
+
+## Repetir una salida en el editor
+
+El motor conserva junto al directorio de render una copia muda `*.ultimo.mp4` y un registro `*.ultimo.mp4.json`. Puede reutilizar la última toma si coinciden los archivos locales preparados para la escena y la calidad. El editor vuelve a componer las pistas de la receta. Un cambio de contenido visual exige renderizar de nuevo la toma completa. Las luces quedan dentro de la imagen renderizada.
+
+Usa `--sin-cache` para descartar la referencia anterior y forzar el render, por ejemplo si ha cambiado una dependencia externa o el motor instalado. Esta optimización se aplica a la ruta del editor. La opción `--rapido` sigue siendo una elección explícita de calidad.

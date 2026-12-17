@@ -5,7 +5,7 @@ import { type ClavesCapa, type ClaveTL, valorClave } from './claves'
 import type { FuenteId } from './clips'
 import { normalizarSonidos } from './crear'
 import type { Timeline } from './documento'
-import { borrarTramo, conClips } from './editar'
+import { borrarTramo, conClips, pistaSonidoLibre } from './editar'
 import { duracionTimeline } from './leer'
 import { silenciarClip, type VozTL } from './narracion'
 import { textoYaEmpezado } from './rangos'
@@ -54,7 +54,8 @@ export const PISTAS_SONIDOS = LIMITE_PISTAS
 
 export function anadirSonido(tl: Timeline, sonido: Omit<SonidoTL, 'id'>): { timeline: Timeline; id: string } {
   const id = nuevoId('sonido')
-  const sonidos = normalizarSonidos([...(tl.sonidos ?? []), { ...sonido, id }], duracionTimeline(tl))
+  const pista = sonido.pista ?? pistaSonidoLibre(tl, sonido.inicio, sonido.inicio + sonido.duracion)
+  const sonidos = normalizarSonidos([...(tl.sonidos ?? []), { ...sonido, pista, id }], duracionTimeline(tl))
   if (!sonidos.some((s) => s.id === id)) return { timeline: tl, id }
   return { timeline: { ...tl, sonidos }, id }
 }

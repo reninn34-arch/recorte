@@ -36,16 +36,24 @@ export interface SesionMcp {
 const VERSIONES = ['2025-06-18', '2025-03-26', '2024-11-05']
 const MAX_CUERPO = 4 * 1024 * 1024
 
+interface AccesoMcp {
+  herramientas: HerramientaMcp[]
+  sesiones: Map<string, SesionMcp>
+  revocado?: boolean
+  instrucciones?: string
+  sinSesion?: SesionMcp
+}
+
 export class ServidorMcp {
   private server: Server | null = null
-  private sesiones = new Map<string, SesionMcp>()
+  private principal: AccesoMcp
+  private temporales = new Map<string, AccesoMcp>()
   puerto = 0
-  private herramientas: HerramientaMcp[]
   private token: string
   private info: { nombre: string; version: string; instrucciones: string }
 
   constructor(herramientas: HerramientaMcp[], token: string, info: { nombre: string; version: string; instrucciones: string }) {
-    this.herramientas = herramientas
+    this.principal = { herramientas, sesiones: new Map() }
     this.token = token
     this.info = info
   }
@@ -76,7 +84,20 @@ export class ServidorMcp {
     throw new Error('No hay un puerto libre para el servidor MCP.')
   }
 
+  /** El agente del chat recibe una clave por turno. Sus sesiones no son las del conector externo. */
+  temporal(herramientas: HerramientaMcp[], instrucciones?: string) {
+    const contrasena = nuevaContrasena()
+    const acceso: AccesoMcp = { herramientas, instrucciones, sesiones: new Map(), sinSesion: { id: randomUUID(), cliente: 'editor' } }
+    this.temporales.set(contrasena, acceso)
+    return { contrasena, revocar: () => {
+      acceso.revocado = true
+      this.temporales.delete(contrasena)
+    } }
+  }
+
   detener(): void {
+    for (const acceso of this.temporales.values()) acceso.revocado = true
+    this.temporales.clear()
     this.server?.close()
     this.server = null
   }
@@ -93,11 +114,11 @@ export class ServidorMcp {
     })
   }
 
-  private autorizado(req: IncomingMessage): boolean {
+  private autorizado(req: IncomingMessage): AccesoMcp | undefined {
     const dado = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1]?.trim() ?? ''
     const a = Buffer.from(dado)
     const b = Buffer.from(this.token)
-    return a.length === b.length && timingSafeEqual(a, b)
+    return a.length === b.length && timingSafeEqual(a, b) ? this.principal : this.temporales.get(dado)
   }
 
   private async atender(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -108,10 +129,11 @@ export class ServidorMcp {
     if (origen && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origen)) return responder(res, 403, { error: 'Origen no permitido' })
     const ruta = (req.url ?? '/').split('?')[0]
     if (ruta !== '/mcp') return responder(res, 404, { error: 'Usa /mcp' })
-    if (!this.autorizado(req)) return responder(res, 401, { error: 'Falta la contraseña de Obsicut (Authorization: Bearer …)' })
+    const acceso = this.autorizado(req)
+    if (!acceso) return responder(res, 401, { error: 'Falta la contraseña de Obsicut (Authorization: Bearer …)' })
     if (req.method === 'DELETE') {
       const sid = req.headers['mcp-session-id']
-      if (typeof sid === 'string') this.sesiones.delete(sid)
+      if (typeof sid === 'string') acceso.sesiones.delete(sid)
       return responder(res, 200, {})
     }
     // Sin flujo de eventos (SSE): el servidor responde cada llamada en JSON.
@@ -126,11 +148,12 @@ export class ServidorMcp {
     const lote = Array.isArray(cuerpo)
     const mensajes = (lote ? cuerpo : [cuerpo]) as Record<string, unknown>[]
     const sidDado = req.headers['mcp-session-id']
-    let sesion = typeof sidDado === 'string' ? this.sesiones.get(sidDado) : undefined
+    let sesion = typeof sidDado === 'string' ? acceso.sesiones.get(sidDado) : undefined
     const cabeceras: Record<string, string> = {}
 
     const respuestas: unknown[] = []
     for (const m of mensajes) {
+      if (acceso.revocado) return responder(res, 401, { error: 'El turno ya terminó.' })
       if (!m || typeof m !== 'object' || m.jsonrpc !== '2.0' || typeof m.method !== 'string') {
         // Respuestas del cliente a algo nuestro: no pedimos nada, se ignoran.
         continue
@@ -140,7 +163,7 @@ export class ServidorMcp {
       if (m.method === 'initialize') {
         const cliente = ((params.clientInfo as { name?: unknown } | undefined)?.name as string) || 'agente'
         sesion = { id: randomUUID(), cliente: String(cliente).slice(0, 60) }
-        this.sesiones.set(sesion.id, sesion)
+        acceso.sesiones.set(sesion.id, sesion)
         cabeceras['Mcp-Session-Id'] = sesion.id
         const pedida = typeof params.protocolVersion === 'string' ? params.protocolVersion : VERSIONES[0]
         respuestas.push(
@@ -148,18 +171,18 @@ export class ServidorMcp {
             protocolVersion: VERSIONES.includes(pedida) ? pedida : VERSIONES[0],
             capabilities: { tools: { listChanged: false } },
             serverInfo: { name: this.info.nombre, version: this.info.version },
-            instructions: this.info.instrucciones
+            instructions: acceso.instrucciones ?? this.info.instrucciones
           })
         )
         continue
       }
       if (id === undefined) continue // una notificación (initialized, cancelled…)
-      if (!sesion) sesion = { id: 'sin-sesion', cliente: 'agente' }
+      if (!sesion) sesion = acceso.sinSesion ?? { id: 'sin-sesion', cliente: 'agente' }
       if (m.method === 'ping') respuestas.push(rpcOk(id, {}))
       else if (m.method === 'tools/list') {
         respuestas.push(
           rpcOk(id, {
-            tools: this.herramientas.map((h) => ({
+            tools: acceso.herramientas.map((h) => ({
               name: h.nombre,
               description: h.descripcion,
               inputSchema: h.esquema,
@@ -168,7 +191,7 @@ export class ServidorMcp {
           })
         )
       } else if (m.method === 'tools/call') {
-        const h = this.herramientas.find((x) => x.nombre === params.name)
+        const h = acceso.herramientas.find((x) => x.nombre === params.name)
         if (!h) {
           respuestas.push(rpcError(id, -32602, `No existe la herramienta «${String(params.name)}».`))
           continue

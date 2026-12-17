@@ -20,6 +20,7 @@ import {
   type ClipTL,
   type EntradaCapa,
   type PosicionTexto,
+  pistaSonidoLibre,
   type SonidoTL,
   type SubtitulosHF,
   type TextoTL,
@@ -597,7 +598,8 @@ export async function proyectoDesdeReceta(
       ...(salida ? { salida, ...(typeof x.dur_salida === 'number' ? { durSalida: pinza(x.dur_salida, 0.1, 2) } : {}) } : {})
     })
   }
-  if (!editables) return null
+  // Un render 3D puede tener toda la imagen fija y conservar cada componente del audio.
+  if (!editables && !(receta.mezclaEditor === 1 && hayPistasDeAudio)) return null
 
   const media = join(carpetaProyecto, 'media')
   mkdirSync(media, { recursive: true })
@@ -633,8 +635,10 @@ export async function proyectoDesdeReceta(
   const m = receta.musica as Record<string, unknown> | undefined
   const rutaMusica = m ? dentro(trabajo, m.archivo) : null
   if (m && rutaMusica) {
-    const desde = Math.max(0, num(m.desde, 0))
-    const hasta = typeof m.hasta === 'number' ? m.hasta : undefined
+    const mezcla = receta.mezclaEditor === 1
+    const en = mezcla ? Math.max(0, num(m.en, 0)) : 0
+    const desde = mezcla ? 0 : Math.max(0, num(m.desde, 0))
+    const hasta = !mezcla && typeof m.hasta === 'number' ? m.hasta : undefined
     const nombre = `musica-${randomUUID().slice(0, 6)}.m4a`
     const ffmpeg = resolverBinario('ffmpeg') ?? 'ffmpeg'
     const r = await ejecutar(
@@ -649,7 +653,9 @@ export async function proyectoDesdeReceta(
         nombre: basename(rutaMusica),
         // El kit baja la música a 0.25 cuando hay voz, fija; aquí queda igual, sin subir y bajar.
         volumen: pinza(num(m.volumen, frases.length ? 0.25 : 1), 0, 1),
-        ducking: false
+        ducking: mezcla && frases.length > 0,
+        ...(mezcla ? { sale: num(m.fundido, 1.5) } : {}),
+        ...(en > 0 ? { tramos: [{ id: nuevoId('musica'), inicio: en, duracion: total - en }] } : {})
       }
     }
   }
@@ -787,9 +793,12 @@ export async function proyectoDesdeReceta(
       const duracion = await duracionMedio(ruta)
       if (!(duracion > 0)) continue
       copyFileSync(ruta, join(media, nombre))
+      const inicio = pinza(num(x.en, 0), 0, total)
+      const pista = pistaSonidoLibre({ sonidos }, inicio, inicio + duracion)
       sonidos.push({
         id: nuevoId('sonido'),
-        inicio: pinza(num(x.en, 0), 0, total),
+        inicio,
+        ...(pista > 1 ? { pista } : {}),
         duracion: Math.round(duracion * 100) / 100,
         archivo: `media/${nombre}`,
         nombre: typeof x.sonido === 'string' ? x.sonido : basename(ruta, extname(ruta)),
@@ -818,6 +827,10 @@ export async function proyectoDesdeReceta(
     duracionFinal,
     duracionesDeMedios(medios)
   )
+  if (receta.mezclaEditor === 1 && ((timeline.voces?.length ?? 0) !== frases.length ||
+      (timeline.sonidos?.length ?? 0) !== sonidosReceta.length || Boolean(timeline.musica) !== Boolean(m))) {
+    throw new Error('No pude recuperar todas las pistas de audio originales. Conservo la mezcla para que no falte sonido.')
+  }
   if (!timeline.clips.length) return null
   return { medios, timeline, editables, fijos, tramosFijos }
 }

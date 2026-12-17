@@ -47,7 +47,7 @@ const sinPrefijo = (e: unknown): string => (e instanceof Error ? e.message.repla
  * de pedido abajo (Nano Banana en Google Flow). Cada resultado es una imagen nueva que se puede seguir editando; la
  * original no se toca. «Quitar fondo» usa Nano Banana 3 (sin Flow, el del equipo); recortar es siempre en el equipo.
  */
-export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyecto: Project; medio: MedioProyecto; onCerrar: () => void; onAviso: (t: string) => void }) {
+export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso, onGuardar }: { onGuardar: () => boolean; proyecto: Project; medio: MedioProyecto; onCerrar: () => void; onAviso: (t: string) => void }) {
   const [herramienta, setHerramienta] = useState<HerramientaImagen>('editar')
   const [cambio, setCambio] = useState('')
   const [objeto, setObjeto] = useState('')
@@ -185,7 +185,7 @@ export function EditarImagenIA({ proyecto, medio, onCerrar, onAviso }: { proyect
   // Antes de poner la imagen se guarda la línea de tiempo que se ve ahora: el guardado normal espera 700 ms y se perderían los últimos cambios.
   const ponerEnLinea = () =>
     void hacer(async () => {
-      await window.recorte.guardarProyecto(proyecto)
+      if (!onGuardar()) throw new Error('No pude guardar tus cambios antes de editar la imagen.')
       return window.recorte.efectosImagenLocal(proyecto.id, actual, 'poner')
     }, 'Poniendo la imagen en la línea de tiempo…')
 

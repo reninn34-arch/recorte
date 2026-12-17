@@ -1,6 +1,6 @@
 import { app, dialog, ipcMain, shell } from 'electron'
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { extname, join, relative, isAbsolute, sep } from 'node:path'
 import { type Creacion, type PeticionCreacion, VOCES_GEMINI } from '../../shared/creacion'
 import { prepararArchivos } from '../archivos'
 import { EXTENSIONES_ADJUNTOS } from '../creaciones'
@@ -8,7 +8,7 @@ import { usoCreacion } from '../gustos'
 import { copiarEntrada } from '../modoagente'
 import { creandoAhora, mensaje } from './agentecreacion'
 import { limpiarFlow, limpiarTareas } from './agentesconectados'
-import { creaciones, inicioCreacion } from './estado'
+import { creaciones, inicioCreacion, proyectos } from './estado'
 import { conBase } from './versiones'
 
 /** Las creaciones en su chat: listarlas, abrirlas, crear una nueva, adjuntar material y lo que se cambia en la caja. */
@@ -55,7 +55,14 @@ export function registrarChatCreacion(): void {
   ipcMain.handle('creacion:borrar', async (_evento, id: unknown) => {
     if (typeof id !== 'string' || !creaciones.get(id)) return false
     if (creandoAhora.has(id)) throw new Error('El agente está trabajando en esa creación: espera a que acabe.')
-    await shell.trashItem(creaciones.carpeta(id))
+    const carpeta = creaciones.carpeta(id)
+    const dentro = (ruta: string) => {
+      const rel = relative(carpeta, ruta)
+      return !isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep)
+    }
+    const afectados = proyectos.list().filter(p => dentro(p.source.path) || p.medios?.some(m => dentro(m.ruta)) || p.mediosRetirados?.some(m => dentro(m.ruta)))
+    if (afectados.length) throw new Error(`Esta conversación contiene archivos que usa ${afectados.map(p => '«' + p.name + '»').join(', ')}. La conservé para que puedas seguir editando y exportando.`)
+    await shell.trashItem(carpeta)
     return true
   })
   ipcMain.handle('creacion:en-curso', () => Object.fromEntries(inicioCreacion))

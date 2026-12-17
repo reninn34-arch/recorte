@@ -1,9 +1,11 @@
+import { resolverAjusteLocal } from '../../../shared/edicionlocal'
+import { AVISO_DESFASE, respuestaDesfasada } from '../../../shared/revision'
 import { useEffect, useRef, useState } from 'react'
 import { aplicarOperaciones, type MensajeChat } from '../../../shared/chat'
 import { estiloDelProyecto } from '../../../shared/timeline/subtitulosEstilo'
 import { duracionesDeMedios } from '../../../shared/timeline'
 import type { AjustesCreacion, Creacion, MensajeCreacion } from '../../../shared/creacion'
-import { textoGasto } from '../../../shared/equipo'
+import { detalleTiempos, textoGasto } from '../../../shared/equipo'
 import { clipsDelPlan, type PlanAgente } from '../../../shared/modoagente'
 import { COSTO_CLIP } from '../../../shared/creacion'
 import { MODELO_CHATGPT, modeloImagenBase, modelosVideoVigentes, ponerModelosImagen } from '../../../shared/flow'
@@ -270,12 +272,14 @@ export function ChatCreacion({
         flow: c.flow ?? null,
         tareas: c.tareas?.video ? { video: c.tareas.video } : null
       }
-      const r = await window.recorte.chatAgente(ed.proyecto.id, p0.timeline, historial, texto, describirDonde(p0.timeline, p0.tiempo, p0.elegido), ajustes)
+      if (!p0.guardar()) throw new Error('Guarda tus cambios antes de delegar.')
+      const r = resolverAjusteLocal(texto, p0.timeline, ed.proyecto.source.fps, p0.elegido) ?? await window.recorte.chatAgente(ed.proyecto.id, p0.timeline, historial, texto, describirDonde(p0.timeline, p0.tiempo, p0.elegido), ajustes)
       if (turnoRapido.current !== mio) return
-      if (r.parado) respuesta = { rol: 'agente', texto: 'Lo paraste. No cambié nada.' }
+      if (r.parado) respuesta = { rol: 'agente', texto: 'Lo paraste. Si alcanzó a cambiar algo, lo deshaces con Ctrl+Z.' }
       else if (!r.ok) respuesta = { rol: 'agente', texto: r.error ?? 'El agente no pudo responder.', error: true }
-      else {
-        // Se aplica sobre la timeline de ahora (pudiste seguir editando mientras pensaba).
+      else if (r.operaciones?.length && respuestaDesfasada(ed.proyecto.id, p0.timeline, ed.puente.current)) {
+        respuesta = { rol: 'agente', texto: AVISO_DESFASE, error: true }
+      } else {
         const actual = ed.puente.current ?? p0
         const hecho = aplicarOperaciones(actual.timeline, r.operaciones, {
           duracionFuente: ed.proyecto.source.duration,
@@ -283,7 +287,10 @@ export function ChatCreacion({
           medios: duracionesDeMedios(ed.proyecto.medios),
           ...estiloDelProyecto(actual.proyecto ?? ed.proyecto)
         })
-        if (hecho.timeline !== actual.timeline && hecho.cambios.length) actual.aplicar(hecho.timeline)
+        if (hecho.timeline !== actual.timeline && hecho.cambios.length) {
+          if (!actual.guardar(hecho.timeline)) throw new Error('No se aplicó la respuesta porque no se pudo guardar la edición.')
+          actual.aplicar(hecho.timeline)
+        }
         respuesta = {
           rol: 'agente',
           texto: r.mensaje,
@@ -329,8 +336,10 @@ export function ChatCreacion({
     }
     if (!texto) return onAdjuntar(adjuntos)
     // Con material nuevo hace falta el agente: el cambio rápido de la timeline no lo mira.
-    if (hayVideo && editor && via === 'rapido' && !adjuntos.length) void cambioRapido(texto)
-    else return onPedir(texto, adjuntos)
+    if (hayVideo && editor && via === 'rapido') {
+      if (adjuntos.length) return { ok: false, nota: 'Para usar adjuntos, elige «Que lo rehaga el agente». Puede tardar y consumir más. Para un cambio rápido, quita los adjuntos.' }
+      void cambioRapido(texto)
+    } else return onPedir(texto, adjuntos)
     return true
   }
 
@@ -340,7 +349,7 @@ export function ChatCreacion({
       void window.recorte.pararAgente(editor.proyecto.id)
       const texto = rapido.texto
       setRapido(null)
-      void onAnotar([{ rol: 'usuario', texto }, { rol: 'agente', texto: 'Lo paraste. No cambié nada.' }])
+      void onAnotar([{ rol: 'usuario', texto }, { rol: 'agente', texto: 'Lo paraste. Si alcanzó a cambiar algo, lo deshaces con Ctrl+Z.' }])
       return
     }
     onParar()
@@ -407,6 +416,7 @@ export function ChatCreacion({
               {m.gasto ? (
                 <p className="chat-gasto" title="El tiempo cuenta desde que el agente empezó esta versión hasta que Obsicut la entregó. El costo es el que informa tu agente (Claude Code lo da en dólares, a precio de API): con un plan no te lo cobran así, pero sirve para comparar un video con otro.">
                   {textoGasto(m.gasto)}
+                  {m.gasto.tiempos && <><br />{detalleTiempos(m.gasto)}</>}
                 </p>
               ) : null}
               {m.medios?.length ? (
@@ -563,6 +573,11 @@ export function ChatCreacion({
           estilo={c.estilo}
           onConectar={onConectar}
           chat={{
+            ajusteLocal: hayVideo && editor && via === 'rapido' ? t => {
+              const p0 = editor.puente.current
+              return Boolean(p0 && resolverAjusteLocal(t, p0.timeline, editor.proyecto.source.fps, p0.elegido))
+            } : undefined,
+            enEditor: Boolean(editor),
             creacion: c,
             ocupado,
             onParar: parar,

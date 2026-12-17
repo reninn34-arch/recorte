@@ -7,7 +7,6 @@ import { type ColoresMarca, MARCA_POR_DEFECTO } from '../shared/timeline/subtitu
 import type { MedioProyecto, Project } from '../shared/types'
 import { ejecutar } from './crear'
 import { exportarTimeline } from './exportar'
-import { resolverBinario } from './binarios'
 import { duracionMedio, probeVideo } from './ffmpeg'
 import { rutaSonidoPorId } from './sonidosia'
 import { renderizarSubtitulos } from './piezas'
@@ -236,11 +235,13 @@ export async function armarConEditor(
     for (const [i, t0] of [...pedido.prueba].sort((a, b) => a - b).entries()) {
       const t = Math.min(Math.max(0, t0), Math.max(0, total - 0.15))
       onProgreso(0.05 + (0.9 * i) / pedido.prueba.length, `Fotograma del segundo ${t0}`)
-      const r = await exportarTimeline(proyecto, timeline, carpeta, { formato: 'original', subtitulos: false, desde: t, hasta: t + Math.max(0.12, 3 / fps), calidad: 'alta' }, () => {}, temporal)
+      const nombre = `prueba-${t0.toFixed(2).padStart(5, '0')}`
+      const r = await exportarTimeline(proyecto, timeline, carpeta, {
+        formato: 'original', subtitulos: false, desde: t, hasta: t + Math.max(0.12, 3 / fps), vista: 'fotograma'
+      }, () => {}, temporal)
       if (!r.ok || !r.output) return { ok: false, error: r.error ?? `No pude sacar el fotograma del segundo ${t0}.` }
-      const destino = join(revision, `prueba-${t0.toFixed(2).padStart(5, '0')}.jpg`)
-      const ff = await ejecutar([cita(resolverBinario('ffmpeg') ?? 'ffmpeg'), '-y', '-v', 'error', '-i', cita(r.output), '-frames:v', '1', '-q:v', '3', cita(destino)], carpeta, 60_000)
-      if (ff.codigo !== 0 || !existsSync(destino)) return { ok: false, error: `No pude guardar el fotograma del segundo ${t0}.` }
+      const destino = join(revision, nombre + '.jpg')
+      copyFileSync(r.output, destino)
       pruebas.push(destino)
     }
     return { ok: true, pruebas, editables: armado.editables, fijos: armado.fijos, ...(avisos.length ? { avisos } : {}), ...(editor ? { editor } : {}), inventario }

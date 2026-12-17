@@ -63,7 +63,7 @@ try {
   // Unos fotogramas de prueba, del editor.
   const p = await kit('--prueba', '0.5,3.5')
   assert.equal(p.json.motor, 'editor de Recorte', `los fotogramas los dibuja el editor: ${JSON.stringify(p.json)}`)
-  assert.deepEqual(p.json.pruebas, ['revision/prueba-00.50.jpg', 'revision/prueba-03.50.jpg'])
+  assert.deepEqual(p.json.pruebas.map(r => r.replaceAll('\\', '/')), ['revision/prueba-00.50.jpg', 'revision/prueba-03.50.jpg'])
   assert.ok(p.json.pruebas.every((x) => existsSync(join(trabajo, x))))
   const enPrueba = color(join(trabajo, 'revision', 'prueba-03.50.jpg'), 0, 172, 20)
   assert.ok(enPrueba[2] > 150 && enPrueba[0] < 90, `en 3,5 s, la foto azul llena el cuadro (arriba no hay franja): ${enPrueba}`)
@@ -71,12 +71,12 @@ try {
   // El video entero.
   const v = await kit()
   assert.equal(v.json.motor, 'editor de Recorte', `el video lo dibuja el editor: ${JSON.stringify(v.json)}`)
-  assert.equal(v.json.salida, 'salida/final.mp4')
+  assert.equal(v.json.salida.replaceAll('\\', '/'), 'salida/final.mp4')
   assert.equal(v.json.tramos_del_kit, 1, 'el tramo del video que el editor no arma lo pinta el kit')
   assert.match(v.log, /armando con el editor: \d+ %/, 'va diciendo cómo va')
   assert.ok(existsSync(join(trabajo, v.json.hoja)), 'y deja su hoja de revisión')
   const ultimo = JSON.parse(readFileSync(join(trabajo, 'salida', '.ultimo-render.json'), 'utf8'))
-  assert.ok(ultimo.salida === 'salida/final.mp4' && !ultimo.huella, `kit.py donde encuentra el video del editor: ${JSON.stringify(ultimo)}`)
+  assert.ok(ultimo.salida.replaceAll('\\', '/') === 'salida/final.mp4' && !ultimo.huella, `kit.py donde encuentra el video del editor: ${JSON.stringify(ultimo)}`)
   assert.ok(Math.abs(v.json.duracion - 4.5) < 0.1 && v.json.ancho === 360 && v.json.alto === 640, `duración y tamaño de la receta: ${JSON.stringify(v.json)}`)
   const mp4 = join(trabajo, 'salida', 'final.mp4')
   const rojo = color(mp4, 0.5, 172, 20)

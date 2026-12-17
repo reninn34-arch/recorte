@@ -49,6 +49,8 @@ export interface Preferencias {
   /** Crear con IA: tras el plan, empezar sin esperar el «Hazlo» si el agente no tiene preguntas. */
   crearDirecto?: boolean
   modoEquipo?: boolean
+  preferirSonnet?: boolean
+  evitarReintentos?: boolean
   /** Equipo lento: el monitor usa copias de 720p de todo lo que pase de ese tamaño (el MP4 sale del original). */
   equipoLento?: boolean
   /** Atajos de teclado cambiados: la tecla de siempre de una acción → la nueva. */
@@ -253,6 +255,8 @@ export class Ajustes {
     if (typeof cambio.avisoSonido === 'boolean') limpio.avisoSonido = cambio.avisoSonido
     if (typeof cambio.novedadesVistas === 'string') limpio.novedadesVistas = cambio.novedadesVistas.slice(0, 20)
     if (typeof cambio.crearDirecto === 'boolean') limpio.crearDirecto = cambio.crearDirecto
+    if (typeof cambio.evitarReintentos === 'boolean') limpio.evitarReintentos = cambio.evitarReintentos
+    if (typeof cambio.preferirSonnet === 'boolean') limpio.preferirSonnet = cambio.preferirSonnet
     if (typeof cambio.modoEquipo === 'boolean') limpio.modoEquipo = cambio.modoEquipo
     if (typeof cambio.equipoLento === 'boolean') limpio.equipoLento = cambio.equipoLento
     if (typeof cambio.guiaVista === 'boolean') limpio.guiaVista = cambio.guiaVista

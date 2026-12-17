@@ -474,24 +474,31 @@ export async function construir(E) {
       const a = U.resorte(t - x.m.t0 - 0.05, 2.1, 0.75)
       const sale = U.limitar((t - x.m.t1) / 0.2)
       if (a <= 0 || sale >= 1) continue
-      const tam = dibujar(ctx, x.tj, { E: Et, medir: true, imgs, iconos: ICONOS2D, col, t, anchoMax: W * 0.86, altoMax: H * 0.36 })
+      // Las fuentes y los recursos ya están cargados. La geometría sólo depende del lienzo.
+      if (x.ancho !== W || x.alto !== H) {
+        x.tam = dibujar(ctx, x.tj, { E: Et, medir: true, imgs, iconos: ICONOS2D, col, t, anchoMax: W * 0.86, altoMax: H * 0.36 })
+        x.ancho = W
+        x.alto = H
+      }
+      const tam = x.tam
+      const arriba = VERTICAL ? H * 0.25 : H * 0.06, abajo = VERTICAL ? H * 0.84 : H * 0.64
+      const esc = Math.min(1.08 - 0.08 * Math.min(1, a), (W - 48 * Et) / tam.w, (abajo - arriba) / tam.h)
+      const ancho = tam.w * esc, alto = tam.h * esc
       let cx = W / 2, cy = VERTICAL ? H * 0.5 : H * 0.42
       const o = x.m.foco && cosas[x.m.foco]
       const v = o && visitaEn(L, o.id, t)
       if (o && v) {
         const q = new THREE.Vector3(v.p[0], o.alto + 0.15, v.p[2]).project(E.camera)
         cx = (q.x * 0.5 + 0.5) * W
-        cy = (-q.y * 0.5 + 0.5) * H - tam.h / 2 - 16 * Et
+        cy = (-q.y * 0.5 + 0.5) * H - alto / 2 - 16 * Et
       }
-      const arriba = VERTICAL ? H * 0.25 : H * 0.06, abajo = VERTICAL ? H * 0.84 : H * 0.64
-      const px = Math.min(W - tam.w - 24 * Et, Math.max(24 * Et, cx - tam.w / 2))
-      const py = Math.min(abajo - tam.h, Math.max(arriba, cy - tam.h / 2))
+      const px = Math.min(W - ancho - 24 * Et, Math.max(24 * Et, cx - ancho / 2))
+      const py = Math.min(abajo - alto, Math.max(arriba, cy - alto / 2))
       ctx.save()
       ctx.globalAlpha = Math.min(1, a * 1.6) * (1 - sale)
       const borroso = (1 - Math.min(1, a * 1.15)) * 14 + sale * 12
       if (borroso > 0.3) ctx.filter = `blur(${borroso * Et}px)`
-      const esc = 1.08 - 0.08 * Math.min(1, a)
-      ctx.translate(px + tam.w / 2, py + tam.h / 2 + (1 - Math.min(1, a)) * 24 * Et)
+      ctx.translate(px + ancho / 2, py + alto / 2 + (1 - Math.min(1, a)) * 24 * Et)
       ctx.scale(esc, esc)
       ctx.translate(-tam.w / 2, -tam.h / 2)
       dibujar(ctx, x.tj, { E: Et, col, t, imgs, iconos: ICONOS2D, en: x.en, no: x.no, anchoMax: W * 0.86, altoMax: H * 0.36 })

@@ -102,3 +102,9 @@ Una frase larga se ve por páginas de dos renglones.
   En los momentos, `pose` (de las que tenga: normal, ladea, arriba, lado, reojo, lentes, pata, tapa, susto, triste,
   feliz, lupa…): cambia en esa palabra con un golpe; las de remate (`ladra`, `lentes`, `susto`, `tapa`) pegan más
   fuerte y acercan su cara. Una pose por idea, ni muy seguido.
+
+## Repetir una salida en el editor
+
+El motor conserva junto al directorio de render una copia muda `*.ultimo.mp4` y un registro `*.ultimo.mp4.json`. Puede reutilizar la última toma si coinciden los archivos locales preparados para la escena y la calidad. El editor vuelve a componer las pistas de la receta. Un cambio de contenido visual exige renderizar de nuevo la toma completa. Las luces y las tarjetas del mundo quedan dentro de la imagen renderizada.
+
+Usa `--sin-cache` para descartar la referencia anterior y forzar el render, por ejemplo si ha cambiado una dependencia externa o el motor instalado. Esta optimización se aplica a la ruta del editor. La opción `--rapido` sigue siendo una elección explícita de calidad.

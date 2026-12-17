@@ -7,7 +7,8 @@ import { correr } from './agentes'
 import { resolverBinario } from './binarios'
 import { guardar } from './disco'
 import { nuevaContrasena, ServidorMcp } from './mcp'
-import { herramientasRecorte, INSTRUCCIONES_MCP, type ContextoMcp } from './mcprecorte'
+import type { AjustesCreacion } from '../shared/creacion'
+import { herramientasDelTurno, herramientasRecorte, INSTRUCCIONES_MCP, type ContextoMcp } from './mcprecorte'
 
 /** Si Claude Code ya tiene a Obsicut registrado (para todos sus proyectos) con esta dirección y contraseña. */
 function claudeConectado(url: string, contrasena: string): boolean {
@@ -45,12 +46,15 @@ export function iniciarMcpRecorte(ctx: ContextoMcp) {
   } catch {
     // Un mcp.json roto se rehace.
   }
+  // Conservar las confirmaciones de gasto entre turnos del mismo proyecto durante su vigencia.
+  const chats = new Map<string, { fecha: number; herramientas: ReturnType<typeof herramientasRecorte> }>()
   let servidor: ServidorMcp | null = null
   let error: string | undefined
   const url = () => `http://127.0.0.1:${config.puerto}/mcp`
 
   const arrancar = async () => {
     servidor?.detener()
+    chats.clear()
     // Para probar una copia de la app junto a la instalada: sin servidor (no le quita el puerto ni el registro en Claude Code).
     if (process.env.RECORTE_SIN_MCP === '1') {
       servidor = null
@@ -80,6 +84,15 @@ export function iniciarMcpRecorte(ctx: ContextoMcp) {
   void arrancar()
 
   return {
+    paraEditor(proyecto: string, opciones: AjustesCreacion) {
+      if (!servidor || !proyecto) throw new Error('No hay conexión con el editor.')
+      const ahora = Date.now()
+      for (const [id, chat] of chats) if (ahora - chat.fecha > 30 * 60_000) chats.delete(id)
+      const herramientas = chats.get(proyecto)?.herramientas ?? herramientasRecorte(ctx, { proyecto })
+      chats.set(proyecto, { herramientas, fecha: ahora })
+      const instrucciones = `Editas sólo el proyecto ${proyecto}. Empieza por ver_proyecto con ese id. Consulta ayuda_operaciones por tema. Si la edición cambia, vuelve a leerla antes de modificarla. Pide permiso antes de consumir créditos.`
+      return { url: url(), ...servidor.temporal(herramientasDelTurno(herramientas, opciones), instrucciones) }
+    },
     estado(): EstadoMcp {
       return {
         activo: servidor !== null,

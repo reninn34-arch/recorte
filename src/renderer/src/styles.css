@@ -39,6 +39,29 @@ body {
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 
+.revision-entrega { width: min(550px, 92vw); padding: 24px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line-2); border-radius: var(--radius); box-shadow: 0 18px 72px #0009; }
+.revision-entrega button.posponer { float: right; color: var(--muted); background: transparent; border: none; padding: 0 0 6px 10px; }
+.revision-entrega button.posponer:hover { color: var(--text); }
+.revision-entrega h2 { clear: both; }
+.revision-pospuesta { position: fixed; bottom: 18px; right: 18px; z-index: 80; background: var(--panel-2); color: var(--accent); }
+.revision-entrega::backdrop { background: #000a; }
+.revision-entrega small { color: var(--muted); overflow-wrap: anywhere; }
+.revision-entrega h2 { font-size: 20px; margin: 6px 0 18px; }
+.revision-entrega p { color: var(--muted); line-height: 1.5; margin: 10px 0; }
+.revision-entrega strong { color: var(--text); }
+.revision-entrega .alerta { color: var(--accent-2); }
+.revision-entrega table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; margin-bottom: 16px; }
+.revision-entrega th, .revision-entrega td { padding: 8px 4px; border-bottom: 1px solid var(--line-2); text-align: right; }
+.revision-entrega th:first-child { text-align: left; }
+.revision-entrega thead { color: var(--muted); }
+.revision-entrega .revision-detalle { table-layout: fixed; }
+.revision-detalle th, .revision-detalle td { text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.revision-detalle th:first-child { width: 28%; }
+.revision-entrega footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+.revision-entrega button { padding: 9px 13px; font-size: 13px; background: var(--panel-3); border: 1px solid var(--line-2); border-radius: 8px; }
+.revision-entrega button:hover { border-color: var(--muted); }
+.revision-entrega button.principal { background: var(--accent); color: var(--ink); font-weight: 650; }
+
 ::selection { background: rgba(201, 250, 20, .24); }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -4006,6 +4029,8 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .prep-caja p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
 .prep-boton { margin-top: 4px; padding: 6px 14px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--panel-3); color: var(--text); cursor: pointer; }
 .prep-boton:hover { border-color: var(--accent); }
+.prep-chip.prep-aviso { width: min(420px, 92%); white-space: normal; pointer-events: auto; border-radius: 10px; line-height: 1.45; }
+.prep-aviso button { flex: none; font-size: 18px; padding: 4px 6px; }
 .prep-chip { position: absolute; top: 10px; left: 50%; z-index: 5; translate: -50% 0; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--line-2); border-radius: 999px; background: color-mix(in srgb, var(--panel-2) 92%, transparent); color: var(--text); font-size: 12.5px; white-space: nowrap; pointer-events: none; }
 .prep-gira { flex: none; width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--accent); border-right-color: transparent; animation: cc-gira .8s linear infinite; }
 .prep-caja .prep-gira { width: 22px; height: 22px; border-width: 3px; }

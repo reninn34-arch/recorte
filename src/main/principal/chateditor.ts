@@ -1,15 +1,17 @@
+import { resolverAjusteLocal } from '../../shared/edicionlocal'
+import { AVISO_DESFASE } from '../../shared/revision'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { aplicarOperaciones, type MensajeChat, type OperacionTL } from '../../shared/chat'
+import { aplicarOperaciones, usaVozNueva, type MensajeChat, type OperacionTL } from '../../shared/chat'
 import { estiloDelProyecto } from '../../shared/timeline/subtitulosEstilo'
 import { type AjustesCreacion, type EleccionTarea, VOCES_GEMINI } from '../../shared/creacion'
 import { estilosParaPrompt } from '../../shared/estilografico'
 import { prepararGraficos } from '../../shared/grafico'
 import { duracionesDeMedios, frasesSubtitulos, normalizarTimeline, subtitulosAlDia, type Timeline } from '../../shared/timeline'
 import { tomasDelProyecto } from '../analizarvideo'
-import { turnoAgente } from '../chat'
+import { temasRetoque, turnoAgente } from '../chat'
 import { AGENTES_CHAT_HERRAMIENTAS, turnoChatHerramientas } from '../chatherramientas'
 import { duracionMedio } from '../ffmpeg'
 import { leerEstilosGrafico } from '../estilosgraficos'
@@ -19,7 +21,7 @@ import { comandoAgentico } from '../modoagente'
 import { listarPiezas } from '../piezas'
 import { valoresConDefectos } from '../../shared/piezas'
 import { generarFraseVoz, textoError } from './agentecreacion'
-import { configParaTarea } from './agentesconectados'
+import { configParaVideo } from './agentesconectados'
 import { copiarSonidoIncluido } from './bibliotecaproyecto'
 import { ajustes, proyectos } from './estado'
 import { borrarObjeto, cambiarCielo, recortarObjeto, recortarPersona } from './herramientasclip'
@@ -34,6 +36,7 @@ import { mcp } from './servidores'
  * de la narración. Devuelve lo que no se pudo generar.
  */
 export async function generarVocesDelChat(id: string, tl: Timeline, ops: OperacionTL[]): Promise<string[]> {
+  if (tl.pistas?.voz?.bloqueada) return ['La pista de voz está bloqueada. Desbloquéala antes de generar audio.']
   const fallos: string[] = []
   const media = join(proyectos.carpeta(id), 'media')
   mkdirSync(media, { recursive: true })
@@ -125,30 +128,35 @@ export function registrarChatEditor(): void {
       }
       const proyecto = proyectos.abrir(id)
       if (!proyecto) return { ok: false, mensaje: '', operaciones: [], error: 'El proyecto ya no existe.' }
+      const baseChat = normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios))
+      const local = resolverAjusteLocal(peticion, baseChat, proyecto.source.fps)
+      if (local) return local
       // Lo elegido en la caja del chat (lo que viene con el mensaje; si no, lo guardado en el proyecto).
       const opciones = ajustesDeChat(ajustesChat) ?? proyecto.chatAjustes ?? {}
-      // Quién edita: el agente y modelo elegidos en la caja, si están conectados; si no, el de siempre.
-      const config = opciones.tareas?.video
-        ? { ...(await ajustes.cargar()), ...(await configParaTarea(opciones.tareas.video)) }
-        : await ajustes.cargar()
+      const config = await ajustes.cargar()
+      let evitarReintentos = false
+      try {
+        const video = await configParaVideo(opciones.tareas?.video)
+        evitarReintentos = Boolean(video.evitarReintentos)
+        config.proveedor = video.proveedor
+        config.comandoCli = video.comandoCli
+      } catch (e) {
+        return { ok: false, mensaje: '', operaciones: [], error: e instanceof Error ? e.message : String(e) }
+      }
       const esLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(config.baseUrl)
       const clave = config.proveedor === 'api' ? ((await ajustes.clave()) ?? (esLocal ? 'local' : null)) : null
       const mensajes = Array.isArray(historial) ? (historial as MensajeChat[]).filter((m) => m && typeof m.texto === 'string') : []
       const senal = empezarTrabajo(`chat:${id}`)
       try {
-        const tlActual = normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios))
         // Con un agente que trabaja con herramientas (Claude Code) y el MCP de Obsicut activo, el chat edita mirando y
         // comprobando, a través del MCP. Con una llave de API (sin herramientas), como siempre: texto → operaciones.
         const agentico = config.proveedor === 'cli' ? comandoAgentico(config.comandoCli) : null
         const estadoMcp = mcp.estado()
         if (agentico && AGENTES_CHAT_HERRAMIENTAS.includes(agentico.agente) && estadoMcp.activo) {
-          // El agente parte de lo que el usuario ve ahora (puede haber editado a mano sin que se guardara).
+          // El editor confirma su guardado antes de pedir el turno. No volver a
+          // escribir aquí una copia anterior después de esperar al proveedor.
           const enDisco = proyectos.get(id)
-          if (enDisco) {
-            enDisco.timeline = tlActual
-            delete enDisco.timelinePendiente
-            proyectos.save(enDisco)
-          }
+          const acceso = mcp.paraEditor(id, opciones)
           const conHerramientas = await turnoChatHerramientas({
             agente: agentico.agente,
             proyecto: enDisco ?? proyecto,
@@ -157,18 +165,19 @@ export function registrarChatEditor(): void {
             referencia: typeof referencia === 'string' ? referencia.slice(0, 500) : dondeEsta(id),
             gustos: [bloqueGustos(), estilosParaPrompt(leerEstilosGrafico())].filter(Boolean).join('\n\n'),
             base: agentico.orden,
-            mcp: { url: estadoMcp.url, contrasena: estadoMcp.contrasena },
+            mcp: { url: acceso.url, contrasena: acceso.contrasena },
             carpeta: join(app.getPath('userData'), 'chat-agente', id),
             senal,
             permisos: permisosDelChat(opciones),
             onPaso: (texto) => _evento.sender.send('agente:chat-paso', { id, texto })
-          })
+          }).finally(acceso.revocar)
           // Si su versión no vio las herramientas de Obsicut, sigue como chat de texto (abajo).
           if (!conHerramientas.sinHerramientas) return conHerramientas
+          if (evitarReintentos) return { ok: false, mensaje: '', operaciones: [], error: 'El agente no vio las herramientas. Revisa su conexión MCP. No repetí el pedido en modo texto.' }
         }
         const turno = await turnoAgente(
           proyecto,
-          normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios)),
+          baseChat,
           mensajes,
           peticion.slice(0, 4000),
           typeof referencia === 'string' ? referencia.slice(0, 500) : undefined,
@@ -176,12 +185,23 @@ export function registrarChatEditor(): void {
           clave,
           senal,
           [bloqueGustos(), estilosParaPrompt(leerEstilosGrafico())].filter(Boolean).join('\n\n'),
-          await tomasDelProyecto(proyecto, proyectos.carpeta(id)).catch(() => '')
+          temasRetoque(peticion) ? '' : await tomasDelProyecto(proyecto, proyectos.carpeta(id)).catch(() => '')
         )
+        // Antes de gastar en voz o en piezas nuevas, comprobar lo que ya llegó al disco.
+        if (turno.ok && turno.operaciones.length) {
+          const actual = proyectos.get(id)
+          if (!actual || (actual.revisionEdicion ?? 0) !== (proyecto.revisionEdicion ?? 0)) {
+            return { ok: false, mensaje: '', operaciones: [], error: AVISO_DESFASE }
+          }
+        }
         // La voz que pidió cambiar o añadir se genera aquí, antes de aplicar nada: así la
         // interfaz recibe las frases con su audio listo y todo entra en un solo paso de deshacer.
-        if (turno.ok && turno.operaciones.some((o) => o.op === 'cambiar_voz' || o.op === 'anadir_voz')) {
-          const fallosVoz = await generarVocesDelChat(id, normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios)), turno.operaciones)
+        if (turno.ok && turno.operaciones.some(usaVozNueva)) {
+          if (!opciones.vozElegida || baseChat.pistas?.voz?.bloqueada) {
+            const error = opciones.vozElegida ? 'La pista de voz está bloqueada.' : 'La generación de voz está desactivada en este chat.'
+            return { ok: false, mensaje: '', operaciones: [], error }
+          }
+          const fallosVoz = await generarVocesDelChat(id, baseChat, turno.operaciones)
           if (fallosVoz.length) turno.mensaje = `${turno.mensaje}\n\nNo pude generar la voz: ${fallosVoz.join(' ')}`
         }
         // Un estilo de subtítulos nuevo entra con lo que trae su ficha: así las frases se ven como su render.

@@ -27,10 +27,10 @@ export function AgentePanel({
   onCambiarAgente: () => void
   onAbrirAjustes: () => void
 }) {
-  // El que eligió en la caja de este chat (si sigue conectado); si no, el de siempre.
+  // La selección del chat sigue visible aunque haya caducado su sesión.
   const elegido = proyecto.chatAjustes?.tareas?.video?.agente
-  const activo = (elegido && agentes.lista.find((a) => a.id === elegido && a.conectado && a.instalado)) || agentes.activo
-  const api = agentes.apiActivo
+  const activo = elegido ? agentes.lista.find(a => a.id === elegido) : agentes.activo
+  const api = elegido ? null : agentes.apiActivo
 
   return (
     <aside className="agente-panel">
@@ -44,7 +44,7 @@ export function AgentePanel({
             ) : null}
             <span className="agente-actual-texto">
               <strong>{activo?.nombre ?? api?.nombre}</strong>
-              <span title={activo ? PLAN_DE[activo.id] : api?.plan}>{activo ? 'Mira, edita y comprueba' : 'Llave de API · solo texto'}</span>
+              <span title={activo ? PLAN_DE[activo.id] : api?.plan}>{activo ? activo.conectado && activo.instalado ? 'Mira, edita y comprueba' : 'Necesita conexión' : 'Llave de API · solo texto'}</span>
             </span>
             <span className="agente-actual-cambiar" aria-hidden="true">
               <Icon name="chevron" size={14} />

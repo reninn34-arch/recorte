@@ -5763,7 +5763,10 @@ def mezclar(ruta_mezcla):
         partes.append(f'[{n}:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(s.get("volumen", 0.5))},'
                       f'adelay={int(float(s.get("en", 0)) * 1000)}:all=1[s{i}]')
         pistas.append(f'[s{i}]')
+    original = None
     if m.get('audio_del_video') and info['audio']:
+        # Conservar también el audio directo, separado del resto, en la misma pasada.
+        original = os.path.join(base, 'audio-original-' + os.urandom(8).hex() + '.flac')
         partes.append('[0:a]aresample=48000,aformat=channel_layouts=stereo[orig]')
         pistas.append('[orig]')
     if not pistas:
@@ -5771,10 +5774,31 @@ def mezclar(ruta_mezcla):
     partes.append(''.join(pistas) + f'amix=inputs={len(pistas)}:normalize=0:dropout_transition=0,'
                   'alimiter=limit=0.95:level=false,apad[a]')
     r = subprocess.run([FFMPEG, '-y', '-v', 'error', *entradas, '-filter_complex', ';'.join(partes), '-map', '0:v', '-map', '[a]',
-                        '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-t', f'{dur:.3f}', '-movflags', '+faststart', salida],
+                        '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-t', f'{dur:.3f}', '-movflags', '+faststart', salida,
+                        *(['-map', '0:a:0', '-c:a', 'flac', '-compression_level', '1', original] if original else [])],
                        capture_output=True, text=True, encoding='utf-8', errors='replace')
     if r.returncode != 0:
         raise SystemExit(f'FFmpeg no pudo mezclar: {r.stderr[-800:]}')
+
+    # El editor toma la imagen ya renderizada sin sonido y reconstruye las piezas originales.
+    def pieza(x, volumen):
+        copia = dict(x, volumen=float(x.get('volumen', volumen)))
+        if x.get('archivo'):
+            copia['archivo'] = os.path.abspath(ruta(x['archivo']))
+        return copia
+
+    estado = os.stat(salida)
+    receta = {'mezclaEditor': 1, 'tamano': estado.st_size, 'fechaMs': estado.st_mtime_ns // 1000000,
+              'momentos': [{'tipo': 'mezcla', 'desde': 0}],
+              'voz': [pieza(voz, 1)] if voz else [],
+              'sonidos': [pieza(x, 0.5) for x in m.get('sonidos') or []]}
+    if original:
+        receta['sonidos'].append({'archivo': original, 'en': 0, 'volumen': 1})
+    if musica_:
+        receta['musica'] = pieza(musica_, 0.18 if voz else 0.8)
+    marca = os.path.join(os.path.dirname(salida), '.' + os.path.basename(salida) + '.mezcla.json')
+    with open(marca, 'w', encoding='utf-8') as f:
+        json.dump(receta, f, ensure_ascii=False)
     return {'salida': os.path.relpath(salida, base), 'duracion': round(probar(salida)['duracion'], 2),
             'pistas': len(pistas), 'sonidos': len(m.get('sonidos') or [])}
 

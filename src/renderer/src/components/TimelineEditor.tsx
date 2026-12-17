@@ -195,6 +195,8 @@ export interface ControlExportar {
   /** El material ya es vertical: el formato «original» ya es 9:16. */
   vertical: boolean
   onExportar: (opciones: OpcionesExport) => void
+  modoFondo?: import('../../../shared/vistaprevia').ModoFondo
+  elegirFondo?: (modo: import('../../../shared/vistaprevia').ModoFondo) => void
   /** Ir dejando hecha la exportación (null: parar). */
   onPreparar?: (timeline: Timeline | null, opciones: OpcionesExport | null) => void
   onAbrir: () => void
@@ -657,6 +659,8 @@ export function TimelineEditor({
   }
   const [nombreSalida, setNombreSalida] = useState('')
   const [codec, setCodec] = useState<NonNullable<OpcionesExport['codec']>>('h264')
+  const [rango, setRango] = useState<{ entrada?: number; salida?: number }>({})
+  const hayRango = rango.entrada !== undefined && rango.salida !== undefined && rango.salida - rango.entrada >= DURACION_MINIMA
   const [soloEntradaSalida, setSoloEntradaSalida] = useState(true)
   const [normalizar, setNormalizar] = useState(true)
   const [conMotor, setConMotor] = useState(false)
@@ -664,16 +668,18 @@ export function TimelineEditor({
   const preparar = useRef(exportar?.onPreparar)
   preparar.current = exportar?.onPreparar
   useEffect(() => {
-    if (reproduciendo || exportar?.activo || conMotor || !timeline.clips.length) return
+    if (exportar?.modoFondo !== 'completo' || reproduciendo || exportar.activo || conMotor ||
+        codec === 'h265' || (hayRango && soloEntradaSalida) || !timeline.clips.length) return
     const reloj = setTimeout(
-      () => preparar.current?.(timeline, { formato: exportar?.vertical ? 'original' : formato, subtitulos: subtitulos && Boolean(exportar?.hayTranscripcion), resolucion, calidad, normalizar }),
+      () => preparar.current?.(timeline, { formato: exportar?.vertical ? 'original' : formato, subtitulos: subtitulos && Boolean(exportar?.hayTranscripcion), resolucion, calidad, normalizar,
+        ...(fpsSalida === 'material' ? {} : { fps: Number(fpsSalida) as OpcionesExport['fps'] }) }),
       1500
     )
     return () => {
       clearTimeout(reloj)
       preparar.current?.(null, null)
     }
-  }, [timeline, reproduciendo, exportar?.activo, exportar?.vertical, exportar?.hayTranscripcion, conMotor, formato, subtitulos, resolucion, calidad, normalizar])
+  }, [timeline, reproduciendo, exportar?.activo, exportar?.vertical, exportar?.hayTranscripcion, conMotor, formato, subtitulos, resolucion, calidad, normalizar, codec, hayRango, soloEntradaSalida, fpsSalida, exportar?.modoFondo])
   const [borrador, setBorrador] = useState<Timeline | null>(null)
   const [insercion, setInsercion] = useState<number | null>(null)
   const [zoom, setZoom] = useState(1)
@@ -720,7 +726,6 @@ export function TimelineEditor({
   // La paleta de herramientas, el imán, la entrada/salida (I/O) y la marca elegida.
   const [herramienta, setHerramienta] = useState<Herramienta>('seleccion')
   const [conIman, setConIman] = useState(true)
-  const [rango, setRango] = useState<{ entrada?: number; salida?: number }>({})
   // Sin Modo Pro no hay entrada ni salida: al apagarlo, se olvidan (si no, «Repetir» y exportar seguirían usándolas).
   useEffect(() => {
     if (!pro) setRango({})
@@ -1486,7 +1491,7 @@ export function TimelineEditor({
     empezarAjuste()
     const base = timeline
     const mover = (ev: PointerEvent) => {
-      const d = Math.max(0.1, Math.round((desde + (ev.clientX - x0) / pps) * 30) / 30)
+      const d = Math.max(Math.ceil(0.1 / cuadro) * cuadro, aCuadro(desde + (ev.clientX - x0) / pps))
       deslizar(fundirClip(base, id, d))
     }
     const soltar = () => {
@@ -1740,7 +1745,6 @@ export function TimelineEditor({
     if (destino !== undefined) onBuscar(Math.min(destino, total))
   }
   const tiemposMarcas = (tl.marcadores ?? []).map((m) => m.t)
-  const hayRango = rango.entrada !== undefined && rango.salida !== undefined && rango.salida - rango.entrada >= DURACION_MINIMA
   function accionExtraer() {
     if (!hayRango) return
     const r = extraerRango(timeline, rango.entrada!, rango.salida!)
@@ -3583,9 +3587,17 @@ export function TimelineEditor({
                   <input type="checkbox" checked={normalizar} onChange={(e) => setNormalizar(e.target.checked)} />
                   Volumen para redes
                 </label>
-                <label className="tl-check" title="Pinta la imagen con la tarjeta gráfica, igual que el monitor (los rótulos, las capas y las transiciones salen idénticos). Tarda bastante más que exportar normal.">
+                {exportar.elegirFondo && <label className="tl-check" title="Cerca del cabezal prepara hasta tres tramos del monitor. El modo completo también anticipa la exportación rápida cuando es compatible.">
+                  En segundo plano
+                  <select value={exportar.modoFondo} onChange={e => exportar.elegirFondo?.(e.target.value as NonNullable<typeof exportar.modoFondo>)}>
+                    <option value="pausa">Pausado</option>
+                    <option value="cerca">Cerca del cabezal</option>
+                    <option value="completo">Monitor y exportación</option>
+                  </select>
+                </label>}
+                <label className="tl-check" title="Usa el motor gráfico del monitor cuando está disponible. Puede tardar más.">
                   <input type="checkbox" checked={conMotor} onChange={(e) => setConMotor(e.target.checked)} />
-                  Igual que el monitor (más lento)
+                  Motor del monitor (más lento)
                 </label>
                 {hayRango && (
                   <label className="tl-check" title="Exporta solo el tramo marcado con { y } en el monitor">
@@ -4073,6 +4085,7 @@ export function TimelineEditor({
                       </div>
                       {rampa.length > 0 && (
                         <CarrilClaves
+                          cuadro={cuadro}
                           claves={rampa}
                           desde={clipElegido.clip.entrada}
                           hasta={clipElegido.clip.salida}
@@ -4178,6 +4191,7 @@ export function TimelineEditor({
                       </div>
                       {claves.length > 0 && (
                         <CarrilClaves
+                          cuadro={cuadro}
                           claves={claves}
                           desde={clipElegido.clip.entrada}
                           hasta={clipElegido.clip.salida}
@@ -4358,6 +4372,7 @@ export function TimelineEditor({
                   </div>
                   {esClave(clave) && lista.length > 0 && (
                     <CarrilClaves
+                      cuadro={cuadro}
                       claves={lista}
                       desde={clipElegido.clip.entrada}
                       hasta={clipElegido.clip.salida}
@@ -4533,7 +4548,7 @@ export function TimelineEditor({
                           valor={clipElegido.clip.fundido}
                           min={0.1}
                           max={Math.min(MAX_FUNDIDO, (clipElegido.fin - clipElegido.inicio) / 2)}
-                          paso={1 / 30}
+                          paso={cuadro}
                           formato={(v) => `${v.toFixed(2).replace('.', ',')} s`}
                           porDefecto={0.45}
                           onEmpezar={empezarAjuste}
@@ -4864,6 +4879,7 @@ export function TimelineEditor({
                 </div>
                 {lista.length > 0 && (
                   <CarrilClaves
+                    cuadro={cuadro}
                     claves={lista}
                     desde={0}
                     hasta={capaElegida.duracion}
@@ -4900,6 +4916,7 @@ export function TimelineEditor({
                 </span>
               </div>
               <CarrilClaves
+                cuadro={cuadro}
                 claves={capaElegida.claves.giro}
                 desde={0}
                 hasta={capaElegida.duracion}

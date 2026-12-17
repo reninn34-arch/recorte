@@ -7,7 +7,7 @@ import {
   conHerramientas,
   conModelo,
   HERRAMIENTAS_REVISOR,
-  MODELO_CLAUDE,
+  modeloParaRol,
   NIVEL_DIRECTOR,
   NIVEL_REVISOR,
   resumirMedicion,
@@ -103,6 +103,7 @@ export interface ContextoEquipo {
   costoPlan?: number
   /** El usuario eligió un modelo para esta tarea: se respeta en todos los pasos. */
   modeloFijo: boolean
+  preferirSonnet?: boolean
   onLinea: (t: string) => void
   /** Lanza un turno de Claude Code (con el control de parada y de límite de uso de quien llama). */
   lanzar: (p: Pick<PeticionTurno, 'base' | 'prompt' | 'sesion' | 'ordenFinal'>) => Promise<ResultadoTurno>
@@ -131,7 +132,7 @@ function leerJson(ruta: string): unknown {
 }
 
 async function turno(ctx: ContextoEquipo, paso: string, nivel: NivelEquipo, herramientas: string[] | 'todas', prompt: string, sesion?: string): Promise<ResultadoTurno> {
-  const modelo = ctx.modeloFijo ? undefined : MODELO_CLAUDE[nivel]
+  const modelo = modeloParaRol(nivel, ctx.modeloFijo, ctx.preferirSonnet)
   const t0 = Date.now()
   // Al retomar la conversación del plan, Claude Code informa el acumulado: lo que ya llevaba es la base (como en el agente único).
   const antes = sesion && sesion === ctx.sesionPlan && ctx.costoPlan !== undefined ? { costoAntes: ctx.costoPlan } : {}

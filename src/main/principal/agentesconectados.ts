@@ -7,7 +7,8 @@ import { calentarAntigravity } from '../antigravity'
 import { alCambiarCatalogo, catalogoAgente, eleccionVigente } from '../catalogo'
 import type { ConfigAgente } from '../creaciones'
 import { avisarSesionCaida, definirEntornoAgentes } from '../ia'
-import { comandoConEleccion } from '../modelos'
+import { modeloParaVideo } from '../../shared/equipo'
+import { comandoSolicitado } from '../modelos'
 import { alCambiarReceta, estadoRecetas } from '../recetas'
 import { buscarRecetas } from '../recetasred'
 import { ajustes } from './estado'
@@ -30,19 +31,25 @@ export const configAgente = async (): Promise<ConfigAgente> => {
   }
 }
 
-/**
- * La configuración de un paso de la creación. Si el usuario asignó esa tarea
- * a otro agente (modo avanzado) y ese agente está conectado, manda él, con el
- * nivel elegido; si no, el agente activo de siempre.
- */
+/** El agente predeterminado sólo se usa al dejar la selección en automático. */
 export const configParaTarea = async (eleccion?: EleccionTarea): Promise<ConfigAgente> => {
-  if (eleccion) {
-    const agente = (await estadoAgentes()).find((a) => a.id === eleccion.agente)
-    if (agente?.conectado && agente.instalado) {
-      return { activa: true, proveedor: 'cli', comandoCli: comandoConEleccion(agente.comando, eleccion.agente, eleccionVigente(eleccion)) }
-    }
+  if (!eleccion) return configAgente()
+  const agente = (await agentesConPago()).find(a => a.id === eleccion.agente)
+  const comandoCli = comandoSolicitado(eleccion, eleccionVigente(eleccion), agente)
+  return { activa: true, proveedor: 'cli', comandoCli }
+}
+
+/** Misma elección en el plan, la producción, las revisiones y el chat del editor. */
+export async function configParaVideo(eleccion?: EleccionTarea) {
+  const base = await configParaTarea(eleccion)
+  const { modoEquipo, preferirSonnet, evitarReintentos } = await ajustes.preferencias()
+  const { orden, modeloFijo } = modeloParaVideo(base.comandoCli, Boolean(eleccion?.modelo || eleccion?.nivel), Boolean(preferirSonnet))
+  return {
+    ...base,
+    evitarReintentos,
+    ...(base.proveedor === 'cli' ? { comandoCli: orden } : {}),
+    ...(modoEquipo ? { equipo: { modeloFijo, preferirSonnet } } : {})
   }
-  return configAgente()
 }
 
 /** El agente que hace el video de esta creación (el elegido para la tarea o el de siempre). */

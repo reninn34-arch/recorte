@@ -157,7 +157,7 @@ export function desplazarClip(tl: Timeline, id: string, dt: number, duracionDe: 
 }
 
 /** La pista de sonidos (1 a PISTAS_SONIDOS) que está libre entre `a` y `b`, o la 1 si ninguna lo está. */
-export function pistaSonidoLibre(tl: Timeline, a: number, b: number): number {
+export function pistaSonidoLibre(tl: Pick<Timeline, 'sonidos'>, a: number, b: number): number {
   for (let p = 1; p <= PISTAS_SONIDOS; p++) {
     const ocupada = (tl.sonidos ?? []).some((s) => (s.pista ?? 1) === p && s.inicio < b - 1e-3 && s.inicio + s.duracion > a + 1e-3)
     if (!ocupada) return p

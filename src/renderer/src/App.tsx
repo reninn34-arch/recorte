@@ -3,6 +3,8 @@ import type { OpcionesExport, Preferencias, Progreso } from '../../shared/api'
 import type { BrandKit, Project } from '../../shared/types'
 import { BrandView } from './components/BrandView'
 import { AgentePanel } from './components/AgentePanel'
+import { RevisionEntrega } from './components/RevisionEntrega'
+import { recuperarMedios, type DecisionEntrega } from '../../shared/revision'
 import { Editor } from './components/Editor'
 import { AvisoActualizacion } from './components/AvisoActualizacion'
 import { Novedades } from './components/Novedades'
@@ -30,8 +32,8 @@ import { conMarcaEnSubtitulos, estiloDelProyecto, timelineInicial, type Timeline
 
 /** La transcripción no entra en la huella: es grande y el guardado la omite. */
 function huella(proyecto: Project): string {
-  const { transcript: _transcript, ...meta } = proyecto
-  return JSON.stringify(meta)
+  const { timeline, brand, chat, chatAjustes } = proyecto
+  return JSON.stringify({ timeline, brand, chat, chatAjustes })
 }
 
 /** Lo guardado en este equipo (sin almacenamiento, nada). */
@@ -160,7 +162,12 @@ export default function App() {
   const solos = useRef(new Set<string>())
   const terminoSoloRef = useRef<(id: string) => void>(() => {})
   const [exportando, setExportando] = useState(false)
-  const guardado = useRef('')
+  const guardado = useRef({ id: '', huella: '', revision: 0, timeline: undefined as Timeline | undefined })
+  const [conflicto, setConflicto] = useState<Project | null>(null)
+  const [errorRevision, setErrorRevision] = useState<string>()
+  const [decidiendo, setDecidiendo] = useState(false)
+  const proyectoRef = useRef(proyecto)
+  proyectoRef.current = proyecto
   const agentes = useAgentes(setAviso)
   const [carpetaVideos, setCarpetaVideos] = useState<string | undefined>()
   useEffect(() => {
@@ -183,31 +190,81 @@ export default function App() {
 
   const progresoActual = progreso && proyecto && progreso.id === proyecto.id ? progreso : null
 
+  function confirmar(p: Project) {
+    guardado.current = { id: p.id, huella: huella(p), timeline: p.timeline, revision: p.revisionEdicion ?? 0 }
+  }
+
+  // Los cambios de proyecto y el cierre deben esperar la escritura, incluso si aún
+  // no han transcurrido los 700 ms del autoguardado.
+  function guardarAhora(respuesta?: Timeline) {
+    const actual = proyectoRef.current
+    const g = guardado.current
+    if (!actual || actual.id !== g.id) return !respuesta
+    const p = respuesta ? { ...actual, timeline: respuesta } : actual
+    if (huella(p) === g.huella) return true
+    try {
+      const r = window.recorte.guardarAlCerrar({ ...p, revisionEdicion: g.revision }, respuesta ? 'chat' : undefined)
+      if (r.error || r.revision == null) throw new Error(r.error ?? 'No se confirmó el guardado.')
+      confirmar({ ...p, revisionEdicion: r.revision })
+      if (respuesta && r.revision !== g.revision) {
+        setProyecto({ ...p, revisionEdicion: r.revision, revisionAgente: r.revision, antesDelAgente: actual.timeline, cambioEntrega: undefined })
+      }
+      return true
+    } catch (e) {
+      setAviso(`No pude guardar el proyecto. ${mensajeDe(e)}`)
+      return false
+    }
+  }
+
   function abrir(original: Project) {
+    if (!guardarAhora()) return
+    // Al volver al mismo proyecto desde la conversación, la respuesta pudo salir
+    // del disco antes de que se guardara el último retoque.
+    const local = proyectoRef.current
+    if (local?.id === original.id && guardado.current.revision > (original.revisionEdicion ?? 0)) {
+      original = { ...original, timeline: local.timeline, chat: local.chat, brand: local.brand, chatAjustes: local.chatAjustes, revisionEdicion: guardado.current.revision }
+    }
     // Los proyectos viejos (y los recién importados) aún no tienen timeline: nace con
     // todo el material en un clip. Se guarda en cuanto el usuario la toque.
     const p = original.timeline ? original : { ...original, timeline: timelineInicial(original.source.duration) }
     setProyecto(p)
-    guardado.current = huella(p)
+    confirmar(p)
+    if (p.avisoEntrega && !p.timelinePendiente) setAviso(p.avisoEntrega)
+    setConflicto(null)
+    setErrorRevision(undefined)
   }
 
-  // Un agente de fuera (por MCP) cambió un proyecto: si está abierto, sus pistas entran como un paso
-  // de deshacer (timeline pendiente); sus medios, su transcripción y su último MP4, tal cual.
+  function recibirEdicion(nuevo: Project, conTimeline: boolean) {
+    const local = proyectoRef.current
+    if (!local || local.id !== nuevo.id) return
+    const g = guardado.current
+    const revision = nuevo.revisionEdicion ?? 0
+    if (revision < g.revision) return
+    const cambio = conTimeline && nuevo.timeline && (revision > g.revision ||
+      (!nuevo.timelinePendiente && JSON.stringify(nuevo.timeline) !== JSON.stringify(g.timeline)))
+    if (cambio && JSON.stringify(local.timeline) !== JSON.stringify(g.timeline) &&
+        JSON.stringify(local.timeline) !== JSON.stringify(nuevo.timeline)) {
+      setConflicto(nuevo)
+      return
+    }
+    if (cambio && nuevo.timeline) {
+      guardado.current = { ...g, revision, timeline: nuevo.timeline,
+        huella: huella(local) === g.huella ? huella({ ...local, timeline: nuevo.timeline }) : '' }
+      if (puente.current?.proyecto?.id === local.id) puente.current.aplicar(nuevo.timeline)
+      setAviso('El agente editó el proyecto. Ctrl+Z recupera la edición anterior.')
+    }
+    setProyecto(p => p?.id !== nuevo.id ? p : {
+      ...p, name: nuevo.name, medios: nuevo.medios, mediosRetirados: nuevo.mediosRetirados, transcription: nuevo.transcription,
+      language: nuevo.language, timelineSalida: nuevo.timelineSalida,
+      ...(conTimeline ? { timelinePendiente: nuevo.timelinePendiente, entregaPendiente: nuevo.entregaPendiente,
+        antesDelAgente: nuevo.antesDelAgente, revisionAgente: nuevo.revisionAgente, avisoEntrega: nuevo.avisoEntrega, salidaAceptada: nuevo.salidaAceptada,
+        ...(cambio ? { timeline: nuevo.timeline, revisionEdicion: revision } : {}) } : {})
+    })
+  }
+
   useEffect(() => {
     const quitar = window.recorte.onProyectoExterno(({ proyecto: nuevo, conTimeline }) => {
-      setProyecto((p) =>
-        p && p.id === nuevo.id
-          ? {
-              ...p,
-              name: nuevo.name,
-              medios: nuevo.medios,
-              transcription: nuevo.transcription,
-              language: nuevo.language,
-              timelineSalida: nuevo.timelineSalida,
-              ...(conTimeline && nuevo.timeline ? { timelinePendiente: nuevo.timeline } : {})
-            }
-          : p
-      )
+      recibirEdicion(nuevo, conTimeline)
       if (nuevo.transcription === 'lista') {
         void window.recorte.abrirProyecto(nuevo.id).then((completo) => {
           if (completo?.transcript) setProyecto((p) => (p && p.id === nuevo.id ? { ...p, transcript: completo.transcript } : p))
@@ -229,9 +286,6 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const proyectoRef = useRef(proyecto)
-  proyectoRef.current = proyecto
-
   async function recargarProyectos() {
     try {
       setProyectos(await window.recorte.listarProyectos())
@@ -296,21 +350,65 @@ export default function App() {
     return () => clearTimeout(reloj)
   }, [aviso])
 
-  // Guardado con retardo: escribir un título no debe tocar el disco en cada tecla.
   useEffect(() => {
-    if (!proyecto) return
-    const actual = huella(proyecto)
-    if (actual === guardado.current) return
+    const cerrar = (e: BeforeUnloadEvent) => {
+      if (!guardarAhora()) {
+        e.preventDefault()
+        e.returnValue = true
+      }
+    }
+    window.addEventListener('beforeunload', cerrar)
+    return () => window.removeEventListener('beforeunload', cerrar)
+  }, [])
 
-    const reloj = setTimeout(() => {
-      guardado.current = actual
-      void window.recorte
-        .guardarProyecto(proyecto)
-        .catch(() => setAviso('No pude guardar el proyecto en el disco.'))
+  useEffect(() => {
+    if (!proyecto || conflicto || decidiendo) return
+    const reloj = setTimeout(async () => {
+      const g = guardado.current
+      if (proyecto.id !== g.id || huella(proyecto) === g.huella) return
+      try {
+        const revision = await window.recorte.guardarProyecto({ ...proyecto, revisionEdicion: g.revision })
+        if (guardado.current === g) confirmar({ ...proyecto, revisionEdicion: revision })
+      } catch (e) {
+        if (guardado.current !== g) return
+        setAviso(`No pude guardar el proyecto. ${mensajeDe(e)}`)
+        const ultimo = await window.recorte.abrirProyecto(proyecto.id).catch(() => null)
+        if (ultimo && guardado.current === g && (ultimo.revisionEdicion ?? 0) !== g.revision) setConflicto(ultimo)
+      }
     }, 700)
-
     return () => clearTimeout(reloj)
-  }, [proyecto])
+  }, [proyecto, conflicto, decidiendo])
+
+  async function decidirEntrega(decision: DecisionEntrega) {
+    if (!proyecto || decidiendo) return
+    setDecidiendo(true)
+    setErrorRevision(undefined)
+    try {
+      const p = await window.recorte.decidirEntrega({ ...proyecto, revisionEdicion: guardado.current.revision }, decision)
+      if (proyectoRef.current?.id !== p.id) return
+      if (p.timeline && decision.accion !== 'mantener') puente.current?.aplicar(p.timeline)
+      confirmar(p)
+      setProyecto({ ...p, transcript: proyecto.transcript })
+      setAviso(decision.accion === 'mantener' ? 'Conservaste tu edición.' : 'Revisión aplicada. Ctrl+Z recupera tu edición incluso al reabrir.')
+    } catch (e) {
+      const ultimo = await window.recorte.abrirProyecto(proyecto.id).catch(() => null)
+      if (proyectoRef.current?.id !== proyecto.id) return
+      if (ultimo) recibirEdicion(ultimo, true)
+      setErrorRevision(mensajeDe(e))
+      setAviso(mensajeDe(e))
+    } finally {
+      setDecidiendo(false)
+    }
+  }
+
+  function resolverConflicto(usarDisco: boolean) {
+    if (!conflicto || !proyecto || conflicto.id !== proyecto.id) return
+    const nuevo = { ...conflicto, transcript: proyecto.transcript, chat: proyecto.chat, chatAjustes: proyecto.chatAjustes, brand: proyecto.brand }
+    if (usarDisco && nuevo.timeline) puente.current?.aplicar(nuevo.timeline)
+    confirmar(conflicto)
+    setProyecto(usarDisco ? nuevo : { ...nuevo, timeline: proyecto.timeline })
+    setConflicto(null)
+  }
 
   async function importar() {
     if (importando) return
@@ -370,7 +468,8 @@ export default function App() {
     try {
       const resultado = await window.recorte.transcribir(id)
       if (resultado.ok && resultado.project) {
-        abrir(resultado.project)
+        const completado = resultado.project
+        setProyecto(p => p?.id === id ? { ...p, transcription: completado.transcription, transcript: completado.transcript, language: completado.language } : p)
         setAviso(
           `Transcripción lista: ${resultado.transcript?.length ?? 0} segmentos con tiempos por palabra.`
         )
@@ -467,7 +566,7 @@ export default function App() {
 
   /** Un mensaje para el agente: charla del plan, «Hazlo» o un cambio que rehace el video. */
   async function pedirAlAgente(pedido: string, adjuntos: string[] = []): Promise<boolean> {
-    if (!creacion || trabajandoCreacion) return false
+    if (!creacion || trabajandoCreacion || !guardarAhora()) return false
     let c = creacion
     const id = c.id
     let texto = pedido
@@ -620,6 +719,7 @@ export default function App() {
   }
 
   async function abrirEnEditor(id: string) {
+    if (!guardarAhora()) return
     const previo = creacion?.id === id ? creacion.proyectoEditor : undefined
     // Que se note al instante: preparar una versión nueva para el editor puede tardar.
     setAviso('Abriendo en el editor…')
@@ -628,7 +728,7 @@ export default function App() {
     let llego = false
     // Si esta apertura puso el aviso de «versión en camino» (lo quita ella misma al llegar la versión, no otra).
     let marcado = false
-    // Si ya tenía su proyecto y esto tarda, se entra igual: la versión nueva llega después, como un paso de Ctrl+Z.
+    // Si ya tenía su proyecto y esto tarda, se entra igual: la versión nueva llega después para revisarla.
     const reloj = previo
       ? window.setTimeout(() => {
           if (!esperando) return
@@ -638,7 +738,7 @@ export default function App() {
             if (llego) return
             marcado = true
             marcarVersionEnCamino(previo)
-            setAviso('Abrí tu proyecto: la versión nueva entra en cuanto esté lista (Ctrl+Z la quita).')
+            setAviso('Abrí tu proyecto: podrás revisar la versión nueva cuando esté lista.')
           })
         }, 20000)
       : undefined
@@ -679,7 +779,7 @@ export default function App() {
   }
 
   async function exportarTimeline(opciones: OpcionesExport) {
-    if (!proyecto?.timeline || exportando) return
+    if (!proyecto?.timeline || exportando || !guardarAhora()) return
     const id = proyecto.id
     setExportando(true)
     try {
@@ -715,7 +815,7 @@ export default function App() {
   }
 
   function cambiarTimeline(timeline: Timeline) {
-    setProyecto((p) => (p ? { ...p, timeline } : p))
+    setProyecto((p) => (p ? { ...recuperarMedios(p, timeline), timeline } : p))
   }
 
   function cambiarMarca(cambio: Partial<BrandKit>) {
@@ -809,6 +909,10 @@ export default function App() {
             onGuia={() => setVerGuia(true)}
           />
         </VentanaAjustes>
+      )}
+      {proyecto && (conflicto || (enEditor && proyecto.timelinePendiente)) && (
+        <RevisionEntrega key={conflicto ? 'conflicto' : proyecto.entregaPendiente?.id ?? proyecto.id} error={errorRevision} proyecto={proyecto} conflicto={Boolean(conflicto)} ocupado={decidiendo}
+          onConflicto={resolverConflicto} onDecidir={decidirEntrega} />
       )}
       {aviso && <Toast text={aviso} />}
       <AvisoActualizacion />
@@ -953,11 +1057,15 @@ export default function App() {
               carpetaVideos={carpetaVideos}
               pro={modoPro}
               onMedios={(medios) => setProyecto((p) => (p ? { ...p, medios } : p))}
-              onPendienteAplicada={() => {
-                // El aviso de «versión en camino» no se quita aquí: otra timeline del mismo proyecto (la de los
-                // subtítulos, al exportar) también pasa por aquí. Lo quita la apertura que lo puso, al llegar su versión.
-                setProyecto((p) => (p ? { ...p, timelinePendiente: undefined } : p))
+              onQuitarMedio={async medio => {
+                if (!guardarAhora()) throw new Error('Revisa el guardado antes de quitar el medio.')
+                const p = await window.recorte.quitarMedio(proyecto.id, medio, guardado.current.revision)
+                if (proyectoRef.current?.id !== p.id || guardado.current.revision > (p.revisionEdicion ?? 0)) return
+                const g = guardado.current
+                guardado.current = { ...g, revision: p.revisionEdicion ?? 0, timeline: p.timeline, huella: huella(p) }
+                setProyecto(local => local?.id === p.id ? { ...local, medios: p.medios, mediosRetirados: p.mediosRetirados, revisionEdicion: p.revisionEdicion } : local)
               }}
+              onGuardar={guardarAhora}
               preparandoVersion={(versionEnCamino[proyecto.id] ?? 0) > 0}
             />
             {chatVinculado && creacion ? (

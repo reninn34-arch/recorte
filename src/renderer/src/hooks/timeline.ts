@@ -23,7 +23,7 @@ export interface Historial {
  * cuenta como uno solo porque la timeline solo se aplica al soltar.
  * `clave` (el id del proyecto) reinicia el historial al cambiar de proyecto.
  */
-export function useHistorial(actual: Timeline, onCambiar: (t: Timeline) => void, clave: string): Historial {
+export function useHistorial(actual: Timeline, onCambiar: (t: Timeline) => void, clave: string, anterior?: Timeline): Historial {
   const pasado = useRef<Timeline[]>([])
   const futuro = useRef<Timeline[]>([])
   // Cuándo se hizo cada paso (el de `actual` en `ahora`), para el panel de historial.
@@ -37,9 +37,10 @@ export function useHistorial(actual: Timeline, onCambiar: (t: Timeline) => void,
   const [, refrescar] = useReducer((x: number) => x + 1, 0)
 
   useEffect(() => {
-    pasado.current = []
+    const recuperar = anterior && JSON.stringify(anterior) !== JSON.stringify(actual)
+    pasado.current = recuperar ? [anterior] : []
     futuro.current = []
-    horasPasado.current = []
+    horasPasado.current = recuperar ? [Date.now()] : []
     horasFuturo.current = []
     ahora.current = Date.now()
     refrescar()

@@ -7,6 +7,7 @@ import { avanceClave, type ClaveTL } from '../../../shared/timeline'
  * Un clic lleva el cabezal ahí; un rombo se arrastra para moverlo en el tiempo; doble clic lo quita.
  */
 export function CarrilClaves({
+  cuadro,
   claves,
   desde,
   hasta,
@@ -17,6 +18,7 @@ export function CarrilClaves({
   onQuitar,
   onEmpezar
 }: {
+  cuadro: number
   claves: ClaveTL[]
   /** El tramo que se ve, en las mismas unidades que las claves. */
   desde: number
@@ -34,11 +36,11 @@ export function CarrilClaves({
   const [moviendo, setMoviendo] = useState<number | null>(null)
   const largo = Math.max(1e-6, hasta - desde)
   const pct = (f: number) => `${(Math.min(1, Math.max(0, (f - desde) / largo)) * 100).toFixed(3)}%`
-  // Al cuadro (30 por segundo), como el resto de la edición.
+  // Al cuadro del proyecto, como el resto de la edición.
   const aF = (clientX: number) => {
     const r = caja.current!.getBoundingClientRect()
     const f = desde + Math.min(1, Math.max(0, (clientX - r.left) / Math.max(1, r.width))) * largo
-    return Math.round(f * 30) / 30
+    return Math.max(desde, Math.min(hasta, Math.round(f / cuadro) * cuadro))
   }
 
   // La forma del valor a lo largo del tramo, entre el mínimo y el máximo de sus claves.

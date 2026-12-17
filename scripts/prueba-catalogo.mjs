@@ -1,5 +1,5 @@
 // Los modelos de los agentes se ponen al día solos: Kimi desde su config.toml, avisos cuando
-// cambian y una elección con un modelo que ya no está vuelve al de siempre.
+// cambian y una elección obsoleta se detecta antes de invocar al agente.
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -38,7 +38,11 @@ try {
   assert.deepEqual(eleccionVigente({ agente: 'kimi', modelo: 'kimi-code/k3.1-pro', esfuerzo: 'high' }), { agente: 'kimi' })
   assert.deepEqual(eleccionVigente({ agente: 'kimi', modelo: 'kimi-code/k4' }), { agente: 'kimi', modelo: 'kimi-code/k4' })
   assert.deepEqual(eleccionVigente({ agente: 'kimi', modelo: 'kimi-code/k4', esfuerzo: 'xhigh' }), { agente: 'kimi', modelo: 'kimi-code/k4' })
-  console.log('elegiste un modelo que ya no está: vuelve al de siempre en vez de fallar ✓')
+  const { comandoSolicitado } = await import('../src/main/modelos.ts')
+  const retirado = { agente: 'kimi', modelo: 'kimi-code/k3.1-pro' }
+  const agente = { id: 'kimi', nombre: 'Kimi', instalado: true, conectado: true, comando: 'kimi' }
+  assert.throws(() => comandoSolicitado(retirado, eleccionVigente(retirado), agente), /catálogo/)
+  console.log('Un modelo retirado no dispara el predeterminado ✓')
 
   rmSync(join(dir, 'config.toml'))
   lista = await catalogoAgente('kimi')

@@ -11,7 +11,7 @@ const { exportarTimeline } = await import('../src/main/exportar.ts')
 const rutaFfmpeg = () => 'ffmpeg'
 const carpeta = join(process.env.APPDATA, 'recorte', 'proyectos', id)
 const p = JSON.parse(readFileSync(join(carpeta, 'proyecto.json'), 'utf8'))
-const tl = normalizarTimeline(p.timelinePendiente ?? p.timeline ?? timelineInicial(p.source.duration), p.source.duration, duracionesDeMedios(p.medios))
+const tl = normalizarTimeline(p.timeline ?? timelineInicial(p.source.duration), p.source.duration, duracionesDeMedios(p.medios))
 const t = Math.min(Number(segundo), duracionTimeline(tl) - 0.05)
 const tmp = mkdtempSync(join(tmpdir(), 'cuadro-'))
 try {

@@ -1,9 +1,9 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, extname, join } from 'node:path'
-import { aplicarOperaciones, describirTimelineParaAgente, SECCIONES_TIMELINE, validarOperaciones, type OperacionTL, type SeccionTimeline } from '../shared/chat'
+import { aplicarOperaciones, describirTimelineParaAgente, SECCIONES_TIMELINE, usaVozNueva, validarOperaciones, type OperacionTL, type SeccionTimeline } from '../shared/chat'
 import { estiloDelProyecto } from '../shared/timeline/subtitulosEstilo'
 import { indiceTemas, temaDeOp, textoTema, TEMAS_VALIDOS } from '../shared/manualops'
 import type { EstadoUso, OpcionesExport, RenderResultado, TranscripcionResultado } from '../shared/api'
@@ -11,9 +11,9 @@ import { COLORES_ZONA, limpiarZonas, type Zona } from '../shared/editarimagen'
 import { anchoQueCabe, elementosDe, formatoParecido, pedidoDeElemento, pedidoDeFondo } from '../shared/capasimagen'
 import { pedidoDeToma, planosDe } from '../shared/tomasimagen'
 import { MAX_DURACION_S, TOPE_PETICION, capitulosDe, duracionPedida, esLargo, maxClipsDe } from '../shared/modoagente'
-import { COSTO_CLIP, ID_SEGURO, MAX_CLIPS_VEO, textoMuestra, VOCES_GEMINI, type Creacion, type PeticionCreacion } from '../shared/creacion'
+import { COSTO_CLIP, ID_SEGURO, MAX_CLIPS_VEO, textoMuestra, VOCES_GEMINI, type AjustesCreacion, type Creacion, type PeticionCreacion } from '../shared/creacion'
 import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, esNanoBanana3, MAX_REFERENCIAS_IMAGEN, MODELO_EDITAR_VIDEO, modeloImagenPrecision, modelosImagenActuales, modelosVideoVigentes, PARA_TRANSPARENTE, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
-import { cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, anclaDe, BUCLES_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, pedidoSuperficie, pegarConEsquinas, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, esIdLetra, LETRAS_LIBRES, movimientoDeTexto, pintaDeTexto, ponerPlantillaTexto, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
+import { DURACION_MINIMA, anadirSonido, cambiarTramoMusica, cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, anclaDe, BUCLES_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, pedidoSuperficie, pegarConEsquinas, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, esIdLetra, LETRAS_LIBRES, movimientoDeTexto, pintaDeTexto, ponerPlantillaTexto, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
 import type { Project } from '../shared/types'
 import { prepararGraficos, type Grafico } from '../shared/grafico'
 import { ESTILOS } from '../shared/estilos'
@@ -72,6 +72,7 @@ import { analisisGuardado, analizarVideo, type VideoAnalizado } from './analizar
 import { exportarTimeline } from './exportar'
 import { agregarABiblioteca, buscarGoogle, letraDeBibliotecaParaProyecto, listarBiblioteca, traerGoogle } from './bibliotecaletras'
 import { borrarEstiloTexto, buscarEstiloTexto, guardarEstiloTexto, leerEstilosTexto } from './estilostexto'
+import { separarFlujos } from './audioseparado'
 import { duracionMedio, ffmpegAsync, rutaFfmpeg } from './ffmpeg'
 import { rutaScriptPython } from './transcribir'
 import { arreglarVoz, revisarAudio } from './revisaraudio'
@@ -185,12 +186,11 @@ Con estas herramientas ves y editas sus proyectos: lo que cambias aparece al mom
 y el usuario lo puede retocar a mano o deshacerlo con Ctrl+Z. Empieza con listar_proyectos y
 ver_proyecto; usa ver_cuadro para mirar cómo queda un momento antes y después de cambiarlo.
 Para editar con editar_timeline, lee antes los temas que vas a usar con ayuda_operaciones (una vez; sin leerlos no cambia nada).
-Con ver_proyecto pide solo la parte que necesitas volver a mirar («secciones»). Antes de entregar, revisa el resultado con revisar_video
-y corrige lo que se vea mal. Si Obsicut no trae lo que hace falta (una animación o un gráfico propio), créalo con crear_animacion.
+Con ver_proyecto pide solo la parte que necesitas volver a mirar («secciones»). Para retoques puntuales comprueba con ver_cuadro solo los instantes afectados. Para entregar o cambiar el montaje global usa revisar_video y corrige los fallos. Si Obsicut no trae lo que hace falta (una animación o un gráfico propio), créalo con crear_animacion.
 Textos bonitos: 55 letras libres incluidas (buscar_letra), cualquier letra libre de Google Fonts con traer_letra (queda en su biblioteca) y plantillas de estilo completo con plantilla_texto.
 Lo que el usuario pida manda siempre sobre cualquier consejo de estilo (ayuda_operaciones, tema «estilo»).
-Exportar escribe un MP4 (o solo el audio) en su carpeta de Videos, con las opciones del panel de exportar. Habla con el usuario en español.
-Antes de editar material del usuario, o si pide «edítalo como este video», usa analizar_video: separa
+Mantén el audio editable. Usa poner_audio por archivo (voz, musica o sonido) y editar_timeline para mover cada pieza. Nunca importes una mezcla como sustituto de los originales. Si partes de un MP4 ya mezclado, pide las pistas originales. Exportar escribe un MP4 (o solo el audio) en su carpeta de Videos, con las opciones del panel de exportar. Habla con el usuario en español.
+Para planear un montaje nuevo o si pide «edítalo como este video», usa analizar_video: separa
 el video en tomas y dice cómo es cada una (cámara, encuadre, origen, fallos, ritmo de la música).
 
 Para un video nuevo hecho por el agente de Obsicut: crear_video, luego ver_creacion hasta que deje de
@@ -199,32 +199,14 @@ cuando el plan esté bien, hacer_video. Al terminar, pasar_al_editor da el proye
 Lo que gasta créditos o cuota (voz nueva, clips de Flow) devuelve primero cuánto cuesta y un código:
 díselo al usuario con el costo y, solo si acepta, repite la llamada con ese "confirmacion".`
 
-/** La timeline que de verdad tiene el proyecto: la pendiente (aún no aplicada en el editor) manda. */
+/** La entrega pendiente sólo pasa a ser editable cuando el usuario la acepta. */
 function timelineDe(p: Project): Timeline {
-  const base = p.timelinePendiente ?? p.timeline ?? timelineInicial(p.source.duration)
+  const base = p.timeline ?? timelineInicial(p.source.duration)
   return normalizarTimeline(base, p.source.duration, duracionesDeMedios(p.medios))
 }
 
 function nombresDe(p: Project): Record<string, string> {
   return Object.fromEntries((p.medios ?? []).map((m) => [m.id, `${m.tipo === 'imagen' ? 'imagen' : 'video'} «${m.nombre}»`]))
-}
-
-/** Corre FFmpeg sin bloquear el proceso principal de la app (el servidor MCP corre en él); con límite de tiempo. */
-function correrFfmpeg(args: string[], limiteMs = 3 * 60_000): Promise<{ ok: boolean; stderr: string; agotado: boolean }> {
-  return new Promise((resolver) => {
-    let stderr = ''
-    let agotado = false
-    const hijo = spawn(rutaFfmpeg(), args, { windowsHide: true })
-    const reloj = setTimeout(() => {
-      agotado = true
-      hijo.kill()
-    }, limiteMs)
-    // Se guarda solo el final del registro: un video largo escribe mucho.
-    hijo.stderr.on('data', (b: Buffer) => (stderr = (stderr + b.toString('utf8')).slice(-400_000)))
-    hijo.stdout.on('data', () => {})
-    hijo.on('error', () => (clearTimeout(reloj), resolver({ ok: false, stderr, agotado })))
-    hijo.on('close', (codigo) => (clearTimeout(reloj), resolver({ ok: codigo === 0, stderr, agotado })))
-  })
 }
 
 /**
@@ -291,13 +273,42 @@ const ponerNombre = (origen: string, destino: string): void => {
  * `interna`: las pide la propia ventana de Obsicut (el usuario ya vio el costo y apretó el botón), no un agente de fuera:
  * no hace falta el código de confirmación. El servidor MCP nunca la usa.
  */
-export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: boolean } = {}): HerramientaMcp[] {
+/** Se crea para cada clave temporal. Nunca reutiliza los permisos del mensaje anterior. */
+export function herramientasDelTurno(herramientas: HerramientaMcp[], opciones: AjustesCreacion): HerramientaMcp[] {
+  const imagen = opciones.flow?.imagenes === true
+  const video = opciones.flow?.videos === true
+  const voz = Boolean(opciones.vozElegida)
+  const omitir = new Set<string>()
+  if (!voz) omitir.add('probar_voz').add('ver_voces')
+  if (!imagen) omitir.add('editar_imagen_con_flow').add('separar_en_capas').add('tomas_cinematograficas')
+  if (!video) omitir.add('editar_video_con_flow').add('animar_con_camara').add('ver_efectos')
+  if (!imagen && !video) omitir.add('generar_con_flow')
+  return herramientas.filter(h => !omitir.has(h.nombre)).map(h => {
+    if (h.nombre === 'editar_timeline' && !voz) {
+      return { ...h, correr: async (args, sesion) => {
+        if (validarOperaciones(args.operaciones).some(usaVozNueva)) return fallo('La generación de voz está desactivada en este chat. No apliqué el lote.')
+        return h.correr(args, sesion)
+      } }
+    }
+    if (h.nombre === 'generar_con_flow' && imagen !== video) {
+      const tipo = imagen ? 'imagen' : 'video'
+      const propiedades = h.esquema.properties as Record<string, unknown>
+      return { ...h, esquema: { ...h.esquema, properties: { ...propiedades, tipo: { type: 'string', enum: [tipo] } } },
+        correr: async (args, sesion) => args.tipo === tipo ? h.correr(args, sesion) : fallo(`Sólo está habilitada la generación de ${tipo} en este turno.`) }
+    }
+    return h
+  })
+}
+
+export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: boolean; proyecto?: string } = {}): HerramientaMcp[] {
   /** Busca un proyecto por id o por nombre (sin distinguir mayúsculas). */
   const buscar = (dado: unknown): Project => {
     const q = texto(dado)
     if (!q) throw new Error('Falta «proyecto» (su id o su nombre; míralos con listar_proyectos).')
+    if (opciones.proyecto && q !== opciones.proyecto) throw new Error('Este turno sólo puede editar el proyecto abierto.')
     const porId = /^[\w-]+$/.test(q) ? ctx.proyectos.abrir(q) : null
     if (porId) return porId
+    if (opciones.proyecto) throw new Error('El proyecto del turno ya no está disponible.')
     const lista = ctx.proyectos.list()
     const igual = lista.filter((p) => p.name.toLowerCase() === q.toLowerCase())
     const parecidos = igual.length ? igual : lista.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()))
@@ -306,7 +317,26 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     throw new Error(`No hay ningún proyecto «${q}». Míralos con listar_proyectos.`)
   }
 
-  const proyectoArg = { type: 'string', description: 'El id del proyecto o su nombre.' }
+  const vistas = new WeakMap<SesionMcp, Map<string, number>>()
+  const recordar = (sesion: SesionMcp, p: Project) => {
+    const mapa = vistas.get(sesion) ?? new Map<string, number>()
+    mapa.set(p.id, p.revisionEdicion ?? 0)
+    vistas.set(sesion, mapa)
+  }
+  const comprobar = (sesion: SesionMcp, p: Project) => {
+    const revision = vistas.get(sesion)?.get(p.id)
+    if (revision !== undefined && revision !== (p.revisionEdicion ?? 0)) {
+      throw new Error('Cambió la edición. Usa ver_proyecto para revisar los cambios antes de volver a editar.')
+    }
+  }
+  const guardarEdicion = (actual: Project, p: Project, sesion: SesionMcp) => {
+    comprobar(sesion, p)
+    ctx.proyectos.guardarCambioAgente(actual, p)
+    recordar(sesion, actual)
+    ctx.avisarCambio(actual, sesion.cliente, true)
+  }
+
+  const proyectoArg = { type: 'string', description: 'ID o nombre.' }
 
   /**
    * Los temas del manual de editar_timeline que cada agente ya leyó. Se recuerdan por cliente durante una hora (un agente que
@@ -429,7 +459,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
   /** Los efectos que hay: los listos y los que el usuario creó. */
   const todosLosEfectos = (): Efecto[] => [...EFECTOS_LISTOS, ...listarEfectosPropios().map(({ id, nombre, categoria, descripcion, cambio, conservar }) => ({ id, nombre, categoria, descripcion, cambio, conservar }))]
 
-  return [
+  const herramientas: HerramientaMcp[] = [
     {
       nombre: 'listar_proyectos',
       descripcion: 'Los proyectos del editor (id, nombre, duración, si está transcrito, último MP4) y las creaciones del agente de Obsicut.',
@@ -486,24 +516,28 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         required: ['proyecto']
       },
       soloLee: true,
-      correr: async (args) => {
+      correr: async (args, sesion) => {
         const p = buscar(args.proyecto)
+        recordar(sesion, p)
         const tl = timelineDe(p)
         const secciones = Array.isArray(args.secciones) ? (args.secciones.filter((x) => SECCIONES_TIMELINE.includes(x as SeccionTimeline)) as SeccionTimeline[]) : []
         const cabeza = [
           `Proyecto «${p.name}» (id ${p.id}). Video principal: ${p.source.name}, ${p.source.width}×${p.source.height}.`,
+          `Edición vigente, revisión ${p.revisionEdicion ?? 0}.`,
+          ...(p.timelinePendiente ? ['Hay una entrega por revisar. Editas la versión vigente.'] : []),
+          ...(p.avisoEntrega ? [p.avisoEntrega] : []),
+        ]
+        const detalles = secciones.length ? [] : [
           p.medios?.length ? `Biblioteca: ${p.medios.map((m) => `${m.id} = ${m.tipo} «${m.nombre}»${m.tipo === 'video' ? ` (${m.duracion.toFixed(1)} s)` : ''}`).join('; ')}.` : 'Biblioteca: solo el video principal.',
           p.timelineSalida ? `Último MP4 exportado: ${p.timelineSalida}` : 'Aún no se ha exportado.',
           ...(ctx.donde?.(p.id) ? [`Dónde está el usuario en el editor ahora: ${ctx.donde(p.id)}. Si dice «esto», «aquí» o «este clip», es eso.`] : []),
-          ''
         ]
         // La primera vista va completa pero sin el JSON entero de cada gráfico; con «secciones» solo lo pedido (y «capas» completo).
-        const conSecciones = secciones.length > 0
         const cuerpo = describirTimelineParaAgente(tl, p.transcript, p.source.duration, 40_000, nombresDe(p), {
           compacto: !secciones.includes('capas'),
-          ...(conSecciones ? { secciones } : {})
+          ...(secciones.length ? { secciones } : {})
         })
-        return ok((conSecciones ? cabeza.slice(0, 1).join('\n') + '\n' : cabeza.join('\n')) + cuerpo)
+        return ok([...cabeza, ...detalles, cuerpo].join('\n'))
       }
     },
     {
@@ -525,10 +559,9 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         const tmp = mkdtempSync(join(tmpdir(), 'recorte-cuadro-'))
         try {
           const ventana = ventanaTimeline(conSubtitulosAnimados(tl), t, Math.min(total, t + 0.4))
-          const r = await exportarTimeline(p, ventana, ctx.proyectos.carpeta(p.id), { formato: 'original', subtitulos: false }, () => {}, tmp)
+          const r = await exportarTimeline(p, ventana, ctx.proyectos.carpeta(p.id), { formato: 'original', subtitulos: false, vista: 'fotograma-chat' }, () => {}, tmp)
           if (!r.ok || !r.output) return fallo(r.error ?? 'No pude sacar el cuadro.')
-          const jpg = join(tmp, 'cuadro.jpg')
-          await ffmpegAsync(['-v', 'error', '-y', '-i', r.output, '-frames:v', '1', '-vf', "scale='min(960,iw)':-2", '-q:v', '4', jpg])
+          const jpg = r.output
           if (!existsSync(jpg)) return fallo('No pude sacar el cuadro.')
           return { texto: `Cuadro del segundo ${t.toFixed(2)} de ${total.toFixed(1)}.`, imagen: { datos: readFileSync(jpg).toString('base64'), tipo: 'image/jpeg' } }
         } finally {
@@ -539,10 +572,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     {
       nombre: 'revisar_video',
       descripcion:
-        'Revisa el video TERMINADO antes de entregarlo: lo exporta liviano y devuelve UNA imagen con cuadros repartidos de principio a fin ' +
-        '(de izquierda a derecha y de arriba abajo, con sus segundos en el texto) y avisos automáticos de tramos en negro o imagen congelada. ' +
-        'No gasta créditos. Hazlo siempre al terminar una edición y corrige lo que se vea mal (un rótulo que tapa, un logo fuera de sitio, un hueco negro); ' +
-        'para un detalle, ver_cuadro. El audio se revisa con revisar_audio.',
+        'Revisión visual final o global sin créditos. Devuelve cuadros en orden, tiempos y avisos de negro o congelación. Para retoques usa ver_cuadro. Para audio, revisar_audio.',
       esquema: {
         type: 'object',
         properties: {
@@ -564,18 +594,14 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const alDia = ctx.subtitulos && tl.subtitulosHF ? await ctx.subtitulos(p.id, tl).catch(() => tl) : tl
           // Si se animaron subtítulos, el medio nuevo está en la biblioteca guardada: se vuelve a abrir el proyecto para verlo.
           const pAlDia = alDia === tl ? p : (ctx.proyectos.abrir(p.id) ?? p)
-          const r = await exportarTimeline(pAlDia, conSubtitulosAnimados(alDia), ctx.proyectos.carpeta(p.id), { formato: 'original', subtitulos: false, resolucion: '720', calidad: 'ligera' }, () => {}, tmp)
-          if (!r.ok || !r.output) return fallo(r.error ?? 'No pude exportar el video para revisarlo.')
+          let log = ''
+          const r = await exportarTimeline(pAlDia, conSubtitulosAnimados(alDia), ctx.proyectos.carpeta(p.id), {
+            formato: 'original', subtitulos: false, resolucion: '720',
+            vista: { cuadros: n, alAnalizar: (s) => { log = s } }
+          }, () => {}, tmp)
+          if (!r.ok || !r.output) return fallo(r.error ?? 'No pude revisar el video.')
           const paso = total / n
-          const horizontal = (p.source.width || 1920) >= (p.source.height || 1080)
-          const hoja = join(tmp, 'hoja.jpg')
-          const sacar = await correrFfmpeg(['-v', 'error', '-y', '-ss', (paso / 2).toFixed(3), '-i', r.output, '-vf', `fps=${(1 / paso).toFixed(5)},scale=${horizontal ? '400:-2' : '-2:360'},tile=4x${Math.ceil(n / 4)}:padding=4:color=white`, '-frames:v', '1', '-q:v', '4', hoja])
-          if (sacar.agotado) return fallo('Sacar los cuadros tardó demasiado (más de 3 minutos).')
-          if (!existsSync(hoja)) return fallo('No pude sacar los cuadros.')
-          // Avisos sin mirar: tramos en negro y la imagen que se queda quieta (puede ser a propósito, p. ej. una foto).
-          const det = await correrFfmpeg(['-v', 'info', '-i', r.output, '-vf', 'blackdetect=d=0.3:pix_th=0.1,freezedetect=n=0.003:d=2', '-an', '-f', 'null', '-'])
-          const log = det.stderr
-          const avisoLimite = det.agotado ? 'El análisis de negros e imagen quieta tardó demasiado y quedó a medias.\n' : ''
+          const hoja = r.output
           const negros = [...log.matchAll(/black_start:([\d.]+)\s+black_end:([\d.]+)/g)].map((m) => `${Number(m[1]).toFixed(1)}–${Number(m[2]).toFixed(1)} s`)
           // freezedetect da la duración solo cuando la imagen vuelve a cambiar: un congelado que llega hasta el final no la trae.
           const iniciosQuieto = [...log.matchAll(/freeze_start:\s*([\d.]+)/g)].map((m) => Number(m[1]))
@@ -585,7 +611,6 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           return {
             texto:
               `Revisión de «${p.name}» (${total.toFixed(1)} s). Los ${n} cuadros, en orden, son de los segundos: ${tiempos}.\n` +
-              avisoLimite +
               `Tramos en negro: ${negros.length ? negros.join(', ') : 'ninguno'}.\n` +
               `Imagen quieta: ${quietos.length ? `${quietos.slice(0, 8).join(', ')} (si no es a propósito, como una foto fija, es un fallo)` : 'ninguna'}.\n` +
               'Mira los cuadros: texto cortado o tapando algo, logos o capas fuera de sitio, color que salta entre clips. Si algo está mal, corrígelo y vuelve a revisar solo si el cambio fue grande.',
@@ -701,12 +726,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     {
       nombre: 'editar_timeline',
       descripcion:
-        'Cambia la timeline de un proyecto con una lista de operaciones (se aplican en orden, como un solo paso que el usuario ' +
-        'puede deshacer con Ctrl+Z). Mira antes ver_proyecto: los números de clip, rótulo, capa y sonido son los que salen ahí. ' +
-        'Los tiempos van en segundos. Formato: [{"op":"anadir_texto","inicio":1.5,"texto":"Hola"}].\n\n' +
-        'EL MANUAL (los campos de cada operación, sus límites y sus trucos) está por temas en ayuda_operaciones. Lee de una vez los temas ' +
-        'que vas a usar, p. ej. {"temas":["texto","audio"]}: sin haber leído el tema de una operación, esta herramienta no cambia nada ' +
-        'y te devuelve ese tema (no adivines los campos). Los temas:\n' +
+        'Aplica un lote en segundos, deshacible con Ctrl+Z. Usa los números de ver_proyecto. Lee primero ayuda_operaciones (p. ej. {"temas":["texto","audio"]}). Si falta un tema se devuelve sin editar.\n' +
         indiceTemas() +
         '\n\nLa voz nueva (cambiar_voz con "texto" o "voz", anadir_voz) se genera con Gemini y gasta cuota: la primera llamada ' +
         'devuelve el costo y un código; repítela con "confirmacion" si el usuario acepta. Las voces están en ver_voces.',
@@ -721,6 +741,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       },
       correr: async (args, sesion) => {
         const p = buscar(args.proyecto)
+        comprobar(sesion, p)
         // Sin haber leído el tema de una operación no se aplica nada: se le da el tema (así no adivina los campos).
         const faltan = temasSinLeer(sesion, args.operaciones)
         if (faltan.length) {
@@ -732,9 +753,10 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         }
         const ops = validarOperaciones(args.operaciones)
         if (!ops.length) return fallo('No entendí ninguna operación. Revisa el formato (mira la descripción de esta herramienta).')
-        const conVoz = ops.filter((o) => o.op === 'anadir_voz' || (o.op === 'cambiar_voz' && (o.texto !== undefined || o.voz !== undefined)))
+        const conVoz = ops.filter(usaVozNueva)
         let fallosVoz: string[] = []
         if (conVoz.length) {
+          if (timelineDe(p).pistas?.voz?.bloqueada) return fallo('La pista de voz está bloqueada. Desbloquéala antes de generar audio.')
           if (!(await ctx.voz.conectada())) return fallo('No hay voz conectada: el usuario tiene que conectar su cuenta de Google o su llave de AI Studio en Ajustes → Voz.')
           const clave = `voz:${p.id}:${JSON.stringify(args.operaciones)}`
           if (!confirmado(clave, args)) {
@@ -859,10 +881,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         if (letraCopiada || (r.timeline !== antes && r.cambios.length)) {
           const actual = ctx.proyectos.get(p.id)!
           actual.timeline = r.cambios.length ? r.timeline : antes
-          delete actual.timelinePendiente
           actual.updatedAt = Date.now()
-          ctx.proyectos.save(actual)
-          ctx.avisarCambio(actual, sesion.cliente, true)
+          guardarEdicion(actual, p, sesion)
         }
         let notaSubs = ''
         if (r.timeline.subtitulosHF && ctx.subtitulos && r.cambios.length) {
@@ -914,23 +934,36 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       }
     },
     {
+      nombre: 'separar_audio',
+      descripcion: 'Desvincula el audio de un clip y deja cada flujo en una pista de sonidos editable. El clip queda mudo. Una mezcla en un único flujo requiere los archivos originales para editar sus componentes.',
+      esquema: { type: 'object', properties: { proyecto: proyectoArg, clip: { type: 'integer', minimum: 1 } }, required: ['proyecto', 'clip'] },
+      correr: async (args, sesion) => {
+        const p = buscar(args.proyecto)
+        comprobar(sesion, p)
+        if (typeof args.clip !== 'number' || !Number.isInteger(args.clip)) return fallo('Indica el número de clip.')
+        const antes = timelineDe(p)
+        const r = await separarFlujos(p, antes, args.clip, ctx.proyectos.carpeta(p.id))
+        if (r.timeline === antes) return fallo(r.nota)
+        guardarEdicion({ ...ctx.proyectos.get(p.id)!, timeline: r.timeline, updatedAt: Date.now() }, p, sesion)
+        return ok(r.nota)
+      }
+    },
+    {
       nombre: 'poner_audio',
       descripcion:
-        'Pone audio en un proyecto: la MÚSICA de fondo (un archivo del equipo o una pista libre de la biblioteca de Obsicut por su nombre, ' +
-        'p. ej. "calma-lofi-relajado") o una VOZ GRABADA por el usuario (un audio suyo, no generado) en la pista de voz, desde el segundo ' +
-        '"inicio". Con "limpiar": true la voz sale sin ruido de fondo, con la voz más clara y a volumen de redes (no cambia cómo suena la ' +
-        'persona) y sin los silencios del principio y del final. Sin "ruta" ni "pista" y con tipo "musica", lista la biblioteca.',
+        'Inserta un archivo por pieza editable. tipo musica sin ruta ni pista lista la biblioteca. La limpieza de voz quita ruido y silencios extremos. Para conservar sincronía usa limpiar:false.',
       esquema: {
         type: 'object',
         properties: {
           proyecto: proyectoArg,
-          tipo: { type: 'string', enum: ['musica', 'voz'], description: 'musica (de fondo) o voz (una grabación del usuario).' },
+          tipo: { type: 'string', enum: ['musica', 'voz', 'sonido'], description: 'Un archivo por pieza. musica para la base, voz para narración y sonido para efectos, ambientes y pistas adicionales.' },
           ruta: { type: 'string', description: 'Ruta completa del audio (mp3, wav, m4a, aac, ogg, opus, flac).' },
           pista: { type: 'string', description: 'Solo música: el nombre de una pista de la biblioteca de Obsicut (sin «.mp3»).' },
-          inicio: { type: 'number', description: 'Solo voz: segundo de la timeline donde empieza (por defecto 0).' },
+          inicio: { type: 'number', description: 'Segundo de la timeline donde empieza (por defecto 0).' },
+          reemplazar: { type: 'boolean', description: 'Solo música. Con permiso del usuario, reemplaza la base que ya existe.' },
           texto: { type: 'string', description: 'Solo voz: lo que dice (para verlo en la pista).' },
           limpiar: { type: 'boolean', description: 'Solo voz: quitar ruido, aclarar y nivelar (por defecto true).' },
-          volumen: { type: 'number', description: 'Música 0–1 (por defecto 0.35; bajo una voz, 0.2–0.4). Voz 0–1.5 (por defecto 1).' },
+          volumen: { type: 'number', description: 'Música 0–1 (por defecto 0.35; bajo una voz, 0.2–0.4). Voz y sonido 0–1.5 (por defecto 1 y 0.6).' },
           ducking: { type: 'boolean', description: 'Solo música: que baje sola mientras hay voz (por defecto true).' }
         },
         required: ['proyecto', 'tipo']
@@ -946,7 +979,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             return []
           }
         }
-        const tipo = args.tipo === 'voz' ? 'voz' : 'musica'
+        const tipo = args.tipo
+        if (tipo !== 'voz' && tipo !== 'musica' && tipo !== 'sonido') return fallo('Indica el tipo de audio: voz, musica o sonido.')
         let origen = typeof args.ruta === 'string' ? args.ruta.trim() : ''
         if (tipo === 'musica' && !origen) {
           const nombre = texto(args.pista).replace(/\.mp3$/i, '')
@@ -962,6 +996,16 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           origen = join(carpetaMusica, x.archivo)
         }
         if (!origen || !existsSync(origen) || !/\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i.test(origen)) return fallo('No encuentro ese audio (mp3, wav, m4a, aac, ogg, opus o flac).')
+        comprobar(sesion, p)
+        const antes = timelineDe(p)
+        if (antes.pistas?.[tipo === 'sonido' ? 'sonidos' : tipo]?.bloqueada) return fallo('La pista de audio está bloqueada.')
+        if (tipo === 'musica' && antes.musica && args.reemplazar !== true) {
+          return fallo('Ya hay música. Para otro archivo independiente usa tipo «sonido». Para sustituir la base con permiso del usuario, indica reemplazar: true.')
+        }
+        const inicio = args.inicio ?? 0
+        if (typeof inicio !== 'number' || !Number.isFinite(inicio) || inicio < 0 || inicio > duracionTimeline(antes) - DURACION_MINIMA) {
+          return fallo('El inicio del audio debe estar dentro del video.')
+        }
         const media = join(ctx.proyectos.carpeta(p.id), 'media')
         mkdirSync(media, { recursive: true })
         const base =
@@ -972,7 +1016,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             .replace(/^-+|-+$/g, '')
             .slice(0, 40) || tipo
         const limpiar = tipo === 'voz' && args.limpiar !== false
-        const nombreArchivo = `${tipo}-${base}-${Date.now().toString(36)}${limpiar ? '.wav' : extname(origen).toLowerCase()}`
+        const nombreArchivo = `${tipo}-${base}-${randomBytes(8).toString('hex')}${limpiar ? '.wav' : extname(origen).toLowerCase()}`
         const destino = join(media, nombreArchivo)
         if (limpiar) {
           // Ruido fuera antes de comprimir (si no, la compresión lo sube), voz clara sin cambiar su timbre, nivel de redes
@@ -996,26 +1040,26 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         } else copyFileSync(origen, destino)
         const duracion = await duracionMedio(destino)
         if (!(duracion > 0)) return fallo('No pude leer ese audio.')
-        // El proyecto como está ahora: el usuario pudo editarlo mientras se limpiaba el audio.
-        const antes = timelineDe(ctx.proyectos.get(p.id) ?? p)
         let tl: Timeline
         let hecho: string
         if (tipo === 'musica') {
           const volumen = typeof args.volumen === 'number' ? Math.max(0, Math.min(1, args.volumen)) : 0.35
           tl = ponerMusica(antes, { archivo: `media/${nombreArchivo}`, nombre: basename(origen), volumen, ducking: args.ducking !== false })
+          if (inicio > 0) tl = cambiarTramoMusica(tl, 'musica', { inicio })
           hecho = `Puse la música «${basename(origen)}» (volumen ${Math.round(volumen * 100)} %${args.ducking !== false ? ', baja cuando hay voz' : ''}).`
+        } else if (tipo === 'sonido') {
+          const volumen = typeof args.volumen === 'number' ? Math.max(0, Math.min(1.5, args.volumen)) : 0.6
+          const pieza = anadirSonido(antes, { archivo: `media/${nombreArchivo}`, nombre: basename(origen), inicio, duracion, largo: duracion, volumen })
+          tl = pieza.timeline
+          hecho = `Puse el sonido «${basename(origen)}» en ${inicio.toFixed(2)} s, pista ${tl.sonidos?.find(s => s.id === pieza.id)?.pista ?? 1}.`
         } else {
-          const inicio = typeof args.inicio === 'number' ? Math.max(0, args.inicio) : 0
           const volumen = typeof args.volumen === 'number' ? Math.max(0, Math.min(1.5, args.volumen)) : 1
           tl = anadirVoz(antes, { inicio, duracion: Math.round(duracion * 1000) / 1000, archivo: `media/${nombreArchivo}`, texto: texto(args.texto).slice(0, 2000), volumen }).timeline
           hecho = `Puse la voz grabada en ${inicio.toFixed(2)}–${(inicio + duracion).toFixed(2)} s${limpiar ? ' (limpia: sin ruido, clara y nivelada, sin silencios en los extremos)' : ''}.`
         }
+        if (tl === antes) return fallo('El audio no cabe en el video.')
         const actual = ctx.proyectos.get(p.id)!
-        actual.timeline = tl
-        delete actual.timelinePendiente
-        actual.updatedAt = Date.now()
-        ctx.proyectos.save(actual)
-        ctx.avisarCambio(actual, sesion.cliente, true)
+        guardarEdicion({ ...actual, timeline: tl, updatedAt: Date.now() }, p, sesion)
         return ok(`${hecho}\nLa timeline dura ${duracionTimeline(tl).toFixed(1)} s.`)
       }
     },
@@ -1072,10 +1116,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         const hecho = anadirCapa(tl, { fuente: r.medio, inicio, duracion: r.duracion, x: pieza.capa.x, y: pieza.capa.y, ancho: pieza.capa.ancho, pista: 3, pieza: { id: pieza.id, valores } }, medios)
         if (hecho.timeline === tl) return fallo('No cupo ahí: ese segundo está después del final del video.')
         actual.timeline = hecho.timeline
-        delete actual.timelinePendiente
         actual.updatedAt = Date.now()
-        ctx.proyectos.save(actual)
-        ctx.avisarCambio(actual, sesion.cliente, true)
+        guardarEdicion(actual, p, sesion)
         return ok(`Puse «${pieza.nombre}» en ${inicio.toFixed(2)}–${(inicio + r.duracion).toFixed(2)} s como capa (pista 3 de Encima). Mírala con ver_cuadro.`)
       }
     },
@@ -1148,10 +1190,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         if (hechos) {
           const actual = ctx.proyectos.get(p.id)!
           actual.timeline = tl
-          delete actual.timelinePendiente
           actual.updatedAt = Date.now()
-          ctx.proyectos.save(actual)
-          ctx.avisarCambio(actual, sesion.cliente, true)
+          guardarEdicion(actual, p, sesion)
         }
         const quedan = await revisarAudio(ctx.proyectos.get(p.id)!, tl, carpeta)
         return ok(
@@ -1327,9 +1367,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         const actual = ctx.proyectos.get(p.id)!
         actual.medios = proyecto.medios
         actual.timeline = nueva
-        delete actual.timelinePendiente
-        ctx.proyectos.save(actual)
-        ctx.avisarCambio(actual, sesion.cliente, true)
+        guardarEdicion(actual, p, sesion)
         return ok(
           args.tipo === 'quieta'
             ? `La capa ${String(args.capa)} vuelve a ser la imagen quieta.`
@@ -1339,16 +1377,28 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     },
     {
       nombre: 'crear_proyecto',
-      descripcion: 'Crea un proyecto nuevo en el editor a partir de un video del equipo (su ruta completa). La timeline empieza con el video entero.',
-      esquema: { type: 'object', properties: { ruta: { type: 'string', description: 'Ruta completa del video.' } }, required: ['ruta'] },
+      descripcion: 'Crea un proyecto nuevo en el editor a partir de un video del equipo (su ruta completa). Separa el audio en pistas editables por flujo. Para conservar el audio ligado al clip durante el montaje, indica separar_audio: false.',
+      esquema: { type: 'object', properties: { ruta: { type: 'string', description: 'Ruta completa del video.' }, separar_audio: { type: 'boolean', default: true } }, required: ['ruta'] },
       correr: async (args, sesion) => {
         const ruta = texto(args.ruta)
         if (!ruta || !existsSync(ruta)) return fallo(`No encuentro «${ruta}».`)
         const { project } = await ctx.ingerir(ruta)
         project.timeline = timelineInicial(project.source.duration)
         ctx.proyectos.save(project)
-        ctx.avisarCambio(project, sesion.cliente)
-        return ok(`Proyecto «${project.name}» creado (id ${project.id}), ${project.source.duration.toFixed(1)} s. Transcríbelo para saber qué se dice.`)
+        let nota = 'Audio vinculado al clip por petición del agente.'
+        if (args.separar_audio !== false) {
+          try {
+            const r = await separarFlujos(project, project.timeline, 1, ctx.proyectos.carpeta(project.id))
+            nota = r.nota
+            if (r.timeline !== project.timeline) {
+              guardarEdicion({ ...ctx.proyectos.get(project.id)!, timeline: r.timeline, updatedAt: Date.now() }, project, sesion)
+            } else ctx.avisarCambio(project, sesion.cliente)
+          } catch (e) {
+            nota = `No separé el audio. ${e instanceof Error ? e.message : String(e)} Revisa el proyecto y usa separar_audio.`
+            ctx.avisarCambio(ctx.proyectos.get(project.id) ?? project, sesion.cliente)
+          }
+        } else ctx.avisarCambio(project, sesion.cliente)
+        return ok(`Proyecto «${project.name}» creado (id ${project.id}), ${project.source.duration.toFixed(1)} s. ${nota}`)
       }
     },
     {
@@ -1473,10 +1523,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           }
           const tl = cambiarATramo(tlActual, c.id, r.medio, r.desde)
           actual.timeline = tl
-          delete actual.timelinePendiente
           actual.updatedAt = Date.now()
-          ctx.proyectos.save(actual)
-          ctx.avisarCambio(actual, sesion.cliente, true)
+          guardarEdicion(actual, p, sesion)
           return ok(`Listo: el clip ${n} quedó estabilizado (con los bordes un poco recortados). El original sigue en la biblioteca.`)
         } catch (e) {
           return fallo(e instanceof Error ? e.message : String(e))
@@ -1517,10 +1565,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const ahora = clip.zonas[k]
           if (ahora.x !== z.x || ahora.y !== z.y || ahora.ancho !== z.ancho || ahora.alto !== z.alto || ahora.modo !== z.modo) return fallo('La zona cambió mientras la seguía: vuelve a pedirlo.')
           actual.timeline = cambiarZonas(tl0, c.id, clip.zonas.map((x, j) => (j === k ? { ...x, recorrido: r.recorrido } : x)))
-          delete actual.timelinePendiente
           actual.updatedAt = Date.now()
-          ctx.proyectos.save(actual)
-          ctx.avisarCambio(actual, sesion.cliente, true)
+          guardarEdicion(actual, p, sesion)
           return ok(r.perdido > 0.2 ? `La zona ${k + 1} del clip ${n} sigue lo que tapa, pero la perdí en el ${Math.round(r.perdido * 100)} % del clip (ahí se queda quieta, y ahí NO tapa). Revísala con ver_cuadro antes de exportar.` : `Listo: la zona ${k + 1} del clip ${n} sigue lo que tapa.`)
         } catch (e) {
           return fallo(e instanceof Error ? e.message : String(e))
@@ -1560,10 +1606,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const nueva = pegarConEsquinas(tl0, c.id, r.recorrido, { entrada: q.clip.entrada, inicio: q.inicio, velocidad: q.clip.velocidad }, duracionesDeMedios(actual.medios))
           if (nueva === tl0) return fallo('No encontré la superficie en el tramo de la capa.')
           actual.timeline = nueva
-          delete actual.timelinePendiente
           actual.updatedAt = Date.now()
-          ctx.proyectos.save(actual)
-          ctx.avisarCambio(actual, sesion.cliente, true)
+          guardarEdicion(actual, p, sesion)
           return ok(
             r.perdido > 0.2
               ? `La capa ${n} sigue la superficie, pero la perdí en el ${Math.round(r.perdido * 100)} % del tramo (ahí se queda quieta). Revísala con ver_cuadro antes de exportar.`
@@ -1628,10 +1672,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const actual = ctx.proyectos.get(p.id) ?? p
           const tl = timelineDe(actual)
           actual.timeline = { ...tl, letras: [...(tl.letras ?? []).filter((x) => x.id !== letra.id), letra] }
-          delete actual.timelinePendiente
           actual.updatedAt = Date.now()
-          ctx.proyectos.save(actual)
-          ctx.avisarCambio(actual, sesion.cliente, true)
+          guardarEdicion(actual, p, sesion)
           return ok(`Lista: "fuente": "${letra.id}" (${letra.nombre}). Queda en la biblioteca del usuario para todos sus proyectos.`)
         } catch (e) {
           return fallo(e instanceof Error ? e.message : String(e))
@@ -1743,10 +1785,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             for (const id of ids as string[]) tl = ponerPlantillaTexto(tl, id, pinta, e.movimiento ?? {})
             const actual = ctx.proyectos.get(p.id) ?? p
             actual.timeline = tl
-            delete actual.timelinePendiente
             actual.updatedAt = Date.now()
-            ctx.proyectos.save(actual)
-            ctx.avisarCambio(actual, sesion.cliente, true)
+            guardarEdicion(actual, p, sesion)
             return ok(`Plantilla «${e.nombre}» puesta en ${numeros.length === 1 ? `el texto ${numeros[0]}` : `${numeros.length} textos`}.`)
           }
           return fallo('«accion» es ver, guardar, aplicar o borrar.')
@@ -1785,10 +1825,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         const intensidad = typeof args.intensidad === 'number' && Number.isFinite(args.intensidad) ? Math.max(0, Math.min(1, args.intensidad)) : 1
         const actual = ctx.proyectos.get(p.id) ?? p
         actual.timeline = ponerLut(timelineDe(actual), destino ? destino.id : null, { ...r.lut, intensidad })
-        delete actual.timelinePendiente
         actual.updatedAt = Date.now()
-        ctx.proyectos.save(actual)
-        ctx.avisarCambio(actual, sesion.cliente, true)
+        guardarEdicion(actual, p, sesion)
         return ok(`LUT «${r.lut.nombre}» puesto ${destino ? `en el clip ${n}` : 'en todos los clips'} al ${Math.round(intensidad * 100)} %.`)
       }
     },
@@ -1809,6 +1847,24 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     },
     ...herramientasDeCrear()
   ]
+  if (!opciones.proyecto) return herramientas
+  // Lista explícita. Las nuevas herramientas globales no se heredan en el chat.
+  const delEditor = new Set([
+    'ver_proyecto', 'ver_cuadro', 'revisar_video', 'analizar_video', 'ayuda_operaciones', 'editar_timeline',
+    'agregar_medios', 'separar_audio', 'poner_audio', 'anadir_pieza', 'crear_animacion', 'revisar_audio', 'ver_sonidos',
+    'buscar_sonidos', 'buscar_sonidos_ia', 'crear_sonido', 'oir_sonido', 'quitar_fondo', 'animar_capa',
+    'transcribir', 'exportar', 'congelar_cuadro', 'estabilizar_clip', 'seguir_zona', 'pegar_a_superficie',
+    'buscar_letra', 'traer_letra', 'plantilla_texto', 'cargar_lut', 'ver_voces', 'probar_voz',
+    'generar_con_flow', 'editar_imagen_con_flow', 'separar_en_capas', 'tomas_cinematograficas',
+    'editar_video_con_flow', 'ver_efectos', 'animar_con_camara'
+  ])
+  return herramientas.filter(h => delEditor.has(h.nombre)).map(h => ({
+    ...h, correr: async (args, sesion) => {
+      if (args.proyecto !== undefined && args.proyecto !== opciones.proyecto) return fallo('Sólo puedes acceder al proyecto de este turno.')
+      if (h.nombre === 'analizar_video' && args.archivo) return fallo('Usa un medio del proyecto para analizarlo.')
+      return h.correr(args, sesion)
+    }
+  }))
 
   /** Fase 6.3: crear un video con el agente de Obsicut, la voz y Flow (con confirmación del gasto). */
   function herramientasDeCrear(): HerramientaMcp[] {
@@ -2018,16 +2074,19 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       {
         nombre: 'pasar_al_editor',
         descripcion:
-          'Abre el video entregado de una creación como proyecto del editor (cada foto, rótulo, frase de voz y la música en su pista) y devuelve su id, ' +
-          'para verlo con ver_proyecto y retocarlo con editar_timeline. Si ya existía, mete la versión nueva en el mismo proyecto.',
+          'Abre el video entregado de una creación como proyecto del editor (pistas separadas cuando hay receta editable) y devuelve su id, ' +
+          'para verlo con ver_proyecto y retocarlo con editar_timeline. Si ya existía, deja la nueva versión para revisión.',
         esquema: { type: 'object', properties: { creacion: creacionArg }, required: ['creacion'] },
         correr: async (args, sesion) => {
           const c = buscarCreacion(args.creacion)
           if (ctx.trabajando(c.id)) return fallo('El agente sigue trabajando: espera a que entregue (ver_creacion).')
           if (!c.salida) return fallo('Todavía no hay video entregado.')
           const p = await ctx.alEditor(c.id)
-          ctx.avisarCambio(p, sesion.cliente, Boolean(p.timelinePendiente))
-          return ok(`Proyecto «${p.name}» (id ${p.id}). Míralo con ver_proyecto.`)
+          // creacionAlEditor ya notificó al editor abierto. No reenviar la timeline anterior.
+          const aviso = p.avisoEditor ?? p.entregaPendiente?.aviso ?? p.avisoEntrega
+          return ok([`Proyecto «${p.name}» (id ${p.id}). Míralo con ver_proyecto.`,
+            p.timelinePendiente ? 'Entrega pendiente de revisión en el editor. Las operaciones siguen afectando a la edición vigente.' : '',
+            aviso].filter(Boolean).join('\n'))
         }
       },
       {
@@ -2159,10 +2218,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             const pista = Math.max(0, ...(tl.capas ?? []).map((x) => x.pista ?? 1)) + 1
             const ancho = anchoQueCabe((m.ancho ?? 0) / (m.alto || 1), actual.source.width / actual.source.height)
             actual.timeline = anadirCapa(tl, { fuente: m.id, inicio: 0, duracion: Math.min(5, total), x: 0.5, y: 0.5, ancho, pista }, medios).timeline
-            delete actual.timelinePendiente
             actual.updatedAt = Date.now()
-            ctx.proyectos.save(actual)
-            ctx.avisarCambio(actual, sesion.cliente, true)
+            guardarEdicion(actual, p, sesion)
             return ok(`Puesta en la línea de tiempo desde el segundo 0, en la pista ${pista} de Encima.`)
           }
           // Con zonas, la orden junta las instrucciones de cada una: cabe más texto.
@@ -2300,10 +2357,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
               tl = anadirCapa(tl, { fuente: x.id, inicio, duracion, x: 0.5, y: 0.5, ancho, pista: ++pista }, medios).timeline
             }
             actual.timeline = tl
-            delete actual.timelinePendiente
             actual.updatedAt = Date.now()
-            ctx.proyectos.save(actual)
-            ctx.avisarCambio(actual, sesion.cliente, true)
+            guardarEdicion(actual, p, sesion)
             nota = ` Puestas en la línea de tiempo de ${inicio.toFixed(2)} a ${(inicio + duracion).toFixed(2)} s, pistas 1 a ${pista} de Encima.`
           } else ctx.avisarCambio(agregado.project, sesion.cliente)
           return ok(
@@ -2493,10 +2548,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             const hecho = anadirCapa(tlA, { fuente: medio.id, inicio: enTimeline, duracion: largo, x: 0.5, y: 0.5, ancho: 1, pista: 1 }, medios)
             if (hecho.timeline === tlA) return ok(`Listo: ${medio.id} = el video editado.${gasto} No pude ponerlo en la timeline: ponlo con editar_timeline («anadir_capa»).`)
             actual.timeline = hecho.timeline
-            delete actual.timelinePendiente
             actual.updatedAt = Date.now()
-            ctx.proyectos.save(actual)
-            ctx.avisarCambio(actual, sesion.cliente, true)
+            guardarEdicion(actual, p, sesion)
             return ok(
               `Listo: el clip ${String(args.clip)} quedó editado de ${enTimeline.toFixed(2)} a ${(enTimeline + largo).toFixed(2)} s (capa encima, con el ` +
                 `sonido original).${gasto} Míralo con ver_cuadro; si no gusta, se quita con Ctrl+Z en el editor o borrando esa capa.`

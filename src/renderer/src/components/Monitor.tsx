@@ -8,7 +8,7 @@ import { escenaMotorMonitor, LienzoMotor } from './LienzoMotor'
 import { Medidores } from './Medidores'
 import { aplicarCadena } from '../audio'
 import type { VistaPrevia } from '../hooks/vistaprevia'
-import { claveSalida, firmaProyecto, type TramoVista } from '../../../shared/vistaprevia'
+import { claveSalida, firmaProyecto, recorteSalida, type TramoVista } from '../../../shared/vistaprevia'
 import { vistaTransicion } from '../../../shared/transiciones'
 import { estiloCapaTransicion } from '../transicionCss'
 import {
@@ -143,33 +143,33 @@ const SIN_GUIAS: Guias = { v: [], h: [] }
  */
 /**
  * Los últimos cuadros de los clips que salen en cada transición (los hace el proceso principal, con todo su color):
- * se piden en cuanto hay una transición, para tenerlos antes de que el cabezal llegue.
+ * se prepara la transición actual y se anticipan como máximo los dos clips siguientes.
  */
-function useCuadrosSalida(proyecto: Project, timeline: Timeline): { listas: Record<string, string>; clave: (indice: number) => string | null } {
+function useCuadrosSalida(proyecto: Project, timeline: Timeline, actual: number, pausa: boolean): { listas: Record<string, string>; clave: (indice: number) => string | null } {
   const [listas, setListas] = useState<Record<string, string>>({})
   const pedidas = useRef(new Set<string>())
   const fps = proyecto.source.fps > 0 && proyecto.source.fps <= 60 ? proyecto.source.fps : 30
-  const firma = firmaProyecto(proyecto)
+  const firma = useMemo(() => firmaProyecto(proyecto), [proyecto.source, proyecto.medios])
   const clave = useCallback((indice: number) => claveSalida(timeline, indice, firma, fps), [timeline, firma, fps])
   useEffect(() => {
     if (!window.recorte?.vistaSalida) return
-    const id = window.setTimeout(() => {
-      timeline.clips.forEach((c, i) => {
-        if (i === 0 || !c.fundido) return
+    let vigente = true
+    async function preparar() {
+      for (let i = Math.max(1, actual); vigente && i <= actual + (pausa ? 0 : 2) && i < timeline.clips.length; i++) {
         const k = claveSalida(timeline, i, firma, fps)
-        if (!k || pedidas.current.has(k)) return
+        if (!k || pedidas.current.has(k)) continue
         pedidas.current.add(k)
-        void window.recorte
-          .vistaSalida(proyecto.id, timeline, i)
-          .then((r) => {
-            if (r) setListas((x) => ({ ...x, [r.clave]: r.archivo }))
-            else pedidas.current.delete(k)
-          })
-          .catch(() => pedidas.current.delete(k))
-      })
-    }, 500)
-    return () => clearTimeout(id)
-  }, [timeline, proyecto.id, firma, fps])
+        const recorte = recorteSalida(timeline, i)
+        try {
+          const r = await window.recorte.vistaSalida(proyecto.id, recorte, recorte.clips.length - 1)
+          if (r?.clave === k) setListas(x => ({ ...x, [k]: r.archivo }))
+          else pedidas.current.delete(k)
+        } catch { pedidas.current.delete(k) }
+      }
+    }
+    const id = window.setTimeout(() => void preparar(), timeline.clips[actual]?.fundido ? 40 : 350)
+    return () => { vigente = false; clearTimeout(id) }
+  }, [timeline, proyecto.id, firma, fps, actual, pausa])
   return { listas, clave }
 }
 
@@ -276,7 +276,7 @@ export function Monitor({
   const tr = clipActual?.fundido && ubicado && ubicado.indice > 0 && enClip < clipActual.fundido ? vistaTransicion(clipActual.transicion, enClip / clipActual.fundido, proyecto.source.width || 1920, proyecto.source.height || 1080) : null
   // Debajo (o encima) queda el último cuadro del clip anterior, quieto y ya con su color, como en el MP4. Mientras no
   // está hecho, una foto anterior se ve tal cual y un video, en negro.
-  const salidas = useCuadrosSalida(proyecto, timeline)
+  const salidas = useCuadrosSalida(proyecto, timeline, ubicado?.indice ?? 0, vistaPrevia?.modo === 'pausa')
   const claveSale = tr && ubicado ? salidas.clave(ubicado.indice) : null
   const clipPrevio = tr && ubicado ? timeline.clips[ubicado.indice - 1] : undefined
   const salidaLista = claveSale && salidas.listas[claveSale] ? mediaUrl(proyecto.id, salidas.listas[claveSale]) : null
@@ -752,7 +752,7 @@ export function Monitor({
             // de FIN (silueta punteada), las dos para arrastrarlas. Si no, donde va en este momento.
             const editando = elegida && !reproductor.reproduciendo
             const b = borrador?.tipo === 'capa' && borrador.id === c.id ? borrador : null
-            const e0 = editando && !c.claves ? estadoCapa(c, 0, false) : estadoCapa(c, reproductor.tiempo - c.inicio, reproductor.reproduciendo)
+            const e0 = editando && !c.claves ? estadoCapa(c, 0, false) : estadoCapa(c, reproductor.tiempo - c.inicio, !editando)
             // Escena 2.5D: con profundidad, la capa sigue a la cámara del clip de debajo (más cuanto más cerca).
             const ref = editando ? null : referenciaParalaje(timeline, c)
             const e = ref ? { ...e0, ...aplicarParalaje(ref, c.profundidad ?? 0, c.inicio, reproductor.tiempo, e0) } : e0
@@ -1181,7 +1181,7 @@ export function Monitor({
                 key={r.id}
                 r={r}
                 tiempo={reproductor.tiempo}
-                animado={reproductor.reproduciendo}
+                animado={reproductor.reproduciendo || !elegida}
                 letras={timeline.letras}
                 libre={libre}
                 giro={b?.giro}

@@ -39,6 +39,7 @@ const PRUEBAS = [
   'catalogo',
   'receta-texto',
   'retoques',
+  'revision',
   'armar-editor',
   'motor3d-editor',
   // Exportar (FFmpeg 7).
@@ -72,6 +73,7 @@ const PRUEBAS = [
   'equipo',
   'revisar',
   'editor-receta',
+  'audio-editable',
   'manual',
   'letras-kit',
   'estilos-kit',

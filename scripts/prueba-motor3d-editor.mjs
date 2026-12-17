@@ -78,6 +78,8 @@ process.exit(r.status)
 `
   )
   chmodSync(falso, 0o755)
+  // En Windows el motor busca el lanzador .cmd de npm, no el archivo con shebang.
+  if (process.platform === 'win32') writeFileSync(falso + '.cmd', '@echo off\r\nnode "%~dp0hyperframes" %*\r\n')
   const ultimoRender = () => readFileSync(renders, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).at(-1)
   // Los subtítulos animados (en la app, con la pieza «subtitulos-explicativo» y HyperFrames): un cuadro rojo abajo a la izquierda.
   const animados = []
@@ -221,6 +223,32 @@ process.exit(r.status)
   assert.equal(re.subtitulos.valores.sombra, false)
   assert.ok(marcaArmado(join(trabajo, 'salida', 'explicativo.mp4'))?.subtitulos, 'con sus subtítulos animados')
   console.log('Explicativo 3D: el mundo como toma; el titular, el texto palabra por palabra y su color por capítulo en el editor ✓')
+
+  const cuantos = () => readFileSync(renders, 'utf8').trim().split('\n').length
+  const nRenders = cuantos()
+  const momentos = join(trabajo, 'explicativo', 'momentos.json')
+  const datos = leer(momentos)
+  datos.sonidos = []
+  writeFileSync(momentos, JSON.stringify(datos))
+  const repetido = await motor('motor3d/explicativo/hacer.mjs', 'explicativo', '--salida', 'salida/repetido.mp4')
+  assert.match(repetido, /Reutilicé la escena 3D/)
+  assert.equal(cuantos(), nRenders, 'otra salida con las mismas tarjetas no vuelve a renderizar la escena')
+  assert.ok(marcaArmado(join(trabajo, 'salida', 'repetido.mp4'))?.receta)
+  const tarjeta = datos.momentos.find(m => m.tarjeta?.tipo === 'cifra').tarjeta
+  tarjeta.valor = '24'
+  writeFileSync(momentos, JSON.stringify(datos))
+  await motor('motor3d/explicativo/hacer.mjs', 'explicativo', '--salida', 'salida/otra.mp4')
+  assert.equal(cuantos(), nRenders + 1, 'la tarjeta nueva sí exige otro render')
+  const { prepararContexto, revisar } = await import('../python/motor3d/explicativo/hacer.mjs')
+  tarjeta.decimales = -1
+  writeFileSync(momentos, JSON.stringify(datos))
+  assert.ok(revisar(prepararContexto(momentos)).errores.some(e => e.includes('decimales')))
+  delete tarjeta.decimales
+  const iconos = datos.momentos.find(m => m.tarjeta?.tipo === 'iconos').tarjeta
+  iconos.iconos = ['House']
+  writeFileSync(momentos, JSON.stringify(datos))
+  assert.ok(revisar(prepararContexto(momentos)).errores.some(e => e.includes('dos a cuatro')))
+  console.log('Explicativo 3D: se reutiliza la escena, se invalida al editar una tarjeta y se validan los iconos ✓')
 
   // 5. Director (plastilina), con voz: la escena entra con su sonido y la voz va en su pista
   const esc = leer(join(trabajo, 'estilos', 'plastilina', 'ejemplos', 'megalodon.json'))

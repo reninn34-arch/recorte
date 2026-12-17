@@ -64,9 +64,11 @@ export function ElegirModelo({
   agentes,
   valor,
   onElegir,
+  preferirSonnet,
   cerrar
 }: {
   agentes: EstadoAgente[]
+  preferirSonnet?: boolean
   valor: EleccionTarea | null
   onElegir: (e: EleccionTarea) => void
   cerrar: () => void
@@ -78,6 +80,7 @@ export function ElegirModelo({
   const a = agentes.find((x) => x.id === visto) ?? agentes[0]
   if (!a) return <p className="cc-nota">Conecta un agente en Inicio para elegir su modelo.</p>
 
+  const sonnet = a.id === 'claude' && preferirSonnet
   const lista = modelos[a.id] ?? []
   const hayGratis = lista.some((m) => m.gratis)
   const elegidoAqui = valor?.agente === a.id
@@ -144,8 +147,8 @@ export function ElegirModelo({
             onClick={() => (onElegir({ agente: a.id }), cerrar())}
           >
             <span className="em-modelo-texto">
-              <span className="em-modelo-nombre">Su modelo de siempre</span>
-              <span className="em-modelo-desc">El que {a.nombre} usa si no le dices otro</span>
+              <span className="em-modelo-nombre">{sonnet ? 'Sonnet · Automático' : 'Su modelo de siempre'}</span>
+              <span className="em-modelo-desc">{sonnet ? 'Según tu preferencia de consumo en Ajustes' : `El que ${a.nombre} usa si no le dices otro`}</span>
             </span>
             {elegidoAqui && !valor?.modelo && !valor?.esfuerzo && <Icon name="check" size={14} />}
           </button>

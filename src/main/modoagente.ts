@@ -54,7 +54,8 @@ export interface ConfigModoAgente {
   proveedor: 'api' | 'cli'
   comandoCli: string
   /** Modo equipo (Beta): director + especialistas + revisor (ver main/equipo.ts). */
-  equipo?: { modeloFijo: boolean }
+  evitarReintentos?: boolean
+  equipo?: { modeloFijo: boolean; preferirSonnet?: boolean }
 }
 
 export const carpetaTrabajo = (carpeta: string): string => join(carpeta, 'trabajo')
@@ -1182,6 +1183,7 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
         ...(sesionPlan ? { sesionPlan } : {}),
         ...(sesionPlan && c.agente?.sesion?.costoUsd !== undefined ? { costoPlan: c.agente.sesion.costoUsd } : {}),
         modeloFijo: config.equipo.modeloFijo,
+        preferirSonnet: config.equipo.preferirSonnet,
         buscarReferencia: pideCopiarEdicion(c),
         reglas: (() => {
           const conKit = existsSync(join(trabajo, 'kit', 'kit.py'))
@@ -1205,6 +1207,7 @@ Cuando lo hayas comprobado mirando los fotogramas, escribe resultado.json como d
       // Lo que dejó el equipo a medias (resultado.json y los videos que el revisor pudo rechazar) no cuenta como entrega del agente único.
       rmSync(resultadoJson, { force: true })
       apartarSalidaDelEquipo(trabajo, antesDelEquipo)
+      if (config.evitarReintentos) throw new Error(`El equipo falló. No inicié otro agente. ${e instanceof Error ? e.message : ''}`)
       onLinea(`El equipo no pudo terminar (${e instanceof Error ? e.message.slice(0, 120) : 'error'}): sigue el agente de siempre`)
     }
   }
@@ -1459,6 +1462,18 @@ export function archivoEntregado(
   return candidatos[0] ? { ruta: candidatos[0].ruta, entrega } : null
 }
 
+/** La receta que dejó kit.py mezclar pertenece sólo a ese render. */
+export function recetaDeMezcla(mp4: string): string | null {
+  const ruta = join(dirname(mp4), `.${basename(mp4)}.mezcla.json`)
+  try {
+    const m = JSON.parse(readFileSync(ruta, 'utf8'))
+    const info = statSync(mp4)
+    return m?.mezclaEditor === 1 && m.tamano === info.size && Math.abs(m.fechaMs - info.mtimeMs) < 2 ? ruta : null
+  } catch {
+    return null
+  }
+}
+
 /** La receta del kit que dice la entrega (o `receta.json`), si está dentro de trabajo/ y trae momentos. */
 function recetaEntregada(carpeta: string, dicha?: string): string | null {
   const trabajo = carpetaTrabajo(carpeta)
@@ -1576,14 +1591,15 @@ export async function revisarYPublicar(
   let limpio: string | undefined
   let subtitulos: ResultadoAgente['subtitulos']
   // Lo que armó el editor de Recorte trae su marca: con qué receta (la de un video 3D no es receta.json).
-  const marca = tipo === 'video' ? marcaArmado(hallado.ruta) : null
+  const mezcla = tipo === 'video' ? recetaDeMezcla(hallado.ruta) : null
+  const marca = tipo === 'video' && !mezcla ? marcaArmado(hallado.ruta) : null
   const recetaDeMarca = marca?.receta && dentroDe(carpetaTrabajo(carpeta), marca.receta) && esArchivo(marca.receta) ? marca.receta : null
   // Un video largo (por capítulos): cada capítulo lleva su receta y su versión sin textos; el editor los abre uno tras otro.
   const capitulos = tipo === 'video' && basename(hallado.ruta) === 'video-completo.mp4' ? await prepararCapitulos(carpeta, version, onLinea) : []
-  const rutaReceta = tipo === 'video' && !capitulos.length ? (recetaDeMarca ?? recetaEntregada(carpeta, hallado.entrega.receta)) : null
+  const rutaReceta = tipo === 'video' && !capitulos.length ? (mezcla ?? recetaDeMarca ?? recetaEntregada(carpeta, hallado.entrega.receta)) : null
   if (rutaReceta) {
     // Si lleva subtítulos, van en la receta (editables) y de principio a fin de lo que se dice.
-    const faltan = subtitulosQueFaltan(rutaReceta, c, info.duracion, audiosSubidos(carpeta))
+    const faltan = !mezcla && subtitulosQueFaltan(rutaReceta, c, info.duracion, audiosSubidos(carpeta))
     if (faltan) return { problemas: [faltan] }
     try {
       copyFileSync(rutaReceta, join(salidas, `agente-v${version}.receta.json`))
@@ -1608,7 +1624,7 @@ export async function revisarYPublicar(
             // Sin ellos, el editor los vuelve a animar.
           }
         }
-      } else {
+      } else if (!mezcla) {
         // Lo pintó el kit (Obsicut no respondió): la versión sin textos, para los tramos que el editor no separa.
         onLinea('Obsicut prepara la versión editable (sin textos pegados al video)')
         limpio = (await renderLimpio(rutaReceta, carpeta, version)) ?? undefined

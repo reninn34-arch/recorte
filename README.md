@@ -28,14 +28,16 @@ Edita hablando, crea videos desde cero y aprende cómo te gusta editar.</p>
 
 | | |
 |---|---|
-| **Edita hablando** | Le pides al agente «quita las pausas», «pon un título al inicio» o «hazme una versión de 30 s», y lo hace en la timeline. Todo se deshace con Ctrl+Z. |
+| **Edita hablando** | Le pides al agente «quita las pausas», «pon un título al inicio» o «hazme una versión de 30 s», y lo hace en la timeline. Ctrl+Z revierte el último cambio de la línea de tiempo. |
 | **Te propone** | Después de cada cambio te ofrece los siguientes pasos como botones. Eliges con un clic. |
 | **Aprende tu criterio** | Se queda con lo que te gusta, lo que deshaces y lo que corriges, y lo aplica en los siguientes videos. Lo ves y lo borras en Ajustes → Tu criterio. |
-| **Tú mandas** | Puedes parar al agente a mitad de trabajo (deja de gastar al instante), editar un mensaje, reenviarlo o volver atrás. |
+| **Tú mandas** | Puedes detener al agente, editar un mensaje o volver atrás. Las solicitudes ya enviadas pueden consumir cuota. |
 | **Timeline de verdad** | Varios clips, imágenes y videos por proyecto; textos, música con ducking, zoom y color; exporta a MP4 en la carpeta que elijas. |
 | **Crear con IA** | Del pedido al guion, la voz (Gemini, tu voz grabada o un audio tuyo), imágenes y clips de Google Flow, y el video terminado. |
 | **Tus agentes** | Claude Code, Kimi, Gemini, Codex, OpenCode o Antigravity, con tu propia suscripción. Eliges el agente y el modelo para cada paso. |
 | **En tu equipo** | Transcripción, render y proyectos se quedan en tu computadora. |
+
+La edición conserva los componentes que entrega el agente. Un MP4 con una única mezcla requiere los originales para editar voz, música y efectos por separado. Consulta [cómo conservar las pistas y medir el tiempo de edición](docs/EDICION-Y-RENDIMIENTO.md).
 
 ## Instalar
 

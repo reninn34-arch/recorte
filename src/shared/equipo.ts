@@ -83,6 +83,18 @@ export function conModelo(base: string, modelo: string): string {
   return `${sin.trim()} --model ${modelo}`
 }
 
+/** No cambiar un modelo pedido por la persona ni agregar opciones de Claude a otros CLI. */
+export function modeloParaVideo(orden: string, seleccion: boolean, preferirSonnet: boolean) {
+  const fijo = seleccion || /(?:^|\s)--model(?:=|\s)/.test(orden)
+  const ahorro = preferirSonnet && !fijo && /^\s*claude(?:\.exe|\.cmd)?(?:\s|$)/i.test(orden)
+  return { orden: ahorro ? conModelo(orden, 'sonnet') : orden, modeloFijo: fijo }
+}
+
+export function modeloParaRol(nivel: NivelEquipo, fijo: boolean, preferirSonnet = false) {
+  if (fijo) return undefined
+  return MODELO_CLAUDE[preferirSonnet && nivel === 'maximo' ? 'equilibrado' : nivel]
+}
+
 /** Cambia la lista de herramientas permitidas en la orden armada por el adaptador de Claude Code. */
 export function conHerramientas(comando: string, permitidas: string[], restringir = true): string {
   const con = comando.replace(/--allowedTools "[^"]*"/, `--allowedTools "${permitidas.join(' ')}"`)
@@ -214,6 +226,7 @@ export interface GastoEntrega {
   minutos: number
   /** Turnos del agente en esta versión. */
   turnos: number
+  tiempos?: { agenteMs: number; restoMs: number; fallidos: number }
   /** Costo de esta versión que informa el agente, en dólares (solo si lo informa). */
   usd?: number
   /** Costo de todo lo de esta creación hasta ahora (plan, versiones anteriores y esta), si el agente lo informa. */
@@ -222,6 +235,7 @@ export interface GastoEntrega {
 
 /** El gasto de una entrega a partir del registro: solo cuenta en dólares lo que el agente informó. */
 export function gastoEntrega(regs: RegistroTurno[], desde: number, hasta: number): GastoEntrega {
+  regs = regs.filter(r => r.ts <= hasta)
   const costos = costosDeTurnos(regs)
   const ronda = regs.filter((r) => r.ts >= desde)
   const usd = costos.reduce((s, x, i) => (regs[i].ts >= desde ? s + x : s), 0)
@@ -233,6 +247,32 @@ export function gastoEntrega(regs: RegistroTurno[], desde: number, hasta: number
     ...(usd > 0 ? { usd: redondo(usd) } : {}),
     ...(usdTotal > 0 && usdTotal - usd > 0.005 ? { usdTotal: redondo(usdTotal) } : {})
   }
+}
+
+/** Cada ts es el inicio de un turno. Dos turnos simultáneos sólo ocupan una vez el reloj de la entrega. */
+export function medirEntrega(regs: RegistroTurno[], desde: number, hasta: number): GastoEntrega {
+  const gasto = gastoEntrega(regs, desde, hasta)
+  const ronda = regs.filter(r => r.ts >= desde && r.ts <= hasta).sort((a, b) => a.ts - b.ts)
+  if (!ronda.length) return gasto
+  let agenteMs = 0
+  let fin = desde
+  for (const r of ronda) {
+    const final = Math.min(hasta, r.ts + (Number.isFinite(r.ms) ? Math.max(0, r.ms) : 0))
+    agenteMs += Math.max(0, final - Math.max(fin, r.ts))
+    fin = Math.max(fin, final)
+  }
+  return { ...gasto, tiempos: { agenteMs, restoMs: hasta - desde - agenteMs, fallidos: ronda.filter(r => !r.ok).length } }
+}
+
+export function detalleTiempos(g: GastoEntrega): string {
+  if (!g.tiempos) return ''
+  const tiempo = (ms: number) => {
+    const s = Math.round(ms / 1000)
+    return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`
+  }
+  const { agenteMs, restoMs, fallidos } = g.tiempos
+  return [`${g.turnos} ${g.turnos === 1 ? 'turno' : 'turnos'}`, fallidos ? `${fallidos} con error` : '',
+    `Agente y herramientas: ${tiempo(agenteMs)}`, `Resto del proceso y esperas: ${tiempo(restoMs)}`].filter(Boolean).join(' · ')
 }
 
 /** «Esta versión: 6 min · US$1.20 · todo el video: US$1.85». Sin costo informado, solo el tiempo. */

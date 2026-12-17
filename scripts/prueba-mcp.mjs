@@ -34,10 +34,14 @@ let vocesGeneradas = 0
 const recortes = []
 const pedidosFlow = []
 const animadas = []
-const herramientas = herramientasRecorte({
+const contexto = {
   proyectos,
   listarCreaciones: () => [],
-  ingerir: async () => assert.fail('no se usa'),
+  ingerir: async ruta => {
+    const project = { id: 'multiaudio', name: 'Multiaudio', source: { path: ruta, name: 'camara.mp4', duration: 4, fps: 30, width: 320, height: 180 }, brand: {} }
+    proyectos.create(project)
+    return { project }
+  },
   // Lo que llega de Flow entra a la biblioteca como un medio más (un video, para el clip «para recortar»).
   agregarRutas: async (pid, rutas) => {
     const p = proyectos.abrir(pid)
@@ -119,7 +123,8 @@ const herramientas = herramientasRecorte({
       return { archivo, creditos: 20, correo: 'prueba@ejemplo.com' }
     }
   }
-})
+}
+const herramientas = herramientasRecorte(contexto)
 const servidor = new ServidorMcp(herramientas, 'secreto-de-prueba-0123456789', { nombre: 'recorte', version: '0', instrucciones: 'x' })
 const puerto = await servidor.iniciar(47900 + Math.floor(Math.random() * 50))
 const url = `http://127.0.0.1:${puerto}/mcp`
@@ -155,6 +160,25 @@ try {
   for (const n of ['listar_proyectos', 'ver_proyecto', 'ver_cuadro', 'editar_timeline', 'agregar_medios', 'exportar']) assert.ok(nombres.includes(n), n)
 
   assert.match((await llamar('listar_proyectos', {})).content[0].text, /Clase de prueba · id p-prueba/)
+  proyectos.create({ ...proyectos.get(id), id: 'otro', name: 'Otro proyecto' })
+  const turno = servidor.temporal(herramientasRecorte(contexto, { proyecto: id }))
+  const cabecera = { Authorization: 'Bearer ' + turno.contrasena }
+  const limitado = async (name, args) => (await rpc('tools/call', { name, arguments: args }, cabecera)).cuerpo.result
+  const delChat = (await rpc('tools/list', {}, cabecera)).cuerpo.result.tools.map(t => t.name)
+  assert.ok(delChat.includes('editar_timeline') && !delChat.includes('listar_proyectos') && !delChat.includes('crear_proyecto'))
+  assert.match((await limitado('ver_proyecto', { proyecto: id })).content[0].text, /Clase de prueba/)
+  assert.ok((await limitado('ver_proyecto', { proyecto: 'otro' })).isError)
+  assert.ok((await limitado('editar_timeline', { proyecto: 'otro', operaciones: [{ op: 'anadir_texto', texto: 'mal' }] })).isError)
+  assert.equal(proyectos.get('otro').timeline, undefined)
+  turno.revocar()
+  assert.equal((await rpc('ping', {}, cabecera)).estado, 401)
+  console.log('Clave temporal limitada al proyecto y revocada al terminar ✓')
+  const cuadro = await llamar('ver_cuadro', { proyecto: id, segundo: 1 })
+  assert.ok(cuadro.content.some(c => c.type === 'image' && c.mimeType === 'image/jpeg'), cuadro.content[0].text)
+  const hoja = await llamar('revisar_video', { proyecto: id, cuadros: 7 })
+  assert.ok(hoja.content.some(c => c.type === 'image' && c.mimeType === 'image/jpeg'), hoja.content[0].text)
+  assert.match(hoja.content[0].text, /Tramos en negro: 0\.0–4\.0 s/)
+  assert.match(hoja.content[0].text, /Imagen quieta: 0\.0 s/)
   // El manual va por temas: sin haber leído el tema, editar_timeline no cambia nada y lo devuelve.
   const sinLeer = await llamar('editar_timeline', { proyecto: 'clase de prueba', operaciones: [{ op: 'anadir_texto', inicio: 0.5, texto: 'Hola' }] })
   assert.match(sinLeer.content[0].text, /No cambié nada/)
@@ -178,6 +202,12 @@ try {
   assert.deepEqual([avisos.length, avisos[0].quien, avisos[0].conTimeline], [1, 'claude-code', true], 'avisa a la interfaz quién y que cambió la timeline')
   // La voz nueva gasta: primero el costo y un código; con el código, se genera y entra.
   const opsVoz = [{ op: 'anadir_voz', inicio: 1, texto: 'hola' }]
+  const previo = proyectos.get(id)
+  proyectos.save({ ...previo, timeline: { ...previo.timeline, pistas: { voz: { bloqueada: true } } } })
+  const bloqueada = await llamar('editar_timeline', { proyecto: id, operaciones: opsVoz })
+  assert.match(bloqueada.content[0].text, /voz está bloqueada/)
+  assert.equal(vocesGeneradas, 0)
+  proyectos.save(previo)
   const voz = await llamar('editar_timeline', { proyecto: id, operaciones: opsVoz })
   const codigo = voz.content[0].text.match(/"confirmacion": "([0-9A-F]+)"/)?.[1]
   assert.ok(codigo, voz.content[0].text)
@@ -268,11 +298,12 @@ try {
   await llamar('animar_capa', { proyecto: id, capa: 1, tipo: 'quieta' })
   const quieta = proyectos.get(id).timeline.capas[0]
   assert.deepEqual([quieta.fuente, quieta.animada, Math.round(quieta.ancho * 100) / 100], ['m-logo', undefined, 0.3], 'vuelve a la imagen quieta, a su tamaño')
-  // Lo pendiente (aún no aplicado en el editor) manda al leer y editar.
+  // Lo pendiente no sustituye lo que la persona está editando.
   const conPendiente = proyectos.get(id)
   conPendiente.timelinePendiente = { ...conPendiente.timeline, textos: [] }
   proyectos.save(conPendiente)
-  assert.match((await llamar('ver_proyecto', { proyecto: id })).content[0].text, /Textos \(rótulos\):\n {2}\(ninguno\)/)
+  assert.match((await llamar('ver_proyecto', { proyecto: id })).content[0].text, /Hola/)
+  assert.deepEqual(proyectos.get(id).timelinePendiente.textos, [])
   const mal = await llamar('ver_proyecto', { proyecto: 'no existe' })
   assert.equal(mal.isError, true)
   // Crear eligiendo agente, modelo y esfuerzo.
@@ -307,6 +338,61 @@ try {
   const porOp = await llamar('editar_timeline', { proyecto: id, operaciones: [{ op: 'anadir_pieza', pieza: 'titulo-impacto', inicio: 1, valores: { texto: 'Otra' } }] })
   assert.match(porOp.content[0].text, /Puse la animación «titulo-impacto»/)
   assert.equal(proyectos.get(id).timeline.capas.filter((c) => c.pieza).length, 2)
+  await llamar('ver_proyecto', { proyecto: id })
+  const actual = proyectos.abrir(id)
+  const manual = proyectos.guardarEdicion({ ...actual, timeline: { ...actual.timeline, filtros: { vineta: 0.4 } } })
+  const tardia = await llamar('editar_timeline', { proyecto: id, operaciones: [{ op: 'anadir_texto', inicio: 0, texto: 'Tardío' }] })
+  assert.ok(tardia.isError)
+  assert.match(tardia.content[0].text, /ver_proyecto/)
+  assert.deepEqual(proyectos.get(id).timeline, manual.timeline)
+  const vista = await llamar('ver_proyecto', { proyecto: id, secciones: ['textos'] })
+  assert.match(vista.content[0].text, /entrega por revisar/)
+  console.log('La respuesta atrasada respeta los cambios manuales ✓')
+  // Audio embebido y componentes sueltos. Nunca confundir un efecto con la música.
+  const camara = join(dir, 'camara.mp4')
+  const f = spawnSync('ffmpeg', ['-v', 'error', '-i', video, ...[440, 660, 880].flatMap(hz => ['-f', 'lavfi', '-i', `sine=f=${hz}:d=4`]),
+    '-map', '0:v', '-map', '1:a', '-map', '2:a', '-map', '3:a', '-c:v', 'copy', '-c:a', 'aac', camara])
+  assert.equal(f.status, 0, f.stderr.toString())
+  const creado = await llamar('crear_proyecto', { ruta: camara })
+  assert.match(creado.content[0].text, /Separé 3 flujos/)
+  const proyecto = 'multiaudio'
+  const audio = () => new Proyectos(join(dir, 'proyectos')).abrir(proyecto).timeline
+  const primero = audio()
+  assert.equal(primero.clips[0].mudo, true)
+  assert.deepEqual(primero.sonidos.map(s => [s.pista ?? 1, s.volumen]), [[1, 1], [2, 0], [3, 0]])
+  for (const [i, sonido] of primero.sonidos.entries()) {
+    const pcm = spawnSync('ffmpeg', ['-v', 'error', '-i', join(proyectos.carpeta(proyecto), sonido.archivo), '-ss', '0.5', '-t', '1', '-ac', '1', '-ar', '8000', '-f', 's16le', '-'])
+    assert.equal(pcm.status, 0)
+    let cruces = 0
+    for (let k = 2; k < pcm.stdout.length; k += 2) if (pcm.stdout.readInt16LE(k - 2) <= 0 && pcm.stdout.readInt16LE(k) > 0) cruces++
+    assert.ok(Math.abs(cruces - [440, 660, 880][i]) < 3, String(cruces))
+  }
+  assert.ok((await llamar('separar_audio', { proyecto, clip: 1 })).isError)
+  const poner = (tipo, inicio) => llamar('poner_audio', { proyecto, tipo, inicio, ruta: grabada, limpiar: false })
+  for (const tipo of ['musica', 'voz', 'sonido', 'sonido']) {
+    const r = await poner(tipo, 0.2)
+    assert.ok(!r.isError, r.content[0].text)
+  }
+  const antes = audio()
+  assert.ok((await poner('desconocido', 0)).isError)
+  assert.ok((await poner('musica', 0)).isError)
+  assert.ok((await poner('sonido', 5)).isError)
+  assert.deepEqual(audio(), antes)
+  assert.equal(antes.musica.tramos[0].inicio, 0.2)
+  assert.deepEqual(antes.sonidos.slice(3).map(s => s.pista), [4, 5])
+  const cambio = await llamar('editar_timeline', { proyecto, operaciones: [
+    { op: 'cambiar_sonido', sonido_n: 4, inicio: 1.2 }, { op: 'cambiar_sonido', sonido_n: 5, volumen: 0.17 },
+    { op: 'musica', inicio: 0.5, duracion: 2, desde: 0.1 }
+  ] })
+  assert.ok(!cambio.isError, cambio.content[0].text)
+  const despues = audio()
+  assert.deepEqual(despues.voces, antes.voces)
+  assert.deepEqual(despues.sonidos.slice(0, 3), primero.sonidos)
+  assert.equal(despues.sonidos.find(s => s.id === antes.sonidos[3].id).inicio, 1.2)
+  assert.equal(despues.sonidos.find(s => s.id === antes.sonidos[4].id).volumen, 0.17)
+  assert.deepEqual(despues.musica.tramos, [{ id: 'musica', inicio: 0.5, duracion: 2, desde: 0.1 }])
+  assert.deepEqual(proyectos.abrir(proyecto).antesDelAgente, antes)
+  console.log('MCP: 3 flujos distintos, voz, música y efectos editables tras reabrir ✓')
   console.log('prueba mcp: ok')
 } finally {
   servidor.detener()

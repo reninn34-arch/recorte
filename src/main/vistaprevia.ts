@@ -1,27 +1,15 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { spawn } from 'node:child_process'
 import { timelineActiva, type Timeline } from '../shared/timeline'
 import type { Project } from '../shared/types'
-import { claveCuadro, claveSalida, esClaveVista, firmaProyecto, tramosVista, type TramoVista } from '../shared/vistaprevia'
+import { claveCuadro, claveSalida, esClaveVista, firmaProyecto, tramosVista, MAXIMO_TRAMOS, zonaVista, type TramoVista } from '../shared/vistaprevia'
 import { duracionTimeline, tramos } from '../shared/timeline'
 import { exportarTimeline } from './exportar'
-import { rutaFfmpeg } from './ffmpeg'
-
-/**
- * Un cuadro del MP4 (BT.709, rango de video) a JPG con su color tal cual: el JPG se lee como BT.601 de rango completo,
- * y sin convertirlo bien sale más saturado que el video.
- */
-const A_JPG = ['-vf', 'scale=in_color_matrix=bt709:in_range=tv:out_color_matrix=bt601:out_range=pc', '-pix_fmt', 'yuvj420p', '-q:v', '2']
-
 interface Almacen {
   get(id: string): Project | null
   carpeta(id: string): string
 }
-
-/** Cuántos tramos se guardan como mucho por proyecto (los más viejos se borran). */
-const MAXIMO_TRAMOS = 400
 
 /**
  * Renderiza en segundo plano, de uno en uno, los tramos pesados de la timeline que aún no tienen su vista previa (ver
@@ -29,8 +17,8 @@ const MAXIMO_TRAMOS = 400
  * fuerza al monitor) y cada pedido nuevo reemplaza al anterior del mismo proyecto (la timeline cambió).
  */
 export class VistaPrevia {
-  private pedidos = new Map<string, { timeline: Timeline; desde: number }>()
-  private pausados = new Set<string>()
+  private pedidos = new Map<string, { timeline: Timeline; cola: TramoVista[]; protegidos: Set<string> }>()
+  private pendientes = new Map<string, Promise<{ clave: string; archivo: string } | null>>()
   /** Tramos que no se pudieron renderizar: no se reintentan en esta sesión. */
   private fallidos = new Set<string>()
   private trabajando = false
@@ -55,9 +43,11 @@ export class VistaPrevia {
     return claves.filter((c) => esClaveVista(c) && existsSync(join(dir, `${c}.mp4`)))
   }
 
-  preparar(id: string, timeline: Timeline, desde: number): void {
-    this.pausados.delete(id)
-    this.pedidos.set(id, { timeline, desde })
+  preparar(id: string, timeline: Timeline, desde: number, cerca = false): void {
+    const proyecto = this.proyectos.get(id)
+    if (!proyecto) return
+    const cola = zonaVista(tramosVista(timeline, firmaProyecto(proyecto)), desde, cerca)
+    this.pedidos.set(id, { timeline, cola, protegidos: new Set(cola.map(t => t.clave)) })
     void this.trabajar()
   }
 
@@ -74,30 +64,12 @@ export class VistaPrevia {
     const archivo = `vista-previa/cuadro-${clave}.jpg`
     const final = join(this.proyectos.carpeta(id), archivo)
     if (existsSync(final)) return { clave, archivo }
-    this.cuadrosEnCurso++
     const activaCuadro = timelineActiva(timeline)
     // Sin filtros (ni los de todo el video ni los de cada clip): el monitor los dibuja encima.
     const base: Timeline = { ...activaCuadro, clips: activaCuadro.clips.map(({ filtros: _f, ...c }) => c), textos: [], capas: [], ajustesCapa: [] }
     delete base.filtros
     delete base.subtitulosHF
-    const tmp = mkdtempSync(join(tmpdir(), 'recorte-cuadro-'))
-    try {
-      const r = await exportarTimeline(proyecto, base, this.proyectos.carpeta(id), { formato: 'original', subtitulos: false, desde: t, hasta: t + Math.max(0.12, 3 / fps), resolucion: '720', calidad: 'alta', segundoPlano: true }, () => {}, tmp)
-      if (!r.ok || !r.output || !existsSync(r.output)) return null
-      mkdirSync(this.carpeta(id), { recursive: true })
-      const codigo = await new Promise<number | null>((ok) => {
-        const hijo = spawn(rutaFfmpeg(), ['-v', 'error', '-y', '-i', r.output!, '-frames:v', '1', ...A_JPG, final], { windowsHide: true })
-        hijo.on('error', () => ok(null))
-        hijo.on('close', ok)
-      })
-      return codigo === 0 && existsSync(final) ? { clave, archivo } : null
-    } catch {
-      return null
-    } finally {
-      rmSync(tmp, { recursive: true, force: true })
-      this.cuadrosEnCurso--
-      void this.trabajar()
-    }
+    return this.imagen(proyecto, base, clave, archivo, t, t + Math.max(0.12, 3 / fps), 'monitor')
   }
 
   /**
@@ -123,31 +95,36 @@ export class VistaPrevia {
     delete base.marcadores
     const fin = duracionTimeline(base)
     if (!(fin > 0) || !tramos(base).length) return null
+    return this.imagen(proyecto, base, clave, archivo, Math.max(0, fin - Math.max(0.2, 4 / fps)), fin, 'ultimo')
+  }
+
+  private imagen(proyecto: Project, base: Timeline, clave: string, archivo: string, desde: number, hasta: number, vista: 'monitor' | 'ultimo') {
+    const id = proyecto.id
+    const final = join(this.proyectos.carpeta(id), archivo)
+    const pendiente = this.pendientes.get(final)
+    if (pendiente) return pendiente
+    const tmp = mkdtempSync(join(tmpdir(), 'recorte-cuadro-'))
     this.cuadrosEnCurso++
-    const tmp = mkdtempSync(join(tmpdir(), 'recorte-salida-'))
-    try {
-      const desde = Math.max(0, fin - Math.max(0.2, 4 / fps))
-      const r = await exportarTimeline(proyecto, base, this.proyectos.carpeta(id), { formato: 'original', subtitulos: false, desde, hasta: fin, resolucion: '720', calidad: 'alta', segundoPlano: true }, () => {}, tmp)
-      if (!r.ok || !r.output || !existsSync(r.output)) return null
+    const tarea = exportarTimeline(proyecto, base, this.proyectos.carpeta(id), {
+      formato: 'original', subtitulos: false, desde, hasta, resolucion: '720', segundoPlano: true, vista
+    }, () => {}, tmp).then(r => {
+      if (!r.ok || !r.output || !existsSync(r.output) || !this.proyectos.get(id)) return null
       mkdirSync(this.carpeta(id), { recursive: true })
-      const codigo = await new Promise<number | null>((ok) => {
-        const hijo = spawn(rutaFfmpeg(), ['-v', 'error', '-y', '-sseof', '-0.5', '-i', r.output!, '-update', '1', ...A_JPG, final], { windowsHide: true })
-        hijo.on('error', () => ok(null))
-        hijo.on('close', ok)
-      })
-      return codigo === 0 && existsSync(final) ? { clave, archivo } : null
-    } catch {
-      return null
-    } finally {
-      rmSync(tmp, { recursive: true, force: true })
+      copyFileSync(r.output, final)
+      return { clave, archivo }
+    }).catch(() => null).finally(() => {
+      this.pendientes.delete(final)
       this.cuadrosEnCurso--
       void this.trabajar()
-    }
+      rmSync(tmp, { recursive: true, force: true })
+    })
+    this.pendientes.set(final, tarea)
+    return tarea
   }
 
   /** Deja de empezar tramos nuevos (el que está en curso termina). */
   pausar(id: string): void {
-    this.pausados.add(id)
+    this.pedidos.delete(id)
   }
 
   private async trabajar(): Promise<void> {
@@ -163,24 +140,18 @@ export class VistaPrevia {
   private siguiente(): { id: string; proyecto: Project; timeline: Timeline; tramo: TramoVista } | null {
     if (this.cuadrosEnCurso > 0) return null
     for (const [id, p] of this.pedidos) {
-      if (this.pausados.has(id)) continue
       const proyecto = this.proyectos.get(id)
       if (!proyecto) {
         this.pedidos.delete(id)
         continue
       }
       const dir = this.carpeta(id)
-      const faltan = tramosVista(p.timeline, firmaProyecto(proyecto)).filter(
-        (t) => t.pesado && !this.fallidos.has(t.clave) && !existsSync(join(dir, `${t.clave}.mp4`))
-      )
-      if (!faltan.length) {
-        this.pedidos.delete(id)
-        continue
+      for (let tramo = p.cola.shift(); tramo; tramo = p.cola.shift()) {
+        if (!this.fallidos.has(id + ':' + tramo.clave) && !existsSync(join(dir, `${tramo.clave}.mp4`))) {
+          return { id, proyecto, timeline: p.timeline, tramo }
+        }
       }
-      // Primero el tramo del cabezal y los que siguen; los de antes, al final.
-      const orden = (t: TramoVista) => (t.hasta <= p.desde ? 1e9 + t.desde : t.desde)
-      faltan.sort((a, b) => orden(a) - orden(b))
-      return { id, proyecto, timeline: p.timeline, tramo: faltan[0] }
+      this.pedidos.delete(id)
     }
     return null
   }
@@ -193,12 +164,12 @@ export class VistaPrevia {
         timeline,
         this.proyectos.carpeta(id),
         // Lo que se ve al reproducir: a 1080 y con calidad alta (a 720 y ligera se veía a manchas en lo oscuro).
-        { formato: 'original', subtitulos: false, desde: tramo.desde, hasta: tramo.hasta, resolucion: '1080', calidad: 'alta', segundoPlano: true },
+        { formato: 'original', subtitulos: false, desde: tramo.desde, hasta: tramo.hasta, resolucion: '1080', calidad: 'alta', segundoPlano: true, vista: 'tramo' },
         () => {},
         tmp
       )
       if (!r.ok || !r.output || !existsSync(r.output)) {
-        this.fallidos.add(tramo.clave)
+        this.fallidos.add(id + ':' + tramo.clave)
         return
       }
       const dir = this.carpeta(id)
@@ -209,21 +180,21 @@ export class VistaPrevia {
       } catch {
         copyFileSync(r.output, final)
       }
-      this.recortar(dir)
+      this.recortar(dir, this.pedidos.get(id)?.protegidos)
       this.alListo(id, tramo.clave)
     } catch {
-      this.fallidos.add(tramo.clave)
+      this.fallidos.add(id + ':' + tramo.clave)
     } finally {
       rmSync(tmp, { recursive: true, force: true })
     }
   }
 
   /** Si hay demasiados tramos guardados, se borran los más viejos (de versiones de la timeline que ya no están). */
-  private recortar(dir: string): void {
+  private recortar(dir: string, protegidos?: Set<string>): void {
     try {
       const archivos = readdirSync(dir).filter((f) => f.endsWith('.mp4'))
       if (archivos.length <= MAXIMO_TRAMOS) return
-      const viejos = archivos.map((f) => ({ f, t: statSync(join(dir, f)).mtimeMs })).sort((a, b) => a.t - b.t)
+      const viejos = archivos.filter(f => !protegidos?.has(f.slice(0, -4))).map((f) => ({ f, t: statSync(join(dir, f)).mtimeMs })).sort((a, b) => a.t - b.t)
       for (const { f } of viejos.slice(0, archivos.length - MAXIMO_TRAMOS)) rmSync(join(dir, f), { force: true })
     } catch {
       // Sin poder limpiar no pasa nada: se intenta la próxima vez.

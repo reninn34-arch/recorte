@@ -1,7 +1,8 @@
 // El ahorro del MCP: el manual de editar_timeline va por temas (ayuda_operaciones), una herramienta no cambia nada sin haber
 // leído el tema de sus operaciones, y ver_proyecto deja pedir solo una parte. Mide además lo que pesan las definiciones.
 import assert from 'node:assert/strict'
-import { herramientasRecorte } from '../src/main/mcprecorte.ts'
+import { armarPrompt, temasRetoque } from '../src/main/chat.ts'
+import { herramientasDelTurno, herramientasRecorte } from '../src/main/mcprecorte.ts'
 import { operacionesDelManual, TEMAS_OPS, TEMAS_VALIDOS, textoTema } from '../src/shared/manualops.ts'
 
 const ok = async (nombre, f) => { await f(); console.log('bien ', nombre) }
@@ -11,7 +12,7 @@ const proyecto = {
   medios: [], transcript: [{ start: 0, end: 4, text: 'Hola a todos', words: [] }], updatedAt: 0, brand: { primary: '#fff', secondary: '#000' }
 }
 const ctx = {
-  proyectos: { abrir: () => proyecto, get: () => proyecto, list: () => [proyecto], save: () => { guardados++ }, carpeta: () => '/tmp' },
+  proyectos: { abrir: () => proyecto, get: () => proyecto, list: () => [proyecto], save: () => { guardados++ }, guardarCambioAgente() { this.save() }, carpeta: () => '/tmp' },
   avisarCambio: () => {}
 }
 const herramientas = herramientasRecorte(ctx)
@@ -85,4 +86,31 @@ await ok('ver_proyecto: un salto de línea dentro de un texto no parte la secci�
   const voz = describirTimelineParaAgente(tl, [], 10, 40_000, {}, { compacto: true, secciones: ['voz'] })
   assert.ok(sonido.includes('Adiós'), 'la narración con salto de línea sigue entera en «sonido»')
   assert.ok(!/Adiós/.test(voz), 'no cae en la sección de voz')
+})
+
+await ok('el turno carga sólo los generadores habilitados, incluso si se retoma la sesión', async () => {
+  const editor = herramientasRecorte(ctx, { proyecto: 'p1' })
+  const sin = herramientasDelTurno(editor, {})
+  const conImagen = herramientasDelTurno(editor, { flow: { imagenes: true } })
+  const conTodo = herramientasDelTurno(editor, { vozElegida: 'Kore', flow: { imagenes: true, videos: true } })
+  assert.equal(conTodo.length, editor.length)
+  assert.ok(!sin.some(h => ['generar_con_flow', 'probar_voz', 'animar_con_camara', 'editar_video_con_flow', 'editar_imagen_con_flow', 'separar_en_capas'].includes(h.nombre)))
+  const generar = conImagen.find(h => h.nombre === 'generar_con_flow')
+  assert.deepEqual(generar.esquema.properties.tipo.enum, ['imagen'])
+  assert.ok((await generar.correr({ tipo: 'video' }, sesion)).error)
+  const editar = sin.find(h => h.nombre === 'editar_timeline')
+  const r = await editar.correr({ proyecto: 'p1', operaciones: [{ op: 'anadir_voz', texto: 'Hola', inicio: 0 }] }, sesion)
+  assert.ok(r.error && r.texto.includes('desactivada'))
+  assert.ok((await editar.correr({ proyecto: 'p1', operaciones: [{ op: 'cambiar_voz', voz_n: 1, texto: 'Otra' }] }, sesion)).error)
+  console.log('herramientas por turno:', editor.length, '→', sin.length, 'caracteres:', JSON.stringify(editor).length, '→', JSON.stringify(sin).length)
+})
+await ok('un retoque de audio conserva el contrato, montaje y referencias conservan el contexto completo', () => {
+  const prompt = texto => armarPrompt(proyecto, { clips: [], textos: [] }, [], texto).sistema
+  const todo = prompt('Edita todo el video al ritmo de la referencia')
+  const corto = prompt('Baja un poco la música mientras hablo')
+  assert.ok(corto.length < todo.length * 0.6)
+  assert.ok(corto.includes('cambiar_voz') && corto.includes('pista') && corto.includes('operaciones'))
+  assert.ok(prompt('corrige el subtítulo del comienzo').includes('cambiar_texto'))
+  for (const t of ['elige las mejores tomas con música', 'cambia el texto y el sonido', 'hazlo igual', 'diseña los títulos', 'mejora la luz y la música', 'crea una pieza con música', 'añade una capa sobre el texto']) assert.equal(temasRetoque(t), null)
+  console.log('manual de chat de texto, caracteres:', todo.length, '→', corto.length)
 })

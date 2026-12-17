@@ -2,6 +2,7 @@ import { dialog, ipcMain, shell } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path'
+import type { Project } from '../../shared/types'
 import type { OpcionesExport, RenderResultado } from '../../shared/api'
 import { duracionesDeMedios, duracionTimeline, FUENTE_PRINCIPAL, normalizarTimeline, timelineActiva, ubicar } from '../../shared/timeline'
 import { resolverBinario } from '../binarios'
@@ -14,6 +15,11 @@ import { enviarProgreso, proyectos } from './estado'
 import { subtitulosListos } from './piezasgraficos'
 
 /** Exportar: el video, un cuadro como imagen y la portada. */
+
+function faltaOriginal(proyecto: Project, timeline: NonNullable<Project['timeline']>) {
+  return !existsSync(proyecto.source.path) && (timeline.clips.some(c => c.fuente === FUENTE_PRINCIPAL) ||
+    timeline.capas?.some(c => c.fuente === FUENTE_PRINCIPAL))
+}
 
 /** El nombre que escribió el usuario, sin lo que Windows no deja en un archivo ni puntos o espacios al final. */
 export function nombreDeArchivo(texto: string): string {
@@ -37,7 +43,6 @@ export async function exportarProyecto(id: unknown, timeline: unknown, opciones:
     }
     const proyecto = proyectos.abrir(id)
     if (!proyecto) return { ok: false, error: 'El proyecto ya no existe.' }
-    if (!existsSync(proyecto.source.path)) return { ok: false, error: 'El video original ya no está en esa ruta.' }
 
     const crudas = (opciones ?? {}) as Partial<OpcionesExport>
     const elegidas: OpcionesExport = {
@@ -70,6 +75,9 @@ export async function exportarProyecto(id: unknown, timeline: unknown, opciones:
     // Se exporta la timeline que ve el usuario, validada contra el material.
     let valida = normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios))
 
+    if (faltaOriginal(proyecto, valida)) {
+      return { ok: false, error: 'Falta el vídeo original que usa la edición. Restáuralo en su carpeta antes de exportar.' }
+    }
     enRender.add(id)
     try {
       let resultado: RenderResultado
@@ -107,12 +115,14 @@ export function registrarExportacion(): void {
     const o = opciones as Partial<OpcionesExport> | null
     if (!o || typeof id !== 'string' || enRender.has(id)) return dejarDePreparar(typeof id === 'string' ? id : undefined)
     const proyecto = proyectos.abrir(id)
-    if (!proyecto || !existsSync(proyecto.source.path)) return
+    if (!proyecto || o.codec === 'h265') return dejarDePreparar(id)
     const valida = normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios))
+    if (faltaOriginal(proyecto, valida)) return dejarDePreparar(id)
     await prepararTimeline(proyecto, valida, proyectos.carpeta(id), {
       formato: o.formato === 'vertical' ? 'vertical' : 'original',
       subtitulos: o.subtitulos === true,
-      ...(o.resolucion === '1080' || o.resolucion === '720' ? { resolucion: o.resolucion } : {}),
+      ...(o.resolucion && ['480', '720', '1080', '1440', '2160'].includes(o.resolucion) ? { resolucion: o.resolucion } : {}),
+      ...(o.fps && [24, 25, 30, 50, 60].includes(o.fps) ? { fps: o.fps } : {}),
       ...(o.calidad === 'alta' || o.calidad === 'ligera' ? { calidad: o.calidad } : {}),
       ...(o.normalizar === true ? { normalizar: true } : {})
     }).catch(() => {})
@@ -132,9 +142,11 @@ export function registrarExportacion(): void {
     if (enRender.has(id)) return { ok: false, error: 'Ya hay un render en marcha en este proyecto.' }
     const proyecto = proyectos.abrir(id)
     if (!proyecto) return { ok: false, error: 'El proyecto ya no existe.' }
-    if (!existsSync(proyecto.source.path)) return { ok: false, error: 'El video original ya no está en esa ruta.' }
     const o = (opciones ?? {}) as { formato?: unknown; subtitulos?: unknown; carpeta?: unknown; nombre?: unknown }
     const valida = normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios))
+    if (faltaOriginal(proyecto, valida)) {
+      return { ok: false, error: 'Falta el vídeo original que usa la edición. Restáuralo en su carpeta antes de exportar.' }
+    }
     enRender.add(id)
     try {
       const destino =
@@ -172,19 +184,17 @@ export function registrarExportacion(): void {
     const proyecto = proyectos.abrir(id)
     if (!proyecto) return { ok: false, error: 'El proyecto ya no existe.' }
     const valida = normalizarTimeline(timeline, proyecto.source.duration, duracionesDeMedios(proyecto.medios))
-    const tmp = join(proyectos.carpeta(id), 'cuadro-tmp')
-    rmSync(tmp, { recursive: true, force: true })
+    const tmp = join(proyectos.carpeta(id), `cuadro-tmp-${randomUUID()}`)
     try {
       const fps = proyecto.source.fps > 0 ? proyecto.source.fps : 30
-      const r = await exportarTimeline(proyecto, valida, proyectos.carpeta(id), { formato: 'original', subtitulos: false, desde: Math.max(0, segundo), hasta: segundo + Math.max(0.12, 3 / fps), calidad: 'alta' }, () => {}, tmp)
+      const r = await exportarTimeline(proyecto, valida, proyectos.carpeta(id), { formato: 'original', subtitulos: false, desde: Math.max(0, segundo), hasta: segundo + Math.max(0.12, 3 / fps), vista: 'png' }, () => {}, tmp)
       if (!r.ok || !r.output) return { ok: false, error: r.error ?? 'No pude sacar el cuadro.' }
       const destino = carpetaDelProyecto(await carpetaVideos(), proyecto.name)
       mkdirSync(destino, { recursive: true })
       const t = Math.max(0, segundo)
       const nombre = `cuadro-${String(Math.floor(t / 60)).padStart(2, '0')}m${(t % 60).toFixed(2).padStart(5, '0').replace('.', 's')}.png`
       const salida = rutaLibre(destino, nombreArchivo(nombre))
-      const e = await ejecutar([`"${resolverBinario('ffmpeg') ?? 'ffmpeg'}"`, '-y', '-v', 'error', '-i', `"${r.output}"`, '-frames:v', '1', `"${salida}"`], destino, 60_000)
-      if (e.codigo !== 0 || !existsSync(salida)) return { ok: false, error: 'No pude guardar la imagen.' }
+      copyFileSync(r.output, salida)
       return { ok: true, archivo: salida }
     } finally {
       rmSync(tmp, { recursive: true, force: true })
@@ -202,18 +212,14 @@ export function registrarExportacion(): void {
     try {
       const fps = proyecto.source.fps > 0 ? proyecto.source.fps : 30
       const t = Math.max(0, Math.min(segundo, duracionTimeline(valida) - 1 / fps))
-      const r = await exportarTimeline(proyecto, valida, carpeta, { formato: 'original', subtitulos: false, desde: t, hasta: t + Math.max(0.12, 3 / fps), calidad: 'alta' }, () => {}, tmp)
+      const r = await exportarTimeline(proyecto, valida, carpeta, { formato: 'original', subtitulos: false, desde: t, hasta: t + Math.max(0.12, 3 / fps), vista: 'png' }, () => {}, tmp)
       if (!r.ok || !r.output) return { ok: false, error: r.error ?? 'No pude sacar ese cuadro.' }
       const dir = join(carpeta, 'portada')
       mkdirSync(dir, { recursive: true })
-      for (const viejo of readdirSync(dir)) if (viejo.startsWith('fondo-')) rmSync(join(dir, viejo), { force: true })
-      const archivo = `portada/fondo-${Date.now().toString(36)}.png`
-      const e = await ejecutar(
-        [`"${resolverBinario('ffmpeg') ?? 'ffmpeg'}"`, '-y', '-v', 'error', '-i', `"${r.output}"`, '-frames:v', '1', '-vf', 'scale=in_color_matrix=bt709:in_range=tv,format=rgb24', `"${join(carpeta, archivo)}"`],
-        carpeta,
-        60_000
-      )
-      if (e.codigo !== 0 || !existsSync(join(carpeta, archivo))) return { ok: false, error: 'No pude sacar ese cuadro.' }
+      const nombre = `fondo-${randomUUID()}.png`
+      const archivo = `portada/${nombre}`
+      copyFileSync(r.output, join(carpeta, archivo))
+      for (const viejo of readdirSync(dir)) if (viejo.startsWith('fondo-') && viejo !== nombre) rmSync(join(dir, viejo), { force: true })
       return { ok: true, archivo }
     } finally {
       rmSync(tmp, { recursive: true, force: true })

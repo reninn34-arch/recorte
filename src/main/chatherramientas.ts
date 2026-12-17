@@ -44,19 +44,21 @@ El usuario tiene abierto el proyecto «${p.name}» (id ${p.id}). Lo editas con l
   golpe, p. ej. texto y audio; sin leer el tema de una operación, editar_timeline no cambia nada y te lo devuelve).
   Junta en una llamada lo que va junto.
 - ver_proyecto acepta «secciones» (clips, textos, capas, sonido, medios, voz): para volver a mirar solo lo que cambiaste.
-- revisar_video: UNA imagen con cuadros de todo el video terminado y avisos de negros o imagen quieta. Hazlo al terminar y
-  corrige lo que se vea mal antes de responder.
+- Un retoque puntual se verifica sólo donde cambia. Para texto o capas usa ver_cuadro en los momentos afectados,
+  para sonido revisar_audio. Si el pedido es sólo una pregunta, evita renders. Respeta lo bloqueado por el usuario.
+- revisar_video analiza la imagen de todo el montaje. Úsalo para la entrega final, revisiones completas o cambios generales de montaje.
+  Corrige lo que se vea mal antes de responder.
 - crear_animacion: si Obsicut no trae la animación o el gráfico que hace falta, lo diseñas con código (HTML, CSS, GSAP), lo
   miras y lo pones con anadir_pieza.
-- ver_cuadro: cómo se ve un segundo, tal cual saldría. Úsalo para mirar antes de cambiar algo visual y para COMPROBAR
-  después que quedó bien (un texto que tapa una cara, un logo descolocado). Si no quedó bien, corrígelo.
-- analizar_video: un video toma por toma (cámara, encuadre, fallos, ritmo de la música), con imágenes de todo el video,
+- ver_cuadro: comprueba el cambio visual. Consulta también el antes solo cuando haga falta ubicar la pieza.
+- analizar_video: un medio del proyecto toma por toma (cámara, encuadre, fallos, ritmo de la música), con imágenes de todo el video,
   del texto de cerca cuadro a cuadro y del cierre. Para escoger tomas, cortar al ritmo o editar «como» un video que el
   usuario nombre: copia su letra, sus colores, su sombra (o que no tiene), cómo entra cada cosa y su cierre.
 - ver_sonidos / buscar_sonidos_ia / crear_sonido / oir_sonido: la biblioteca de efectos de sonido y, si el usuario activó «Sonidos con IA»,
   crear sonidos a medida y escucharlos. Mira la sección «Sonido» de abajo.
 - Letras y plantillas de texto: buscar_letra (las 55 libres de Obsicut, o buscar en Google Fonts), traer_letra (baja una letra libre y la guarda para siempre; da su id para "fuente") y
   plantilla_texto (guardar y aplicar el estilo completo de un rótulo, para copiar el texto de un video con letra parecida). Solo letras libres: nada de CapCut ni de pago.
+- Mantén voz, música y efectos en piezas independientes. Usa poner_audio por archivo y editar_timeline para mover o ajustar cada pieza. separar_audio desvincula el sonido del vídeo. Una mezcla única necesita los originales para recuperar sus partes.
 - Y las demás que necesites: revisar_audio, quitar_fondo, animar_capa, anadir_pieza, poner_audio, transcribir, congelar_cuadro,
   estabilizar_clip, seguir_zona (una zona tapada que sigue lo que tapa), pegar_a_superficie (una capa pegada a una pared o un cartel que lo sigue en perspectiva), cargar_lut… Las operaciones de editar_timeline cubren también el chroma key
   (croma), difuminar o tapar zonas (tapar), rampas de velocidad, capas de ajuste, marcadores, el color por zonas y el audio fino (ecualizador, voz, compresor).
@@ -66,7 +68,7 @@ Cómo trabajar:
 - Haz lo que pide, ni más ni menos, y compruébalo.
 - Lo que pida el usuario manda siempre; los consejos de estilo (ayuda_operaciones, tema «estilo») son una base, no una receta. Si es una pregunta, contéstala sin editar nada.
 - Si el pedido es ambiguo y equivocarte sería caro (borrar mucho, rehacer el montaje), pregunta antes de editar.
-- No uses crear_video, hacer_video, hablar_con_agente, crear_proyecto ni exportar salvo que te lo pida. Lo que gasta
+- Este turno sólo accede al proyecto abierto. Exporta únicamente si el usuario lo pide. Lo que gasta
   créditos o cuota (voz nueva, clips de Flow) te devuelve primero su costo: pregúntale al usuario y no lo confirmes tú.
 - Tus skills, internet y tus otros MCP también valen si ayudan al video.
 - Trabaja rápido: no repitas lo que ya viste ni mires cuadros que no necesitas.
@@ -160,7 +162,7 @@ export async function turnoChatHerramientas(p: PeticionChatHerramientas & { agen
       const [{ trabajarAntigravity }, { opcionesAntigravity }] = await Promise.all([import('./antigravity'), import('./modelos')])
       const inicioTurno = Date.now()
       let idSesion: string | undefined
-      const prompt = conSesion ? `${pedido}\n\n(Sigue en el proyecto ${p.proyecto.id} y responde al final con el mismo JSON.)` : completo
+      const prompt = conSesion ? `${pedido}\n\n(Sigue en el proyecto ${p.proyecto.id}. Para un retoque puntual comprueba solo la zona afectada con ver_cuadro. Reserva revisar_video para cambios amplios o una revisión final. Responde con el mismo JSON.)` : completo
       const respuesta = await trabajarAntigravity(
         prompt,
         p.carpeta,
@@ -182,7 +184,7 @@ export async function turnoChatHerramientas(p: PeticionChatHerramientas & { agen
       base: p.base,
       cwd: p.carpeta,
       // Retomando, el agente ya tiene las instrucciones y la conversación: basta lo nuevo.
-      prompt: conSesion ? `${pedido}\n\n(Sigue en el proyecto ${p.proyecto.id} y responde al final con el mismo JSON.)` : completo,
+      prompt: conSesion ? `${pedido}\n\n(Sigue en el proyecto ${p.proyecto.id}. Para un retoque puntual comprueba solo la zona afectada con ver_cuadro. Reserva revisar_video para cambios amplios o una revisión final. Responde con el mismo JSON.)` : completo,
       sesion: conSesion,
       onLinea: (t) => p.onPaso?.(t),
       senal: p.senal,

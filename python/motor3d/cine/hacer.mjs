@@ -15,6 +15,7 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { renderEscena } from '../cache-escena.mjs'
 import { capturar, ffmpeg, hyperframes } from '../director/hacer.mjs'
 import { frasesDe, leerPalabras, palabrasDeTexto } from '../explicativo/linea.js'
 import { iconosDe, juntarVoz } from '../explicativo/hacer.mjs'
@@ -230,9 +231,8 @@ export async function hacer(ruta, op = {}) {
 async function conEditor(p, { W, H, carpeta, salida, recorte, op, paso, clips }) {
   paso(`armando la escena (${p.duracion} s, ${W}×${H}; el texto, la voz y el cierre los pone el editor de Recorte en sus pistas)…`)
   armar(p, { ancho: W, alto: H, muestras: op.rapido ? 8 : Number(p.datos.muestras) || 24, carpeta, clips: [], sinTexto: true })
-  paso('renderizando la escena (de 1 a 3 minutos por cada 10 s)…')
-  const mudo = join(carpeta, 'mudo.mp4')
-  if (!hyperframes(['render', carpeta, '--quality', op.rapido ? 'standard' : 'high', '-o', mudo, '--quiet']) || !existsSync(mudo)) { console.log('✗ el render falló (mira el error de arriba)'); return { ok: false } }
+  const mudo = renderEscena(carpeta, op.rapido ? 'standard' : 'high', hyperframes, paso, op.sinCache)
+  if (!mudo) { console.log('✗ el render de la escena falló'); return { ok: false } }
   const escena = rutaEscena(salida)
   mkdirSync(dirname(escena), { recursive: true })
   copyFileSync(mudo, escena)
@@ -280,7 +280,7 @@ if (/hacer\.mjs$/.test(process.argv[1] || '') && /cine/.test(process.argv[1] || 
   const args = process.argv.slice(2)
   const i = args.indexOf('--salida')
   const ruta = args.find((a, k) => !a.startsWith('--') && args[k - 1] !== '--salida') || '.'
-  const r = await hacer(ruta, { revisa: args.includes('--revisa'), previa: args.includes('--previa'), rapido: args.includes('--rapido'), sinEditor: args.includes('--sin-editor'), salida: i >= 0 ? args[i + 1] : undefined })
+  const r = await hacer(ruta, { revisa: args.includes('--revisa'), previa: args.includes('--previa'), rapido: args.includes('--rapido'), sinCache: args.includes('--sin-cache'), sinEditor: args.includes('--sin-editor'), salida: i >= 0 ? args[i + 1] : undefined })
   process.exit(r.ok ? 0 : 1)
 }
 void spawnSync

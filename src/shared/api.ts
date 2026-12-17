@@ -143,6 +143,8 @@ export interface Preferencias {
   crearDirecto?: boolean
   /** Modo equipo (Beta): director + especialistas + revisor (ver shared/equipo.ts). */
   modoEquipo?: boolean
+  preferirSonnet?: boolean
+  evitarReintentos?: boolean
   /** Equipo lento: el monitor usa copias de 720p de todo lo que pase de ese tamaño (el MP4 sale del original). */
   equipoLento?: boolean
   /** Atajos de teclado cambiados: la tecla de siempre de una acción → la nueva (ver shared/atajos.ts). */
@@ -368,7 +370,9 @@ export interface RecorteApi {
   crearProyecto: (ruta: string) => Promise<IngestaResultado>
   listarProyectos: () => Promise<Project[]>
   abrirProyecto: (id: string) => Promise<Project | null>
-  guardarProyecto: (project: Project) => Promise<void>
+  guardarProyecto: (project: Project) => Promise<number>
+  guardarAlCerrar: (project: Project, origen?: 'chat') => { revision?: number; error?: string }
+  decidirEntrega: (project: Project, decision: import('./revision').DecisionEntrega) => Promise<Project>
   /** Manda el proyecto a la Papelera (el video original no se toca). */
   borrarProyecto: (id: string) => Promise<boolean>
   borrarCreacion: (id: string) => Promise<boolean>
@@ -411,7 +415,7 @@ export interface RecorteApi {
   /** Los picos del audio de una fuente (50 por segundo, 0 a 1) para dibujar su onda; null si no tiene sonido. */
   ondaDe: (id: string, fuente: string) => Promise<number[] | null>
   /** Quita un medio del proyecto y sus clips de la timeline (el archivo no se toca). */
-  quitarMedio: (id: string, medio: string) => Promise<Project>
+  quitarMedio: (id: string, medio: string, revision: number) => Promise<Project>
   transcribir: (id: string) => Promise<TranscripcionResultado>
   cargarAjustes: () => Promise<AjustesIA>
   /** `clave` undefined conserva la actual; '' la borra. */
@@ -603,7 +607,7 @@ export interface RecorteApi {
   importarLetras: () => Promise<{ agregadas: LetraBibliotecaVista[]; fallos: number }>
   letraBibliotecaEnProyecto: (proyecto: string, letra: string) => Promise<LetraTL | null>
   estiloTextoBorrar: (id: string) => Promise<EstiloTextoGuardado[]>
-  /** Para al agente del chat de ese proyecto (deja de gastar al instante). */
+  /** Para al agente del chat de ese proyecto (puede haber consumo ya realizado). */
   pararAgente: (id: string) => Promise<boolean>
   /** Para lo que el agente esté haciendo en esa creación (guion, Flow, render). */
   creacionParar: (id: string) => Promise<boolean>
@@ -618,7 +622,7 @@ export interface RecorteApi {
   /** La vista previa renderizada del monitor: cuáles de estos tramos ya tienen su video. */
   vistaExistentes: (id: string, claves: string[]) => Promise<string[]>
   /** Renderiza en segundo plano los tramos pesados que faltan, empezando por el del cabezal. */
-  vistaPreparar: (id: string, timeline: Timeline, desde: number) => Promise<void>
+  vistaPreparar: (id: string, timeline: Timeline, desde: number, cerca?: boolean) => Promise<void>
   /** Deja de empezar tramos nuevos (se está reproduciendo). */
   vistaPausar: (id: string) => Promise<void>
   /** El cuadro fijo del monitor en pausa para lo que no se pinta en vivo (el color por zonas): su clave y su archivo. */

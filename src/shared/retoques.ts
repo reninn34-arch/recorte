@@ -1,4 +1,5 @@
 import { FUENTE_PRINCIPAL, tramos, type CapaTL, type ClipTL, type SonidoTL, type TextoTL, type Timeline, type VozTL } from './timeline'
+import { elementosDeGrafico } from './grafico'
 
 /**
  * Lo que el usuario retocó a mano en el editor sobre lo que entregó el agente, en frases para
@@ -105,7 +106,15 @@ function capas(antes: CapaTL[] | undefined, ahora: CapaTL[] | undefined, ctx: Co
   for (const x of antes ?? []) {
     const y = b.get(x.id)
     if (!y) out.push(`Quitó la capa ${ctx.medio(x.fuente)} (${s(x.inicio)}).`)
-    else if (donde(x) !== donde(y)) out.push(`Cambió la capa ${ctx.medio(y.fuente)}: ahora ${donde(y)}.`)
+    else {
+      if (donde(x) !== donde(y)) out.push(`Cambió la capa ${ctx.medio(y.fuente)}: ahora ${donde(y)}.`)
+      if (JSON.stringify(x.grafico) !== JSON.stringify(y.grafico) && y.grafico) {
+        const textos = elementosDeGrafico(y.grafico).flatMap(e => e.tipo === 'texto' ? [corto(e.texto, 180)] : [])
+        out.push(`Editó el gráfico por capas de ${s(y.inicio)}. Conserva su diseño${textos.length ? ' y sus textos ' + textos.join(', ') : ''} (${ctx.medio(y.fuente)}).`)
+      } else if (x.fuente !== y.fuente) {
+        out.push(`Reemplazó la capa de ${s(y.inicio)} por ${ctx.medio(y.fuente)}.`)
+      }
+    }
   }
   for (const y of ahora ?? []) if (!a.has(y.id)) out.push(`Añadió encima ${ctx.medio(y.fuente)} ${donde(y)}.`)
   return out

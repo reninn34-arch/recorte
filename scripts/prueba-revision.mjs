@@ -1,0 +1,202 @@
+// La persona recorta, corrige una frase y retoca una capa. Otro agente pide cambiar solo la viñeta.
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { comandoSolicitado } from '../src/main/modelos.ts'
+import { aplicarOperaciones, ordenAudioLocal, ordenEdicionLocal } from '../src/shared/chat.ts'
+import { resolverAjusteLocal } from '../src/shared/edicionlocal.ts'
+import { Proyectos } from '../src/main/proyectos.ts'
+import { compararEntrega, respuestaDesfasada, puedeRetroceder } from '../src/shared/revision.ts'
+import { describirRetoques } from '../src/shared/retoques.ts'
+import { normalizarGrafico } from '../src/shared/grafico.ts'
+import { modeloParaRol, modeloParaVideo } from '../src/shared/equipo.ts'
+import { cambiarTexto, recortarClip, timelineInicial } from '../src/shared/timeline.ts'
+
+const dir = mkdtempSync(join(tmpdir(), 'obsicut-revision-'))
+try {
+  const proyectos = new Proyectos(dir)
+  const id = 'serie'
+  const grafico = normalizarGrafico({ lienzo: { ancho: 400, alto: 110 }, capas: [
+    { tipo: 'forma', forma: 'pildora', x: 200, y: 55, ancho: 390, alto: 100 },
+    { tipo: 'texto', x: 200, y: 55, texto: 'QUITO', tamano: 58 }
+  ] })
+  const base = {
+    ...timelineInicial(3),
+    clips: [0, 1].map(n => ({ id: 'c' + n, fuente: 'principal', entrada: 1.5 * n, salida: 1.5 * (n + 1) })),
+    textos: [{ id: 't', inicio: 0, duracion: 1, subtitulo: true, texto: 'El ano pasado', posicion: 'abajo' }],
+    capas: [{ id: 'g', grafico, fuente: 'logo', x: 0.5, y: 0.3, ancho: 0.6, inicio: 0, duracion: 1 }]
+  }
+  assert.deepEqual(ordenAudioLocal('Mueve el sonido 2 al segundo 1,25.'), { op: 'cambiar_sonido', sonido_n: 2, inicio: 1.25 })
+  assert.deepEqual(ordenAudioLocal('Pon el volumen del sonido 3 al 55%'), { op: 'cambiar_sonido', sonido_n: 3, volumen: 0.55 })
+  assert.deepEqual(ordenAudioLocal('Pon el volumen de la música al 20 %'), { op: 'musica', volumen: 0.2 })
+  assert.deepEqual(ordenAudioLocal('Silencia la música'), { op: 'pista', pista: 'musica', oculta: true })
+  assert.deepEqual(ordenAudioLocal('Mueve la voz 1 al segundo 2'), { op: 'cambiar_voz', voz_n: 1, inicio: 2 })
+  assert.equal(ordenAudioLocal('silencia la música y cambia la voz'), undefined)
+  assert.equal(ordenAudioLocal('si puedes silencia la música'), undefined)
+  const conTitulo = { ...base, textos: [{ id: 'titulo', texto: '¡Hola!' }, ...base.textos] }
+  assert.deepEqual(ordenEdicionLocal('Cambia el subtítulo 1 por «¡Qué año!»', conTitulo, 25), { op: 'cambiar_texto', texto_n: 2, texto: '¡Qué año!' })
+  assert.deepEqual(ordenEdicionLocal('Divide en el segundo 1,05', base, 25), { op: 'dividir', en: 1.04 })
+  assert.deepEqual(ordenEdicionLocal('Pon el zoom del clip 1 al 125%', base, 24), { op: 'zoom', clip: 1, zoom: 1.25 })
+  assert.deepEqual(ordenEdicionLocal('Silencia el clip 2', base, 24), { op: 'sonido_clip', clip: 2, sonido: false })
+  assert.deepEqual(ordenEdicionLocal('Activa el audio del clip 1', base, 24), { op: 'sonido_clip', clip: 1, sonido: true })
+  assert.equal(ordenEdicionLocal('Divide en el segundo 1 y pon un texto', base, 24), undefined)
+  const protegido = structuredClone(base)
+  protegido.pistas = { video: { bloqueada: true } }
+  protegido.textos[0].bloqueado = true
+  protegido.capas[0].bloqueado = true
+  const libre = { op: 'anadir_texto', inicio: 0.5, texto: 'Nuevo' }
+  for (const op of [
+    { op: 'dividir', en: 0.7 }, { op: 'pista', pista: 'video', bloqueada: false },
+    { op: 'cambiar_texto', texto_n: 1, texto: 'Cambiado' }, { op: 'borrar_texto', texto_n: 1 },
+    { op: 'borrar_capa', capa_n: 1 }
+  ]) {
+    const resultado = aplicarOperaciones(structuredClone(protegido), [libre, op], { duracionFuente: 3 })
+    assert.match(resultado.fallos.join(' '), /No se aplicó el lote/, op.op)
+    assert.deepEqual(resultado.timeline, protegido)
+    assert.deepEqual(resultado.cambios, [])
+  }
+  assert.equal(aplicarOperaciones(protegido, [libre], { duracionFuente: 3 }).timeline.textos.length, 2)
+  proyectos.create({
+    id, name: 'Serie', timeline: base, source: { duration: 3, width: 540, height: 960, fps: 30, path: 'test.mp4' },
+    medios: [{ id: 'logo', tipo: 'imagen', ruta: 'logo.png' }], brand: {}, salidaAceptada: 'v1.mp4'
+  })
+  // Cortes y gráfico manuales, subtítulo con tiempos y música con fundidos y ducking.
+  const puntual = { ...base, clips: [base.clips[0], { ...base.clips[1], salida: 16, ajustes: { contraste: 1.1 } }],
+    textos: [base.textos[0], { ...base.textos[0], id: 'fin', inicio: 12, texto: 'EDICION en Quito', tiempos: [0, 0.4, 0.6] }],
+    musica: { archivo: 'media/tema.wav', nombre: 'Tema', volumen: 0.37, ducking: true, entra: 0.4, sale: 0.8 } }
+  proyectos.create({ ...proyectos.abrir(id), id: 'puntual', timeline: puntual, source: { ...proyectos.abrir(id).source, duration: 16 } })
+  const anterior = proyectos.abrir('puntual')
+  const inicio = anterior.timeline
+  assert.ok(inicio.musica && inicio.textos.length === 2)
+  const tilde = 'Corrige solo la tilde del subtítulo de 0:12'
+  const volumen = 'Baja solo la música al 20 %'
+  const orden = (t, tl = inicio, elegido) => resolverAjusteLocal(t, tl, 30, elegido)
+  const aplicar = (t, tl = inicio) => aplicarOperaciones(tl, orden(t, tl).operaciones, { duracionFuente: 16 })
+  const esperado = structuredClone(inicio)
+  esperado.textos[1].texto = 'EDICIÓN en Quito'
+  assert.deepEqual(aplicar(tilde).timeline, esperado)
+  assert.equal(orden('Corrige la tilde del subtítulo seleccionado', inicio, { tipo: 'texto', id: 'fin' }).operaciones[0].texto_n, 2)
+  const solapado = { ...inicio, textos: [...inicio.textos, { ...inicio.textos[1], id: 'otro' }] }
+  assert.equal(orden(tilde, solapado).ok, false)
+  assert.equal(orden(tilde, solapado, { tipo: 'texto', id: 'otro' }).operaciones[0].texto_n, 3)
+  assert.equal(orden(tilde, esperado).ok, false)
+  assert.equal(orden('Corrige solo la tilde del subtítulo de 0:13').ok, false)
+  const bloqueado = structuredClone(inicio)
+  bloqueado.textos[1].bloqueado = true
+  assert.deepEqual(aplicar(tilde, bloqueado).timeline, bloqueado)
+  assert.ok(aplicar(tilde, bloqueado).fallos.length)
+  for (const pedido of ['Cambia solo la iluminación de esta escena 3D', 'Cambia solo ese texto']) {
+    assert.equal(orden(pedido).ok, false)
+    assert.deepEqual(orden(pedido).operaciones, [])
+  }
+  assert.equal(orden('Crea un vídeo como el anterior'), null)
+  const luz = structuredClone(inicio)
+  luz.clips[1].ajustes.exposicion = 0.5
+  assert.deepEqual(aplicar('Pon la exposición del clip 2 a +0,5 EV').timeline, luz)
+  proyectos.guardarEdicion({ ...anterior, timeline: aplicar(tilde).timeline }, undefined, 'chat')
+  const trasTilde = new Proyectos(dir).abrir('puntual')
+  assert.deepEqual(trasTilde.timeline, esperado)
+  assert.deepEqual(trasTilde.antesDelAgente, inicio)
+  const trasVolumen = aplicar(volumen, trasTilde.timeline)
+  esperado.musica.volumen = 0.2
+  assert.deepEqual(trasVolumen.timeline, esperado)
+  proyectos.guardarEdicion({ ...trasTilde, timeline: trasVolumen.timeline }, undefined, 'chat')
+  const leer = new Proyectos(dir).abrir('puntual')
+  assert.deepEqual(leer.timeline, esperado)
+  assert.deepEqual(leer.antesDelAgente, trasTilde.timeline)
+  assert.deepEqual(proyectos.guardarEdicion({ ...leer, timeline: leer.antesDelAgente }).timeline, trasTilde.timeline)
+  const vieja = proyectos.abrir(id)
+  const manual = structuredClone(base)
+  manual.capas[0].grafico.capas[1].texto = 'CUENCA'
+  const notas = describirRetoques(base, manual, { medio: f => f, archivo: f => f })
+  assert.match(notas.join(' '), /CUENCA/)
+  const tl = cambiarTexto(recortarClip(manual, 'c0', 'salida', 1.2, 3), 't', { texto: 'El año pasado, ¡sí!' })
+  const p = proyectos.guardarEdicion({ ...vieja, timeline: tl })
+  assert.throws(() => proyectos.guardarEdicion(vieja), /cambió/)
+  assert.throws(() => proyectos.guardarCambioAgente(vieja, vieja), /cambió/)
+  const nueva = { ...structuredClone(base), filtros: { vineta: 0.3 } }
+  nueva.clips[0].id = 'otro-id'
+  p.timelinePendiente = nueva
+  p.entregaPendiente = { id: 'n', version: 2, salida: 'v2.mp4', base }
+  proyectos.save(p)
+  const alDia = proyectos.guardarEdicion({ ...p, timelinePendiente: undefined, entregaPendiente: undefined })
+  assert.deepEqual(alDia.timelinePendiente, nueva)
+  assert.throws(() => proyectos.guardarEdicion(alDia, { id: 'pasada', accion: 'mantener' }), /otra entrega/)
+  const r = proyectos.guardarEdicion(alDia, { id: 'n', accion: 'combinar' })
+  const reabierto = new Proyectos(dir).abrir(id)
+  assert.deepEqual(reabierto.timeline, { ...reabierto.antesDelAgente, filtros: { vineta: 0.3 } })
+  assert.equal(reabierto.timeline.clips[0].salida, 1.2)
+  assert.equal(reabierto.timeline.textos[0].texto, 'El año pasado, ¡sí!')
+  assert.equal(reabierto.timeline.capas[0].grafico.capas[1].texto, 'CUENCA')
+  assert.equal(reabierto.salidaAceptada, 'v2.mp4')
+  assert.equal(reabierto.timelinePendiente, undefined)
+  assert.throws(() => proyectos.guardarEdicion(p), /cambió/)
+  const conflicto = compararEntrega(base, { ...tl, filtros: { vineta: 0.9 } }, nueva)
+  assert.equal(conflicto.combinada.filtros.vineta, 0.9)
+  assert.ok(conflicto.conflictos.includes('viñeta'))
+  const fraseFinal = { ...base, textos: [{ ...base.textos[0], inicio: 2, texto: '¡Última frase!' }] }
+  const corta = { ...nueva, clips: [base.clips[0]] }
+  const protegida = compararEntrega(base, fraseFinal, corta)
+  assert.ok(protegida.conflictos.includes('montaje'))
+  assert.equal(protegida.combinada.clips.length, 2)
+  assert.equal(protegida.combinada.filtros.vineta, 0.3)
+  assert.equal(compararEntrega(base, base, corta).combinada.clips.length, 1)
+  assert.equal(respuestaDesfasada(id, tl, { proyecto: p, timeline: structuredClone(tl) }), false)
+  assert.equal(respuestaDesfasada(id, tl, { proyecto: p, timeline: nueva }), true)
+  assert.equal(respuestaDesfasada(id, tl, { proyecto: { id: 'otro' }, timeline: tl }), true)
+  assert.equal(respuestaDesfasada(id, tl, null), true)
+  const preguntas = [{ rol: 'usuario', antes: base }, { rol: 'agente', id: 'primera', cambios: ['Corte'] }]
+  const registro = new Map([['primera', tl]])
+  assert.ok(puedeRetroceder(preguntas, registro, tl))
+  assert.ok(!puedeRetroceder(preguntas, registro, manual))
+  assert.ok(!puedeRetroceder(preguntas, new Map(), tl))
+  assert.ok(!puedeRetroceder([...preguntas, { rol: 'usuario', antes: manual }], registro, manual))
+  const deshecha = proyectos.guardarEdicion({ ...reabierto, timeline: reabierto.antesDelAgente })
+  assert.equal(deshecha.salidaAceptada, 'v1.mp4')
+  assert.notEqual(deshecha.revisionAgente, deshecha.revisionEdicion)
+  const rehecha = proyectos.guardarEdicion({ ...deshecha, timeline: reabierto.timeline })
+  assert.equal(rehecha.salidaAceptada, 'v2.mp4')
+  assert.equal(rehecha.revisionAgente, rehecha.revisionEdicion)
+  for (const accion of ['mantener', 'reemplazar']) {
+    const actual = proyectos.abrir(id)
+    actual.entregaPendiente = { id: 'plana', version: 3, salida: 'v3.mp4', aviso: 'Un solo clip' }
+    actual.timelinePendiente = timelineInicial(3)
+    proyectos.save(actual)
+    assert.throws(() => proyectos.guardarEdicion(actual, { id: 'plana', accion: 'combinar' }), /base completa/)
+    proyectos.guardarEdicion(actual, { id: 'plana', accion })
+    const leido = proyectos.abrir(id)
+    assert.equal(leido.timelinePendiente, undefined)
+    if (accion === 'mantener') assert.deepEqual(leido.timeline, r.timeline)
+    else {
+      assert.equal(leido.timeline.clips.length, 1)
+      assert.deepEqual(leido.antesDelAgente, r.timeline)
+    }
+  }
+  const previaChat = proyectos.abrir(id)
+  const respuestaChat = { ...previaChat, timeline: { ...previaChat.timeline, filtros: { vineta: 0.67 } } }
+  proyectos.guardarEdicion(respuestaChat, undefined, 'chat')
+  const trasChat = new Proyectos(dir).abrir(id)
+  assert.deepEqual(trasChat.antesDelAgente, previaChat.timeline)
+  assert.equal(trasChat.revisionAgente, trasChat.revisionEdicion)
+  assert.throws(() => proyectos.guardarEdicion(respuestaChat, undefined, 'chat'), /cambió/)
+  assert.deepEqual(proyectos.guardarEdicion({ ...trasChat, timeline: trasChat.antesDelAgente }).timeline, previaChat.timeline)
+  console.log('Guardado, gráfico, retoques, aceptación, rechazo, conflictos y recuperación ✓')
+  assert.equal(modeloParaVideo('claude -p', false, true).orden, 'claude -p --model sonnet')
+  assert.equal(modeloParaVideo('claude -p', false, false).orden, 'claude -p')
+  assert.equal(modeloParaVideo('codex exec', false, true).orden, 'codex exec')
+  assert.equal(modeloParaVideo('claude -p --model opus', false, true).orden, 'claude -p --model opus')
+  assert.equal(modeloParaRol('maximo', true, true), undefined)
+  assert.equal(modeloParaRol('maximo', false, true), 'sonnet')
+  assert.equal(modeloParaRol('rapido', false, true), 'haiku')
+  const pedido = { agente: 'claude', modelo: 'sonnet' }
+  const claude = { id: 'claude', instalado: true, conectado: true, nombre: 'Claude Code', comando: 'claude -p' }
+  assert.equal(comandoSolicitado(pedido, pedido, claude), 'claude -p --model sonnet')
+  assert.throws(() => comandoSolicitado(pedido, pedido, { ...claude, conectado: false }), /Conéctalo/)
+  assert.throws(() => comandoSolicitado(pedido, pedido, { ...claude, id: 'codex' }), /Conéctalo/)
+  assert.throws(() => comandoSolicitado(pedido, { agente: 'claude' }, claude), /catálogo/)
+  assert.throws(() => comandoSolicitado({ ...pedido, esfuerzo: 'high' }, pedido, claude), /esfuerzo/)
+  console.log('Preferencia de consumo y elección explícita de modelo ✓')
+} finally {
+  rmSync(dir, { recursive: true, force: true })
+}

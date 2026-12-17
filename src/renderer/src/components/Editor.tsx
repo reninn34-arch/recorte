@@ -18,6 +18,7 @@ import { PreparandoEditor } from './PreparandoEditor'
 const CLAVE_ALTO_TL = 'recorte.altoLineaDeTiempo'
 import { mediaUrl } from '../media'
 import { describirDonde } from '../donde'
+import type { ModoFondo } from '../../../shared/vistaprevia'
 import { useVistaPrevia } from '../hooks/vistaprevia'
 import { tramos, ajustarClip, anadirCapa, borrarCapa, duracionesDeMedios, ponerMusica, anadirSonido, sobrescribirClip, separarAudio, audioDeCapa, sonidoUnicoMulticam, inicioEscenaMulticam, anidarClips, clipsSeguidos, cambiarATramo, ubicar, capaNueva, cambiarCapa, cambiarFuente, escalaAnimada, type TipoAnimar, BUCLES_CAPA, type BucleCapa, anclaDe, duracionTimeline, DURACION_IMAGEN, insertarClip, MAX_IMAGEN, FUENTE_NEGRO, quitarFuente, timelineInicial, timelineVacia, timelineActiva, type Timeline } from '../../../shared/timeline'
 import { useHistorial, useReproductor, type FuentesVista } from '../hooks/timeline'
@@ -52,11 +53,12 @@ export function Editor({
   carpetaVideos,
   pro = false,
   onMedios,
-  onPendienteAplicada,
+  onGuardar,
+  onQuitarMedio,
   preparandoVersion = false
 }: {
-  /** La versión nueva del agente ya se puso en la timeline: se quita de pendiente. */
-  onPendienteAplicada: () => void
+  onQuitarMedio: (medio: string) => Promise<void>
+  onGuardar: (respuesta?: Timeline) => boolean
   proyecto: Project
   progreso: Progreso | null
   onTranscribir: () => void
@@ -78,7 +80,7 @@ export function Editor({
   const [editableActivo, setEditableActivo] = useState(false)
   /** El proyecto editable para Premiere y DaVinci: una carpeta junto a los videos, que se abre al terminar. */
   async function exportarEditable(tl: Timeline, opciones: OpcionesEditable) {
-    if (editableActivo) return
+    if (editableActivo || !onGuardar()) return
     reproductor.pausar()
     setEditableActivo(true)
     try {
@@ -121,7 +123,8 @@ export function Editor({
     [elegido]
   )
   const timeline = proyecto.timeline ?? timelineVacia()
-  const historial = useHistorial(timeline, onCambiarTimeline, proyecto.id)
+  const historial = useHistorial(timeline, onCambiarTimeline, proyecto.id,
+    proyecto.revisionAgente === proyecto.revisionEdicion ? proyecto.antesDelAgente : undefined)
   /** La timeline de ahora, para lo que termina después de esperar (no la que había al empezar). */
   const timelineRef = useRef(timeline)
   timelineRef.current = timeline
@@ -136,23 +139,19 @@ export function Editor({
   const activa = useMemo(() => timelineActiva(timeline, { conSolo: true, marca: proyecto.brand }), [timeline, proyecto.brand])
   const reproductor = useReproductor(activa, proyecto.id, fuentes)
   // Los tramos pesados ya renderizados: el monitor los reproduce sin componerlos en vivo.
-  const vistaPrevia = useVistaPrevia(proyecto, timeline, reproductor.reproduciendo, reproductor.tiempo)
+  const [modoFondo, setModoFondo] = useState<ModoFondo>(() => {
+    try {
+      const valor = localStorage.getItem('obsicut.fondo')
+      if (valor === 'completo' || valor === 'pausa') return valor
+    } catch { /* Sólo en esta sesión. */ }
+    return 'cerca'
+  })
+  function elegirFondo(modo: ModoFondo) {
+    setModoFondo(modo)
+    try { localStorage.setItem('obsicut.fondo', modo) } catch { /* Sólo en esta sesión. */ }
+  }
+  const vistaPrevia = useVistaPrevia(proyecto, timeline, reproductor.reproduciendo, reproductor.tiempo, modoFondo)
   const [agregando, setAgregando] = useState(false)
-
-  // Una versión nueva del agente llega como timeline pendiente: entra como un paso más, así
-  // Ctrl+Z vuelve a la versión anterior con lo que retocaste a mano.
-  useEffect(() => {
-    const nueva = proyecto.timelinePendiente
-    if (!nueva) return
-    reproductor.pausar()
-    historial.aplicar(nueva)
-    setElegido(null)
-    // El cabezal se queda donde estaba si sigue cabiendo (un retoque del agente no te saca de ahí).
-    if (reproductor.tiempo >= duracionTimeline(nueva)) reproductor.buscar(0)
-    onPendienteAplicada()
-    onAviso('El agente cambió la timeline. Ctrl+Z vuelve a como estaba, con tus retoques.')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [proyecto.id, proyecto.timelinePendiente])
 
   const duracionDe = (fuente: string) => {
     if (fuente === 'principal') return proyecto.source.duration
@@ -560,11 +559,13 @@ export function Editor({
 
   async function quitarMedio(m: MedioProyecto) {
     try {
-      const p = await window.recorte.quitarMedio(proyecto.id, m.id)
-      onMedios(p.medios ?? [])
-      const tl = quitarFuente(timeline, m.id)
-      if (tl.clips.length !== timeline.clips.length) historial.aplicar(tl)
-      onAviso(`Quité «${m.nombre}» del proyecto${tl.clips.length !== timeline.clips.length ? ' y sus clips de la timeline' : ''}. El archivo sigue en tu equipo.`)
+      await onQuitarMedio(m.id)
+      const actual = puente.current
+      if (actual?.proyecto?.id !== proyecto.id) return
+      const t = actual.timeline
+      const usado = t.clips.some(c => c.fuente === m.id) || t.capas?.some(c => c.fuente === m.id)
+      if (usado) actual.aplicar(quitarFuente(t, m.id))
+      onAviso(`Quité «${m.nombre}» del proyecto. El archivo sigue en tu equipo.${usado ? ' Ctrl+Z recupera el medio y sus pistas.' : ''}`)
     } catch (error) {
       onAviso(`No pude quitarlo: ${error instanceof Error ? error.message : String(error)}`)
     }
@@ -574,7 +575,13 @@ export function Editor({
     proyecto,
     tiempo: reproductor.tiempo,
     elegido,
-    aplicar: historial.aplicar,
+    guardar: onGuardar,
+    aplicar: nueva => {
+      reproductor.pausar()
+      historial.aplicar(nueva)
+      setElegido(null)
+      if (reproductor.tiempo >= duracionTimeline(nueva)) reproductor.buscar(0)
+    },
     deshacer: historial.deshacer
   }
 
@@ -719,9 +726,9 @@ export function Editor({
         void importarArchivos([...e.dataTransfer.files], e.target as Element, e.clientX, e.clientY)
       }}
     >
-      {editarImgDe && <EditarImagenIA proyecto={proyecto} medio={editarImgDe} onCerrar={() => setEditarImgDe(null)} onAviso={onAviso} />}
+      {editarImgDe && <EditarImagenIA onGuardar={onGuardar} proyecto={proyecto} medio={editarImgDe} onCerrar={() => setEditarImgDe(null)} onAviso={onAviso} />}
       {camaraDe && <AnimarCamara proyecto={proyecto} medio={camaraDe} onCerrar={() => setCamaraDe(null)} onAviso={onAviso} />}
-      {efectosDe && <EfectosVideo key={efectosDe.apertura} proyectoId={proyecto.id} clipId={efectosDe.clip} inicio={efectosDe.inicio} fin={efectosDe.fin} onCerrar={() => { const mia = efectosDe.apertura; setEfectosDe((a) => (a && a.apertura === mia ? null : a)) }} onAviso={onAviso} antesDeAplicar={() => window.recorte.guardarProyecto({ ...proyecto, timeline: timelineRef.current })} />}
+      {efectosDe && <EfectosVideo key={efectosDe.apertura} proyectoId={proyecto.id} clipId={efectosDe.clip} inicio={efectosDe.inicio} fin={efectosDe.fin} onCerrar={() => { const mia = efectosDe.apertura; setEfectosDe((a) => (a && a.apertura === mia ? null : a)) }} onAviso={onAviso} antesDeAplicar={async () => { if (!onGuardar()) throw new Error('Revisa el guardado antes de aplicar el efecto.') }} />}
       <div className="ed-arriba">
         <aside className="ed-panel ed-biblioteca" ref={setPanelBiblioteca} aria-label="Biblioteca" />
         <section className={`ed-centro ${pantallaCompleta ? 'is-completa' : ''}`} ref={centroRef}>
@@ -733,13 +740,20 @@ export function Editor({
                 { nombre: 'Ir al principio', atajo: 'Inicio', accion: () => reproductor.buscar(0) },
                 { nombre: pantallaCompleta ? 'Salir de la pantalla completa' : 'Pantalla completa', atajo: 'F', accion: alternarPantalla },
                 { tipo: 'separador' },
+                { tipo: 'titulo', nombre: 'Trabajo en segundo plano' },
+                ...(['pausa', 'cerca', 'completo'] as const).map((modo, i) => ({
+                  nombre: ['Pausado', 'Cerca del cabezal', 'Monitor y exportación'][i],
+                  atajo: modoFondo === modo ? '✓' : undefined,
+                  accion: () => elegirFondo(modo)
+                })),
+                { tipo: 'separador' },
                 { nombre: 'Guardar este cuadro como imagen', atajo: 'Mayús+E', accion: () => void exportarCuadro() },
                 { nombre: 'Congelar este cuadro', atajo: 'Mayús+F', accion: () => void congelar() }
               ])
             }
           >
             {menuMonitor}
-            <PreparandoEditor key={proyecto.id} proyectoId={proyecto.id} timeline={timeline} version={preparandoVersion} progreso={progreso} />
+            <PreparandoEditor aviso={proyecto.avisoEntrega} key={proyecto.id} proyectoId={proyecto.id} timeline={timeline} version={preparandoVersion} progreso={progreso} />
             <Monitor
               proyecto={proyecto}
               timeline={timeline}
@@ -842,6 +856,7 @@ export function Editor({
             icono: 'undo' as const,
             contenido: (
               <PanelHistorial
+                anterior={proyecto.antesDelAgente}
                 historial={historial}
                 version={timeline}
                 nombreDe={(f) => (f === 'principal' ? proyecto.source.name : (proyecto.medios?.find((m) => m.id === f)?.nombre ?? 'medio'))}
@@ -1011,6 +1026,7 @@ export function Editor({
           hayTranscripcion: Boolean(proyecto.transcript?.length),
           hayArchivo: Boolean(proyecto.timelineSalida),
           vertical: proyecto.source.height > proyecto.source.width,
+          modoFondo, elegirFondo,
           onPreparar: (tl, opciones) => void window.recorte.prepararExportacion(proyecto.id, tl, opciones),
           onExportar: (opciones) => {
             reproductor.pausar()

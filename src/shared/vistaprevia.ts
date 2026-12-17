@@ -11,8 +11,24 @@ import type { Project } from './types'
 /** Lo que dura cada tramo, en segundos. */
 export const LARGO_VISTA = 4
 /** Sube si cambia cómo se renderiza (y así no se usan los tramos viejos). */
-// 3: los tramos se hacen a 1080 y con calidad alta (y el color a 16 bits); los de antes se rehacen.
-const VERSION_VISTA = 3
+// 5: vistas mudas y cuadros directos con la matriz de la fuente.
+const VERSION_VISTA = 5
+export const MAXIMO_TRAMOS = 400
+export type ModoFondo = 'pausa' | 'cerca' | 'completo'
+
+/** Las vistas sólo contienen imagen. Evita invalidarlas al editar la mezcla. */
+function imagenClip({ sonido: _s, mudo: _m, clavesVolumen: _v, ...imagen }: Timeline['clips'][number]) {
+  return imagen
+}
+
+/** Prioriza el cabezal y limita el trabajo al espacio disponible, también en proyectos largos. */
+export function zonaVista(tramos: TramoVista[], desde: number, cerca = false): TramoVista[] {
+  const inicio = Math.floor(desde / LARGO_VISTA) * LARGO_VISTA
+  if (cerca) return tramos.filter(t => t.pesado && t.desde >= inicio && t.desde < inicio + 3 * LARGO_VISTA)
+  const pesados = tramos.filter(t => t.pesado)
+  const k = pesados.findIndex(t => t.hasta > desde)
+  return (k > 0 ? [...pesados.slice(k), ...pesados.slice(0, k)] : pesados).slice(0, MAXIMO_TRAMOS)
+}
 
 export interface TramoVista {
   desde: number
@@ -41,8 +57,16 @@ function huella(texto: string): string {
 }
 
 /** Un elemento con tiempo (texto, capa, capa de ajuste) que pisa el tramo, con su inicio contado desde el tramo. */
-function enTramo<T extends { inicio: number; duracion: number }>(lista: T[] | undefined, desde: number, hasta: number): T[] {
-  return (lista ?? []).filter((x) => x.inicio < hasta && x.inicio + x.duracion > desde).map((x) => ({ ...x, inicio: x.inicio - desde }))
+function porTramo<T extends { inicio: number; duracion: number }>(lista: T[] | undefined, total: number) {
+  const grupos: T[][] = []
+  // Cada elemento visita sólo los tramos que ocupa. Mantener el orden de composición.
+  for (const x of lista ?? []) {
+    const fin = Math.min(total, x.inicio + x.duracion)
+    for (let i = Math.max(0, Math.floor(x.inicio / LARGO_VISTA)); i * LARGO_VISTA < fin; i++) {
+      ;(grupos[i] ??= []).push({ ...x, inicio: x.inicio - i * LARGO_VISTA })
+    }
+  }
+  return grupos
 }
 
 /** Los tramos de la timeline (la que se ve y suena), con su clave. */
@@ -52,22 +76,28 @@ export function tramosVista(timeline: Timeline, firma: string): TramoVista[] {
   const lista = tramos(tl)
   // Lo que cambia la imagen de todo el video (no el sonido: la voz, la música y los efectos no van en la vista previa).
   const global = JSON.stringify([tl.filtros ?? null, tl.subtitulosHF ?? null, tl.multicam ?? null])
+  const rotulos = porTramo(tl.textos, total)
+  const piezas = porTramo(tl.capas, total)
+  const correcciones = porTramo(tl.ajustesCapa, total)
   const salida: TramoVista[] = []
+  let k = 0
   for (let i = 0; i * LARGO_VISTA < total - 0.1; i++) {
     const desde = i * LARGO_VISTA
     const hasta = Math.min(total, desde + LARGO_VISTA)
     // Los clips que se ven en el tramo (y el de antes, por la transición de entrada), donde caen dentro de él. Con los
     // clips originales: sus identificadores no cambian entre una vez y otra (cortar la timeline daría unos nuevos).
-    const k = lista.findIndex((t) => t.fin > desde)
-    const clips = lista
-      .slice(Math.max(0, k - 1))
-      .filter((t) => t.inicio < hasta)
-      .map((t) => [t.clip, +(t.inicio - desde).toFixed(4), +(t.fin - desde).toFixed(4)])
-    // La pista de texto solo ordena la línea de tiempo: no cambia la imagen, así que no entra en la clave.
-    const textos = enTramo(tl.textos, desde, hasta).map(({ pista: _pista, ...t }) => t)
-    const capas = enTramo(tl.capas, desde, hasta)
-    const ajustes = enTramo(tl.ajustesCapa, desde, hasta)
-    const pesado = Boolean(capas.length || ajustes.length || tl.filtros || lista.some((t) => t.inicio < hasta && t.fin > desde && t.clip.filtros) || textos.some((t) => t.animacion) || lista.some((t) => t.inicio < hasta && t.fin > desde && (t.clip.zonas?.length || zonaColorActiva(ajustesDe(t.clip)))))
+    while (k < lista.length && lista[k].fin <= desde) k++
+    const clips = []
+    let pesado = Boolean(tl.filtros)
+    for (let j = Math.max(0, k - 1); j < lista.length && lista[j].inicio < hasta; j++) {
+      const t = lista[j]
+      clips.push([imagenClip(t.clip), +(t.inicio - desde).toFixed(4), +(t.fin - desde).toFixed(4)])
+      if (j >= k && (t.clip.filtros || t.clip.zonas?.length || zonaColorActiva(ajustesDe(t.clip)))) pesado = true
+    }
+    const textos = (rotulos[i] ?? []).map(({ pista: _pista, ...t }) => t)
+    const capas = piezas[i] ?? []
+    const ajustes = correcciones[i] ?? []
+    pesado ||= Boolean(capas.length || ajustes.length || textos.some(t => t.animacion))
     salida.push({ desde, hasta, pesado, clave: huella(JSON.stringify([firma, hasta - desde, global, clips, textos, capas, ajustes])) })
   }
   return salida
@@ -83,7 +113,7 @@ export function claveCuadro(timeline: Timeline, t: number, firma: string, fps: n
   if (!u || !zonaColorActiva(ajustesDe(u.clip))) return null
   const previo = u.indice > 0 ? tl.clips[u.indice - 1] : null
   const cuadro = Math.round((t - u.inicio) * fps)
-  return huella(JSON.stringify([firma, 'cuadro', u.clip, previo, cuadro]))
+  return huella(JSON.stringify([firma, 'cuadro', fps, imagenClip(u.clip), previo && imagenClip(previo), cuadro]))
 }
 
 /**
@@ -91,11 +121,17 @@ export function claveCuadro(timeline: Timeline, t: number, firma: string, fps: n
  * el MP4): depende de ese clip y del anterior a él (por si aún entraba con su propia transición).
  */
 export function claveSalida(timeline: Timeline, indice: number, firma: string, fps: number): string | null {
-  const tl = timelineActiva(timeline)
+  // Las pistas pueden modificar el audio de clips, que imagenClip excluye.
+  const tl = timeline
   const clip = tl.clips[indice]
   const sale = tl.clips[indice - 1]
   if (!clip?.fundido || !sale) return null
-  return huella(JSON.stringify([firma, 'salida', fps, sale, indice > 1 ? tl.clips[indice - 2] : null]))
+  return huella(JSON.stringify([firma, 'salida', fps, tl.multicam ?? null, imagenClip(sale), indice > 1 ? imagenClip(tl.clips[indice - 2]) : null]))
+}
+
+/** Para congelar la salida basta el clip entrante y sus dos predecesores. */
+export function recorteSalida(tl: Timeline, indice: number): Timeline {
+  return { version: 1, clips: tl.clips.slice(Math.max(0, indice - 2), indice + 1), textos: [], multicam: tl.multicam }
 }
 
 /** Una clave válida (para no leer ni escribir fuera de la carpeta del caché). */

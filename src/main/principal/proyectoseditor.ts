@@ -1,8 +1,7 @@
 import { BrowserWindow, ipcMain, shell } from 'electron'
-import { rmSync } from 'node:fs'
-import { join } from 'node:path'
 import type { TranscripcionResultado } from '../../shared/api'
-import { duracionesDeMedios, normalizarTimeline, quitarFuente, type Timeline } from '../../shared/timeline'
+import { quitarFuente, type Timeline } from '../../shared/timeline'
+import type { DecisionEntrega } from '../../shared/revision'
 import type { Project } from '../../shared/types'
 import { transcribir } from '../transcribir'
 import { VistaPrevia } from '../vistaprevia'
@@ -59,14 +58,19 @@ export function registrarProyectosEditor(): void {
   ipcMain.handle('editor:donde', (_evento, id: unknown, texto: unknown) => {
     if (typeof id === 'string' && typeof texto === 'string') dondeEnEditor.set(id, { texto: texto.slice(0, 500), fecha: Date.now() })
   })
-  ipcMain.handle('proyecto:quitar-medio', (_evento, id: unknown, medio: unknown) => {
+  ipcMain.handle('proyecto:quitar-medio', (_evento, id: unknown, medio: unknown, revision: number) => {
     if (typeof id !== 'string' || typeof medio !== 'string') throw new Error('Datos inválidos.')
     const actual = proyectos.abrir(id)
     if (!actual) throw new Error('El proyecto ya no existe.')
-    // Quitarlo del proyecto quita también sus clips de la timeline (el archivo no se toca).
+    if ((actual.revisionEdicion ?? 0) !== revision) throw new Error('La edición cambió. Revisa el proyecto antes de quitar el medio.')
+    const retirado = actual.medios?.find(m => m.id === medio)
+    if (!retirado) return actual
+    actual.mediosRetirados = [...(actual.mediosRetirados ?? []).filter(m => m.id !== medio), retirado]
+    actual.revisionEdicion = revision + 1
     actual.medios = (actual.medios ?? []).filter((m) => m.id !== medio)
-    if (actual.timeline) actual.timeline = quitarFuente(actual.timeline, medio)
-    rmSync(join(proyectos.carpeta(id), 'medios', `${medio}.jpg`), { force: true })
+    if (actual.timeline && (actual.timeline.clips.some(c => c.fuente === medio) || actual.timeline.capas?.some(c => c.fuente === medio))) {
+      actual.timeline = quitarFuente(actual.timeline, medio)
+    }
     proyectos.save(actual)
     return actual
   })
@@ -86,28 +90,17 @@ export function registrarProyectosEditor(): void {
     return abierto
   })
 
-  ipcMain.handle('proyecto:guardar', (_evento, proyecto: Project) => {
-    if (!proyecto || typeof proyecto.id !== 'string') return
-    const actual = proyectos.get(proyecto.id)
-    if (!actual) return
-
-    // El proceso principal es dueño de estos campos: la interfaz puede guardar
-    // una copia anterior mientras el proxy o la transcripción avanzan.
-    proyectos.save({
-      ...proyecto,
-      proxy: actual.proxy ?? proyecto.proxy,
-      thumbnail: actual.thumbnail ?? proyecto.thumbnail,
-      transcription: actual.transcription,
-      transcriptionError: actual.transcriptionError,
-      language: actual.language,
-      // La timeline llega de la interfaz: se valida contra el material antes de tocar el disco.
-      // Los medios los lleva el proceso principal (sus rutas no vienen de la interfaz).
-      medios: actual.medios,
-      timeline: proyecto.timeline
-        ? normalizarTimeline(proyecto.timeline, actual.source.duration, duracionesDeMedios(actual.medios))
-        : actual.timeline
-    })
+  ipcMain.handle('proyecto:guardar', (_evento, proyecto: Project) => proyectos.guardarEdicion(proyecto).revisionEdicion)
+  // Antes de cerrar, cambiar de proyecto o aplicar una respuesta se espera la escritura.
+  ipcMain.on('proyecto:guardar-ahora', (evento, proyecto: Project, origen?: 'chat') => {
+    try {
+      evento.returnValue = { revision: proyectos.guardarEdicion(proyecto, undefined, origen).revisionEdicion }
+    } catch (e) {
+      evento.returnValue = { error: e instanceof Error ? e.message : 'No pude guardar el proyecto.' }
+    }
   })
+  ipcMain.handle('proyecto:decidir-entrega', (_e, proyecto: Project, decision: DecisionEntrega) =>
+    proyectos.guardarEdicion(proyecto, decision))
 
   ipcMain.handle('proyecto:transcribir', (_evento, id: unknown) => transcribirProyecto(id))
   // La vista previa renderizada del monitor (ver main/vistaprevia.ts).
@@ -115,7 +108,7 @@ export function registrarProyectosEditor(): void {
     for (const w of BrowserWindow.getAllWindows()) w.webContents.send('vista:lista', { id, clave })
   })
   ipcMain.handle('vista:existentes', (_e, id: string, claves: string[]) => vistaPrevia.existentes(id, Array.isArray(claves) ? claves : []))
-  ipcMain.handle('vista:preparar', (_e, id: string, timeline: Timeline, desde: number) => timeline && Array.isArray(timeline.clips) ? vistaPrevia.preparar(id, timeline, Number(desde) || 0) : undefined)
+  ipcMain.handle('vista:preparar', (_e, id: string, timeline: Timeline, desde: number, cerca?: boolean) => timeline && Array.isArray(timeline.clips) ? vistaPrevia.preparar(id, timeline, Number(desde) || 0, cerca === true) : undefined)
   ipcMain.handle('vista:pausar', (_e, id: string) => vistaPrevia.pausar(id))
   ipcMain.handle('vista:cuadro', (_e, id: string, timeline: Timeline, t: number) =>
     timeline && Array.isArray(timeline.clips) && Number.isFinite(t) ? vistaPrevia.cuadro(id, timeline, Math.max(0, t)) : null

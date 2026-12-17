@@ -21,6 +21,10 @@ import {
   cambiarCapa,
   borrarCapa,
   anadirSonido,
+  DURACION_MINIMA,
+  pistaSonidoLibre,
+  cambiarTramoMusica,
+  tramosMusica,
   cambiarSonido,
   borrarSonido,
   MAX_IMAGEN,
@@ -79,6 +83,7 @@ import {
   COLOR_NEUTRO,
   LOOKS,
   PISTAS,
+  cambioProtegido,
   type PistaId,
   PARAMETROS_CLAVE,
   ponerClave,
@@ -262,7 +267,7 @@ export type OperacionTL =
   | { op: 'clave_capa'; capa_n: number; parametro: ParametroClaveCapa; en: number; valor?: number; quitar?: boolean; curva?: CurvaClave; bezier?: Bezier }
   | { op: 'clave_texto'; texto_n: number; parametro: ParametroClaveTexto; en: number; valor?: number; quitar?: boolean; curva?: CurvaClave; bezier?: Bezier }
   | { op: 'pista'; pista: PistaId; oculta?: boolean; bloqueada?: boolean }
-  | { op: 'musica'; volumen?: number; ducking?: boolean }
+  | { op: 'musica'; volumen?: number; ducking?: boolean; inicio?: number; duracion?: number; desde?: number; tramo?: number }
   | { op: 'quitar_musica' }
   | { op: 'sonido_clip'; clip: number; sonido: boolean }
   | { op: 'llenar'; clip: number; llenar: boolean }
@@ -815,7 +820,12 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
       case 'musica': {
         const v = num(x.volumen)
         const d = typeof x.ducking === 'boolean' ? x.ducking : undefined
-        if (v !== null || d !== undefined) ops.push({ op: 'musica', volumen: v ?? undefined, ducking: d })
+        const inicio = num(x.inicio) ?? undefined
+        const duracion = num(x.duracion) ?? undefined
+        const desde = num(x.desde) ?? undefined
+        if (v !== null || d !== undefined || inicio !== undefined || duracion !== undefined || desde !== undefined) {
+          ops.push({ op: 'musica', volumen: v ?? undefined, ducking: d, inicio, duracion, desde, tramo: num(x.tramo) ?? undefined })
+        }
         break
       }
       case 'quitar_musica':
@@ -893,6 +903,9 @@ export function aplicarOperaciones(
 ): { timeline: Timeline; cambios: string[]; fallos: string[] } {
   const medios = { [FUENTE_PRINCIPAL]: contexto.duracionFuente, ...(contexto.medios ?? {}) }
   let tl = inicial
+  // Los números del pedido corresponden a ver_proyecto. Al mover una pieza se reordena la lista.
+  const sonidoN = (n: number) => tl.sonidos?.find(s => s.id === inicial.sonidos?.[Math.round(n) - 1]?.id)
+  const vozN = (n: number) => tl.voces?.find(v => v.id === inicial.voces?.[Math.round(n) - 1]?.id)
   const cambios: string[] = []
   const fallos: string[] = []
   const lista = [...ops]
@@ -1044,7 +1057,11 @@ export function aplicarOperaciones(
           cambio.x = 0.5
           cambio.y = pos === 'arriba' ? 0.12 : pos === 'centro' ? 0.5 : 0.86
         }
-        tl = cambiarTexto(tl, t.id, cambio)
+        // Una tilde no cambia el número de palabras ni la sincronía del karaoke.
+        const sinAcento = (valor: string) => valor.normalize('NFD').replace(/\u0301/g, '')
+        tl = cambio.texto && Object.keys(cambio).length === 1 && sinAcento(cambio.texto) === sinAcento(t.texto)
+          ? { ...tl, textos: tl.textos.map(x => x === t ? { ...x, texto: cambio.texto! } : x) }
+          : cambiarTexto(tl, t.id, cambio)
         cambios.push(`Cambié el texto ${o.texto_n}`)
         break
       }
@@ -1358,17 +1375,24 @@ export function aplicarOperaciones(
         break
       }
       case 'cambiar_sonido': {
-        const s = tl.sonidos?.[Math.round(o.sonido_n) - 1]
+        const s = sonidoN(o.sonido_n)
         if (!s) {
           fallos.push(`No existe el sonido ${o.sonido_n}.`)
           break
         }
-        tl = cambiarSonido(tl, s.id, { ...(o.inicio !== undefined ? { inicio: o.inicio } : {}), ...(o.volumen !== undefined ? { volumen: o.volumen } : {}) })
+        if (o.inicio !== undefined && (o.inicio < 0 || o.inicio >= duracionTimeline(tl) - DURACION_MINIMA / 2)) {
+          fallos.push('El sonido quedaría fuera del video.')
+          break
+        }
+        const inicio = o.inicio ?? s.inicio
+        const choque = tl.sonidos?.some(x => x.id !== s.id && (x.pista ?? 1) === (s.pista ?? 1) && x.inicio < inicio + s.duracion && x.inicio + x.duracion > inicio)
+        const pista = choque ? pistaSonidoLibre({ sonidos: tl.sonidos?.filter(x => x.id !== s.id) }, inicio, inicio + s.duracion) : s.pista
+        tl = cambiarSonido(tl, s.id, { ...(o.inicio !== undefined ? { inicio, pista } : {}), ...(o.volumen !== undefined ? { volumen: o.volumen } : {}) })
         cambios.push(`Ajusté el sonido ${o.sonido_n}`)
         break
       }
       case 'borrar_sonido': {
-        const s = tl.sonidos?.[Math.round(o.sonido_n) - 1]
+        const s = sonidoN(o.sonido_n)
         if (!s) fallos.push(`No existe el sonido ${o.sonido_n}.`)
         else {
           tl = borrarSonido(tl, s.id)
@@ -1690,8 +1714,21 @@ export function aplicarOperaciones(
           fallos.push('Todavía no hay música: añádela con el botón «Música» de la timeline.')
           break
         }
-        tl = cambiarMusica(tl, { ...(o.volumen !== undefined ? { volumen: o.volumen } : {}), ...(o.ducking !== undefined ? { ducking: o.ducking } : {}) })
         const partes: string[] = []
+        if (o.inicio !== undefined || o.duracion !== undefined || o.desde !== undefined) {
+          const piezas = tramosMusica(tl)
+          const pieza = piezas[(o.tramo ?? 1) - 1]
+          if (!pieza || (piezas.length > 1 && o.tramo === undefined) || (o.inicio ?? 0) < 0 ||
+              (o.inicio ?? 0) > duracionTimeline(tl) - DURACION_MINIMA || (o.desde ?? 0) < 0 || (o.duracion ?? 1) < DURACION_MINIMA) {
+            fallos.push('Revisa el número de tramo de música y sus tiempos. Si hay varios, indica «tramo».')
+            break
+          }
+          tl = cambiarTramoMusica(tl, pieza.id, {
+            inicio: o.inicio ?? pieza.inicio, duracion: o.duracion ?? pieza.duracion, desde: o.desde ?? pieza.desde
+          })
+          partes.push(`tramo ${o.tramo ?? 1} desde ${(o.inicio ?? pieza.inicio).toFixed(2)} s`)
+        }
+        tl = cambiarMusica(tl, { ...(o.volumen !== undefined ? { volumen: o.volumen } : {}), ...(o.ducking !== undefined ? { ducking: o.ducking } : {}) })
         if (o.volumen !== undefined) partes.push(`volumen ${Math.round(tl.musica!.volumen * 100)} %`)
         if (o.ducking !== undefined) partes.push(o.ducking ? 'baja con la voz' : 'volumen fijo')
         cambios.push(`Música: ${partes.join(', ')}`)
@@ -1722,13 +1759,17 @@ export function aplicarOperaciones(
         break
       }
       case 'cambiar_voz': {
-        const v = tl.voces?.[Math.round(o.voz_n) - 1]
+        const v = vozN(o.voz_n)
         if (!v) {
           fallos.push(`No existe la frase de voz ${o.voz_n}.`)
           break
         }
         if ((o.texto !== undefined || o.voz !== undefined) && !o.audio) {
           fallos.push(`No pude generar la voz nueva de la frase ${o.voz_n}.`)
+          break
+        }
+        if (o.inicio !== undefined && (o.inicio < 0 || o.inicio >= duracionTimeline(tl) - DURACION_MINIMA / 2)) {
+          fallos.push('La voz quedaría fuera del video.')
           break
         }
         tl = cambiarVoz(tl, v.id, {
@@ -1751,7 +1792,7 @@ export function aplicarOperaciones(
         break
       }
       case 'borrar_voz': {
-        const v = tl.voces?.[Math.round(o.voz_n) - 1]
+        const v = vozN(o.voz_n)
         if (!v) fallos.push(`No existe la frase de voz ${o.voz_n}.`)
         else {
           tl = borrarVoz(tl, v.id)
@@ -1787,6 +1828,8 @@ export function aplicarOperaciones(
       }
     }
   }
+  const bloqueo = cambioProtegido(inicial, tl)
+  if (bloqueo) return { timeline: inicial, cambios: [], fallos: [bloqueo + ' No se aplicó el lote.'] }
   return { timeline: tl, cambios, fallos }
 }
 
@@ -1873,6 +1916,8 @@ export function describirTimelineParaAgente(
 ): string {
   const lineas: string[] = []
   lineas.push(`Material fuente: ${duracionFuente.toFixed(1)} s. Timeline: ${duracionTimeline(tl).toFixed(1)} s.`)
+  const bloqueadas = PISTAS.filter(p => tl.pistas?.[p.id]?.bloqueada).map(p => p.nombre)
+  if (bloqueadas.length) lineas.push('Pistas bloqueadas por el usuario: ' + bloqueadas.join(', ') + '. No las edites ni las desbloquees.')
   lineas.push('Clips (pista de video, en orden, sin huecos):')
   for (const tr of tramos(tl)) {
     const a = ajustesDe(tr.clip)
@@ -1976,10 +2021,10 @@ export function describirTimelineParaAgente(
   }
   if (tl.sonidos?.length) {
     lineas.push('Efectos de sonido:')
-    tl.sonidos.forEach((s, i) => lineas.push(`  ${i + 1}. ${s.inicio.toFixed(2)} «${s.nombre}»${s.volumen !== undefined ? ` volumen ${s.volumen}` : ''}`))
+    tl.sonidos.forEach((s, i) => lineas.push(`  ${i + 1}. ${s.inicio.toFixed(2)} «${s.nombre}» (pista ${s.pista ?? 1}, ${s.duracion.toFixed(2)} s)${s.volumen !== undefined ? ` volumen ${s.volumen}` : ''}`))
   }
   if (tl.voces?.length) {
-    lineas.push('Narración (frases de voz generadas, cada una con su audio):')
+    lineas.push('Narración (frases de voz, cada una con su audio):')
     tl.voces.forEach((v, i) =>
       lineas.push(`  ${i + 1}. ${v.inicio.toFixed(2)}–${(v.inicio + v.duracion).toFixed(2)}${v.voz ? ` voz ${v.voz}` : ''}${v.volumen !== undefined ? ` volumen ${v.volumen}` : ''}${v.desde !== undefined || v.largo !== undefined ? ' (pedazo: el usuario la dividió o recortó; suena solo parte de su texto)' : ''}: «${v.texto}»`)
     )
@@ -2072,8 +2117,8 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
 - {"op":"lut","clip":N,"intensidad":0.6}  el LUT (.cube) que el usuario cargó en un clip: "intensidad" 0 a 1, "quitar":true lo quita, "de_clip":M copia el LUT del clip M a este (sin "clip", a todos). No puedes cargar un LUT nuevo: si lo pide, dile que lo cargue en el inspector del clip («Cargar un LUT»).
 - {"op":"curva","clip":N,"canal":"rgb|r|g|b","puntos":[[x,y],…]}  CURVAS de color dibujadas, como las de Lumetri: cada punto [entrada, salida] de 0 a 1 (los extremos 0,0 y 1,1 van solos), hasta 8. "rgb" es la luz (una S suave [[0.25,0.2],[0.75,0.8]] da contraste de cine; [[0.5,0.58]] aclara los medios); "r", "g", "b" cada canal (subir el azul en las sombras [[0.25,0.3]] da un look frío). "puntos":[] la quita. Sin "clip", a todos.
 - {"op":"velocidad","clip":N,"velocidad":V}  cámara lenta o rápida de un clip de VIDEO: 0.25 a 4 (1 normal; 0.5 la mitad de rápido, 2 el doble). El clip dura más o menos y lo que sigue se corre. En una foto no hace nada.
-- {"op":"pista","pista":"encima|video|texto|voz|sonidos|musica","oculta":true|false}  oculta (encima, texto) o silencia (video, voz, sonidos, musica) una pista entera, en el monitor y en el MP4, sin borrar lo que tiene. "bloqueada":true la protege de cambios a mano.
-- {"op":"musica","volumen":V,"ducking":true|false}  volumen 0 a 1 de la música ya puesta (bajo la voz suele ir bien 0.2–0.4); ducking hace que baje sola cuando hay voz.
+- {"op":"pista","pista":"encima|video|texto|voz|sonidos|musica","oculta":true|false}  oculta (encima, texto) o silencia (video, voz, sonidos, musica) una pista entera, en el monitor y en el MP4, sin borrar lo que tiene. "bloqueada":true la protege de cambios. Solo la persona puede desbloquearla.
+- {"op":"musica","volumen":V,"ducking":true|false}  volumen 0 a 1 de la música ya puesta (bajo la voz suele ir bien 0.2–0.4); ducking hace que baje sola cuando hay voz. Para mover o recortar usa "inicio" en la timeline, "duracion" y "desde" en el archivo (segundos). Si hay varios tramos indica "tramo" desde 1. Los números de voces y efectos son los de antes del lote, aunque cambies su orden.
 - {"op":"quitar_musica"}
 - {"op":"sonido_clip","clip":N,"sonido":true|false}  quita o devuelve el sonido propio del clip N.
 - {"op":"llenar","clip":N,"llenar":true|false}  la foto o el video del clip N llena el cuadro (se agranda y se recorta lo que sobra, sin franjas negras) o cabe entero.
@@ -2122,7 +2167,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
 - {"op":"recortar_persona","clip":N}  SEPARA A LA PERSONA DEL FONDO en ese clip (tarda: unos 10 s por segundo de clip) y la pone encima de él, calzada. Con eso: (1) TEXTO DETRÁS DE LA PERSONA: un cambiar_texto o anadir_texto con "detras":true se ve por detrás de su cabeza y su cuerpo (el título grande que la persona tapa: úsalo con letra gruesa y grande, "tamano" 2 o más, sin caja, donde la persona lo tape en parte); (2) lo que pongas en las pistas 1 y 2 (anadir_pieza, anadir_capa) también queda detrás de ella; (3) FONDO DESENFOCADO O CAMBIADO: desenfoca el clip, o pon una imagen a pantalla completa en la pista 1, y la persona sigue nítida encima. Hazlo en clips donde se ve bien a la persona (no de muy lejos ni saliendo del cuadro). Si después cambias el recorte, el zoom o el color del clip, vuelve a pedirlo.
 - {"op":"subtitulos_animados","estilo":"subtitulos-rotulo","valores":{"colorClave":"#72f9fd"}}  SUBTÍTULOS ANIMADOS con HyperFrames: los textos de subtítulo (los que hiciste desde la voz) siguen siendo el guion y el estilo los dibuja encima, frase a frase y al ritmo de cada palabra; las palabras entre *asteriscos* van resaltadas. Estilos: subtitulos-rotulo (bloque oscuro, letra gruesa, la frase crece un poco; "colorCaja","colorTexto","colorClave","mayusculas","y","tamano"), subtitulos-pildora (palabra a palabra con la que suena sobre una píldora; "colorPildora","colorTexto","colorClave","mayusculas","y","tamano"), subtitulos-palabra (de a 1-3 palabras enormes al centro; "colorTexto","colorClave","porGrupo","y","tamano") y los que el usuario creó. "estilo":"ninguno" vuelve al texto simple. Si corriges un subtítulo con cambiar_texto, se vuelven a animar solos. Un texto que va con la voz pero no está marcado como subtítulo se marca con cambiar_texto "subtitulo":true (y anadir_texto acepta "subtitulo":true); "subtitulo":false lo saca.
 - {"op":"crear_pieza","peticion":"…","inicio":T,"duracion":S}  (solo en el chat de Obsicut) una animación NUEVA a medida cuando ninguna de las de arriba sirve o el usuario pide algo distinto: describe con detalle cómo debe verse y moverse (estilo, ritmo, colores, qué textos lleva). La crea tu agente con HyperFrames en unos minutos, queda puesta en el segundo T y guardada para reusarla.
-- {"op":"cambiar_capa","capa_n":N, …los mismos campos…}  y {"op":"borrar_capa","capa_n":N}. "ancla_x" y "ancla_y" (0 a 1 dentro de la capa; 0.5 es el centro) ponen el PUNTO DE ANCLAJE: la capa gira y crece desde él, no desde su centro (un brazo gira desde el hombro: ancla_x 0.5, ancla_y 0; una puerta, desde su bisagra). x e y siguen siendo donde va el centro; no vale con redondeo, borde o sombra. También "recorte":{"izq":0.1,"der":0,"arriba":0.2,"abajo":0} (lo que se oculta de cada lado del medio, en fracción; la capa no se mueve ni cambia de tamaño; null lo quita), "voltear_h":true (espejo) y "voltear_v":true. "salida":"fundido|encoger|izquierda|derecha|arriba|abajo|corte" es cómo se va al terminar (corte: de golpe), y "dur_entrada" / "dur_salida" lo que duran la entrada y la salida (0.1–2 s). "orden":"frente|atras|subir|bajar" la pone encima o debajo de las demás de su pista. "redondeo" 0–1 (esquinas redondeadas; 1 = un círculo o una píldora: ideal para una foto de perfil), "borde" 0–0.2 (grosor por dentro, en fracción de su ancho) con "color_borde", y "sombra" 0–1 con "color_sombra". "oculto":true la esconde sin borrarla y "bloqueado":true evita que el usuario la mueva sin querer (también en cambiar_texto). Respeta lo que el usuario dejó bloqueado: no lo cambies salvo que te lo pida. "bucle":"flotar|balanceo|latido" (con "fuerza_bucle" 0–1.5; 0.5 es natural) la mueve una y otra vez mientras está, EN VIVO sobre la misma imagen: un emoji o un logo que flota, se mece o late. Es lo editable: úsalo en vez de animar la imagen en un video; "bucle":"ninguno" lo quita. PEGAR A UNA SUPERFICIE (un texto, un logo o una imagen sobre una pared, un cartel o una pantalla, en perspectiva, como si estuviera ahí): "esquinas":[[x,y],[x,y],[x,y],[x,y]] son las cuatro esquinas de esa superficie en el cuadro (fracciones; arriba-izq, arriba-der, abajo-der, abajo-izq), medidas con ver_cuadro; queda ahí en perspectiva aunque x, y, ancho y giro digan otra cosa. Si la cámara se mueve, después usa pegar_a_superficie con esa capa: la sigue sola. "esquinas":null la despega. Para que se vea REAL y no pegada encima: "fusion":"multiplicar" la deja pintada (toma la luz y las sombras de la pared; para texto o logo oscuro sobre pared clara) o "superponer" (deja ver la textura); y si una persona pasa por delante, recortar_persona en ese clip y la capa en "pista" 1 o 2: la persona la tapa.
+- {"op":"cambiar_capa","capa_n":N, …los mismos campos…}  y {"op":"borrar_capa","capa_n":N}. "ancla_x" y "ancla_y" (0 a 1 dentro de la capa; 0.5 es el centro) ponen el PUNTO DE ANCLAJE: la capa gira y crece desde él, no desde su centro (un brazo gira desde el hombro: ancla_x 0.5, ancla_y 0; una puerta, desde su bisagra). x e y siguen siendo donde va el centro; no vale con redondeo, borde o sombra. También "recorte":{"izq":0.1,"der":0,"arriba":0.2,"abajo":0} (lo que se oculta de cada lado del medio, en fracción; la capa no se mueve ni cambia de tamaño; null lo quita), "voltear_h":true (espejo) y "voltear_v":true. "salida":"fundido|encoger|izquierda|derecha|arriba|abajo|corte" es cómo se va al terminar (corte: de golpe), y "dur_entrada" / "dur_salida" lo que duran la entrada y la salida (0.1–2 s). "orden":"frente|atras|subir|bajar" la pone encima o debajo de las demás de su pista. "redondeo" 0–1 (esquinas redondeadas; 1 = un círculo o una píldora: ideal para una foto de perfil), "borde" 0–0.2 (grosor por dentro, en fracción de su ancho) con "color_borde", y "sombra" 0–1 con "color_sombra". "oculto":true la esconde sin borrarla y "bloqueado":true evita que el usuario la mueva sin querer (también en cambiar_texto). Solo el usuario puede desbloquear en el editor. Si un cambio afecta a un elemento bloqueado, pide que lo desbloquee. "bucle":"flotar|balanceo|latido" (con "fuerza_bucle" 0–1.5; 0.5 es natural) la mueve una y otra vez mientras está, EN VIVO sobre la misma imagen: un emoji o un logo que flota, se mece o late. Es lo editable: úsalo en vez de animar la imagen en un video; "bucle":"ninguno" lo quita. PEGAR A UNA SUPERFICIE (un texto, un logo o una imagen sobre una pared, un cartel o una pantalla, en perspectiva, como si estuviera ahí): "esquinas":[[x,y],[x,y],[x,y],[x,y]] son las cuatro esquinas de esa superficie en el cuadro (fracciones; arriba-izq, arriba-der, abajo-der, abajo-izq), medidas con ver_cuadro; queda ahí en perspectiva aunque x, y, ancho y giro digan otra cosa. Si la cámara se mueve, después usa pegar_a_superficie con esa capa: la sigue sola. "esquinas":null la despega. Para que se vea REAL y no pegada encima: "fusion":"multiplicar" la deja pintada (toma la luz y las sombras de la pared; para texto o logo oscuro sobre pared clara) o "superponer" (deja ver la textura); y si una persona pasa por delante, recortar_persona en ese clip y la capa en "pista" 1 o 2: la persona la tapa.
 - {"op":"transicion","clip":N,"tipo":"${TRANSICIONES.map((x) => x.id).join('|')}|corte","duracion":0.45}  cómo entra el clip N sobre el anterior (sin "clip": en todos los cortes). Por familias: ${GRUPOS_TRANSICION.map((g) => `${g.toLowerCase()} (${TRANSICIONES.filter((x) => x.grupo === g).map((x) => `${x.id}: ${x.para}`).join('; ')})`).join('. ')}. corte = sin transición. Con medida: un documental rápido usa cortes secos y alguna transición en los cambios de tema.
 - {"op":"filtros","grano":0.3,"polvo":0.2,"trama":0.4,"vineta":0.5,"parpadeo":0.1}  filtros para TODO el video, de 0 (nada) a 1 (fuerte): grano de película, polvo y rayas, trama de puntos de imprenta, viñeta (bordes oscuros) y parpadeo de proyector. Un 0 quita ese filtro. Para un aire de documental o de archivo: grano 0.3, polvo 0.2, viñeta 0.5; trama 0.4 para un aire de revista. Con "clip":N son los filtros SOLO de ese clip (mandan en su tramo sobre los de todo el video; todos en 0 = ese clip limpio): un recuerdo en blanco y negro con grano, un archivo viejo entre tomas nuevas. "clip":N con "propios":false le quita los suyos.
 - {"op":"anadir_sonido","sonido":"ID","inicio":T,"volumen":0.6}  un efecto de sonido de los que trae Obsicut, por su id:
@@ -2170,3 +2215,57 @@ function listaTextos(g: Grafico): string {
 
 /** Lo que pide cambiar_grafico que no va con un gráfico por capas (se queda sin usar). */
 const DE_CAPAS = new Set(['capas', 'lienzo', 'parte'])
+
+
+/** Órdenes completas y sin ambigüedad. Todo lo que incluya contexto adicional sigue por el agente. */
+export function ordenAudioLocal(peticion: string): OperacionTL | undefined {
+  const t = peticion.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!]$/, '').replace(/música/g, 'musica')
+  const silenciar = /^(silencia|activa) (la musica|la voz|los sonidos)$/.exec(t)
+  if (silenciar) return {
+    op: 'pista', pista: silenciar[2] === 'la musica' ? 'musica' : silenciar[2] === 'la voz' ? 'voz' : 'sonidos',
+    oculta: silenciar[1] === 'silencia'
+  }
+  const mover = /^mueve (la musica|el sonido [1-9]\d{0,3}|la voz [1-9]\d{0,3}) al segundo (\d{1,6}(?:[.,]\d{1,3})?)$/.exec(t)
+  const nivel = /^pon el volumen (de la musica|de la voz [1-9]\d{0,3}|del sonido [1-9]\d{0,3}) al (100|\d{1,2}) ?%$/.exec(t)
+  const pieza = mover?.[1] ?? nivel?.[1].replace(/^de /, '')
+  if (!pieza) return
+  const cambio = mover ? { inicio: Number(mover[2].replace(',', '.')) } : { volumen: Number(nivel![2]) / 100 }
+  if (pieza === 'la musica') return { op: 'musica', ...cambio }
+  const n = Number(pieza.split(' ').at(-1))
+  return pieza.startsWith('la voz') ? { op: 'cambiar_voz', voz_n: n, ...cambio } : { op: 'cambiar_sonido', sonido_n: n, ...cambio }
+}
+
+/** El control de voz sólo se aplica a generación. Mover o nivelar una frase no consume cuota. */
+export function usaVozNueva(o: OperacionTL): boolean {
+  return o.op === 'anadir_voz' || (o.op === 'cambiar_voz' && (o.texto !== undefined || o.voz !== undefined))
+}
+
+/** Un comando exacto se traduce a la misma operación que el editor puede deshacer. */
+export function ordenEdicionLocal(peticion: string, tl: Timeline, fps: number): OperacionTL | undefined {
+  const audio = ordenAudioLocal(peticion)
+  if (audio) return audio
+  const texto = peticion.trim()
+  const t = texto.toLowerCase().replace(/\s+/g, ' ').replace(/[.!]$/, '')
+  const musica = /^(?:pon|baja|sube|ajusta) (?:el volumen de )?la m[uú]sica al (100|\d{1,2}) ?%$/.exec(t)
+  if (musica) return { op: 'musica', volumen: Number(musica[1]) / 100 }
+  const luz = /^pon la exposici[oó]n del clip ([1-9]\d{0,3}) a ([+-]?(?:[01](?:[.,]\d{1,2})?|2(?:[.,]0{1,2})?)) ?ev$/.exec(t)
+  if (luz) return { op: 'color', clip: Number(luz[1]), exposicion: Number(luz[2].replace(',', '.')) }
+  const corte = /^(?:divide|haz un corte) en el segundo (\d{1,6}(?:[.,]\d{1,3})?)$/.exec(t)
+  if (corte) {
+    const cuadros = fps > 0 && fps <= 60 ? Math.max(1, Math.round(fps)) : 30
+    const en = Math.round(Number(corte[1].replace(',', '.')) * cuadros) / cuadros
+    return { op: 'dividir', en }
+  }
+  const sonido = /^(silencia|activa el audio de) el clip ([1-9]\d{0,3})$/.exec(t.replace('del clip', 'de el clip'))
+  if (sonido) return { op: 'sonido_clip', clip: Number(sonido[2]), sonido: sonido[1] !== 'silencia' }
+  const escala = /^pon el zoom del clip ([1-9]\d{0,3}) al (1\d\d|200) ?%$/.exec(t)
+  if (escala) return { op: 'zoom', clip: Number(escala[1]), zoom: Number(escala[2]) / 100 }
+  const rotulo = /^cambia el (texto|subt[ií]tulo) ([1-9]\d{0,3}) por (?:«([^«»\n]{1,300})»|"([^"\n]{1,300})"|“([^“”\n]{1,300})”)\.?$/i.exec(texto)
+  if (rotulo) {
+    const n = Number(rotulo[2])
+    const esSubtitulo = rotulo[1].toLowerCase() !== 'texto'
+    const pieza = esSubtitulo ? tl.textos.filter(x => x.subtitulo)[n - 1] : tl.textos[n - 1]
+    const valor = (rotulo[3] ?? rotulo[4] ?? rotulo[5]).trim()
+    if (valor) return { op: 'cambiar_texto', texto_n: pieza ? tl.textos.indexOf(pieza) + 1 : tl.textos.length + 1, texto: valor }
+  }
+}

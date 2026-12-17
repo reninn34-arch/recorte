@@ -8,10 +8,35 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { normalizarTimeline, soloTramo } from '../src/shared/timeline.ts'
-import { firmaProyecto, LARGO_VISTA, tramosVista } from '../src/shared/vistaprevia.ts'
+import { claveSalida, recorteSalida, firmaProyecto, LARGO_VISTA, MAXIMO_TRAMOS, zonaVista, tramosVista } from '../src/shared/vistaprevia.ts'
 
 const { VistaPrevia } = await import('../src/main/vistaprevia.ts')
 const { probeVideo } = await import('../src/main/ffmpeg.ts')
+
+const montaje = { version: 1, textos: [{ texto: 'subtítulo' }], clips: Array.from({ length: 1000 }, (_, i) =>
+  ({ id: String(i), entrada: i, salida: i + 1, fundido: 0.25 })) }
+for (const i of [1, 2, 999]) {
+  const recorte = recorteSalida(montaje, i)
+  assert.ok(recorte.clips.length <= 3 && !recorte.textos.length)
+  assert.equal(claveSalida(recorte, recorte.clips.length - 1, 'firma', 30), claveSalida(montaje, i, 'firma', 30))
+}
+
+// Medición sin un límite absoluto que dependa de la CPU o de otros renders en curso.
+const indices = Array.from({ length: 3600 }, (_, i) => i)
+const hora = {
+  clips: indices.map(i => ({ id: 'c' + i, fuente: 'principal', entrada: i, salida: i + 1 })),
+  textos: indices.map(i => ({ id: 't' + i, inicio: i, duracion: 1, texto: 'Texto ' + i, posicion: 'centro' })),
+  capas: indices.map(i => ({ id: 'k' + i, fuente: 'm1', inicio: i, duracion: 1, x: 0.2, y: 0.3, ancho: 0.3 }))
+}
+const tiempos = Array.from({ length: 5 }, () => {
+  const inicio = performance.now()
+  const lista = tramosVista(hora, 'x')
+  const ms = performance.now() - inicio
+  assert.equal(lista.length, 900)
+  assert.equal(lista.at(-1).hasta, 3600)
+  return Math.round(ms)
+})
+console.log('Mediana para indexar 900 tramos en ms', tiempos.sort((a, b) => a - b)[2])
 
 const dir = mkdtempSync(join(tmpdir(), 'recorte-vista-prueba-'))
 const ff = (args) => assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-y', ...args]).status, 0)
@@ -42,6 +67,16 @@ try {
   assert.deepEqual(tramos.map((t) => t.pesado), [false, true, false], 'solo el tramo con la capa es pesado')
   assert.deepEqual(tramosVista(tl, firma).map((t) => t.clave), tramos.map((t) => t.clave), 'la clave es estable')
 
+  const volumen = { ...tl, clips: tl.clips.map(c => ({ ...c, mudo: true, sonido: { volumen: 0.2 }, clavesVolumen: [{ f: 2, v: 0.3 }] })) }
+  assert.deepEqual(tramosVista(volumen, firma), tramos, 'el sonido no invalida la imagen')
+  const hora = tramosVista({ clips: [{ ...tl.clips[0], salida: 3600 }], textos: [], filtros: { vineta: 0.2 } }, firma)
+  assert.equal(hora.length, 900)
+  const zona = zonaVista(hora, 3201)
+  assert.deepEqual(zonaVista(hora, 3201, true).map(t => t.desde), [3200, 3204, 3208])
+  assert.deepEqual(zonaVista(hora, 3599, true).map(t => t.desde), [3596])
+  assert.equal(zona.length, MAXIMO_TRAMOS)
+  assert.equal(zona[0].desde, 3200)
+  assert.equal(new Set(zona.map(t => t.clave)).size, zona.length)
   // Cambiar el texto del primer tramo solo cambia la clave del primero.
   const otroTexto = normalizarTimeline({ ...base, textos: [{ ...base.textos[0], texto: 'Chau' }] }, 10, { m1: 5 })
   const t2 = tramosVista(otroTexto, firma)
@@ -102,6 +137,7 @@ try {
   const archivo = join(dir, 'vista-previa', `${tramos[1].clave}.mp4`)
   assert.ok(existsSync(archivo), 'el tramo quedó en vista-previa/')
   const info = await probeVideo(archivo)
+  assert.equal(info.hasAudio, false, 'el monitor reproduce las pistas en vivo')
   assert.equal(info.height, 720, 'a 720p')
   assert.ok(Math.abs(info.duration - 4) < 0.15, `dura lo del tramo (${info.duration})`)
   assert.deepEqual(vista.existentes('p', tramos.map((t) => t.clave)), [tramos[1].clave], 'sabe cuáles están')
@@ -111,6 +147,20 @@ try {
   const r = spawnSync('ffmpeg', ['-v', 'error', '-ss', '1', '-i', archivo, '-frames:v', '1', '-vf', 'crop=20:20:630:350,scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])
   const [rr, gg, bb] = r.stdout
   assert.ok(rr > 180 && gg < 80 && bb < 80, `la capa se ve en el tramo (rgb ${rr},${gg},${bb})`)
+  const corte = { clips: [{ ...tl.clips[0], salida: 2 }, { ...tl.clips[0], id: 'c2', entrada: 2, fundido: 0.3 }], textos: [] }
+  const a = vista.cuadroSalida('p', corte, 1)
+  const b = vista.cuadroSalida('p', corte, 1)
+  assert.equal(vista.pendientes.size, 1, 'dos pedidos simultáneos comparten render')
+  const [salida1, salida2] = await Promise.all([a, b])
+  assert.ok(salida1 && existsSync(join(dir, salida1.archivo)))
+  assert.deepEqual(salida1, salida2)
+  assert.equal(vista.pendientes.size, 0)
+  const desdeFoto = { ...corte, clips: [{ ...corte.clips[0], fuente: 'm1', ajustes: { acercar: 0.06 } }, corte.clips[1]] }
+  const congelado = await vista.cuadroSalida('p', desdeFoto, 1)
+  assert.ok(congelado)
+  const muestra = spawnSync('ffmpeg', ['-v', 'error', '-i', join(dir, congelado.archivo), '-vf', 'crop=2:2:640:360,format=rgb24', '-frames:v', '1', '-f', 'rawvideo', '-'])
+  const [rojo, verde, azul] = muestra.stdout
+  assert.ok(rojo > 240 && verde < 12 && azul < 12, 'el rojo de la foto se conserva al empezar el fundido ' + [rojo, verde, azul])
   console.log('vista previa renderizada: todo bien')
 } finally {
   rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 400 })

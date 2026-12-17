@@ -1,3 +1,6 @@
+import { resolverAjusteLocal } from '../../../shared/edicionlocal'
+import { flushSync } from 'react-dom'
+import { AVISO_DESFASE, puedeRetroceder, respuestaDesfasada } from '../../../shared/revision'
 import { useEffect, useRef, useState } from 'react'
 import { aplicarOperaciones, MAX_MENSAJES, type MensajeChat } from '../../../shared/chat'
 import { estiloDelProyecto } from '../../../shared/timeline/subtitulosEstilo'
@@ -16,13 +19,14 @@ import { tc } from './TimelineEditor'
  * se aplican como un solo paso de deshacer, así que «Deshacer» (o Ctrl+Z) lo revierte.
  * Lo que el usuario mira en el editor (el cabezal, lo elegido) viaja con el mensaje.
  *
- * Mientras piensa se le puede parar (corta su proceso: deja de gastar). Cada mensaje
+ * Mientras piensa se le puede parar (solicita cancelar el proceso). Cada mensaje
  * tuyo se puede editar, reenviar o usar para volver atrás: la conversación se corta
  * ahí y la timeline vuelve a como estaba antes de ese mensaje (también con Ctrl+Z).
  */
 
 /** Lo que el editor comparte con el chat; se actualiza en cada render del editor. */
 export interface PuenteEditor {
+  guardar: (respuesta?: Timeline) => boolean
   timeline: Timeline
   /** El proyecto del editor de ahora (su marca, por ejemplo): una respuesta tardía se aplica con él. */
   proyecto?: Project
@@ -113,6 +117,10 @@ export function ChatAgente({
     const limpio = peticion.trim()
     const p0 = puente.current
     if (!limpio || pensando !== null || !p0) return
+    if (!listo && !resolverAjusteLocal(limpio, desde ?? p0.timeline, proyecto.source.fps, p0.elegido)) {
+      onConectar()
+      return
+    }
     // Tras volver atrás, el puente aún no trae la timeline restaurada: se usa la que toca.
     const p = desde ? { ...p0, timeline: desde } : p0
     const referencia = describirDonde(p.timeline, p.tiempo, p.elegido)
@@ -139,14 +147,16 @@ export function ChatAgente({
     try {
       // Al agente le basta el texto: las timelines guardadas no viajan.
       const sinAntes = historial.map(({ antes: _a, ...m }) => m)
-      const r0 = await window.recorte.chatAgente(proyectoId, p.timeline, sinAntes, limpio, referencia, proyecto.chatAjustes)
+      if (!p.guardar()) throw new Error('Guarda tus cambios antes de delegar.')
+      const r0 = resolverAjusteLocal(limpio, p.timeline, proyecto.source.fps, p.elegido) ?? await window.recorte.chatAgente(proyectoId, p.timeline, sinAntes, limpio, referencia, proyecto.chatAjustes)
       if (turno.current !== mio) return
       if (r0.parado) {
         respuesta = { id: crypto.randomUUID(), rol: 'agente' as const, texto: 'Lo paraste. Si alcanzó a cambiar algo, lo deshaces con Ctrl+Z.', fecha: Date.now(), parado: true }
       } else if (!r0.ok) {
         respuesta = { id: crypto.randomUUID(), rol: 'agente', texto: r0.error ?? 'El agente no pudo responder.', fecha: Date.now(), error: true }
+      } else if (r0.operaciones?.length && respuestaDesfasada(proyectoId, p.timeline, puente.current)) {
+        respuesta = { id: crypto.randomUUID(), fecha: Date.now(), rol: 'agente', texto: AVISO_DESFASE, error: true }
       } else {
-        // Se aplica sobre la timeline de ahora (el usuario pudo seguir editando).
         const actual = puente.current ?? p
         const r = aplicarOperaciones(actual.timeline, r0.operaciones, {
           duracionFuente: proyecto.source.duration,
@@ -165,6 +175,7 @@ export function ChatAgente({
           fallos: r.fallos.length ? r.fallos : undefined
         }
         if (r.timeline !== actual.timeline && r.cambios.length) {
+          if (!actual.guardar(r.timeline)) throw new Error('No se aplicó la respuesta porque no se pudo guardar la edición.')
           actual.aplicar(r.timeline)
           dejadas.current.set(respuesta.id, r.timeline)
         }
@@ -211,9 +222,10 @@ export function ChatAgente({
     const quedan = mensajes.slice(0, i)
     const despues = mensajes.slice(i)
     const p = puente.current
-    const huboCambios = despues.some((x) => x.rol === 'agente' && x.cambios?.some((c) => !c.endsWith('(deshecho)')))
+    // Si hay retoques intermedios, el reenvío continúa sobre la edición actual.
+    if (p && !puedeRetroceder(despues, dejadas.current, p.timeline)) return { quedan: mensajes }
     let timeline = p?.timeline
-    if (p && m.antes && huboCambios && p.timeline !== m.antes) {
+    if (p && m.antes && p.timeline !== m.antes) {
       p.aplicar(m.antes)
       timeline = m.antes
     }
@@ -227,7 +239,8 @@ export function ChatAgente({
     if (texto.trim() !== m.texto.trim()) {
       void window.recorte.gustoSenal('corrigio', `«${m.texto.slice(0, 100)}» → «${texto.trim().slice(0, 100)}»`)
     }
-    const { quedan, timeline } = volverA(m)
+    // El guardado que precede al turno debe ver la edición restaurada.
+    const { quedan, timeline } = flushSync(() => volverA(m))
     void enviar(texto, quedan, timeline)
   }
 
@@ -261,7 +274,7 @@ export function ChatAgente({
     onCambiarChat(proyectoId, mensajes.map((x) => (x.id === m.id ? { ...x, cambios: x.cambios?.map((c) => `${c} (deshecho)`) } : x)))
   }
 
-  if (!listo) {
+  if (!listo && !(agentes && onAjustesChat)) {
     return (
       <div className="chat chat-vacio">
         <p>Conecta un agente para pedirle cambios con tus palabras.</p>
@@ -321,7 +334,9 @@ export function ChatAgente({
                       Reenviar
                     </button>
                   </div>
-                  <span className="chat-editar-nota">Se borra lo que vino después y la timeline vuelve a como estaba.</span>
+                  <span className="chat-editar-nota">{p && puedeRetroceder(mensajes.slice(mensajes.indexOf(m)), dejadas.current, p.timeline)
+                    ? 'Se quitarán los mensajes y cambios del agente desde este punto.'
+                    : 'Se enviará como un mensaje nuevo para conservar la edición actual.'}</span>
                 </div>
               ) : (
                 <p>{m.texto}</p>
@@ -331,11 +346,11 @@ export function ChatAgente({
                   <button title="Editar este mensaje y reenviarlo" aria-label="Editar" onClick={() => setEditando({ id: m.id, texto: m.texto })}>
                     <Icon name="type" size={12} />
                   </button>
-                  <button title="Reenviar igual (vuelve a este punto y lo pide otra vez)" aria-label="Reenviar" onClick={() => reenviar(m)}>
+                  <button title="Reenviar el pedido conservando los retoques manuales" aria-label="Reenviar" onClick={() => reenviar(m)}>
                     <Icon name="redo" size={12} />
                   </button>
                   <button
-                    title="Volver aquí: borra desde este mensaje, deja la timeline como estaba y te pone el texto abajo"
+                    title="Recuperar el pedido y volver a este punto si se conservan los retoques manuales"
                     aria-label="Volver aquí"
                     onClick={() => volverYEditarAbajo(m)}
                   >
@@ -410,6 +425,11 @@ export function ChatAgente({
             estilo="libre"
             onConectar={onConectar}
             chat={{
+              ajusteLocal: t => {
+                const p = puente.current
+                return Boolean(p && resolverAjusteLocal(t, p.timeline, proyecto.source.fps, p.elegido))
+              },
+              enEditor: true,
               creacion: proyecto.chatAjustes ?? {},
               ocupado: pensando !== null,
               onParar: parar,
@@ -443,7 +463,7 @@ export function ChatAgente({
             }}
           />
           {pensando !== null ? (
-            <button className="btn small chat-parar" onClick={parar} title="Parar al agente: deja de gastar al instante" aria-label="Parar">
+            <button className="btn small chat-parar" onClick={parar} title="Parar al agente. Puede haber consumo ya realizado" aria-label="Parar">
               <span className="chat-cuadro" />
             </button>
           ) : (

@@ -1,10 +1,12 @@
 import {
   describirTimelineParaAgente,
   INSTRUCCIONES_AGENTE,
+  OPERACIONES_DOC,
   validarOperaciones,
   type MensajeChat,
   type OperacionTL
 } from '../shared/chat'
+import { textoTema } from '../shared/manualops'
 import { leerCriterio } from '../shared/gustos'
 import type { Timeline } from '../shared/timeline'
 import type { AjustesIA, Project } from '../shared/types'
@@ -40,6 +42,19 @@ function conversacion(historial: MensajeChat[]): string {
       return `${quien}: ${m.texto}${hechos}`
     })
     .join('\n')
+}
+
+/** Se conserva el manual completo para montajes, referencias, cambios mixtos y pedidos ambiguos. */
+export function temasRetoque(peticion: string): string[] | null {
+  const t = peticion.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  if (t.length > 120 || !/^\s*(?:baja|sube|ajusta|mueve|silencia|activa|corrige|divide|recorta|pon|cambia)\b/.test(t) ||
+      /[,;]\s|\b(y|luego|despues|crea\w*|mejora\w*|cinematograf\w*|ambient\w*|profesional|inspir\w*|dise[ñn]\w*)\b/.test(t) || /\b(escenas?|tom[aá]s?|montaje|referencia|estilo|como|ritmo|golpes?|sincroniza\w*|edita\w*|reconstru\w*|resume\w*|resumen|busca\w*|elige|mejores|transicion\w*|anim\w*|grafico\w*|capas?|efectos? visuales|imagen\w*|logos?|cielos?|fondos?|rotoscopia|objetos?|personas?|analiza\w*)\b/.test(t)) return null
+  const temas = ['cortes']
+  if (/\b(sonidos?|audios?|musica|voz|voces|volumen|silencia\w*|ducking|ruido|narracion|ecualiza\w*|fundido\w*)\b/.test(t)) temas.push('audio')
+  if (/\b(textos?|titulos?|subtitulos?|rotulos?|letras?|tipografia)\b/.test(t)) temas.push('texto')
+  if (/\b(zoom|contraste|saturacion|brillo|exposicion|colores?|lut|filtros?|encuadre|desenfoque|camara)\b/.test(t)) temas.push('imagen')
+  if (temas.length > 2) return null
+  return temas.length > 1 || /\b(divide|recorta|pausas|velocidad|silencios)\b/.test(t) ? temas : null
 }
 
 export function armarPrompt(
@@ -82,7 +97,11 @@ export function armarPrompt(
   ]
     .filter((l, i, arr) => !(l === '' && arr[i - 1] === ''))
     .join('\n')
-  return { sistema: INSTRUCCIONES_AGENTE, usuario }
+  const temas = tomas ? null : temasRetoque(peticion)
+  const sistema = temas
+    ? INSTRUCCIONES_AGENTE.replace(OPERACIONES_DOC, () => 'Tiempos en segundos.\n' + temas.map(textoTema).join('\n'))
+    : INSTRUCCIONES_AGENTE
+  return { sistema, usuario }
 }
 
 /** Lee la respuesta: JSON con mensaje y operaciones; si no hay JSON, es solo texto. */

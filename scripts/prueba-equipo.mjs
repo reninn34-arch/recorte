@@ -234,7 +234,7 @@ console.log('sin entrega: falla para volver al agente único ✓')
 
 // Lo que tardó y costó una entrega: solo la ronda cuenta en «esta versión»; el total, si hubo turnos antes.
 {
-  const { gastoEntrega, textoGasto } = await import('../src/shared/equipo.ts')
+  const { gastoEntrega, textoGasto, medirEntrega, detalleTiempos } = await import('../src/shared/equipo.ts')
   const regs = [
     { ts: 1000, paso: 'agente-unico', agente: 'claude', ms: 60_000, costoUsd: 0.4, ok: true },
     { ts: 200_000, paso: 'agente-unico', agente: 'claude', ms: 120_000, costoUsd: 0.75, ok: true },
@@ -247,7 +247,7 @@ console.log('sin entrega: falla para volver al agente único ✓')
   const sinCosto = gastoEntrega([{ ts: 5, paso: 'agente-unico', agente: 'codex', ms: 1, ok: true }], 0, 30_000)
   assert.deepEqual(sinCosto, { minutos: 0.5, turnos: 1 })
   assert.equal(textoGasto(sinCosto), 'Esta versión: menos de 1 min')
-  assert.equal(textoGasto(gastoEntrega(regs.slice(1), 150_000, 150_000 + 90_000)), 'Esta versión: 1,5 min · US$0.85')
+  assert.equal(textoGasto(gastoEntrega(regs.slice(1), 150_000, 150_000 + 90_000)), 'Esta versión: 1,5 min · US$0.75')
   // Al retomar la misma conversación, Claude Code informa el acumulado: cuenta solo lo que subió.
   const retomada = [
     { ts: 1000, paso: 'agente-unico', agente: 'claude', ms: 60_000, costoUsd: 0.4, sesion: 's1', ok: true },
@@ -256,7 +256,12 @@ console.log('sin entrega: falla para volver al agente único ✓')
   assert.deepEqual(gastoEntrega(retomada, 150_000, 150_000 + 60_000), { minutos: 1, turnos: 1, usd: 0.75, usdTotal: 1.15 })
   // Otra conversación cuenta entera; un turno que falló pero informó su costo, también.
   const otra = [...retomada, { ts: 300_000, paso: 'agente-unico', agente: 'claude', ms: 1000, costoUsd: 0.2, sesion: 's2', ok: false }]
-  assert.deepEqual(gastoEntrega(otra, 150_000, 150_000 + 60_000), { minutos: 1, turnos: 2, usd: 0.95, usdTotal: 1.35 })
+  assert.deepEqual(gastoEntrega(otra, 150_000, 330_000), { minutos: 3, turnos: 2, usd: 0.95, usdTotal: 1.35 })
+  assert.deepEqual(gastoEntrega(otra, 150_000, 210_000), { minutos: 1, turnos: 1, usd: 0.75, usdTotal: 1.15 })
+  const medida = medirEntrega(otra, 150_000, 330_000)
+  assert.deepEqual(medida.tiempos, { agenteMs: 120_000, restoMs: 60_000, fallidos: 1 })
+  assert.match(detalleTiempos(medida), /2 turnos · 1 con error · Agente y herramientas: 2 min 0 s/)
+  assert.deepEqual(medirEntrega(regs, 150_000, 210_000).tiempos, { agenteMs: 10_000, restoMs: 50_000, fallidos: 0 })
   // Un registro viejo (sin conversación) y el primero nuevo que la retoma: la base es lo que la creación guardó.
   const mixta = [
     { ts: 1000, paso: 'agente-unico', agente: 'claude', ms: 60_000, costoUsd: 0.4, ok: true },

@@ -42,6 +42,33 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.4',
+    fecha: '2026-12-16',
+    resumen: 'Revisa los cambios del agente antes de reemplazar tu edición, ajusta el audio por pistas y haz retoques rápidos sin consultar al modelo.',
+    novedades: [
+      {
+        icono: 'check',
+        titulo: 'Tú decides qué cambios conservar',
+        texto: 'Al recibir otra versión puedes mantener tu montaje, combinar los cambios compatibles o reemplazarlo. En Historial puedes recuperar la edición anterior al último cambio del agente incluso después de reabrir el proyecto.'
+      },
+      {
+        icono: 'music',
+        titulo: 'Más control del audio por MCP',
+        texto: 'Puedes mover y ajustar por separado las voces, la música y los efectos cuando la entrega conserva los originales. Si todo viene mezclado en una sola pista, necesitas las fuentes para editar cada parte.'
+      },
+      {
+        icono: 'type',
+        titulo: 'Retoques sin consultar al modelo',
+        texto: 'Prueba «Baja solo la música al 20 %» o «Divide en el segundo 4». El chat del editor indica cuándo puede resolver el cambio en tu equipo.'
+      },
+      {
+        icono: 'film',
+        titulo: 'Menos trabajo en segundo plano',
+        texto: 'El monitor prepara por defecto los tramos cercanos al cabezal. Puedes pausar esa preparación o anticipar también la exportación. Corregimos el color al iniciar un fundido y el espacio de las cifras animadas en las tarjetas 3D.'
+      }
+    ]
+  },
+  {
     version: '0.9.2',
     fecha: '2026-12-15',
     resumen: 'El Modo equipo copia mejor una referencia (letra, transiciones, textos editables), no tapa caras y puedes exportar para Premiere y DaVinci.',

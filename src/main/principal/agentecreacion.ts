@@ -6,7 +6,7 @@ import { type Creacion, MAX_CLIPS_VEO, type MensajeCreacion } from '../../shared
 import { estiloPorId } from '../../shared/estilos'
 import { clipsDelPlan, duracionConPlan, esAprobacion, planVigente, capitulosDe, esLargo, esPedidoVago, MAX_CLIPS_GUION, maxClipsDe, OPCIONES_QUE_CAMBIAR, pasoAnunciado, PASOS_CAMBIO, pasosAnunciados, PREGUNTA_QUE_CAMBIAR, ultimoPedidoDelUsuario } from '../../shared/modoagente'
 import { bloqueRetoques } from '../../shared/retoques'
-import { gastoEntrega } from '../../shared/equipo'
+import { medirEntrega } from '../../shared/equipo'
 import { leerMedicion } from '../equipo'
 import { estadoFlow, pedirFlow } from '../flow'
 import { empezarTrabajo, esParado, pararTrabajo, terminarTrabajo } from '../ia'
@@ -18,7 +18,7 @@ import { apuntarVoz, avisoAntesDeHacer } from '../uso'
 import { generarVozGemini } from '../voz'
 import { atenderVoz, avisoVozFaltante, vozQueFalto } from '../vozagente'
 import { estadoVozGoogle, generarVozGoogle } from '../vozgoogle'
-import { agenteDeLaTarea, configParaTarea } from './agentesconectados'
+import { agenteDeLaTarea, configParaVideo } from './agentesconectados'
 import { copiarCreacion } from './ajustesapp'
 import { retoquesDe } from './creacionaleditor'
 import { ajustes, creaciones, enviarProgreso, inicioCreacion } from './estado'
@@ -216,7 +216,8 @@ export async function charlaConAgente(c: Creacion, senal: AbortSignal): Promise<
     const desdeCharla = Date.now()
     try {
       const desde = desdeCharla
-      const { charla, sesion } = await pasoPlan(c, creaciones.carpeta(c.id), await configParaTarea(c.tareas?.video), (l) => avisarAgente(c, l, pctPorTiempo(desde, 180)), senal)
+      const config = await configParaVideo(c.tareas?.video)
+      const { charla, sesion } = await pasoPlan(c, creaciones.carpeta(c.id), config, (l) => avisarAgente(c, l, pctPorTiempo(desde, 180)), senal)
       // La conversación queda viva: cada respuesta, «Hazlo» y cada cambio la retoman (no se vuelve a mirar todo).
       // Si el agente solo contó lo que hará (sin el plan en limpio), eso ya es su plan: el usuario nunca se queda sin
       // «Hazlo» ni tiene que volver a pedírselo (la conversación del agente sabe el resto de su idea).
@@ -256,6 +257,13 @@ export async function charlaConAgente(c: Creacion, senal: AbortSignal): Promise<
 /** El agente hace (o cambia) el video, Obsicut lo revisa y lo deja publicado en la creación. */
 export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: string, seguir = false): Promise<void> {
     const faseAntes = c.fase
+    let config: Awaited<ReturnType<typeof configParaVideo>>
+    try {
+      config = await configParaVideo(c.tareas?.video)
+    } catch (e) {
+      c.mensajes.push(mensaje('agente', textoError(e), true))
+      return
+    }
     traerPlantilla(c)
     c.fase = 'video'
     if (!c.agente) c.agente = { registro: [], rondas: 0 }
@@ -270,15 +278,6 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
     }
     creaciones.guardar(c)
     const carpeta = creaciones.carpeta(c.id)
-    const base = await configParaTarea(c.tareas?.video)
-    // Hacer el video (planificar escenas por piezas, revisar con criterio) rinde mucho más con el modelo más capaz: con
-    // Claude Code y sin una elección del usuario para esta tarea, va con Opus (la charla del plan sigue con el de siempre).
-    const config0 =
-      !c.tareas?.video && base.proveedor === 'cli' && /^\s*claude/.test(base.comandoCli ?? '') && !/--model/.test(base.comandoCli ?? '')
-        ? { ...base, comandoCli: `${(base.comandoCli ?? '').trim()} --model opus` }
-        : base
-    // Modo equipo (Beta): solo si el usuario lo encendió en Opciones.
-    const config = (await ajustes.preferencias()).modoEquipo ? { ...config0, equipo: { modeloFijo: Boolean(c.tareas?.video) } } : config0
     // Mientras trabaja, Obsicut atiende sus pedidos de voz, imágenes y clips.
     const dejarDeAtender = atenderPedidos(c, senal)
     let desdeHacer = Date.now()
@@ -317,6 +316,7 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
       // Solo vale lo que el agente escribió en esta ronda (nunca el video anterior).
       let revisado = await revisarYPublicar(c, carpeta, c.version + 1, desde, (l) => avisarAgente(c, l, 0.96))
       if (revisado.problemas.length) {
+        if (config.evitarReintentos) throw new Error(`La revisión encontró problemas. Detuve el intento antes de volver a llamar al agente. ${revisado.problemas.join(' ')}`)
         const recordar = cambio ? ` Recuerda lo que pidió el usuario, que tiene que verse en la entrega (no rearmes la versión anterior): ${cambio}` : ''
         // Obsicut encontró algo mal: el agente lo corrige una vez.
         avisarAgente(c, `Obsicut revisó y encontró: ${revisado.problemas.join(' ')}`, 0.85)
@@ -370,7 +370,7 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
       // Lo comprobado va como lista aparte (no pegado al resumen con «;»); la carpeta, en el botón de la tarjeta.
       const comprobado = revisado.resultado.comprobaciones.map((x) => x.trim().replace(/[\s;.]+$/, '')).filter(Boolean)
       // Lo que tardó y costó esta versión (y todo el video), para saber cuánto gasta cada creación.
-      const gasto = gastoEntrega(leerMedicion(join(carpeta, 'trabajo')), desdeHacer, Date.now())
+      const gasto = medirEntrega(leerMedicion(join(carpeta, 'trabajo')), desdeHacer, Date.now())
       c.mensajes.push({
         ...mensaje('agente', revisado.resultado.resumen || (copia ? 'Listo: tu video está en tu carpeta de videos.' : 'Listo.')),
         ...(comprobado.length ? { comprobado } : {}),

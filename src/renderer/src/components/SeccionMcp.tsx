@@ -74,8 +74,8 @@ export function SeccionMcp({ onAviso }: { onAviso: (texto: string) => void }) {
               <span className={`agente-punto ${estado?.activo ? 'ok' : 'medio'}`} /> {estado?.activo ? 'Activo mientras Obsicut está abierto' : (estado?.error ?? 'Arrancando…')}
             </strong>
             <span>
-              Solo en tu equipo ({estado?.url ?? '…'}), con una contraseña que se generó sola. Otro agente (Codex, Claude en el
-              escritorio, Cursor…) se conecta con esta configuración.
+              Esta clave local ({estado?.url ?? '…'}) permite consultar y editar todos tus proyectos. Compártela solo con agentes de confianza.
+              El chat del editor recibe otra clave, temporal y limitada al proyecto abierto en Obsicut.
             </span>
             {verConfig && estado && <pre className="op-codigo">{estado.configJson}</pre>}
           </div>
@@ -101,7 +101,7 @@ export function SeccionMcp({ onAviso }: { onAviso: (texto: string) => void }) {
         </div>
       </div>
       <p className="op-nota">
-        Lo que haga el agente aparece en tu editor y se deshace con Ctrl+Z. Por ahora no genera voz ni clips con créditos.
+        Puedes deshacer los cambios de la línea de tiempo con Ctrl+Z. Algunas herramientas de voz y vídeo usan cuota o créditos. Revisa el coste antes de confirmar.
       </p>
     </section>
   )

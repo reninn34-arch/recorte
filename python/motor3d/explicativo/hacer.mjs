@@ -17,6 +17,7 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { renderEscena } from '../cache-escena.mjs'
 import { capturar, ffmpeg, hyperframes } from '../director/hacer.mjs'
 import { PALETA, VOCAB, frasesDe, leerPalabras, palabrasDeTexto, resolver } from './linea.js'
 import { parecida } from '../director/linea.js'
@@ -113,6 +114,8 @@ export function leerModelo(base, id) {
 }
 
 /** Lee el proyecto: momentos.json, las palabras de la voz (o de guion.md), las frases del texto y los íconos. */
+const nombresTarjeta = lista => Array.isArray(lista) ? lista.filter(x => typeof x === 'string' && x.trim()) : []
+
 export function prepararContexto(ruta) {
   const archivo = existsSync(join(ruta, 'momentos.json')) ? resolve(ruta, 'momentos.json') : resolve(ruta)
   const base = dirname(archivo)
@@ -152,11 +155,11 @@ export function prepararContexto(ruta) {
   const renglones = existsSync(join(base, 'subtitulos.txt')) ? readFileSync(join(base, 'subtitulos.txt'), 'utf8').split(/\r?\n/).filter((l) => l.trim() && !l.startsWith('#')) : null
   const frases = frasesDe(palabras, renglones)
   const tarjetas = (datos.momentos || []).map((m) => m.tarjeta).filter(Boolean)
-  const nombres = new Set([...Object.values(datos.cosas || {}).map((c) => c.icono), ...frases.flatMap((f) => f.p.map((w) => w.i)), ...tarjetas.flatMap((tj) => [tj.icono, ...(tj.tipo === 'iconos' ? tj.iconos || [] : [])])].filter(Boolean))
+  const nombres = new Set([...Object.values(datos.cosas || {}).map((c) => c.icono), ...frases.flatMap((f) => f.p.map((w) => w.i)), ...tarjetas.flatMap((tj) => [tj.icono, ...(tj.tipo === 'iconos' ? nombresTarjeta(tj.iconos) : [])])].filter(Boolean))
   // las imágenes de las tarjetas: fotos (en la carpeta del proyecto o en img/) y logos (en logos/)
   const imagenes = {}
   for (const tj of tarjetas) {
-    for (const n of [tj.tipo === 'imagen' ? tj.src : null, tj.tipo === 'prueba' ? tj.logo : null, ...(tj.tipo === 'logos' ? tj.logos || [] : [])].filter(Boolean)) {
+    for (const n of [tj.tipo === 'imagen' ? tj.src : null, tj.tipo === 'prueba' ? tj.logo : null, ...(tj.tipo === 'logos' ? nombresTarjeta(tj.logos) : [])].filter(Boolean)) {
       const r = [rel(n), join(base, 'img', n), join(base, 'logos', n), join(base, 'logos', `${n}.png`), join(base, 'public', n)].find((x) => existsSync(x) && statSync(x).isFile())
       imagenes[n] = r ?? buscar(base, n)
     }
@@ -240,11 +243,13 @@ export function revisar(p) {
       if (tj.tipo === 'imagen') { falta('src'); if (tj.src && !p.imagenes[tj.src]) E.push(`${d}.tarjeta: no encuentro la imagen «${tj.src}» (en la carpeta del proyecto o en img/)`) }
       if (tj.tipo === 'boton') falta('texto')
       if (tj.tipo === 'versus') { falta('a'); falta('b') }
-      if (tj.tipo === 'iconos' && !(tj.iconos || []).length) E.push(`${d}.tarjeta: "iconos" lleva de dos a cuatro íconos`)
+      if (tj.tipo === 'logos' && (!nombresTarjeta(tj.logos).length || nombresTarjeta(tj.logos).length !== tj.logos.length)) E.push(`${d}.tarjeta: "logos" necesita una lista de nombres de archivo`)
+      if (tj.tipo === 'iconos' && (![2, 3, 4].includes(nombresTarjeta(tj.iconos).length) || tj.iconos.length !== nombresTarjeta(tj.iconos).length)) E.push(`${d}.tarjeta: "iconos" lleva de dos a cuatro íconos`)
       if (tj.tipo === 'post') { falta('sub'); falta('titulo') }
       if (tj.tipo === 'prueba' && tj.logo && !p.imagenes[tj.logo]) E.push(`${d}.tarjeta: no encuentro el logo «${tj.logo}» (en logos/)`)
-      for (const n of [tj.icono, ...(tj.tipo === 'iconos' ? tj.iconos || [] : [])].filter(Boolean)) if (!p.iconos[n]) E.push(`${d}.tarjeta: no hay el ícono «${n}» (Phosphor, en PascalCase)${sug(kebab(n), nombresIconos())}`)
-      if (tj.tipo === 'cifra' && tj.cuenta && !(Array.isArray(tj.cuenta) && tj.cuenta.length === 2 && tj.cuenta.every((v) => typeof v === 'number'))) E.push(`${d}.tarjeta: "cuenta" es [desde, hasta]`)
+      for (const n of [tj.icono, ...(tj.tipo === 'iconos' ? nombresTarjeta(tj.iconos) : [])].filter(Boolean)) if (!p.iconos[n]) E.push(`${d}.tarjeta: no hay el ícono «${n}» (Phosphor, en PascalCase)${sug(kebab(n), nombresIconos())}`)
+      if (tj.tipo === 'cifra' && tj.decimales != null && (!Number.isInteger(tj.decimales) || tj.decimales < 0 || tj.decimales > 20)) E.push(`${d}.tarjeta: "decimales" debe ser un entero de 0 a 20`)
+      if (tj.tipo === 'cifra' && tj.cuenta != null && !(Array.isArray(tj.cuenta) && tj.cuenta.length === 2 && tj.cuenta.every(Number.isFinite))) E.push(`${d}.tarjeta: "cuenta" es [desde, hasta]`)
     }
   })
   if (datos.contador && !datos.contador.nota) E.push('"contador" necesita "nota" (lo que se cuenta: «golpes», «pueblos enfermos»)')
@@ -324,7 +329,7 @@ function armar(p, linea, { ancho, alto, muestras, carpeta, sinTexto = false }) {
   const clips = p.base ? clipsDe(p.datos, p.base, linea, ancho, alto).clips : []
   if (clips.length) { mkdirSync(join(carpeta, 'img'), { recursive: true }); posters(clips, carpeta) }
   let voz = null
-  if (p.datos.voz?.archivo && existsSync(p.rel(p.datos.voz.archivo))) { voz = 'voz' + (extname(p.datos.voz.archivo) || '.wav'); copyFileSync(p.rel(p.datos.voz.archivo), join(carpeta, voz)) }
+  if ((!sinTexto || p.personaje) && p.datos.voz?.archivo && existsSync(p.rel(p.datos.voz.archivo))) { voz = 'voz' + (extname(p.datos.voz.archivo) || '.wav'); copyFileSync(p.rel(p.datos.voz.archivo), join(carpeta, voz)) }
   // el personaje y su boca (de la voz con boca-de-voz.mjs; sin voz, sílabas al ritmo de las palabras)
   let personaje = null
   if (p.personaje && Object.keys(p.personaje.poses).length) {
@@ -349,7 +354,14 @@ function armar(p, linea, { ancho, alto, muestras, carpeta, sinTexto = false }) {
       boca.valores.push(w ? (Math.sin((t - w.inicio) * Math.PI * 2 * 4.2) > -0.3 ? 0.8 : 0.1) : 0)
     }
   }
-  writeFileSync(join(carpeta, 'datos.js'), `export default ${JSON.stringify({ ...p.datos, __personaje: personaje, __boca: boca, __palabras: p.palabras, __frases: p.frases, __iconos: p.iconos, __voz: voz, __duracion: linea.duracion, __clips: clipsParaEscena(clips, ancho, alto), __imagenes: Object.keys(p.imagenes || {}).filter((n) => p.imagenes[n]).map((n) => n.replace(/[\/]/g, '_')), __sinTexto: sinTexto })}\n`)
+  // La voz sólo anima la boca. Para el resto basta con los tiempos de las palabras.
+  const visual = { ...p.datos }
+  if (sinTexto) {
+    delete visual.sonidos
+    delete visual.musica
+    if (!personaje) delete visual.voz
+  }
+  writeFileSync(join(carpeta, 'datos.js'), `export default ${JSON.stringify({ ...visual, __personaje: personaje, __boca: boca, __palabras: p.palabras, __frases: p.frases, __iconos: p.iconos, __voz: voz, __duracion: linea.duracion, __clips: clipsParaEscena(clips, ancho, alto), __imagenes: Object.keys(p.imagenes || {}).filter((n) => p.imagenes[n]).map((n) => n.replace(/[\/]/g, '_')), __sinTexto: sinTexto })}\n`)
   writeFileSync(join(carpeta, 'index.html'), `<!doctype html>
 <html lang="es"><head><meta charset="UTF-8" />
 <style>* { margin: 0; padding: 0; } html, body { width: ${ancho}px; height: ${alto}px; overflow: hidden; background: #000; } #lienzo { width: 100%; height: 100%; display: block; }</style>
@@ -437,9 +449,8 @@ export async function hacer(ruta, op = {}) {
 async function conEditor(p, linea, { W, H, carpeta, salida, recorte, op, paso }) {
   paso(`armando el mundo (${linea.momentos.length} momentos, ${linea.duracion} s, ${W}×${H}; el titular, el texto, la voz y el cierre los pone el editor de Recorte en sus pistas)…`)
   armar(p, linea, { ancho: W, alto: H, muestras: op.rapido ? 8 : 24, carpeta, sinTexto: true })
-  paso('renderizando el mundo (de 1 a 2 minutos por cada 10 s)…')
-  const mudo = join(carpeta, 'mudo.mp4')
-  if (!hyperframes(['render', carpeta, '--quality', op.rapido ? 'standard' : 'high', '-o', mudo, '--quiet']) || !existsSync(mudo)) { console.log('✗ el render falló'); return { ok: false } }
+  const mudo = renderEscena(carpeta, op.rapido ? 'standard' : 'high', hyperframes, paso, op.sinCache)
+  if (!mudo) { console.log('✗ el render de la escena falló'); return { ok: false } }
   // los clips de los momentos van en la escena (en movimiento, con su sonido si lo piden); el del cierre, en su pista
   const todos = clipsDe(p.datos, p.base, linea, W, H).clips
   const clips = todos.filter((c) => c.n !== 'cierre')
@@ -536,7 +547,7 @@ if (/hacer\.mjs$/.test(process.argv[1] || '') && /explicativo/.test(process.argv
   const j = args.indexOf('--modelo')
   const ruta = args.find((a, k) => !a.startsWith('--') && args[k - 1] !== '--salida' && args[k - 1] !== '--modelo') || '.'
   if (j >= 0) process.exit((await verModelo(ruta, args[j + 1])).ok ? 0 : 1)
-  const r = await hacer(ruta, { revisa: args.includes('--revisa'), previa: args.includes('--previa'), rapido: args.includes('--rapido'), sinEditor: args.includes('--sin-editor'), salida: i >= 0 ? args[i + 1] : undefined })
+  const r = await hacer(ruta, { revisa: args.includes('--revisa'), previa: args.includes('--previa'), rapido: args.includes('--rapido'), sinCache: args.includes('--sin-cache'), sinEditor: args.includes('--sin-editor'), salida: i >= 0 ? args[i + 1] : undefined })
   process.exit(r.ok ? 0 : 1)
 }
 void basename

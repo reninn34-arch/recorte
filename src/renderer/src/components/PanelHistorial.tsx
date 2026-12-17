@@ -31,7 +31,7 @@ function queCambio(antes: Timeline, despues: Timeline, nombreDe: (fuente: string
   return Math.abs(d) > 0.05 ? `Cambió la duración (${d > 0 ? '+' : ''}${d.toFixed(1)} s)` : 'Cambió la edición'
 }
 
-export function PanelHistorial({ historial, nombreDe, version }: { historial: Historial; nombreDe: (fuente: string) => string; version: unknown }) {
+export function PanelHistorial({ historial, nombreDe, version, anterior }: { anterior?: Timeline; historial: Historial; nombreDe: (fuente: string) => string; version: unknown }) {
   // `version` cambia con cada paso: así la lista se recalcula.
   const pasos = useRef(historial.pasos)
   pasos.current = historial.pasos
@@ -41,7 +41,7 @@ export function PanelHistorial({ historial, nombreDe, version }: { historial: Hi
   const nombres = useRef(nombreDe)
   nombres.current = nombreDe
   const filas = useMemo(
-    () => timelines.map((t, i) => (i === 0 ? 'Cuando abriste el proyecto' : queCambio(timelines[i - 1], t, (f) => nombres.current(f)))),
+    () => timelines.map((t, i) => (i === 0 ? 'Edición inicial o recuperada' : queCambio(timelines[i - 1], t, (f) => nombres.current(f)))),
     [timelines]
   )
   const hora = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -49,6 +49,12 @@ export function PanelHistorial({ historial, nombreDe, version }: { historial: Hi
     <>
       <span className="ed-seccion">Historial ({timelines.length - 1} pasos)</span>
       <p className="tl-dim">Toca un paso para volver a ese momento. Desde ahí puedes rehacer, o seguir editando (lo de después se pierde).</p>
+      {anterior && anterior !== version && (
+        <button className="historial-paso" onClick={() => historial.aplicar(anterior)}
+          title="Recupera las pistas anteriores. Ctrl+Z vuelve a la edición de ahora.">
+          Recuperar edición anterior al agente
+        </button>
+      )}
       <ol className="historial" reversed>
         {[...filas.keys()].reverse().map((i) => (
           <li key={i}>

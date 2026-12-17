@@ -492,12 +492,13 @@ export function Opciones({
             Cada agente se descarga la primera vez que lo eliges. Claude y ChatGPT necesitan un plan de pago o una llave de API;
             OpenCode, solo tu cuenta, que es gratis. Los demás, la cuenta o la llave de cada uno.
           </p>
+          <p className="op-nota">En Windows, la configuración incluida de Codex permite ejecutar comandos sin aislamiento ni aprobación. La clave temporal de Obsicut limita el acceso por MCP. Los permisos del agente sobre tu equipo son independientes.</p>
         </section>
           </>
         )}
 
-        {ver('agentes', 'modo equipo director especialistas revisor beta') && (
-          <Seccion id="op-modo-equipo" titulo="Modo equipo" nota="Un director reparte el trabajo entre especialistas (guion y voz, escenas, textos, sonido) y un revisor cierra. Solo con Claude Code y videos nuevos; un cambio o un video largo lo hace el agente de siempre. Si falla, sigue el agente de siempre.">
+        {ver('agentes', 'modo equipo director especialistas revisor beta ahorro sonnet opus claude reintentos consumo') && (
+          <Seccion id="op-modo-equipo" titulo="Modo equipo" nota="Un director reparte el trabajo entre especialistas (guion y voz, escenas, textos, sonido) y un revisor cierra. Solo con Claude Code y videos nuevos; un cambio o un video largo lo hace el agente de siempre.">
             <div className="op-fila">
               <span className="op-icono"><Icon name="sparkles" size={16} /></span>
               <div className="op-fila-texto">
@@ -508,6 +509,26 @@ export function Opciones({
                 {prefs && <Interruptor etiqueta="Activado" activo={Boolean(prefs.modoEquipo)} onCambiar={(v) => void prefsCambio({ modoEquipo: v })} />}
               </div>
             </div>
+            {prefs && <div className="op-fila">
+              <span className="op-icono"><Icon name="sparkles" size={16} /></span>
+              <div className="op-fila-texto">
+                <strong>Preferir Sonnet al producir vídeos</strong>
+                <span>Con Claude Code en automático, usa Sonnet para el plan, la producción y el chat del editor. En modo equipo también sustituye a Opus y conserva Haiku para sonido. Si eliges un modelo, se respeta tu elección.</span>
+              </div>
+              <div className="op-fila-lado">
+                <Interruptor etiqueta="Preferir Sonnet" activo={Boolean(prefs.preferirSonnet)} onCambiar={(v) => void prefsCambio({ preferirSonnet: v }).then(() => window.dispatchEvent(new Event('recorte:modelo-auto')))} />
+              </div>
+            </div>}
+            {prefs && <div className="op-fila">
+              <span className="op-icono"><Icon name="sparkles" size={16} /></span>
+              <div className="op-fila-texto">
+                <strong>Evitar reintentos automáticos de producción</strong>
+                <span>Detiene la corrección tras una entrega rechazada, el reemplazo del equipo si falla y el segundo intento en modo texto si falla la conexión de herramientas. Cada turno puede incluir varias llamadas del agente.</span>
+              </div>
+              <div className="op-fila-lado">
+                <Interruptor etiqueta="Evitar reintentos" activo={Boolean(prefs.evitarReintentos)} onCambiar={(v) => void prefsCambio({ evitarReintentos: v })} />
+              </div>
+            </div>}
           </Seccion>
         )}
 

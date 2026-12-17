@@ -169,8 +169,7 @@ PyAV 19.
 
 ## Timeline (la pieza central del editor)
 
-`src/shared/timeline.ts` define el documento `Timeline` que comparten la interfaz, el reproductor y,
-en el siguiente paso, los agentes y el render. Se guarda en `proyecto.json` (`Project.timeline`) y el
+`src/shared/timeline.ts` expone el documento `Timeline` que comparten la interfaz, el reproductor, los agentes y el render. Se guarda en `proyecto.json` (`Project.timeline`) y el
 proceso principal lo valida con `normalizarTimeline` antes de escribirlo.
 
 - **Pista de video magnética** (`clips`): clips de la fuente uno tras otro, sin huecos. Borrar o
@@ -199,10 +198,12 @@ El agente edita la misma timeline que el usuario, conversando (`ChatAgente.tsx`)
 - **Lo que ve el agente** (`describirTimelineParaAgente`): clips con tiempos de timeline y de fuente,
   rótulos, la voz dentro de la timeline y la que quedó fuera. Con el mensaje viaja dónde está el
   usuario (cabezal, clip o texto elegido).
-- **Turno** (`src/main/chat.ts`, IPC `agente:chat`): funciona con cualquier agente CLI o API
-  (`preguntarAgente` / `preguntarApi`); sin MCP ni configuración por proveedor.
-- **Deshacer**: las operaciones de una respuesta se aplican en la interfaz como un solo paso del
-  historial; el botón «Deshacer» del mensaje o Ctrl+Z lo revierten.
+- El IPC `agente:chat` se registra en `src/main/principal/chateditor.ts`. Las órdenes de audio
+  exactas se resuelven localmente. Los agentes compatibles pueden llamar a herramientas MCP con una
+  clave temporal del proyecto. El modo texto devuelve operaciones para la interfaz.
+- `src/main/proyectos.ts` comprueba la revisión de la edición y conserva la copia anterior al cambio
+  de agente. Cada lote MCP es un paso. `src/shared/revision.ts` compara una entrega con su base y
+  con los cambios locales. Consulta [el flujo de revisión y las pruebas](EDICION-Y-RENDIMIENTO.md).
 - `quitar_pausas` lo calcula Recorte con los tiempos por palabra: el agente decide, Recorte mide.
 - La conversación se guarda en el proyecto (`Project.chat`, últimos 60 mensajes).
 
@@ -395,11 +396,10 @@ trabaja como un editor con herramientas:
   Codex, Kimi y OpenCode) con las herramientas disponibles (rutas de FFmpeg, Python, HyperFrames) y
   el método: entender → mirar los archivos → medir → elegir herramienta → hacer → **comprobar con
   fotogramas** → entregar `resultado.json`.
-- `comandoAgentico()` lanza el agente en `trabajo/` con permiso para usar herramientas sin preguntar,
-  según el agente: Claude Code `--permission-mode acceptEdits --allowedTools "Bash Read Write Edit
-  Glob Grep" --output-format stream-json --verbose` (solo escribe en su carpeta; el stream-json se ve
-  en vivo); Kimi `--auto`; Codex `-s workspace-write -C <carpeta>`; OpenCode `--auto --dir`; Gemini
-  CLI `--yolo` (sin probar). **Antigravity** va por ACP: Recorte le hace de «manos» (`Manos` en
+- `comandoAgentico()` elige el adaptador. Los permisos de archivos y comandos dependen del agente
+  y del sistema. En Windows, la configuración incluida de Codex puede ejecutar comandos sin
+  aislamiento ni aprobación. La clave temporal limita las llamadas MCP del turno del editor.
+  **Antigravity** va por ACP: Recorte le hace de «manos» (`Manos` en
   `antigravity.ts`): `fs/read_text_file`, `fs/write_text_file` y `terminal/*` (create, output,
   wait_for_exit, kill, release; ver agentclientprotocol.com), solo dentro de `trabajo/`; en vez de
   las fotos originales recibe las hojas del vistazo como imágenes en el pedido. Las API sin
@@ -436,8 +436,7 @@ los conocidos. `EleccionTarea` guarda `modelo` y `esfuerzo` (solo ids seguros, `
 - Pasos (IPC `agente:plan`, `agente:hacer`): primero un **plan corto** (JSON `entendi/pasos/
   preguntas/herramienta`, sin producir nada) con el botón «Hazlo»; luego **hacer**. Recorte revisa la
   entrega por su cuenta (`revisarYPublicar`: que abra, cuánto dura y mide, 5 fotogramas) y, si falla,
-  el agente corrige una vez. El final va a `salidas/agente-vN` y a la carpeta de videos. Un mensaje
-  en el chat después del resultado es un **cambio**: el agente parte de sus archivos y toca solo eso.
+  el agente puede hacer una corrección si los reintentos están permitidos. El final va a `salidas/agente-vN` y a la carpeta de videos. Con el editor abierto, «Cambio rápido» edita la línea de tiempo. La opción de rehacer produce otra entrega.
 - Los fallos de sesión o límite del plan se traducen (`explicarFallo` en `ia.ts`) para el usuario.
 - `ChatCreacion.tsx`: plan con sus pasos marcándose, registro en vivo de lo que hace, y la entrega
   con su revisión. Prueba: `npm run prueba:modo-agente` (con un «Claude» de prueba en el PATH).
