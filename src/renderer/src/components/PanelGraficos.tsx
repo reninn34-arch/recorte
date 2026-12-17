@@ -90,25 +90,29 @@ export function PanelGraficos({
     if (!borrador || !editando) return
     const json = JSON.stringify(borrador)
     if (json === enviado.current) return
+    let vigente = true
     const t = setTimeout(async () => {
-      enviado.current = json
       setDibujando(true)
       try {
         const capa = ultimo.current.editando
-        if (!capa) return
+        if (!capa || capa.id !== editando.id || capa.grafico !== editando.grafico) return
         const hecho = await redibujarGrafico({ proyecto, capaId: capa.id, grafico: borrador, timeline: () => ultimo.current.timeline })
-        if (!hecho) return
+        if (!vigente || !hecho || ultimo.current.editando?.id !== capa.id) return
         onMedios(hecho.medios)
         enviado.current = JSON.stringify(hecho.grafico)
         historial.aplicar(hecho.timeline)
       } catch (e) {
-        onAviso(sinPrefijo(e))
+        if (vigente) onAviso(sinPrefijo(e))
       } finally {
-        setDibujando(false)
+        if (vigente) setDibujando(false)
       }
     }, 350)
-    return () => clearTimeout(t)
-  }, [borrador])
+    return () => {
+      vigente = false
+      clearTimeout(t)
+      setDibujando(false)
+    }
+  }, [borrador, editando?.id, editando?.grafico])
 
   const poner = async (id: string) => {
     const p = PLANTILLAS_GRAFICO.find((x) => x.id === id)
@@ -157,7 +161,7 @@ export function PanelGraficos({
           duracion: m?.duracion ?? 3,
           x: 0.5,
           y: m?.y ?? 0.5,
-          ancho: Math.min(1, Math.max(0.05, r.ancho * (m?.escala ?? 1))),
+          ancho: Math.min(1, Math.max(0.005, r.ancho * (m?.escala ?? 1))),
           pista: 3,
           grafico: r.grafico,
           entrada: m?.entrada ?? 'pop',

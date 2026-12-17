@@ -4,14 +4,138 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { comandoSolicitado } from '../src/main/modelos.ts'
-import { aplicarOperaciones, ordenAudioLocal, ordenEdicionLocal } from '../src/shared/chat.ts'
+import { adornosActivos, avisosAdornos, particulasTitulo } from '../src/shared/efectosTitulo.ts'
+import { validarOperaciones, aplicarOperaciones, ordenAudioLocal, ordenEdicionLocal } from '../src/shared/chat.ts'
 import { resolverAjusteLocal } from '../src/shared/edicionlocal.ts'
 import { Proyectos } from '../src/main/proyectos.ts'
+import { ajustePuntual } from '../src/main/ajustepuntual.ts'
+import { historialTurno, medirEntrada } from '../src/main/contextoTurno.ts'
+import { redibujarGrafico } from '../src/renderer/src/redibujarGrafico.ts'
+import { seMueve } from '../src/main/motor/textosMotor.ts'
 import { compararEntrega, respuestaDesfasada, puedeRetroceder } from '../src/shared/revision.ts'
 import { describirRetoques } from '../src/shared/retoques.ts'
 import { normalizarGrafico } from '../src/shared/grafico.ts'
 import { modeloParaRol, modeloParaVideo } from '../src/shared/equipo.ts'
-import { cambiarTexto, recortarClip, timelineInicial } from '../src/shared/timeline.ts'
+import { separarTitulos } from '../src/shared/titulos.ts'
+import { entradaEntera } from '../src/shared/entradaTexto.ts'
+import { soloTramo, normalizarTimeline, cambiarTexto, recortarClip, timelineInicial } from '../src/shared/timeline.ts'
+
+{
+  const pedido = 'Cambia la promoción', resumen = 'Entregué la versión anterior'
+  const mensajes = [{ rol: 'usuario', texto: pedido }, { rol: 'agente', texto: resumen }, { rol: 'usuario', texto: pedido }]
+  assert.deepEqual(historialTurno(mensajes, { pedido, resumen }), mensajes.slice(0, 1))
+  assert.deepEqual(historialTurno(mensajes, { pedido: pedido + ' hoy', resumen }), mensajes)
+  assert.deepEqual(historialTurno(mensajes, { pedido, resumen: 'otro' }), mensajes.slice(0, 2))
+  const entrada = medirEntrada(pedido + '\n\n' + pedido)
+  assert.equal(entrada.repetidos, 1)
+  assert.equal(entrada.bytes, 2 * Buffer.byteLength(pedido) + 2)
+  assert.ok(!JSON.stringify(entrada).includes(pedido))
+}
+
+// La foto quieta sólo sirve entre la entrada y la salida. La voz marca cada palabra.
+{
+  const t = { texto: 'La Joya', animacion: 'palabras', tiempos: [0, 1.35], duracion: 2, salida: 'fundido', durSalida: 0.1 }
+  assert.ok(seMueve(t, 1.4))
+  assert.equal(seMueve(t, 1.6), false)
+  assert.ok(seMueve(t, 1.95))
+  assert.ok(seMueve({ ...t, animacion: 'pop', durEntrada: 1.8 }, 1.6))
+  assert.ok(seMueve({ ...t, animacion: 'maquina' }, 0.01))
+  assert.ok(seMueve({ ...t, claves: { x: [{ f: 0, v: 1 }] } }, 1.6))
+  assert.ok(seMueve({ ...t, barrido: 0.6, inicioBarrido: 1.4, durBarrido: 0.6 }, 1.6))
+}
+
+// La respuesta de un dibujo lento no puede pisar la edición de otra pista ni una corrección más nueva.
+{
+  const proyecto = { id: 'prueba', source: { width: 1080 }, medios: [{ id: 'viejo', ancho: 540 }] }
+  const grafico = { elementos: [], capas: [{ tipo: 'texto', texto: 'Uno' }, { tipo: 'texto', texto: 'Dos' }] }
+  const capas = [0, 1].map(i => ({ id: String(i), fuente: 'viejo', ancho: 0.5, grafico: { ...grafico, parte: { grupo: 'g', capa: i } } }))
+  const inicial = { ...timelineInicial(3), capas }
+  let actual = inicial
+  let durante
+  const operar = () => redibujarGrafico({ proyecto, capaId: '0', grafico: capas[0].grafico, timeline: () => actual })
+  globalThis.window = { recorte: { dibujarGrafico: async (_, g) => {
+    if (g.parte.capa === 1) durante()
+    return { project: proyecto, grafico: g, ancho: 0.5, medio: 'nuevo-' + g.parte.capa }
+  } } }
+  try {
+    durante = () => { actual = { ...inicial, filtros: { vineta: 0.4 } } }
+    const hecho = await operar()
+    assert.deepEqual(hecho.timeline.filtros, actual.filtros)
+    assert.deepEqual(hecho.timeline.capas.map(c => c.fuente), ['nuevo-0', 'nuevo-1'])
+    actual = inicial
+    durante = () => { actual = { ...inicial, capas: [capas[0], { ...capas[1], bloqueado: true }] } }
+    await assert.rejects(operar, /bloqueada/)
+    actual = inicial
+    durante = () => { actual = { ...inicial, capas: [capas[0], { ...capas[1], fuente: 'manual' }] } }
+    await assert.rejects(operar, /cambió/)
+    assert.equal(actual.capas[1].fuente, 'manual')
+  } finally {
+    delete globalThis.window
+  }
+}
+
+// Corregir una tilde conserva la entrada, la salida y el diseño tras guardar y reabrir.
+{
+  const g = { disposicion: 'fila', alinear: 'centro', separacion: 0, margenX: 30, margenY: 6,
+    fondo: { color: '#ee2288', color2: '#882244', radio: 15, opacidad: 0.62, borde: 3 },
+    elementos: [{ tipo: 'texto', texto: 'PROMOCION', tamano: 60, peso: 700, color: '#ffffff' }] }
+  const capa = { id: 'titulo', fuente: 'm', x: 0.5, y: 0.7, inicio: 0, duracion: 2, ancho: 0.5,
+    entrada: 'pop', durEntrada: 0.2, salida: 'fundido', durSalida: 0.12, grafico: g }
+  const base = { ...timelineInicial(3), capas: [capa] }
+  const separar = tl => separarTitulos(tl, [{ id: 'm', ancho: 540 }], 1080, 1920)
+  const punto = normalizarTimeline({ ...base, capas: [{ ...capa, grafico: undefined, ancho: 0.018 }] }, 3, { m: 3 })
+  assert.equal(punto.capas[0].ancho, 0.018)
+  const t = separar(base)
+  assert.equal(t.capas.length, 0)
+  assert.equal(base.capas.length, 1)
+  assert.equal(separar(t), t)
+  const guardada = cambiarTexto(t, 'titulo', { texto: 'PROMOCIÓN' })
+  const abierta = normalizarTimeline(JSON.parse(JSON.stringify(guardada)), 3)
+  assert.deepEqual(abierta.textos[0], { ...t.textos[0], texto: 'PROMOCIÓN' })
+  assert.equal(abierta.textos[0].placa.color2, '#882244')
+  assert.equal(abierta.textos[0].durSalida, 0.12)
+  assert.equal(entradaEntera(abierta.textos[0], 0.21).escala, 1)
+  for (const caso of [{ ...base, pistas: { texto: { bloqueada: true } } },
+    { ...base, capas: [{ ...capa, bloqueado: true }] },
+    { ...base, capas: [{ ...capa, grafico: { ...g, elementos: [...g.elementos, { tipo: 'imagen', medio: 'icono', alto: 60 }] } }] }])
+    assert.equal(separar(caso), caso)
+}
+
+// Los efectos se calculan con el reloj del proyecto y sobreviven a una corrección del texto.
+{
+  const ops = validarOperaciones([
+    { op: 'anadir_texto', inicio: 0, texto: 'ÑANDÚ', animacion: 'cascada', confeti: 180, caja: '#ff0099', placa: { radio: 0.2 } },
+    { op: 'cambiar_texto', texto_n: 1, barrido: 0.45, inicio_barrido: 1, dur_barrido: 0.5 },
+    { op: 'cambiar_texto', texto_n: 1, texto: 'ÑANDÚS' }
+  ])
+  const entrega = aplicarOperaciones(timelineInicial(3), ops, { duracionFuente: 3 })
+  assert.deepEqual(entrega.fallos, [])
+  const t = normalizarTimeline(JSON.parse(JSON.stringify(entrega.timeline)), 3).textos[0]
+  const audio = { inicio: 0, duracion: 3, desde: 0.5, sale: 0.3 }
+  const recorte = soloTramo({ ...entrega.timeline, voces: [audio], sonidos: [audio] }, 1, 1.6)
+  for (const pieza of [recorte.voces[0], recorte.sonidos[0]]) {
+    assert.equal(pieza.desde, 1.5)
+    assert.ok(Math.abs(pieza.duracion - 0.6) < 1e-6)
+    assert.equal(pieza.sale, undefined)
+  }
+  assert.equal(adornosActivos(recorte.textos[0], 0.55), false)
+  assert.equal(recorte.textos[0].relojEfectos.pasado, 1)
+  assert.equal(t.confeti, 64)
+  assert.equal(t.animacion, 'cascada')
+  assert.equal(t.placa.radio, 0.2)
+  assert.equal(t.texto, 'ÑANDÚS')
+  assert.equal(t.barrido, 0.45)
+  assert.equal(adornosActivos(t, 0.95), false)
+  assert.equal(adornosActivos(t, 1.2), true)
+  assert.equal(adornosActivos(t, 1.6), false)
+  assert.deepEqual(particulasTitulo(19, 0.35), particulasTitulo(19, 0.35))
+  assert.notDeepEqual(particulasTitulo(19, 0.35), particulasTitulo(19, 0.6))
+  assert.deepEqual(particulasTitulo(19, 1), [])
+  const capas = Array.from({length: 5}, () => ({ inicio: 0, ancho: 0.018, fuente: 'punto', entrada: 'pop' }))
+  const imagenes = new Set(['punto'])
+  assert.equal(avisosAdornos({ textos: [t], capas }, imagenes).length, 1)
+  assert.equal(avisosAdornos({ textos: [t], capas: capas.map(c => ({...c, fin: { x: 1 }})) }, imagenes).length, 0)
+}
 
 const dir = mkdtempSync(join(tmpdir(), 'obsicut-revision-'))
 try {
@@ -76,6 +200,31 @@ try {
   const esperado = structuredClone(inicio)
   esperado.textos[1].texto = 'EDICIÓN en Quito'
   assert.deepEqual(aplicar(tilde).timeline, esperado)
+  {
+    const salida = 'salidas/prueba.mp4'
+    const c = { agente: { resultado: {} }, proyectoEditor: 'chat-creacion', salida, editorSalida: salida }
+    const local = pedido => ajustePuntual(c, pedido, new Proyectos(dir))
+    const abrir = () => new Proyectos(dir).abrir(c.proyectoEditor)
+    const inicial = { ...anterior, id: c.proyectoEditor, salidaAceptada: salida }
+    proyectos.create(inicial)
+    assert.equal(local('Haz otra versión con otro ritmo'), null)
+    for (const pedido of ['Cambia solo la iluminación de esta escena 3D', 'Cambia solo ese texto', 'Corrige la tilde del subtítulo de 0:14']) {
+      assert.equal(local(pedido).proyecto, undefined)
+      assert.deepEqual(abrir(), inicial)
+    }
+    assert.deepEqual(local(tilde).proyecto.timeline, esperado)
+    assert.deepEqual(abrir().antesDelAgente, inicio)
+    assert.deepEqual(abrir().timeline, esperado)
+    const conMusica = { ...esperado, musica: { ...esperado.musica, volumen: 0.2 } }
+    assert.deepEqual(local(volumen).proyecto.timeline, conMusica)
+    assert.deepEqual(abrir().timeline, conMusica)
+    const guardado = abrir()
+    proyectos.guardarEdicion({ ...guardado, timeline: guardado.antesDelAgente })
+    assert.deepEqual(abrir().timeline, esperado)
+    proyectos.save({ ...abrir(), timelinePendiente: inicio })
+    assert.equal(local(volumen).proyecto, undefined)
+    assert.deepEqual(abrir().timeline, esperado)
+  }
   assert.equal(orden('Corrige la tilde del subtítulo seleccionado', inicio, { tipo: 'texto', id: 'fin' }).operaciones[0].texto_n, 2)
   const solapado = { ...inicio, textos: [...inicio.textos, { ...inicio.textos[1], id: 'otro' }] }
   assert.equal(orden(tilde, solapado).ok, false)

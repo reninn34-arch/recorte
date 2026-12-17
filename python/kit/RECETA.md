@@ -146,12 +146,36 @@ puede cambiar después: `{"texto": "OFERTA *HOY*", "desde": 0.2, "hasta": 2.8, "
 "sombra": 0.05, "brillo": 0.3, "color_brillo": "#00e5ff", "bucle": "latido", "espaciado": 0.04, "interlineado": 1.1,
 "alineacion": "izquierda", "giro": -6, "opacidad": 1, "mayusculas": true, "animacion": "pop", "salida": "fundido"}`
 (los mismos valores que `cambiar_texto` en `kit/EDITOR.md`; `tam` es la altura de la letra en fracción del ancho, 0.11 ≈ 120 px en 1080). **Nunca pintes un texto en una imagen ni en un clip**, ni
-aunque te falte la letra: usa la letra libre más parecida, o una caja con degradado como gráfico editable. Si una capa
+aunque te falte la letra. Usa la letra libre más parecida. Para un título con fondo degradado usa `caja` y `placa` dentro de `textos`. Separa iconos y adornos en otras capas. Si una capa
 parece texto pintado, `armar` suele avisarlo, pero es una detección limitada (no mira `entrada/`, los
 gráficos editables ni las imágenes opacas; los videos que hiciste tú los avisa aparte): que no avise no prueba que el texto sea editable. Estos títulos los dibuja
 el editor de Recorte: arma con Recorte abierto y sin `--pintar`, y comprueba que el resultado de `armar` diga
 `"motor": "editor de Recorte"`. Si no lo dice (Recorte no respondió o usaste `--pintar`), ese video salió **sin** los
 `textos`: abre Recorte y vuelve a armar sin `--pintar` antes de entregar.
+
+Ejemplo de título animado editable en la pista Texto
+
+```json
+{"textos":[{"texto":"PROMOCIÓN","desde":0.2,"hasta":1.8,"x":0.5,"y":0.73,"tam":0.085,"color":"#ffffff","caja":"#f06aae","placa":{"color2":"#c8307f","angulo":0,"opacidad":0.62,"radio":0.28,"margenX":0.46,"margenY":0.09,"borde":0.033,"colorBorde":"#ffd0e6"},"animacion":"pop","dur_entrada":0.2,"salida":"fundido","dur_salida":0.12}]}
+```
+
+Si una entrada de `textos` transcribe la voz, añade `"subtitulo":true` para identificarla como subtítulo en el editor.
+Los títulos independientes se quedan sin esa marca. Usa `"sombra":0` cuando la referencia no tiene sombra.
+
+Efectos opcionales independientes en cada título
+
+- `"confeti":19,"dur_confeti":0.92` lanza círculos y cuadrados que vuelan, giran, caen y se desvanecen. Admite de 1 a 64 partículas.
+- `"barrido":0.42,"inicio_barrido":0.64,"dur_barrido":0.47` recorre la caja con luz diagonal. Intensidad de 0 a 1 y tiempos en segundos relativos al título.
+- `"animacion":"cascada"` hace que las letras entren con rebote una tras otra.
+
+Elige el movimiento por el pedido y la referencia. Si necesitas otra trayectoria, usa claves de posición o código.
+Revisa cuadros cercanos de la entrada, el vuelo y la salida. Los puntos inmóviles no reproducen un estallido.
+
+El radio, los márgenes y el borde se miden en em. El ángulo va en grados y la opacidad del fondo de 0 a 1.
+Comprueba el movimiento al principio, durante y al final del efecto en ambos videos. Si la referencia muestra
+partículas en movimiento, comprueba sus trayectorias. Si un emoji tiene volumen, indica cualquier sustitución plana.
+Si se pide girarlo o cambiar su luz, conserva el modelo o código fuente con la escena. Un PNG renderizado sólo
+permite transformar la imagen en el editor. Indica qué controles se pueden ajustar sin volver a renderizar.
 
 **Copiar un título de un video de referencia: mídelo, no lo adivines.** `python kit/kit.py letra-de entrada/ref.mp4
 --segundo 3.2 --texto "OFERTA HOY"` (el texto tal como se ve, renglones separados con «|») busca el texto en ese cuadro,

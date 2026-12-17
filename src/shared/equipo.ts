@@ -131,6 +131,7 @@ export function validarDevolucion(datos: unknown): Devolucion | null {
 
 /** Una línea del registro de medición (`trabajo/equipo/medicion.jsonl`). */
 export interface RegistroTurno {
+  entrada?: { bytes: number; huella: string; bloques: { bytes: number; huella: string }[]; repetidos: number }
   ts: number
   paso: string
   agente: string

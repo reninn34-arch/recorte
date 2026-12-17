@@ -8,7 +8,7 @@ import type { Timeline } from './documento'
 import { borrarTramo, conClips, pistaSonidoLibre } from './editar'
 import { duracionTimeline } from './leer'
 import { silenciarClip, type VozTL } from './narracion'
-import { textoYaEmpezado } from './rangos'
+import { audioEnVentana, relojDeVentana, textoYaEmpezado } from './rangos'
 import type { TextoTL } from './textos'
 
 /** Un efecto de sonido suelto en su segundo (su audio está en `media/`). */
@@ -213,25 +213,7 @@ export function ventanaTimeline(tl: Timeline, desde: number, hasta: number): Tim
     const fin = Math.min(x.inicio + x.duracion, b)
     return fin - ini > 0.01 ? { ...x, inicio: ini - a, duracion: fin - ini } : null
   }
-  // Un audio que ya sonaba antes de la ventana sigue desde donde iba (no vuelve a empezar).
-  const dentroAudio = <T extends { inicio: number; duracion: number; desde?: number }>(x: T): T | null => {
-    const d = dentro(x)
-    return d && x.inicio < a ? { ...d, desde: (x.desde ?? 0) + (a - x.inicio) } : d
-  }
-  // Los fundidos siguen a la timeline original: el de entrada se acorta si la ventana se come su principio, y el de
-  // salida solo queda si el audio acaba dentro de la ventana.
-  const dentroFundidos = <T extends { inicio: number; duracion: number; desde?: number; entra?: number; sale?: number }>(x: T): T | null => {
-    const d = dentroAudio(x)
-    if (!d) return null
-    const { entra, sale, ...resto } = d
-    const entraNueva = entra !== undefined && x.inicio < a ? entra - (a - x.inicio) : entra
-    const acabaDentro = x.inicio + x.duracion <= b + 1e-6
-    return {
-      ...resto,
-      ...(entraNueva !== undefined && entraNueva > 0.005 ? { entra: entraNueva } : {}),
-      ...(sale !== undefined && acabaDentro ? { sale } : {})
-    } as T
-  }
+  const dentroFundidos = audioEnVentana(a, b)
   const capas = (tl.capas ?? []).map((c) => {
     const d = dentro(c)
     if (!d) return null
@@ -265,8 +247,8 @@ export function ventanaTimeline(tl: Timeline, desde: number, hasta: number): Tim
     textos: tl.textos
       .map((x) => {
         const d = dentro(x)
-        if (!d || x.inicio >= a) return d
-        return textoYaEmpezado(d, a - x.inicio, x)
+        if (!d) return null
+        return relojDeVentana(x.inicio >= a ? d : textoYaEmpezado(d, a - x.inicio, x), x, a)
       })
       .filter((x): x is TextoTL => x !== null),
     ...(tl.voces?.length ? { voces: tl.voces.map(dentroFundidos).filter((x): x is VozTL => x !== null) } : {}),

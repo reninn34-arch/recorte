@@ -131,13 +131,24 @@ const otro3 = { ...otro, medios: [...proyecto.medios, { id: 'm3', ruta: rojoVid,
 const r3 = await exportarTimeline(otro3, conBarrido, dir, { formato: 'original', subtitulos: false }, () => {}, join(dir, 'salidas3'))
 assert.equal(r3.ok, true, r3.error)
 const mp43 = join(dir, 'salidas3', 'timeline-prueba-original.mp4')
-const color3 = (t, x, y) => {
-  const r = spawnSync('ffmpeg', ['-v', 'error', '-ss', String(t), '-i', mp43, '-frames:v', '1', '-vf', `crop=8:8:${x}:${y},scale=1:1`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])
+const color3 = (t, x, y, archivo = mp43) => {
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-ss', String(t), '-i', archivo, '-frames:v', '1', '-vf', `crop=8:8:${x}:${y},scale=1:1`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])
   return [...r.stdout]
 }
 // En pleno barrido hacia la izquierda: a la izquierda aún el blanco, a la derecha ya entra el rojo.
 const [izq, der] = [color3(2.5, 20, 300), color3(2.5, 610, 300)]
 assert.ok(izq[1] > 200 && rojo(der), `a mitad del barrido, blanco a la izquierda y rojo a la derecha: ${izq} / ${der}`)
+
+// Aplastar horizontal mantiene el centro blanco y descubre el rojo por ambos lados.
+const aplastar = structuredClone(conBarrido)
+aplastar.clips[1].transicion = 'aplastar-horizontal'
+aplastar.textos = []
+const dirAplastar = join(dir, 'aplastar')
+const raplastar = await exportarTimeline(otro3, aplastar, dir, { formato: 'original', subtitulos: false }, () => {}, dirAplastar)
+assert.ok(raplastar.ok, raplastar.error)
+const muestra = (x, y) => color3(2.5, x, y, join(dirAplastar, 'timeline-prueba-original.mp4'))
+assert.ok(rojo(muestra(20, 180)) && rojo(muestra(610, 180)), 'Aplastar horizontal revela ambos lados')
+assert.ok(muestra(320, 20)[1] > 200 && muestra(320, 330)[1] > 200, 'Aplastar horizontal conserva toda la altura central')
 
 // Un personaje que se mueve: un clip sobre verde croma, sin fondo (WebM con transparencia) como capa encima.
 const croma = join(dir, 'croma.mp4')
@@ -1047,6 +1058,21 @@ assert.ok(Math.abs(centro6(1.7) - centro6(1.4)) > 40, 'en el corte la capa salta
   assert.ok(llenos > Wp * Hp * 0.15 && llenos < Wp * Hp * 0.6, `la máscara cubre los cristales (${llenos} píxeles)`)
   assert.ok(peor <= 8, `la máscara del kit y la del MP4 coinciden (diferencia ${peor})`)
   console.log('cristal: la máscara del kit es la misma que la del MP4 ✓')
+}
+
+// Doce cortes de 5,7 cuadros. Si cada clip redondea por separado, el azul empieza tres cuadros tarde.
+{
+  const clips = Array.from({ length: 12 }, (_, i) => ({ id: 'fraccion-' + i, fuente: 'principal', entrada: 0, salida: 0.19 }))
+  clips.push({ id: 'azul', fuente: 'm2', entrada: 0, salida: 0.72 })
+  const t = normalizarTimeline({ clips, textos: [] }, 4, { m2: 3 })
+  const r = await exportarTimeline(proyecto, t, dir, { formato: 'original', subtitulos: false }, () => {}, join(dir, 'cortes'))
+  assert.ok(r.ok, r.error)
+  const pixels = spawnSync('ffmpeg', ['-v', 'error', '-i', r.output, '-vf', 'scale=1:1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1'])
+  assert.equal(pixels.status, 0)
+  const azul = Array.from(pixels.stdout).filter((_, i) => i % 3 === 2)
+  assert.equal(azul.findIndex(v => v > 150), Math.ceil(12 * 0.19 * 30))
+  assert.equal(azul.length, 90)
+  console.log('Cortes entre fotogramas sin desfase acumulado ✓')
 }
 
 rmSync(dir, { recursive: true, force: true })

@@ -252,7 +252,7 @@ export function normalizarCapas(entrada: unknown, total: number, medios: Record<
       duracion: pinza(c.duracion, DURACION_MINIMA, Math.max(DURACION_MINIMA, total - inicio)),
       x: Math.round(pinza(num(c.x, 0.5), 0, 1) * 1000) / 1000,
       y: Math.round(pinza(num(c.y, 0.5), 0, 1) * 1000) / 1000,
-      ancho: Math.round(pinza(num(c.ancho, 0.3), 0.05, 2) * 1000) / 1000,
+      ancho: Math.round(pinza(num(c.ancho, 0.3), 0.005, 2) * 1000) / 1000,
       ...(c.entrada && ENTRADAS_CAPA.includes(c.entrada) ? { entrada: c.entrada } : {}),
       ...(c.salida && SALIDAS_CAPA.includes(c.salida) ? { salida: c.salida } : {}),
       ...(c.entrada && typeof c.durEntrada === 'number' && Number.isFinite(c.durEntrada) ? { durEntrada: Math.round(pinza(c.durEntrada, DURACIONES_ANIMACION[0], DURACIONES_ANIMACION[1]) * 100) / 100 } : {}),
@@ -267,7 +267,7 @@ export function normalizarCapas(entrada: unknown, total: number, medios: Record<
               // Fuera del cuadro se puede (entrar o salir volando), hasta media pantalla.
               x: Math.round(pinza(num(c.fin.x, num(c.x, 0.5)), -0.5, 1.5) * 1000) / 1000,
               y: Math.round(pinza(num(c.fin.y, num(c.y, 0.5)), -0.5, 1.5) * 1000) / 1000,
-              ancho: Math.round(pinza(num(c.fin.ancho, num(c.ancho, 0.3)), 0.05, 2) * 1000) / 1000,
+              ancho: Math.round(pinza(num(c.fin.ancho, num(c.ancho, 0.3)), 0.005, 2) * 1000) / 1000,
               giro: Math.round(pinza(num(c.fin.giro, num(c.giro, 0)), -720, 720) * 10) / 10
             }
           }

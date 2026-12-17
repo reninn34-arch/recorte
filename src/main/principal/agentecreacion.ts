@@ -1,4 +1,5 @@
-import { app, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain } from 'electron'
+import { ajustePuntual } from '../ajustepuntual'
 import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -21,7 +22,7 @@ import { estadoVozGoogle, generarVozGoogle } from '../vozgoogle'
 import { agenteDeLaTarea, configParaVideo } from './agentesconectados'
 import { copiarCreacion } from './ajustesapp'
 import { retoquesDe } from './creacionaleditor'
-import { ajustes, creaciones, enviarProgreso, inicioCreacion } from './estado'
+import { ajustes, creaciones, enviarProgreso, inicioCreacion, proyectos } from './estado'
 import { pausar } from './pausasagente'
 import { usoAhora } from './usoagentes'
 
@@ -421,7 +422,16 @@ export function registrarAgenteCreacion(): void {
       if (texto) c.mensajes.push(mensaje('usuario', texto))
       // Una queja sin decir qué cambiar: se pregunta una vez antes de llamar al agente (no gasta nada).
       const yaPregunte = [...c.mensajes].reverse().find((m) => m.rol === 'agente')?.texto === PREGUNTA_QUE_CAMBIAR
-      if (texto && c.agente?.resultado && !yaPregunte && esPedidoVago(texto)) {
+      const local = texto ? ajustePuntual(c, texto, proyectos) : null
+      if (local) {
+        c.mensajes.push({ ...mensaje('agente', local.mensaje), ajusteLocal: true })
+        if (local.proyecto) {
+          const { transcript: _t, ...proyecto } = local.proyecto
+          for (const w of BrowserWindow.getAllWindows()) {
+            if (!w.webContents.isDestroyed()) w.webContents.send('proyecto:externo', { proyecto, quien: 'recorte', conTimeline: true })
+          }
+        }
+      } else if (texto && c.agente?.resultado && !yaPregunte && esPedidoVago(texto)) {
         c.mensajes.push({ ...mensaje('agente', PREGUNTA_QUE_CAMBIAR), propuestas: OPCIONES_QUE_CAMBIAR })
       } else {
         // Si contesta a la pregunta, el agente recibe también la queja que la provocó (no la vio).

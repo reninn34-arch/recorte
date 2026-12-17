@@ -42,6 +42,33 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.5',
+    fecha: '2026-12-17',
+    resumen: 'Edita títulos con efectos desde el monitor y exporta con cortes más precisos.',
+    novedades: [
+      {
+        icono: 'type',
+        titulo: 'Títulos animados que puedes corregir',
+        texto: 'Haz doble clic en el texto de una tarjeta editable para corregirlo. Los títulos en la línea de tiempo admiten fondos degradados, entrada de letras en cascada, confeti animado y un barrido de luz. Los subtítulos importados conservan su tipo y pueden ir sin sombra.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Retoques puntuales en el mismo chat',
+        texto: 'Cambia un texto identificado o ajusta el nivel de audio con una orden concreta. Obsicut puede aplicar el retoque localmente y conservar el resto del montaje. La siguiente revisión evita volver a enviar partes repetidas de la conversación.'
+      },
+      {
+        icono: 'film',
+        titulo: 'Cortes y transiciones más precisos',
+        texto: 'Corregimos el desfase de los cortes al exportar y un fallo con la transición Aplastar horizontal en Windows. En calidad Alta, las fuentes importadas pueden dibujarse con el motor del monitor. Para adelantar la exportación compatible mientras editas, elige Monitor y exportación en En segundo plano.'
+      },
+      {
+        icono: 'music',
+        titulo: 'Audio continuo al exportar un tramo',
+        texto: 'Si una voz o un efecto empieza antes del tramo marcado, sigue desde el punto que le corresponde. La exportación mantiene la sincronía con la edición.'
+      }
+    ]
+  },
+  {
     version: '0.9.4',
     fecha: '2026-12-16',
     resumen: 'Revisa los cambios del agente antes de reemplazar tu edición, ajusta el audio por pistas y haz retoques rápidos sin consultar al modelo.',

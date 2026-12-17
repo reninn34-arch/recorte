@@ -1,5 +1,5 @@
 import { capasDeGrupo, parteDeGrafico, type Grafico } from '../../shared/grafico'
-import { cambiarCapa, duracionesDeMedios, type Timeline } from '../../shared/timeline'
+import { cambioProtegido, esDebajo, type CapaTL, type Timeline } from '../../shared/timeline'
 import type { MedioProyecto, Project } from '../../shared/types'
 
 /**
@@ -15,26 +15,50 @@ export async function redibujarGrafico(o: {
   timeline: () => Timeline
 }): Promise<{ timeline: Timeline; medios: MedioProyecto[]; grafico: Grafico } | null> {
   const { proyecto, capaId, grafico } = o
-  const r = await window.recorte.dibujarGrafico(proyecto.id, grafico, o.timeline().letras)
+  const base = o.timeline()
+  const original = base.capas?.find(c => c.id === capaId)
+  if (!original) return null
+  const parte = grafico.parte
+  const conjunto = (tl: Timeline) => parte ? capasDeGrupo(tl.capas, parte.grupo) : tl.capas?.filter(c => c.id === capaId) ?? []
+  const pendientes = conjunto(base)
+  if (pendientes.some(c => c.bloqueado || base.pistas?.[esDebajo(c) ? 'debajo' : 'encima']?.bloqueada)) {
+    throw new Error('El gráfico tiene una capa o una pista bloqueada. No se aplicó el cambio.')
+  }
+  const dibujar = (g: Grafico) => window.recorte.dibujarGrafico(proyecto.id, g, base.letras)
+  const r = await dibujar(grafico)
+  const dibujos = new Map([[capaId, r]])
+  let medios = r.project.medios ?? []
+  if (parte) {
+    const { parte: _p, ...entero } = grafico
+    for (const h of pendientes) {
+      const i = h.grafico!.parte!.capa
+      if (h.id === capaId || i >= (entero.capas?.length ?? 0)) continue
+      const rh = await dibujar(parteDeGrafico(entero, parte.grupo, i))
+      medios = rh.project.medios ?? medios
+      dibujos.set(h.id, rh)
+    }
+  }
+  // Leer después del último dibujo, incluso en un grupo. Conservar los cambios de otras pistas
+  // y los movimientos de la propia tarjeta. Un texto modificado en paralelo tiene prioridad.
   const tl = o.timeline()
   const capa = tl.capas?.find((c) => c.id === capaId)
-  let medios = r.project.medios ?? []
   if (!capa) return null
+  const firma = (piezas: CapaTL[]) => JSON.stringify(piezas.map(c => [c.id, c.fuente, c.grafico]))
+  if (firma(pendientes) !== firma(conjunto(tl)) || JSON.stringify(base.letras) !== JSON.stringify(tl.letras)) {
+    throw new Error('El gráfico cambió mientras se dibujaba. Conservé la edición más reciente. Revisa el texto antes de repetir el cambio.')
+  }
   const anchoVideo = proyecto.source.width || 1080
   const viejo = medios.find((m) => m.id === capa.fuente) ?? proyecto.medios?.find((m) => m.id === capa.fuente)
   const natural = viejo && viejo.ancho > 0 ? viejo.ancho / anchoVideo : r.ancho
   const escala = r.ancho / natural
-  const ancho = Math.min(1, Math.max(0.05, capa.ancho * escala))
-  let nuevo = cambiarCapa(tl, capa.id, { fuente: r.medio, grafico: r.grafico, ancho }, { principal: proyecto.source.duration, ...duracionesDeMedios(medios) })
-  const parte = grafico.parte
-  if (parte) {
-    const { parte: _p, ...entero } = grafico
-    for (const h of capasDeGrupo(tl.capas, parte.grupo)) {
-      if (h.id === capa.id || h.grafico!.parte!.capa >= (entero.capas?.length ?? 0)) continue
-      const rh = await window.recorte.dibujarGrafico(proyecto.id, parteDeGrafico(entero, parte.grupo, h.grafico!.parte!.capa), o.timeline().letras)
-      medios = rh.project.medios ?? medios
-      nuevo = cambiarCapa(nuevo, h.id, { fuente: rh.medio, grafico: rh.grafico, ancho: Math.min(1, Math.max(0.05, h.ancho * escala)) }, { principal: proyecto.source.duration, ...duracionesDeMedios(medios) })
-    }
-  }
+  const capas = tl.capas!.map(c => {
+    const dibujo = dibujos.get(c.id)
+    if (!dibujo) return c
+    const ancho = Math.min(1, Math.max(0.005, c.ancho * escala))
+    return { ...c, fuente: dibujo.medio, grafico: dibujo.grafico, ancho }
+  })
+  const nuevo = { ...tl, capas }
+  const bloqueo = cambioProtegido(tl, nuevo)
+  if (bloqueo) throw new Error(bloqueo)
   return { timeline: nuevo, medios, grafico: r.grafico }
 }

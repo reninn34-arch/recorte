@@ -1,3 +1,4 @@
+import { tiemposAdornos } from '../../../shared/efectosTitulo'
 import { useState } from 'react'
 import { ColorBoton, coloresDelProyecto } from './ControlesTexto'
 import { CurvaLibre } from './CurvaLibre'
@@ -190,6 +191,7 @@ export function EstiloTexto({
     const d = typeof ahora.x === 'number' && typeof ahora.y === 'number' ? { x: ahora.x, y: ahora.y } : (reanclarTexto(ahora, ahora.alineacion, rotuloEnMonitor(t.id)) ?? { x: 0.5, y: 0.5 })
     return { x: d.x, y: d.y }
   }
+  const tiempos = tiemposAdornos(t)
   const trazoElegido = t.contorno !== undefined || t.sombra !== undefined
   return (
     <>
@@ -244,6 +246,44 @@ export function EstiloTexto({
           <span className="tl-dim">{libre ? `${Math.round((ahora.x ?? 0.5) * 100)} %, ${Math.round((ahora.y ?? 0.5) * 100)} %` : 'el de su posición'}</span>
         </span>
       </div>
+      <span className="ed-seccion">Efectos de tarjeta</span>
+      <label className="tl-check">
+        <input type="checkbox" checked={!!t.confeti} onChange={ev => historial.aplicar(cambiar({ confeti: ev.target.checked ? 19 : undefined }))} />
+        Confeti en movimiento
+      </label>
+      {t.confeti ? <>
+        {ajuste('Partículas', t.confeti, 1, 64, 1, String, confeti => cambiar({ confeti }), 19)}
+        {ajuste('Vuelo', tiempos.vuelo, 0.1, 5, 0.01, v => v.toFixed(2) + ' s', durConfeti => cambiar({ durConfeti }), 0.92)}
+      </> : null}
+      <label className="tl-check">
+        <input type="checkbox" checked={!!t.barrido} onChange={ev => historial.aplicar(cambiar({ barrido: ev.target.checked ? 0.42 : undefined }))} />
+        Barrido de luz
+      </label>
+      {t.barrido ? <>
+        {ajuste('Intensidad', t.barrido, 0.01, 1, 0.01, v => Math.round(v * 100) + '%', barrido => cambiar({ barrido }), 0.42)}
+        {ajuste('Comienza', tiempos.inicio, 0, Math.max(0.01, t.duracion - 0.05), 0.01, v => v.toFixed(2) + ' s', inicioBarrido => cambiar({ inicioBarrido }), 0)}
+        {ajuste('Barrido', tiempos.paso, 0.1, 5, 0.01, v => v.toFixed(2) + ' s', durBarrido => cambiar({ durBarrido }), 0.47)}
+      </> : null}
+      {t.animacion === 'pop' && ajuste('Rebote', t.durEntrada ?? 0.24, 0.1, 2, 0.01, v => v.toFixed(2) + ' s', v => cambiar({ durEntrada: v }), 0.24)}
+      {!t.sinCaja && t.caja && (
+        <>
+          <span className="ed-seccion">Fondo del título</span>
+          <div className="ed-fila-color">
+            <label className="tl-check"><input type="checkbox" checked={!!t.placa?.color2}
+              onChange={ev => historial.aplicar(cambiar({ placa: { ...t.placa, color2: ev.target.checked ? '#ffffff' : undefined } }))} />Degradado</label>
+            {t.placa?.color2 && <ColorBoton titulo="Segundo color" valor={t.placa.color2} colores={coloresDelProyecto(timeline)}
+              onCambio={color2 => historial.aplicar(cambiar({ placa: { ...t.placa, color2 } }))} />}
+          </div>
+          {t.placa?.color2 && ajuste('Ángulo', t.placa.angulo ?? 90, -360, 360, 1, v => v + '°', angulo => cambiar({ placa: { ...t.placa, angulo } }), 90)}
+          {ajuste('Opacidad del fondo', t.placa?.opacidad ?? 1, 0, 1, 0.01, v => Math.round(v * 100) + '%', opacidad => cambiar({ placa: { ...t.placa, opacidad } }), 1)}
+          {ajuste('Esquinas', t.placa?.radio ?? 0.3, 0, 2, 0.01, v => v.toFixed(2), radio => cambiar({ placa: { ...t.placa, radio } }), 0.3)}
+          <div className="ed-fila-color">
+            {ajuste('Borde', t.placa?.borde ?? 0, 0, 0.3, 0.005, v => v.toFixed(3), borde => cambiar({ placa: { ...t.placa, borde } }), 0)}
+            <ColorBoton titulo="Color del borde" valor={t.placa?.colorBorde ?? '#ffffff'} colores={coloresDelProyecto(timeline)}
+              onCambio={colorBorde => historial.aplicar(cambiar({ placa: { ...t.placa, colorBorde } }))} />
+          </div>
+        </>
+      )}
       {t.sinCaja && (
         <>
           <span className="ed-seccion">Contorno, sombra y brillo</span>

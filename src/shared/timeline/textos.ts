@@ -28,6 +28,8 @@ export interface TextoTL {
   sinCaja?: boolean
   /** El color de la caja (`#rrggbb`); sin él, negra semitransparente. */
   caja?: string
+  /** Fondo del título. Las longitudes en em acompañan a la letra al escalarla. */
+  placa?: { color2?: string; angulo?: number; opacidad?: number; radio?: number; margenX?: number; margenY?: number; borde?: number; colorBorde?: string; peso?: number }
   /**
    * Posición libre: el centro del rótulo en fracción del cuadro (0 izquierda/arriba, 1 derecha/abajo).
    * Con ella manda sobre `posicion`; sin ella, va arriba, al centro o abajo.
@@ -38,6 +40,14 @@ export interface TextoTL {
   fuente?: string
   /** Cómo aparece: palabra a palabra, letra a letra (máquina), con rebote (pop), subiendo o pintando cada palabra. Sin ella, de golpe. */
   animacion?: AnimacionTexto
+  /** Duración personalizada del rebote, en segundos. */
+  durEntrada?: number
+  relojEfectos?: { pasado: number; duracion: number }
+  confeti?: number
+  durConfeti?: number
+  barrido?: number
+  inicioBarrido?: number
+  durBarrido?: number
   /** Cómo se mueve mientras está (late, se balancea…), una y otra vez. Sin él, quieto. */
   bucle?: BucleTexto
   /** Sin caja: un brillo alrededor de la letra (lo lejos que llega, en fracción del tamaño de la letra) y su color. */
@@ -165,6 +175,7 @@ export function palabrasMarcadas(texto: string): { w: string; k: boolean; c: boo
 export type AnimacionTexto =
   | 'palabras'
   | 'maquina'
+  | 'cascada'
   | 'pop'
   | 'subir'
   | 'pintar'
@@ -184,6 +195,7 @@ export const ANIMACIONES_TEXTO: { id: AnimacionTexto; nombre: string }[] = [
   { id: 'pintar', nombre: 'Pintar palabras' },
   { id: 'pildora', nombre: 'Palabra a palabra, la que suena sobre una píldora' },
   { id: 'maquina', nombre: 'Letra a letra' },
+  { id: 'cascada', nombre: 'Letras con rebote' },
   { id: 'pop', nombre: 'Con rebote' },
   { id: 'subir', nombre: 'Subiendo' },
   { id: 'zoom', nombre: 'Desde grande' },
@@ -240,10 +252,10 @@ export const BUCLES_TEXTO: { id: BucleTexto; nombre: string; periodo: number; a:
  * Los tramos del bucle de un rótulo, en segundos desde que aparece: de `desde` a `hasta` va al estado `a` o `b`
  * (alternando) y el último vuelve al de siempre. Empieza al terminar de entrar y termina antes de irse.
  */
-export function tramosBucle(t: Pick<TextoTL, 'bucle' | 'animacion' | 'salida' | 'durSalida' | 'duracion' | 'cola'>): { desde: number; hasta: number; escala: number; giro: number }[] {
+export function tramosBucle(t: Pick<TextoTL, 'bucle' | 'animacion' | 'durEntrada' | 'salida' | 'durSalida' | 'duracion' | 'cola'>): { desde: number; hasta: number; escala: number; giro: number }[] {
   const b = BUCLES_TEXTO.find((x) => x.id === t.bucle)
   if (!b) return []
-  const ini = durEntradaTexto(t.animacion)
+  const ini = t.durEntrada ?? durEntradaTexto(t.animacion)
   const fin = t.duracion + (t.cola ?? 0) - durSalidaTexto(t)
   const medio = b.periodo / 2
   const n = Math.floor((fin - ini) / medio) - 1
@@ -259,7 +271,7 @@ export function tramosBucle(t: Pick<TextoTL, 'bucle' | 'animacion' | 'salida' | 
 }
 
 /** Cómo está el bucle de un rótulo `dt` segundos después de aparecer: su escala y lo que se gira de más. */
-export function bucleTexto(t: Pick<TextoTL, 'bucle' | 'animacion' | 'salida' | 'durSalida' | 'duracion' | 'cola'>, dt: number): { escala: number; giro: number } {
+export function bucleTexto(t: Pick<TextoTL, 'bucle' | 'animacion' | 'durEntrada' | 'salida' | 'durSalida' | 'duracion' | 'cola'>, dt: number): { escala: number; giro: number } {
   const tramos = tramosBucle(t)
   let previo = { escala: 1, giro: 0 }
   for (const x of tramos) {
@@ -467,7 +479,7 @@ const COLOR_HEX = /^#[0-9a-f]{6}$/i
 
 /** El estilo de un rótulo, limpio: lo neutro no se guarda. */
 /** Los campos de estilo de un rótulo (los que `estiloTexto` limpia). */
-export const CAMPOS_ESTILO_TEXTO = ['tamano', 'color', 'sinCaja', 'fuente', 'caja', 'animacion', 'pintado', 'colorClave', 'contorno', 'colorContorno', 'sombra', 'colorSombra', 'alineacion', 'espaciado', 'interlineado', 'mayusculas', 'opacidad', 'giro', 'salida', 'durSalida', 'bucle', 'brillo', 'colorBrillo'] as const
+export const CAMPOS_ESTILO_TEXTO = ['tamano', 'color', 'sinCaja', 'fuente', 'caja', 'placa', 'animacion', 'durEntrada', 'confeti', 'durConfeti', 'barrido', 'inicioBarrido', 'durBarrido', 'pintado', 'colorClave', 'contorno', 'colorContorno', 'sombra', 'colorSombra', 'alineacion', 'espaciado', 'interlineado', 'mayusculas', 'opacidad', 'giro', 'salida', 'durSalida', 'bucle', 'brillo', 'colorBrillo'] as const
 type EstiloTexto = Pick<TextoTL, (typeof CAMPOS_ESTILO_TEXTO)[number]>
 
 /** El estilo de un rótulo para copiarlo en otro (Copiar estilo / Pegar estilo). */
@@ -476,7 +488,7 @@ export function estiloDeTexto(t: TextoTL): EstiloTexto {
 }
 
 /** Lo que es la «pinta» de un texto (lo que aplica un estilo listo o uno guardado): no su tamaño, sitio ni animación. */
-export const CAMPOS_PINTA_TEXTO = ['fuente', 'color', 'sinCaja', 'caja', 'contorno', 'colorContorno', 'sombra', 'colorSombra', 'brillo', 'colorBrillo', 'mayusculas', 'espaciado', 'interlineado'] as const
+export const CAMPOS_PINTA_TEXTO = ['fuente', 'color', 'sinCaja', 'caja', 'placa', 'contorno', 'colorContorno', 'sombra', 'colorSombra', 'brillo', 'colorBrillo', 'mayusculas', 'espaciado', 'interlineado'] as const
 export type PintaTexto = Pick<TextoTL, (typeof CAMPOS_PINTA_TEXTO)[number]>
 
 /** La pinta de un texto (o de algo que llega de fuera, ya limpio): solo sus campos de pinta. */
@@ -492,7 +504,7 @@ export function ponerPintaTexto(tl: Timeline, id: string, pinta: PintaTexto): Ti
 }
 
 /** Cómo se mueve un texto (lo que, con la pinta, forma una plantilla completa): su entrada, su salida y su bucle. */
-export const CAMPOS_MOVIMIENTO_TEXTO = ['animacion', 'pintado', 'colorClave', 'salida', 'durSalida', 'bucle'] as const
+export const CAMPOS_MOVIMIENTO_TEXTO = ['animacion', 'durEntrada', 'confeti', 'durConfeti', 'barrido', 'inicioBarrido', 'durBarrido', 'pintado', 'colorClave', 'salida', 'durSalida', 'bucle'] as const
 export type MovimientoTexto = Pick<TextoTL, (typeof CAMPOS_MOVIMIENTO_TEXTO)[number]>
 
 /** El movimiento de un texto (o de algo que llega de fuera, ya limpio): solo sus campos de movimiento. */
@@ -533,6 +545,7 @@ export const ESTILOS_TEXTO_LISTOS: { id: string; nombre: string; pinta: PintaTex
   { id: 'firma', nombre: 'Firma con brillo', pinta: { sinCaja: true, fuente: 'great-vibes', color: '#ffffff', brillo: 0.12, colorBrillo: '#ff9ecf' } },
   { id: 'bungee-amarillo', nombre: 'Bungee amarillo', pinta: { fuente: 'bungee', color: '#111111', caja: '#ffe11a' } },
   { id: 'paytone-azul', nombre: 'Azul gordito', pinta: { sinCaja: true, fuente: 'paytone-one', color: '#ffffff', contorno: 0.07, colorContorno: '#1f5fd3', sombra: 0.05, colorSombra: '#0b2a66' } },
+  { id: 'cristal-rosa', nombre: 'Cristal rosa', pinta: { fuente: 'archivo-black', caja: '#f06aae', placa: { color2: '#c8307f', angulo: 0, opacidad: 0.62, radio: 0.28, margenX: 0.46, margenY: 0.09, borde: 0.033, colorBorde: '#ffd0e6' }, mayusculas: true } },
   { id: 'archivo-rojo', nombre: 'Archivo en rojo', pinta: { fuente: 'archivo-black', color: '#ffffff', caja: '#e3262e', mayusculas: true } },
   { id: 'sigmar-naranja', nombre: 'Naranja con borde', pinta: { sinCaja: true, fuente: 'sigmar-one', color: '#ff7a1a', contorno: 0.07, colorContorno: '#ffffff' } },
   { id: 'militar', nombre: 'Militar', pinta: { sinCaja: true, fuente: 'black-ops-one', color: '#c9f26a', sombra: 0.05, mayusculas: true } },
@@ -546,6 +559,17 @@ export function estiloTexto(t: Partial<TextoTL>): EstiloTexto {
   const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
   const r = (v: number, d = 1000) => Math.round(v * d) / d
   return {
+    ...(t.placa && typeof t.placa === 'object' && !Array.isArray(t.placa) ? { placa: {
+      ...Object.fromEntries((['color2', 'colorBorde'] as const).flatMap(k => {
+        const v = t.placa?.[k]
+        return typeof v === 'string' && COLOR_HEX.test(v) ? [[k, v]] : []
+      })),
+      ...Object.fromEntries((['angulo', 'opacidad', 'radio', 'margenX', 'margenY', 'borde', 'peso'] as const).flatMap(k => {
+        const v = t.placa?.[k]
+        const max = k === 'angulo' ? 360 : k === 'peso' ? 900 : k === 'opacidad' || k === 'borde' ? 1 : 5
+        return num(v) ? [[k, r(pinza(v, k === 'angulo' ? -360 : k === 'peso' ? 100 : 0, max))]] : []
+      }))
+    } } : {}),
     ...(num(t.contorno) ? { contorno: r(pinza(t.contorno, 0, LIMITE_TRAZO)) } : {}),
     ...(typeof t.colorContorno === 'string' && COLOR_HEX.test(t.colorContorno) && t.colorContorno.toLowerCase() !== '#000000' ? { colorContorno: t.colorContorno.toLowerCase() } : {}),
     ...(num(t.sombra) ? { sombra: r(pinza(t.sombra, 0, LIMITE_TRAZO)) } : {}),
@@ -557,6 +581,12 @@ export function estiloTexto(t: Partial<TextoTL>): EstiloTexto {
     ...(num(t.opacidad) && t.opacidad < 0.995 ? { opacidad: r(pinza(t.opacidad, 0, 1), 100) } : {}),
     ...(num(t.giro) && Math.abs(t.giro) > 0.05 ? { giro: r(pinza(t.giro, -180, 180), 10) } : {}),
     ...(t.salida && SALIDAS_TEXTO.some((s) => s.id === t.salida) ? { salida: t.salida } : {}),
+    ...(num(t.confeti) && t.confeti > 0 ? { confeti: Math.round(pinza(t.confeti, 1, 64)),
+      ...(num(t.durConfeti) ? { durConfeti: r(pinza(t.durConfeti, 0.1, 5)) } : {}) } : {}),
+    ...(num(t.barrido) && t.barrido > 0 ? { barrido: r(pinza(t.barrido, 0.01, 1)),
+      ...(num(t.inicioBarrido) ? { inicioBarrido: r(pinza(t.inicioBarrido, 0, 3600)) } : {}),
+      ...(num(t.durBarrido) ? { durBarrido: r(pinza(t.durBarrido, 0.1, 5)) } : {}) } : {}),
+    ...(t.animacion === 'pop' && num(t.durEntrada) ? { durEntrada: r(pinza(t.durEntrada, DURACIONES_ANIMACION[0], DURACIONES_ANIMACION[1]), 100) } : {}),
     ...(t.salida && num(t.durSalida) && Math.abs(t.durSalida - SALIDA_TEXTO_S) > 0.005 ? { durSalida: r(pinza(t.durSalida, DURACIONES_ANIMACION[0], DURACIONES_ANIMACION[1]), 100) } : {}),
     ...(Math.abs(tamano - 1) > 0.005 ? { tamano } : {}),
     ...(color !== '#ffffff' ? { color } : {}),

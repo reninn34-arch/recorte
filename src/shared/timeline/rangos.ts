@@ -6,7 +6,44 @@ import { conClips, dividir } from './editar'
 import { duracionTimeline, tramos } from './leer'
 import { APARECER_S, conPalabraQueSuena, pasoAnimacion, porPalabras, type TextoTL, tiemposPalabras } from './textos'
 
-/** Solo el tramo de `a` a `b` (para exportar entre la entrada y la salida): lo de antes y lo de después se quita. */
+/** Recortar la ventana de reproducción conserva también las voces y sonidos que cruzan sus bordes. */
+export function audioEnVentana(a: number, b: number) {
+  // Un audio que ya sonaba antes de la ventana sigue desde donde iba (no vuelve a empezar).
+  const dentroAudio = <T extends { inicio: number; duracion: number; desde?: number }>(x: T): T | null => {
+    const ini = Math.max(x.inicio, a)
+    const fin = Math.min(x.inicio + x.duracion, b)
+    const d = fin - ini > 0.01 ? { ...x, inicio: ini - a, duracion: fin - ini } : null
+    return d && x.inicio < a ? { ...d, desde: (x.desde ?? 0) + (a - x.inicio) } : d
+  }
+  // Los fundidos siguen a la timeline original: el de entrada se acorta si la ventana se come su principio, y el de
+  // salida solo queda si el audio acaba dentro de la ventana.
+  const dentroFundidos = <T extends { inicio: number; duracion: number; desde?: number; entra?: number; sale?: number }>(x: T): T | null => {
+    const d = dentroAudio(x)
+    if (!d) return null
+    const { entra, sale, ...resto } = d
+    const entraNueva = entra !== undefined && x.inicio < a ? entra - (a - x.inicio) : entra
+    const acabaDentro = x.inicio + x.duracion <= b + 1e-6
+    return {
+      ...resto,
+      ...(entraNueva !== undefined && entraNueva > 0.005 ? { entra: entraNueva } : {}),
+      ...(sale !== undefined && acabaDentro ? { sale } : {})
+    } as T
+  }
+  return dentroFundidos
+}
+
+/** El encuadre temporal de los efectos se usa solo para previsualizar o exportar. */
+export function relojDeVentana(t: TextoTL, original: TextoTL, desde: number): TextoTL {
+  if (!original.confeti && !original.barrido && original.animacion !== 'cascada') return t
+  return {
+    ...t, ...(original.animacion === 'cascada' ? { animacion: original.animacion } : {}),
+    relojEfectos: {
+      pasado: (original.relojEfectos?.pasado ?? 0) + Math.max(0, desde - original.inicio),
+      duracion: original.relojEfectos?.duracion ?? original.duracion
+    }
+  }
+}
+
 /**
  * Un rótulo que empezó `corte` segundos antes (lo que queda de él al cortarle el principio): las palabras ya dichas
  * quedan dichas y una entrada que ya pasó (letra a letra, pop, subir…) no se repite. Si no, al sacar un trozo de la
@@ -42,7 +79,14 @@ export function soloTramo(tl: Timeline, a: number, b: number): Timeline {
     r = { ...r, textos: r.textos.map(conCola), ...(r.capas ? { capas: r.capas.map(conCola) } : {}) }
   }
   if (a > DURACION_MINIMA) r = extraerRango(r, 0, a)
-  return r
+  const dentro = audioEnVentana(Math.max(0, a), Math.min(total, b))
+  const originales = new Map(tl.textos.map(t => [t.id, t]))
+  return {
+    ...r,
+    textos: r.textos.map(t => relojDeVentana(t, originales.get(t.id) ?? t, a)),
+    ...(tl.voces?.length ? { voces: tl.voces.flatMap(x => dentro(x) ?? []) } : {}),
+    ...(tl.sonidos?.length ? { sonidos: tl.sonidos.flatMap(x => dentro(x) ?? []) } : {})
+  }
 }
 
 /**

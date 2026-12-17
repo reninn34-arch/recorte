@@ -164,7 +164,7 @@ export async function dibujarGraficoEn(id: string, crudo: unknown, letras?: Letr
   const anchoVideo = p.source.width || 1080
   const escala = anchoVideo / ANCHO_DISENO
   const d = await dibujarGrafico(proyectos.carpeta(id), grafico, { letras: normalizarLetras(letras ?? p.timeline?.letras), imagenes, escala })
-  const ancho = Math.min(1, Math.max(0.05, d.ancho / anchoVideo))
+  const ancho = Math.min(1, Math.max(0.005, d.ancho / anchoVideo))
   // Si el margen creció al dibujar, el gráfico lo lleva: los cristales que desenfocan caen así en su sitio.
   grafico = conMargen(grafico, d.ancho, escala)
   const ya = p.medios?.find((m) => m.ruta === d.ruta)

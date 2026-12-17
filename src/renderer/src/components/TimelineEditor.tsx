@@ -3575,10 +3575,10 @@ export function TimelineEditor({
                     <option value="h265">H.265 (pesa menos)</option>
                   </select>
                 </label>
-                <label className="tl-check" title="Alta: más nítido y más pesado. Ligera: para mandar rápido por chat.">
+                <label className="tl-check" title="La calidad alta conserva el dibujo de las fuentes importadas del monitor y puede tardar más. La ligera facilita compartir por chat.">
                   Calidad
                   <select value={calidad} onChange={(e) => setCalidad(e.target.value as typeof calidad)}>
-                    <option value="alta">Alta</option>
+                    <option value="alta">{timeline.letras?.length ? 'Alta · fuentes del monitor' : 'Alta'}</option>
                     <option value="normal">Normal</option>
                     <option value="ligera">Ligera</option>
                   </select>
@@ -4574,7 +4574,7 @@ export function TimelineEditor({
           <>
             <Icon name="layers" size={14} />
             <b className="tl-musica-nombre">{capaElegida.grafico ? resumenGrafico(capaElegida.grafico) : nombreDe ? nombreDe(capaElegida.fuente) : 'Capa'}</b>
-            {capaElegida.grafico && <p className="tl-dim">Sus textos, letra y colores se cambian en la pestaña «Gráficos» (a la izquierda).</p>}
+            {capaElegida.grafico && <p className="tl-dim">Doble clic en el monitor en pausa para corregir el texto de una tarjeta. Más controles en «Gráficos».</p>}
             <label className="ed-campo"><span>Entrada</span><select
               value={capaElegida.entrada ?? 'corte'}
               title="Cómo aparece"
@@ -4840,7 +4840,7 @@ export function TimelineEditor({
             </p>
             {(
               [
-                ['ancho', 'Tamaño', 0.05, 2, 0.01, (v: number) => `${Math.round(v * 100)} %`],
+                ['ancho', 'Tamaño', 0.005, 2, 0.001, (v: number) => `${Math.round(v * 1000) / 10} %`],
                 ['x', 'Sitio ↔', capaElegida.claves?.x ? -0.5 : 0, capaElegida.claves?.x ? 1.5 : 1, 0.01, (v: number) => `${Math.round(v * 100)} %`],
                 ['y', 'Sitio ↕', capaElegida.claves?.y ? -0.5 : 0, capaElegida.claves?.y ? 1.5 : 1, 0.01, (v: number) => `${Math.round(v * 100)} %`],
                 ['opacidad', 'Opacidad', 0, 1, 0.01, (v: number) => `${Math.round(v * 100)} %`],

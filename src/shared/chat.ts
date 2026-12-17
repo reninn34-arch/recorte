@@ -1,3 +1,4 @@
+import type { TextoTL } from './timeline'
 import { elementosDeGrafico, normalizarGrafico, resumenGrafico, textosOcultos, type Grafico, type ParteDibujada } from './grafico'
 import { esquinasValidas, type Punto2 } from './perspectiva'
 import {
@@ -141,6 +142,36 @@ const CAMPOS_COLOR = ['brillo', 'contraste', 'saturacion', 'desenfoque', 'sepia'
 /** Lo que la op «zoom» puede cambiar: la cámara, y transformar y recortar la imagen. */
 const CAMPOS_CAMARA = ['zoom', 'acercar', 'cx', 'cy', 'panx', 'pany', 'temblor', 'campo', 'foco', 'escala', 'posx', 'posy', 'giro', 'recorteIzq', 'recorteDer', 'recorteArr', 'recorteAba'] as const
 
+interface AdornosPedido {
+  confeti?: number
+  barrido?: number
+  dur_confeti?: number
+  inicio_barrido?: number
+  dur_barrido?: number
+  placa?: TextoTL['placa']
+}
+
+function leerAdornos(x: Record<string, unknown>): AdornosPedido {
+  const datos: AdornosPedido = {}
+  for (const k of ['confeti', 'barrido', 'dur_confeti', 'inicio_barrido', 'dur_barrido'] as const) {
+    const valor = num(x[k])
+    if (valor !== null) datos[k] = valor
+  }
+  if (x.placa && typeof x.placa === 'object' && !Array.isArray(x.placa)) datos.placa = x.placa as TextoTL['placa']
+  return datos
+}
+
+function adornosDe(o: AdornosPedido): Partial<TextoTL> {
+  return {
+    ...(o.confeti !== undefined ? { confeti: o.confeti } : {}),
+    ...(o.barrido !== undefined ? { barrido: o.barrido } : {}),
+    ...(o.dur_confeti !== undefined ? { durConfeti: o.dur_confeti } : {}),
+    ...(o.inicio_barrido !== undefined ? { inicioBarrido: o.inicio_barrido } : {}),
+    ...(o.dur_barrido !== undefined ? { durBarrido: o.dur_barrido } : {}),
+    ...(o.placa ? { placa: o.placa } : {})
+  }
+}
+
 export type OperacionTL =
   | { op: 'borrar_tramo'; desde: number; hasta: number }
   | { op: 'quitar_pausas'; minimo?: number }
@@ -148,8 +179,8 @@ export type OperacionTL =
   | { op: 'borrar_clip'; clip: number }
   | { op: 'mover_clip'; clip: number; a: number }
   | { op: 'recortar_clip'; clip: number; entrada?: number; salida?: number }
-  | { op: 'anadir_texto'; inicio: number; duracion?: number; texto: string; posicion?: PosicionTexto; subtitulo?: boolean; detras?: boolean }
-  | {
+  | (AdornosPedido & { animacion?: AnimacionTexto; caja?: string; op: 'anadir_texto'; inicio: number; duracion?: number; texto: string; posicion?: PosicionTexto; subtitulo?: boolean; detras?: boolean })
+  | (AdornosPedido & {
       op: 'cambiar_texto'
       texto_n: number
       texto?: string
@@ -197,7 +228,7 @@ export type OperacionTL =
       bucle?: BucleTexto | 'ninguno'
       oculto?: boolean
       bloqueado?: boolean
-    }
+    })
   | { op: 'borrar_texto'; texto_n: number }
   /** Lo que va encima del video: un medio de la biblioteca (por su id), en su sitio y su tamaño. */
   | ({ op: 'anadir_capa'; medio: string; inicio: number } & CamposCapa)
@@ -504,7 +535,10 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
       case 'anadir_texto': {
         const i = num(x.inicio)
         if (i !== null && typeof x.texto === 'string' && x.texto.trim()) {
-          ops.push({ op: 'anadir_texto', inicio: i, duracion: num(x.duracion) ?? undefined, texto: x.texto.slice(0, 200), posicion: pos(x.posicion), ...(typeof x.subtitulo === 'boolean' ? { subtitulo: x.subtitulo } : {}), ...(typeof x.detras === 'boolean' ? { detras: x.detras } : {}) })
+          ops.push({ op: 'anadir_texto', ...leerAdornos(x),
+            ...(ANIMACIONES_TEXTO.some(a => a.id === x.animacion) ? { animacion: x.animacion as AnimacionTexto } : {}),
+            ...(typeof x.caja === 'string' && /^#[0-9a-f]{6}$/i.test(x.caja) ? { caja: x.caja } : {}),
+            inicio: i, duracion: num(x.duracion) ?? undefined, texto: x.texto.slice(0, 200), posicion: pos(x.posicion), ...(typeof x.subtitulo === 'boolean' ? { subtitulo: x.subtitulo } : {}), ...(typeof x.detras === 'boolean' ? { detras: x.detras } : {}) })
         }
         break
       }
@@ -512,7 +546,7 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
         const n = num(x.texto_n)
         if (n !== null) {
           ops.push({
-            op: 'cambiar_texto',
+            op: 'cambiar_texto', ...leerAdornos(x),
             texto_n: n,
             texto: typeof x.texto === 'string' ? x.texto.slice(0, 200) : undefined,
             inicio: num(x.inicio) ?? undefined,
@@ -996,7 +1030,7 @@ export function aplicarOperaciones(
           break
         }
         // Una frase de subtítulo nueva se ve como las demás (el estilo de sus subtítulos animados); la posición que pide va encima.
-        tl = cambiarTexto(r.timeline, r.id, { duracion: o.duracion ?? 3, ...(o.subtitulo ? { subtitulo: true } : { posicion: o.posicion ?? 'abajo' }), ...(o.detras ? { detras: true } : {}) })
+        tl = cambiarTexto(r.timeline, r.id, { ...adornosDe(o), ...(o.animacion ? { animacion: o.animacion } : {}), ...(o.caja ? { caja: o.caja, sinCaja: false } : {}), duracion: o.duracion ?? 3, ...(o.subtitulo ? { subtitulo: true } : { posicion: o.posicion ?? 'abajo' }), ...(o.detras ? { detras: true } : {}) })
         if (o.subtitulo) {
           tl = conEstiloActivo(tl, r.id)
           if (o.posicion !== undefined) tl = cambiarTexto(tl, r.id, { posicion: o.posicion })
@@ -1010,7 +1044,7 @@ export function aplicarOperaciones(
           fallos.push(`No existe el texto ${o.texto_n}.`)
           break
         }
-        const cambio: Parameters<typeof cambiarTexto>[2] = {}
+        const cambio: Parameters<typeof cambiarTexto>[2] = adornosDe(o)
         if (o.texto !== undefined) cambio.texto = o.texto
         if (o.inicio !== undefined) cambio.inicio = o.inicio
         if (o.duracion !== undefined) cambio.duracion = o.duracion
@@ -1162,7 +1196,7 @@ export function aplicarOperaciones(
         }
         if (medios[o.medio] === undefined) medios[o.medio] = MAX_IMAGEN
         const { op: _op, capa_n: _n, grafico: _g, textos: _t, final, medio, escalaAncho, hermanas: _h, ...campos } = o
-        const ancho = campos.ancho ?? Math.min(1, Math.max(0.05, c.ancho * (escalaAncho ?? 1)))
+        const ancho = campos.ancho ?? Math.min(1, Math.max(0.005, c.ancho * (escalaAncho ?? 1)))
         tl = cambiarCapa(tl, c.id, { fuente: medio, grafico: final, ancho }, medios)
         const sobran = final.capas?.length ? Object.keys(_g ?? {}).filter((k) => !DE_CAPAS.has(k)) : []
         if (sobran.length) fallos.push(`El gráfico de la capa ${o.capa_n} es por capas: ${sobran.join(', ')} no se usa ahí (cambia sus "capas").`)
@@ -1173,7 +1207,7 @@ export function aplicarOperaciones(
           const vieja = tl.capas?.find((x) => x.id === h.id)
           if (!vieja) continue
           if (medios[h.medio] === undefined) medios[h.medio] = MAX_IMAGEN
-          tl = cambiarCapa(tl, h.id, { fuente: h.medio, grafico: h.grafico, ancho: Math.min(1, Math.max(0.05, vieja.ancho * (escalaAncho ?? 1))) }, medios)
+          tl = cambiarCapa(tl, h.id, { fuente: h.medio, grafico: h.grafico, ancho: Math.min(1, Math.max(0.005, vieja.ancho * (escalaAncho ?? 1))) }, medios)
         }
         cambios.push(`Cambié el gráfico de la capa ${o.capa_n}: «${resumenGrafico(final)}»`)
         break
@@ -1950,6 +1984,8 @@ export function describirTimelineParaAgente(
       t.mayusculas ? 'mayúsculas' : '',
       t.opacidad !== undefined ? `opacidad ${t.opacidad}` : '',
       t.giro ? `giro ${t.giro}°` : '',
+      t.confeti ? 'confeti ' + t.confeti + (t.durConfeti ? ' (' + t.durConfeti + ' s)' : '') : '',
+      t.barrido ? 'barrido ' + t.barrido + ' desde ' + (t.inicioBarrido ?? 'auto') + ' durante ' + (t.durBarrido ?? 'auto') : '',
       t.animacion ? `entra: ${t.animacion}` : '',
       t.salida ? `sale: ${t.salida}${t.durSalida ? ` (${t.durSalida} s)` : ''}` : '',
       t.oculto ? 'OCULTO (no se ve)' : '',
@@ -2094,6 +2130,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
 - {"op":"mover_clip","clip":N,"a":M}  lleva el clip N a la posición M.
 - {"op":"recortar_clip","clip":N,"entrada":F,"salida":F}  cambia los bordes del clip N en tiempo de FUENTE (uno o ambos).
 - {"op":"anadir_texto","inicio":T,"duracion":S,"texto":"…","posicion":"arriba|centro|abajo"}  añade un rótulo en tiempo de timeline.
+- En anadir_texto y cambiar_texto puedes combinar "animacion":"cascada" (letras con rebote), "caja":"#ed549a", "placa":{"color2":"#ab1561","radio":0.28,"opacidad":0.66}, "confeti":19 (1–64 partículas con trayectoria), "dur_confeti":0.92, "barrido":0.42 (intensidad 0–1), "inicio_barrido":0.64 y "dur_barrido":0.47 (segundos desde el inicio del título). Cero quita el confeti o el barrido. Usa solo los efectos que encajen en el encargo.
 - {"op":"cambiar_texto","texto_n":N, "texto":"…", "inicio":T, "duracion":S, "posicion":"…"}  cambia el rótulo N.
 - {"op":"borrar_texto","texto_n":N}
 - {"op":"reconstruir","cortes":[{"entrada":F,"salida":F}, …]}  rehace la pista de video con estos tramos de la FUENTE, en este orden (para resúmenes, versiones cortas o reordenar por contenido). Los clips nuevos salen sin zoom ni color.
@@ -2104,7 +2141,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
   COLOR POR ZONAS (cambia solo un color, como el secundario de DaVinci): "zonaMatiz" 0 a 360 (el color que eliges: 0 rojo, 30 piel o naranja, 60 amarillo, 120 verde, 180 cian, 220 azul, 300 magenta; sin él no hace nada), "zonaAncho" 5 a 90 (cuánto tono entra), "zonaSuave" 0 a 1, y lo que le haces: "zonaGiro" -180 a 180 (cambia su tono), "zonaSat" -1 a 1 (más o menos color) y "zonaLuz" -1 a 1. Ej.: un cielo más azul = {"zonaMatiz":220,"zonaSat":0.5}.
   Y un LOOK de color completo con "look" (sustituye al color y los efectos que tuviera): ${LOOKS.map((l) => `${l.id} (${l.para})`).join(', ')}. Para un flash en negativo: divide medio segundo y ponle "invertir":1.
 - {"op":"clave","clip":N,"parametro":"zoom|cx|cy|brillo|contraste|saturacion|escala|posx|posy|giro|exposicion|altas|sombras|blancos|negros|temperatura|tinte|desenfoque|sepia|tono|rgb|resplandor","en":S,"valor":V}  FOTOGRAMA CLAVE: ese ajuste del clip N vale V en el segundo S (contado desde que empieza el clip) y cambia suave hasta la siguiente clave. Con dos o más claves animas a mano: un zoom que entra y vuelve a salir (zoom 1 en 0, 1.4 en 1.5, 1 en 3), el encuadre que va de una cara a otra (cx, cy), un fundido a oscuro (brillo 0 → -0.3), el color que se apaga (saturacion 1 → 0), la imagen que se achica a una esquina (escala 1 → 0.4 con posx/posy) o que gira (giro), un golpe de glitch (rgb 0 → 0.8 → 0 en medio segundo) o un destello de luz (resplandor 0 → 0.9 → 0). Hasta 12 claves por ajuste. "quitar":true en vez de "valor" borra la de ese segundo.
-- {"op":"clave_capa","capa_n":N,"parametro":"x|y|ancho|giro|opacidad","en":S,"valor":V}  FOTOGRAMA CLAVE de una capa encima: en el segundo S (desde que aparece la capa) vale V, y cambia suave hasta la siguiente. x, y de -0.5 a 1.5 (fuera del cuadro para entrar o salir volando), ancho 0.05 a 2, giro en grados, opacidad 0 a 1. Así se hace un recorrido con curvas (varias claves de x e y), algo que crece y se encoge, un logo que aparece y se desvanece (opacidad 0 → 1 → 0). Mandan sobre "fin_x"… de anadir_capa. "quitar":true borra la de ese segundo. "curva" dice cómo va de esa clave a la siguiente: "suave" (la de siempre), "lineal", "acelera" (para salir), "frena" (para entrar) o "rebote" (llega, se pasa un poco y vuelve). O una curva libre con "bezier":[x1,y1,x2,y2] (como cubic-bezier de CSS: x de 0 a 1, y de -1 a 2; [0.34,1.56,0.64,1] se pasa y vuelve, [0.1,0.9,0.2,1] frena fuerte al final).
+- {"op":"clave_capa","capa_n":N,"parametro":"x|y|ancho|giro|opacidad","en":S,"valor":V}  FOTOGRAMA CLAVE de una capa encima: en el segundo S (desde que aparece la capa) vale V, y cambia suave hasta la siguiente. x, y de -0.5 a 1.5 (fuera del cuadro para entrar o salir volando), ancho 0.005 a 2, giro en grados, opacidad 0 a 1. Así se hace un recorrido con curvas (varias claves de x e y), algo que crece y se encoge, un logo que aparece y se desvanece (opacidad 0 → 1 → 0). Mandan sobre "fin_x"… de anadir_capa. "quitar":true borra la de ese segundo. "curva" dice cómo va de esa clave a la siguiente: "suave" (la de siempre), "lineal", "acelera" (para salir), "frena" (para entrar) o "rebote" (llega, se pasa un poco y vuelve). O una curva libre con "bezier":[x1,y1,x2,y2] (como cubic-bezier de CSS: x de 0 a 1, y de -1 a 2; [0.34,1.56,0.64,1] se pasa y vuelve, [0.1,0.9,0.2,1] frena fuerte al final).
 - {"op":"clave_texto","texto_n":N,"parametro":"x|y|tamano|giro|opacidad","en":S,"valor":V,"curva":"…"}  FOTOGRAMA CLAVE de un texto: en el segundo S (desde que aparece el texto) vale V. x, y su sitio (-0.5 a 1.5: puede entrar o salir volando), tamano 0.5 a 6, giro en grados, opacidad 0 a 1. Así un título cruza la pantalla, crece mientras se lee o gira y se desvanece. Con la misma "curva" que las capas. "quitar":true borra la de ese segundo.
 - {"op":"audio_clip","clip":N,"volumen":V,"entra":S,"sale":S,"limpio":L}  el sonido de un clip de VIDEO: «volumen» 0 a 1.5 (1 como viene), «entra» y «sale» segundos de fundido de entrada y de salida (0 a 5), «limpio» 0 a 1 para quitar el ruido de fondo (zumbido, aire, siseo; 0.5 suele bastar). También: «realce» 0 a 1 (mejora la voz como «Diálogo» de Premiere: quita graves que retumban y la aclara), «graves», «medios», «agudos» (ecualizador, -12 a 12 dB) y «comprimir» 0 a 1 (empareja lo fuerte y lo suave). Solo los campos que cambian.
 - {"op":"clave_volumen","clip":N,"en":F,"valor":V}  FOTOGRAMA CLAVE DE VOLUMEN del clip N: en el segundo F de la FUENTE (como recortar_clip, entre su entrada y su salida) el volumen vale V (0 a 1.5) y cambia suave hasta la siguiente clave. Con dos o más bajas la voz en un tramo o haces un fundido a mano. "quitar":true borra la de ese segundo.

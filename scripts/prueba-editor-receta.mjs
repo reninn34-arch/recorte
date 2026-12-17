@@ -23,6 +23,19 @@ try {
       { tipo: 'foto', archivo: 'entrada/roja.jpg', desde: 2, hasta: 4, acercar: false, rotulo: 'Dos' }
     ]
   }))
+  const recetaSubs = join(trabajo, 'subtitulos.json')
+  writeFileSync(recetaSubs, JSON.stringify({
+    ancho: 1080, alto: 1920, fps: 30, duracion: 4,
+    momentos: [{ tipo: 'foto', archivo: 'entrada/roja.jpg', desde: 0, hasta: 4 }],
+    textos: [
+      { texto: 'mi', desde: 0, hasta: 1.5, animacion: 'palabras', subtitulo: true, sombra: 0 },
+      { texto: 'PROMOCIÓN', desde: 0.35, hasta: 1.5, animacion: 'maquina', subtitulo: false }
+    ]
+  }))
+  const frases = (await proyectoDesdeReceta(recetaSubs, trabajo, join(dir, 'frases'), 4)).timeline.textos
+  assert.deepEqual(frases.filter(t => t.subtitulo).map(t => t.texto), ['mi'])
+  assert.equal(frases[0].sombra, 0)
+  assert.equal(frases[1].animacion, 'maquina')
   const armado = await proyectoDesdeReceta(join(trabajo, 'receta.json'), trabajo, join(dir, 'proyecto'), 4)
   assert.ok(armado, 'la receta se convierte en proyecto')
   const antes = armado.timeline

@@ -137,7 +137,9 @@ try {
   const encargo = await kit(['medios', 'lista.json', '--sin-esperar'])
   assert.equal(encargo.codigo, 0, encargo.error)
   assert.equal(encargo.r.pedidos, 5)
-  assert.ok(Date.now() - t0 < 2500, 'con --sin-esperar vuelve al momento')
+  const demoraPedido = Date.now() - t0
+  console.log(`kit.py medios --sin-esperar devolvió el control en ${demoraPedido} ms`)
+  assert.ok(demoraPedido < 2500, 'con --sin-esperar vuelve al momento')
   const recogida = await kit(['medios', 'lista.json'])
   const tardo = Date.now() - t0
   assert.equal(recogida.codigo, 0, recogida.error)

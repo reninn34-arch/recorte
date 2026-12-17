@@ -3141,6 +3141,7 @@ def armar(ruta, prueba=None, todo=False, pintar=False, tramos=None):
         for m in momentos:
             if isinstance(m, Video):
                 m.cerrar()
+        avisos.extend(hecho.get('avisos') or [])
         extra = {**({'avisos': avisos} if avisos else {}), 'motor': 'editor de Recorte',
                  **({'tramos_del_kit': hecho['fijos']} if hecho.get('fijos') else {})}
         # Las operaciones de «editor» de la receta (kit/EDITOR.md) y la numeración de lo armado, para escribirlas.
@@ -3373,6 +3374,49 @@ def analizar_video(video, salida=None):
     r['siguiente'] = (f"Lee {r['carpeta']}/ANALISIS.md y {r['carpeta']}/tomas.md; abre el fotograma de cada toma "
                       '(tomas/toma-NN.jpg) antes de decidir algo de ella: lo que dice «míralo» o «pista» hay que confirmarlo.')
     return r
+
+
+def comparar_efecto(video, referencia, desde, desde_ref, duracion, zona=None, salida=None):
+    """Dos secuencias de ocho muestras con el mismo reloj relativo, incluso si cambia el montaje."""
+    if not (0.25 <= duracion <= 5 and all(math.isfinite(t) and t >= 0 for t in (desde, desde_ref))):
+        raise SystemExit('Los inicios deben ser segundos positivos o cero y la duración de 0.25 a 5 s.')
+    filtro = ''
+    if zona:
+        try:
+            x, y, fin_x, fin_y = map(float, zona.split(','))
+            if not (0 <= x < fin_x <= 1 and 0 <= y < fin_y <= 1):
+                raise ValueError()
+        except ValueError:
+            raise SystemExit('Usa --zona x0,y0,x1,y1 con fracciones de 0 a 1.')
+        filtro = f'crop=iw*{fin_x-x}:ih*{fin_y-y}:iw*{x}:ih*{y},'
+    ancho, alto = 176, 314
+    filas = []
+    for archivo, inicio, nombre in [(referencia, desde_ref, 'Referencia'), (video, desde, 'Edicion')]:
+        if not os.path.isfile(archivo):
+            raise SystemExit(f'No existe: {archivo}')
+        vf = (f"select='gte(t,selected_n*{duracion/8})',{filtro}scale={ancho}:{alto}:force_original_aspect_ratio=decrease,"
+              f'pad={ancho}:{alto}:(ow-iw)/2:(oh-ih)/2')
+        p = subprocess.run([FFMPEG, '-v', 'error', '-ss', str(inicio), '-t', str(duracion), '-i', archivo, '-frames:v', '8', '-fps_mode', 'passthrough',
+                            '-vf', vf, '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'], capture_output=True)
+        if p.returncode or len(p.stdout) != 8 * ancho * alto * 3:
+            raise SystemExit(f'{nombre}: faltan cuadros. Revisa el inicio, la zona y la duración. ' +
+                             p.stderr.decode('utf-8', errors='replace')[:180])
+        fotos = np.frombuffer(p.stdout, np.uint8).reshape(8, alto, ancho, 3)
+        fila = Image.new('RGB', (8 * ancho, alto + 24), '#17171c')
+        dib = ImageDraw.Draw(fila)
+        for i, foto in enumerate(fotos):
+            fila.paste(Image.fromarray(foto), (i * ancho, 24))
+            dib.text((i * ancho + 4, 4), f'{nombre}  {inicio + duracion*i/8:.2f} s', fill='white')
+        filas.append(fila)
+    imagen = Image.new('RGB', (8 * ancho, 2 * (alto + 24)))
+    for i, fila in enumerate(filas):
+        imagen.paste(fila, (0, i * (alto + 24)))
+    destino = salida or os.path.join(_trabajo(), 'revision', f'efecto-{desde:.3f}.jpg')
+    if os.path.splitext(destino)[1].lower() not in ('.jpg', '.jpeg', '.png'):
+        raise SystemExit('La hoja debe ser JPG o PNG.')
+    os.makedirs(os.path.dirname(os.path.abspath(destino)), exist_ok=True)
+    imagen.save(destino, quality=92)
+    return {'hoja': destino, 'revisar': 'Compara trayectoria, volumen, aceleración, letras y reflejos columna por columna.'}
 
 
 def comparar_tomas(video, referencia, salida=None):
@@ -6472,6 +6516,14 @@ def main():
     anz = sub.add_parser('analizar', help='un video toma por toma: cortes, cámara, encuadre, origen, color, texto y ritmo')
     anz.add_argument('video')
     anz.add_argument('--salida', help='por defecto analisis/<nombre del video>/')
+    fx = sub.add_parser('comparar-efecto', help='dos tiras sincronizadas para comprobar un movimiento corto')
+    fx.add_argument('video')
+    fx.add_argument('referencia')
+    fx.add_argument('--desde', type=float, required=True)
+    fx.add_argument('--desde-ref', type=float, required=True)
+    fx.add_argument('--duracion', type=float, default=1.2)
+    fx.add_argument('--zona', help='x0,y0,x1,y1 en fracciones del cuadro')
+    fx.add_argument('--salida')
     cmp_ = sub.add_parser('comparar', help='tu video contra la referencia, toma por toma y con números (zoom, cámara, texto, duración)')
     cmp_.add_argument('video')
     cmp_.add_argument('referencia')
@@ -6646,6 +6698,8 @@ def main():
         print(json.dumps(rotoscopia(x.video, x.caja, x.salida, x.desde, x.hasta, x.tolerante, x.caja_archivo), ensure_ascii=False))
     elif x.orden == 'analizar':
         print(json.dumps(analizar_video(x.video, x.salida), ensure_ascii=False, default=float))
+    elif x.orden == 'comparar-efecto':
+        print(json.dumps(comparar_efecto(x.video, x.referencia, x.desde, x.desde_ref, x.duracion, x.zona, x.salida), ensure_ascii=False))
     elif x.orden == 'comparar':
         print(json.dumps(comparar_tomas(x.video, x.referencia, x.salida), ensure_ascii=False, default=float))
     elif x.orden == 'golpes':

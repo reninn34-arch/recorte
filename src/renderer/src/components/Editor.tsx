@@ -771,6 +771,7 @@ export function Editor({
               rutaGrafico={rutaGrafico}
               onRutaGrafico={elegirRutaGrafico}
               onMedios={onMedios}
+              onAviso={onAviso}
             />
           </div>
           <div className="ed-transporte" ref={setPanelTransporte} />

@@ -1,3 +1,5 @@
+import { necesitaMotorTitulo } from '../shared/efectosTitulo'
+import { normalizarLetras } from '../shared/timeline/textos'
 import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tamLetraRotulo } from '../shared/entradaTexto'
@@ -639,8 +641,8 @@ async function exportarTimelineAhora(
   const capasTexto: Partial<Record<'detras' | 'rotulos' | 'subtitulos' | 'todos', string>> = {}
   let antesDelVideo = 0
   const conTextos = timeline.textos.some((t) => t.texto.trim())
-  // Las letras propias, por el protocolo de la app (como en el monitor: mediaUrl).
-  const urlLetras = Object.fromEntries((timeline.letras ?? []).map((l) => [l.archivo, `recorte-media://${proyecto.id}/${l.archivo.split('/').map(encodeURIComponent).join('/')}`]))
+  // Sólo rutas de fuentes validadas del proyecto actual. El fotógrafo las convierte en URL en su sesión aislada.
+  const urlLetras = Object.fromEntries(normalizarLetras(timeline.letras).map(l => [l.archivo, join(carpeta, l.archivo)]))
   // Con capas «Debajo» (por detrás del video), el motor no las pinta: se exporta con FFmpeg.
   const puedeMotor = Boolean(opciones.motor || (opciones.rapida && hayExportadorRapido())) && !hayCapasDebajo(timeline) && !sinVideoMotor && !opciones.soloAudio && hayPintorMotor() && faltanEnTimeline(timeline).length === 0
   // Si el motor pinta todo el video (con sus capas), los rótulos van en cada cuadro como una capa más, sin pintarlos
@@ -658,8 +660,12 @@ async function exportarTimelineAhora(
   // Solo esos (y solo si tienen o pueden tener varias líneas): pintarlos todos haría la exportación mucho más lenta.
   // Puede partirse si lleva un salto o si, a su tamaño, no cabe en el ancho (a lo ancho de una letra, por lo alto).
   // La píldora de «pildora» (el fondo de color de la palabra que suena) tampoco la sabe hacer libass.
+  // En calidad alta, las fuentes importadas deben mantener la línea base de Chromium.
+  // El motor rápido ya las pinta en vivo. En CPU se componen como una capa aparte.
+  const fuentesPropias = new Set(timeline.letras?.map(l => l.id))
+  const tipografiaExacta = (t: TextoTL) => opciones.calidad === 'alta' && Boolean(t.fuente && fuentesPropias.has(t.fuente)) && hayFotografoTextos()
   const pideMonitor = (t: TextoTL) =>
-    t.animacion === 'pildora' ||
+    necesitaMotorTitulo(t) || tipografiaExacta(t) || t.animacion === 'pildora' ||
     (t.interlineado !== undefined &&
     (t.texto.trim().includes(String.fromCharCode(10)) || t.texto.trim().length * 0.7 * tamLetraRotulo(ancho, alto) * (t.tamano ?? 1) > 0.8 * ancho))
   // Con ellos van los que comparten grupo y se ven a la vez: repartidos entre el motor y libass, cambiaría cuál tapa a cuál.
@@ -669,6 +675,7 @@ async function exportarTimelineAhora(
   for (const a of delMotor) for (const b of timeline.textos) if (!delMotor.has(b) && mismoGrupo(a, b) && aLaVez(a, b)) delMotor.add(b)
   const conInterlineado = delMotor.size > 0
   const alMotor = (t: TextoTL) => Boolean(opciones.motor) || delMotor.has(t)
+  let falloTitulo = 'No hay un motor de títulos activo. Abre Obsicut para exportar.'
   if (!opciones.preparar && (opciones.motor || conInterlineado) && !textosVivos && !opciones.soloAudio && hayFotografoTextos() && conTextos) {
     const conFiltrosT = tramosFiltros(timeline).length > 0
     const grupos = {
@@ -696,11 +703,15 @@ async function exportarTimelineAhora(
         capasTexto[grupo as keyof typeof capasTexto] = ruta
       }
     } catch (error) {
-      console.warn('[motor] no pude pintar los textos con el motor; van con libass:', error)
+      falloTitulo = error instanceof Error ? error.message.slice(0, 300) : 'Falló la captura del título.'
+      console.warn('[motor] no pude pintar los textos con el motor:', error)
       for (const k of Object.keys(capasTexto)) delete capasTexto[k as keyof typeof capasTexto]
     }
   }
   const textosConMotor = textosVivos || Object.keys(capasTexto).length > 0
+  if (!textosConMotor && !opciones.soloAudio && !opciones.preparar && timeline.textos.some(t => t.texto.trim() && (necesitaMotorTitulo(t) || tipografiaExacta(t)))) {
+    return { ok: false, error: `El motor de texto no pudo reproducir los efectos del título. ${falloTitulo}` }
+  }
   // Con los rótulos del motor, libass solo pone la voz.
   const paraAss = textosConMotor ? { ...timeline, textos: textosVivos ? [] : timeline.textos.filter((t) => !alMotor(t)) } : timeline
   let ass: string | null
@@ -897,7 +908,10 @@ async function exportarTimelineAhora(
         ? `crop=trunc(iw/${a.zoom}/2)*2:trunc(ih/${a.zoom}/2)*2:(iw-ow)*${a.cx.toFixed(3)}:(ih-oh)*${a.cy.toFixed(3)},`
         : ''
     // Acercamiento lento: zoompan cuadro a cuadro, al doble de tamaño para que no tiemble.
-    const cuadros = Math.max(1, Math.round(largo * fps))
+    // El monitor muestra el clip en los cuadros con inicio <= n/fps < fin.
+    // Redondear cada duración por separado acumula un desfase frente a la voz y los rótulos.
+    const cuadros = Math.max(1, Math.ceil(t.fin * fps - 1e-7) - Math.ceil(t.inicio * fps - 1e-7))
+    const ajustarCuadros = lista.length > 1 ? `,tpad=stop_mode=clone:stop=${cuadros},trim=end_frame=${cuadros}` : ''
     const E = `(3*pow(on/${cuadros},2)-2*pow(on/${cuadros},3))`
     // La cámara en mano (vaiven): las mismas ondas que el monitor, en el segundo del clip.
     const S = `(on/${fps})`
@@ -1056,7 +1070,7 @@ async function exportarTimelineAhora(
     }
     // Con fotogramas clave en Transformar, la escala, la rotación y la posición cambian en cada cuadro.
     const movAnimado = Boolean(cl?.escala || cl?.posx || cl?.posy || cl?.giro)
-    if (!hayMovimiento(a) && !movAnimado) vid.push(`${base},format=yuv420p,settb=AVTB[v${i}]`)
+    if (!hayMovimiento(a) && !movAnimado) vid.push(`${base}${ajustarCuadros},format=yuv420p,settb=AVTB[v${i}]`)
     else {
       // Recortar y transformar (como en Premiere): los bordes recortados quedan negros y la imagen, escalada, girada y
       // corrida, se pone sobre negro; lo que se sale del cuadro se pierde. El monitor hace lo mismo con CSS.
@@ -1089,7 +1103,7 @@ async function exportarTimelineAhora(
       if (conDebajo) bgClips.push({ i, inicio: t.inicio, largo })
       else vid.push(`color=c=black:s=${ancho}x${alto}:r=${fps}:d=${largo.toFixed(3)},format=rgba[mf${i}]`)
       vid.push(
-        `[mf${i}][mv${i}]overlay=x='(W-w)/2+(${PX})*W':y='(H-h)/2+(${PY})*H':eval=frame:shortest=1,format=yuv420p,settb=AVTB[v${i}]`
+        `[mf${i}][mv${i}]overlay=x='(W-w)/2+(${PX})*W':y='(H-h)/2+(${PY})*H':eval=frame:shortest=1${ajustarCuadros},format=yuv420p,settb=AVTB[v${i}]`
       )
     }
     if (conAudio) {
@@ -1171,6 +1185,14 @@ async function exportarTimelineAhora(
             ...filtrosPropia(id as TransicionPropia, `[tra${i}]`, `[trb${i}]`, `[trh${i}]`, d, ancho, alto, String(i)),
             `[trh${i}][vresto${i}]concat=n=2:v=1:a=0[vnuevo${i}]`,
             `[vpa${i}][vnuevo${i}]xfade=transition=custom:expr='B':duration=${D}:offset=${acumulado.toFixed(3)}${salida}`
+          )
+        } else if (xf === 'squeezev') {
+          // Igual que en analizar.py. FFmpeg 9.0 en Windows puede cerrarse en squeezev.
+          // Intercambiamos los ejes de ambos clips y los restauramos tras el efecto.
+          partes.push(
+            `[vp${i}]transpose=cclock_flip[sqa${i}]`,
+            `[v${i}]transpose=cclock_flip[sqb${i}]`,
+            `[sqa${i}][sqb${i}]xfade=transition=squeezeh:duration=${d.toFixed(3)}:offset=${acumulado.toFixed(3)},transpose=cclock_flip${salida}`
           )
         } else {
           // La nube y la onda no son de FFmpeg: son fórmulas propias (las mismas del monitor) con la transición «custom».

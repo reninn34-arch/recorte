@@ -17,6 +17,7 @@ export const animaEntero = (a: TextoTL['animacion']): boolean =>
 /** Cómo está la entrada de un rótulo que se anima entero `dt` segundos después de aparecer (lo mismo que animarAss). */
 export function entradaEntera(r: TextoTL, dt: number): { opacidad: number; escala: number; sube: number; desenfoque: number; lado?: number; espacio?: number } {
   if (r.animacion === 'pop') {
+    if (r.durEntrada) dt *= 0.24 / r.durEntrada
     const e = dt < 0.13 ? 0.45 + (dt / 0.13) * 0.72 : dt < 0.24 ? 1.17 - ((dt - 0.13) / 0.11) * 0.17 : 1
     return { opacidad: Math.min(1, dt / 0.08), escala: e, sube: 0, desenfoque: 0 }
   }

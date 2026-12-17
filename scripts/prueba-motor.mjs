@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { stripTypeScriptTypes } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { exportarTimeline } from '../src/main/exportar.ts'
 import { usarPintorMotor } from '../src/main/motor/videoMotor.ts'
 import { usarFotografoTextos } from '../src/main/motor/textosMotor.ts'
@@ -316,9 +317,12 @@ for (const caso of ENTEROS) {
 
 // Entrega 3: los rótulos con el motor, pintados por la página textos.html (el mismo componente que el monitor) y no
 // por libass. La página es la de la app ya construida: se sirve por http a Chrome, que la fotografía cuadro a cuadro.
-const construida = spawnSync('npx', ['electron-vite', 'build'], { encoding: 'utf8', shell: process.platform === 'win32' })
+// Compilación aislada para no reemplazar out/ mientras se usa el editor.
+const bin = fileURLToPath(new URL('../node_modules/electron-vite/bin/electron-vite.js', import.meta.url))
+const destinoPrueba = join(dir, 'compilacion')
+const construida = spawnSync(process.execPath, [bin, 'build', '--outDir', destinoPrueba], { encoding: 'utf8', windowsHide: true })
 assert.equal(construida.status, 0, construida.stderr)
-const raizRenderer = new URL('../out/renderer/', import.meta.url)
+const raizRenderer = pathToFileURL(join(destinoPrueba, 'renderer') + '/')
 const servidor = createServer((q, res) => {
   const ruta = new URL(`.${decodeURIComponent(q.url.split('?')[0])}`, raizRenderer)
   if (!existsSync(ruta)) return res.writeHead(404).end()

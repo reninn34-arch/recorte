@@ -9,7 +9,7 @@ import type { MedioProyecto, Project } from '../../shared/types'
 import type { ColoresMarca } from '../../shared/timeline/subtitulosEstilo'
 import { guardar } from '../disco'
 import { probeVideo } from '../ffmpeg'
-import { aplicarEditorDeReceta, duracionDeReceta, rutaMarcaArmado } from '../armareditor'
+import { aplicarEditorDeReceta, duracionDeReceta, marcaArmado } from '../armareditor'
 import { proyectoDesdeReceta } from '../recetaeditor'
 import { textoError } from './agentecreacion'
 import { creaciones, enviarProgreso, proyectos } from './estado'
@@ -39,14 +39,15 @@ async function armadoConEditor(
   // receta ANTES de ellas, para que ningún momento se corte, y las operaciones se aplican después, como al exportar.
   // Solo si el MP4 salió del editor de Recorte (deja su marca): si lo pintó el kit por su cuenta, sus operaciones no se aplicaron
   // al video, y aparecerlas al abrir lo dejaría distinto de lo entregado.
-  const tieneEditor = Boolean(receta && Array.isArray(receta.editor) && receta.editor.length && existsSync(rutaMarcaArmado(rutaMp4)))
-  const duracion = receta && tieneEditor ? duracionDeReceta(receta) : duracionMp4
+  const tieneEditor = Boolean(receta && marcaArmado(rutaMp4))
+  const duracion = receta && tieneEditor && Array.isArray(receta.editor) && receta.editor.length ? duracionDeReceta(receta) : duracionMp4
   const armado = await proyectoDesdeReceta(rutaReceta, trabajo, carpetaProyecto, duracion, marca)
   if (armado && receta?.mezclaEditor === 1) return { ...armado, aviso: 'La imagen está renderizada. El audio se recuperó en piezas editables. Comprueba los niveles y la bajada de música antes de exportar.' }
   if (!armado || !receta || !tieneEditor) return armado
   try {
     const r = await aplicarEditorDeReceta(receta, armado.timeline, duracion, armado.medios ?? [], carpetaProyecto, marca)
-    return { ...armado, timeline: r.timeline }
+    const aviso = r.editor?.fallos.length ? 'Revisa la edición. ' + r.editor.fallos.join(' ').slice(0, 300) : undefined
+    return { ...armado, timeline: r.timeline, ...(aviso ? { aviso } : {}) }
   } catch (e) {
     return { ...armado, aviso: `Recuperé las pistas de la receta, pero faltan operaciones del editor (${textoError(e).slice(0, 110)}). Revisa los cortes y efectos.` }
   }

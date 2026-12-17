@@ -12,6 +12,7 @@ import {
   BUCLES_CAPA,
   normalizarBucleCapa,
   ENTRADAS_CAPA,
+  SALIDAS_CAPA,
   MARGEN_ANIMAR,
   TRANSICIONES,
   type TipoAnimar,
@@ -574,10 +575,16 @@ export async function proyectoDesdeReceta(
       ...(typeof x.tam === 'number' ? { tamano: tamEditor(x.tam) } : {}),
       ...(hex(x.color) ? { color: hex(x.color) } : {}),
       ...(hex(x.color_clave) ? { colorClave: hex(x.color_clave) } : {}),
+      confeti: num(x.confeti, 0), barrido: num(x.barrido, 0),
+      ...(typeof x.dur_confeti === 'number' ? { durConfeti: x.dur_confeti } : {}),
+      ...(typeof x.inicio_barrido === 'number' ? { inicioBarrido: x.inicio_barrido } : {}),
+      ...(typeof x.dur_barrido === 'number' ? { durBarrido: x.dur_barrido } : {}),
+      ...(x.placa && typeof x.placa === 'object' ? { placa: x.placa as TextoTL['placa'] } : {}),
       ...(hex(x.caja) ? { caja: hex(x.caja) } : { sinCaja: true }),
       ...(fuente && fuente !== 'normal' ? { fuente } : {}),
       ...(x.mayusculas === true ? { mayusculas: true } : {}),
       ...(animacion ? { animacion } : {}),
+      ...(animacion === 'pop' && typeof x.dur_entrada === 'number' ? { durEntrada: x.dur_entrada } : {}),
       ...(tiempos ? { tiempos } : {}),
       ...(typeof x.contorno === 'number' ? { contorno: pinza(x.contorno, 0, LIMITE_TRAZO) } : {}),
       ...(hex(x.color_contorno) ? { colorContorno: hex(x.color_contorno) } : {}),
@@ -594,6 +601,7 @@ export async function proyectoDesdeReceta(
       ...(typeof x.giro === 'number' && x.giro ? { giro: x.giro } : {}),
       ...(typeof x.opacidad === 'number' ? { opacidad: x.opacidad } : {}),
       ...(hex(x.pintado) ? { pintado: hex(x.pintado) } : {}),
+      ...(x.subtitulo === true ? { subtitulo: true } : {}),
       ...(x.detras === true ? { detras: true } : {}),
       ...(salida ? { salida, ...(typeof x.dur_salida === 'number' ? { durSalida: pinza(x.dur_salida, 0.1, 2) } : {}) } : {})
     })
@@ -690,10 +698,10 @@ export async function proyectoDesdeReceta(
               : null
           : x.animar && typeof x.animar === 'object'
             ? (x.animar as Record<string, unknown>).tipo
-            : null
+            : typeof x.bucle === 'string' ? x.bucle : null
     // Flotar y balancearse (sin secuencia ni muñeco por piezas) no hacen un video: son el bucle en vivo de la misma imagen,
     // que el usuario cambia o quita al instante en el editor (un emoji que se mece sigue siendo el emoji).
-    const fuerzaAnimar = x.animar && typeof x.animar === 'object' && !secuencia ? (x.animar as Record<string, unknown>).fuerza : undefined
+    const fuerzaAnimar = x.animar && typeof x.animar === 'object' && !secuencia ? (x.animar as Record<string, unknown>).fuerza : x.fuerza_bucle
     const bucle =
       medio.tipo === 'imagen' && !secuencia && x.piezas !== true && BUCLES_CAPA.some((t) => t.id === tipoAnimar)
         ? normalizarBucleCapa({ tipo: tipoAnimar, ...(typeof fuerzaAnimar === 'number' ? { fuerza: fuerzaAnimar } : {}) })
@@ -741,12 +749,15 @@ export async function proyectoDesdeReceta(
       duracion: b - a,
       x: pinza(num(x.x, 0.5), 0, 1),
       y: pinza(num(x.y, 0.5), 0, 1),
-      ancho: pinza(num(x.ancho, 0.3) * (medioAnimado && animada ? animada.escala : 1), 0.05, 2),
+      ancho: pinza(num(x.ancho, 0.3) * (medioAnimado && animada ? animada.escala : 1), 0.005, 2),
       ...(typeof x.entrada === 'string' && ENTRADAS_CAPA.includes(x.entrada as EntradaCapa)
         ? { entrada: x.entrada as EntradaCapa }
         : x.entrada === 'ninguna'
           ? {}
           : { entrada: 'pop' as const }),
+      ...(SALIDAS_CAPA.includes(x.salida as typeof SALIDAS_CAPA[number]) ? { salida: x.salida as typeof SALIDAS_CAPA[number] } : {}),
+      ...(typeof x.dur_entrada === 'number' ? { durEntrada: x.dur_entrada } : {}),
+      ...(typeof x.dur_salida === 'number' ? { durSalida: x.dur_salida } : {}),
       ...(num(x.giro, 0) ? { giro: num(x.giro, 0) } : {}),
       // Escena 2.5D: la capa sigue a la cámara de la foto de debajo; y su desenfoque.
       ...(typeof x.profundidad === 'number' && Number.isFinite(x.profundidad) ? { profundidad: pinza(x.profundidad, 0, 1) } : {}),

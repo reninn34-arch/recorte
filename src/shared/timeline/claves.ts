@@ -222,7 +222,7 @@ export const PARAMETROS_CLAVE_CAPA = ['x', 'y', 'ancho', 'giro', 'opacidad', 'de
 export type ParametroClaveCapa = (typeof PARAMETROS_CLAVE_CAPA)[number]
 export type ClavesCapa = Partial<Record<ParametroClaveCapa, ClaveTL[]>>
 /** Lo que puede valer cada uno (x e y pueden salir del cuadro, para entrar o salir volando). */
-const LIMITES_CLAVE_CAPA: Record<ParametroClaveCapa, [number, number]> = { x: [-0.5, 1.5], y: [-0.5, 1.5], ancho: [0.05, 2], giro: [-720, 720], opacidad: [0, 1], desenfoque: [0, 1] }
+const LIMITES_CLAVE_CAPA: Record<ParametroClaveCapa, [number, number]> = { x: [-0.5, 1.5], y: [-0.5, 1.5], ancho: [0.005, 2], giro: [-720, 720], opacidad: [0, 1], desenfoque: [0, 1] }
 
 export function normalizarClavesCapa(entrada: unknown, duracion: number): ClavesCapa | undefined {
   if (!entrada || typeof entrada !== 'object') return undefined

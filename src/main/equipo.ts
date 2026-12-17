@@ -186,7 +186,7 @@ const EL_EDITOR_ENTERO = `EL EDITOR LO SABE TODO, Y EL EQUIPO TAMBIÉN: sois un 
  */
 const HERRAMIENTAS_DEL_EQUIPO = `LO QUE PUEDE HACER CADA ESPECIALISTA (pide solo esto; tú no lo ejecutas, lo encargas con el camino concreto):
 - Escenas y animación: reutilizar lo ya generado en \`medios/\` (clips e imágenes) y montarlo en otro orden o con otros tiempos; pedir una IMAGEN nueva (\`kit.py imagen\`, con \`--ref\` de las fotos del usuario) para otra posición, ángulo o plano de lo mismo; pedir CLIPS a Flow (\`kit.py medios\`: cuestan créditos); dar movimiento de cámara a una foto (zoom, desplazamiento, temblor), capas con profundidad y animar piezas recortadas sin créditos.
-- Textos: rótulos, subtítulos, gráficos editables (\`kit.py grafico\`) y letras.
+- Textos: títulos en textos de la receta con fuente y animación, iconos aparte, subtítulos, gráficos compuestos editables (\`kit.py grafico\`) y letras.
 - Guion y voz; sonido y música.
 - Lo generativo de Obsicut lo tiene el especialista de escenas por el kit (el MCP de Obsicut no llega al equipo, pero esto es lo mismo): TOMAS (\`kit.py tomas <imagen> --planos …\`: otros planos de la misma escena con Nano Banana 3), EDITAR UNA IMAGEN (\`kit.py editar-imagen <imagen> "<cambio>"\`: solo lo pedido, lo demás igual), CÁMARA sobre una imagen (\`kit.py clip "<escena>" --ref <imagen> --camara orbita|acercar|alejar|paneo-izquierda|paneo-derecha|subir|bajar|dron|fija\`), EFECTO sobre un video que ya existe (\`kit.py clip "<cambio>" --efecto --video <clip>\`: Omni, cuesta créditos), PIEZAS SIN FONDO (\`--recorte\`) y capas (\`kit.py separar\`).
 - En el encargo de «escenas», di para cada escena por qué camino va: reutilizar, mover la cámara, imagen nueva o clip nuevo. Si un cambio exige un clip nuevo, dilo, y nunca pidas más clips ni gastes más de lo que el usuario aprobó (lo que aprobó manda).
@@ -199,7 +199,7 @@ ${ctx.pedido}
 
 0. Busca cuál de los videos de \`entrada/\` (mira \`vistazo/LEEME.txt\`) es la referencia: el que el usuario señala como ejemplo («como este», «igual que»); el material del usuario no lo es. Si ninguno lo es, escribe \`equipo/referencia.md\` con solo «(sin referencia)» y termina.
 1. Lee la habilidad \`habilidades/copiar-un-video/HABILIDAD.md\` si existe, y analiza la referencia: \`python kit/kit.py analizar entrada/<referencia>\` (local y gratis). MIRA las imágenes que deja en \`analisis/\` (la hoja general, las tiras de las tomas largas, los textos de cerca, el cierre).
-2. Copia solo lo que el usuario pide de ella (si dice «igualito», todo; si dice «el ritmo», eso). Lo que la referencia hace mal no se copia.
+2. Compara fotogramas cercanos al inicio, mitad y fin de los efectos. Anota si hay volumen 3D, trayectorias de partículas, reflejos y aceleración de cámara. Para cotejar un efecto breve, usa python kit/kit.py comparar-efecto VIDEO REFERENCIA --desde T --desde-ref R --duracion S y mira la hoja. Copia solo lo que el usuario pide de ella (si dice «igualito», todo; si dice «el ritmo», eso). Lo que la referencia hace mal no se copia.
 3. Escribe \`equipo/referencia.md\` (UTF-8 sin BOM). La primera línea es «archivo: entrada/<la referencia>». Luego UNA sección por especialista, concreta y con lo medido, sin adornos:
 ## Guion y voz
 (cómo habla, ritmo de las frases, si abre con pregunta o gancho hablado)

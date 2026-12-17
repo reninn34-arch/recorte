@@ -1,4 +1,5 @@
 import { datosServidorArmar, datosServidorEstilos, datosServidorGraficos, datosServidorLetra } from './servidorgraficos'
+import { historialTurno, medirEntrada } from './contextoTurno'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
@@ -33,7 +34,7 @@ import { agenteConHerramientas, gastoDeError, SesionPerdida, turnoAgente } from 
 import { apuntarTurno } from './uso'
 import { mediosDisponibles } from './mediosagente'
 import { buscarPython, rutaScriptPython, transcribirArchivo } from './transcribir'
-import { marcaArmado, pintarConKit, recetaConTextos, recetaSinTextos } from './armareditor'
+import { rutaMarcaArmado, marcaArmado, pintarConKit, recetaConTextos, recetaSinTextos } from './armareditor'
 import { traerModelos } from './modelos3d'
 import { seccionDirector } from './directorestilo'
 import { seccionExplicativo } from './explicativo'
@@ -287,8 +288,17 @@ de museo bajo un foco que entra girando en 3D y fotos de archivo que caen apilad
   (ritmo, cámara, encuadre, origen, texto, cierre, tempo y si corta en el golpe), \`tomas.md\`, un fotograma por toma y,
   para mirar: \`vistazo.jpg\` (todo el video), \`tomas/toma-NN-tira.jpg\` (lo que pasa dentro de una toma),
   \`tomas/toma-NN-texto.jpg\` y \`-texto-tira.jpg\` (el texto de cerca y cómo se anima) y \`cierre.jpg\`.
+- Los títulos y frases van en textos de la receta, con su fuente y animación. Para fondos usa caja (#rrggbb)
+  y placa (color2, angulo en grados, opacidad de 0 a 1, radio, margenX, margenY y borde en em, colorBorde).
+  Para partículas en movimiento, reflejos y letras escalonadas tienes confeti, barrido y animacion "cascada"
+  en textos (kit/RECETA.md). Elige según el pedido. Puedes crear otros movimientos con claves o código.
+  Separa iconos y adornos en capas. Nunca hornees las letras en imágenes.
 - **Si el usuario trae un video de referencia para copiar su estilo** (mira la habilidad \`copiar-un-video\`), haz una
-  lista de sus efectos (qué letra, qué color,
+  comparación antes, durante y después de cada efecto. Para un efecto breve usa una hoja local:
+  python kit/kit.py comparar-efecto salida/video.mp4 entrada/ref.mp4 --desde 0.3 --desde-ref 2.4 --duracion 1.2
+  Ajusta los tiempos a cada video y abre la hoja. Mide trayectoria,
+  aceleración y frenado de cámara. Distingue emojis con volumen de dibujos planos y partículas móviles de puntos
+  fijos. Si falta un efecto, corrígelo o detalla la diferencia al entregar. Haz una lista de sus efectos (qué letra, qué color,
   cómo entra cada cosa, cada cuánto cambia la imagen) y pon al lado la pieza del kit que hace cada uno: casi todo está.
   Respeta su ritmo (en estos documentales, un cambio cada 1–1,5 s: parte una escena en dos o tres momentos con otro
   encuadre o con un título encima) y su jerarquía de letras. Lo que el kit no tenga, dilo en el resumen.
@@ -666,10 +676,14 @@ async function turnoConSesion(
       const t0 = Date.now()
       // Lo que ya llevaba gastado la conversación que se retoma (para medir solo lo de este turno, aunque el registro sea viejo).
       // Lo que el registro ya tiene: sin los turnos que no se pudieron apuntar (si no, se contarían dos veces).
-      const antes = conSesion && sesion?.id === conSesion && sesion.costoUsd !== undefined ? { costoAntes: Math.max(0, sesion.costoUsd - (sesion.sinRegistro ?? 0)) } : {}
+      const entrada = conSesion ? prompt : promptCompleto
+      const antes = {
+        ...(conSesion && sesion?.id === conSesion && sesion.costoUsd !== undefined ? { costoAntes: Math.max(0, sesion.costoUsd - (sesion.sinRegistro ?? 0)) } : {}),
+        ...(!opciones.sinMedir ? { entrada: medirEntrada(entrada) } : {})
+      }
       let r
       try {
-        r = await turnoAgente({ base: cmd.orden, cwd, prompt: conSesion ? prompt : promptCompleto, sesion: conSesion, onLinea, senal, timeoutMs, entregaLista, ...(opciones.ordenFinal ? { ordenFinal: opciones.ordenFinal } : {}) })
+        r = await turnoAgente({ base: cmd.orden, cwd, prompt: entrada, sesion: conSesion, onLinea, senal, timeoutMs, entregaLista, ...(opciones.ordenFinal ? { ordenFinal: opciones.ordenFinal } : {}) })
       } catch (e) {
         // También se apuntan los intentos que fallan o se paran: cuestan tiempo y plan.
         if (!opciones.sinMedir) {
@@ -869,14 +883,13 @@ function clipsPrevios(trabajo: string, desde?: number): string {
   }
 }
 
-function contexto(c: Creacion): string {
+function contexto(c: Creacion, revision?: { pedido: string; resumen: string }): string {
   const archivos = c.adjuntos.length
     ? c.adjuntos
         .map((a) => `- ${a.archivo.replace(/^trabajo\//, '')} (${a.tipo === 'imagen' ? 'imagen' : a.tipo === 'audio' ? 'audio: su narración grabada' : 'video'}, «${a.nombre}»)`)
         .join('\n')
     : '- (ninguno: el usuario no subió archivos)'
-  const charla = c.mensajes
-    .slice(-12)
+  const charla = historialTurno(c.mensajes, revision)
     .map((m) => `${m.rol === 'usuario' ? 'Usuario' : 'Tú'}: ${m.texto}`)
     .join('\n')
   // La tarjeta de tipo de video que eligió en «Crear con IA»: su dirección editorial.
@@ -1144,7 +1157,7 @@ export async function pasoHacer(
     hay && pedido
       ? `ESTO ES UN CAMBIO sobre un video que ya hiciste, no un video nuevo. Tu manual sigue en AGENTS.md por si lo necesitas.
 
-${contexto(c)}
+${contexto(c, { pedido, resumen: hay.resumen })}
 
 YA HICISTE ESTA VERSIÓN: ${versionAnterior} (lo que dijiste: ${hay.resumen}). Tus archivos de trabajo (receta.json, scripts, composiciones) siguen en esta carpeta.
 
@@ -1233,7 +1246,10 @@ ${comoSeguir}`
   }
   // Un cambio nuevo sobre una conversación enorme empieza otra, con el resumen y sus archivos de trabajo.
   const sesion = c.agente?.sesion
-  const larga = Boolean(hay && pedido) && !esCorreccion && (sesion?.contexto ?? 0) > CONTEXTO_LARGO
+  // Las sesiones antiguas de Claude no guardaban el tamaño. Un encargo de referencia
+  // nuevo puede arrastrar todo el historial de vídeos anteriores.
+  const referenciaNueva = sesion?.agente === 'claude' && sesion.contexto == null && /referencia|igualito|copi[aá]|mismo estilo/i.test(pedido ?? '')
+  const larga = Boolean(hay && pedido) && !esCorreccion && ((sesion?.contexto ?? 0) > CONTEXTO_LARGO || referenciaNueva)
   // Se olvida ya: si el turno se corta, al seguir no se vuelve a la conversación vieja.
   if (larga) delete c.agente!.sesion
   return trabajarAgente(cmd.orden, trabajo, corto, onLinea, senal, 40 * 60_000, await imagenesDeEntrada(c, carpeta), entregaLista, larga ? undefined : sesion, completo)
@@ -1609,6 +1625,8 @@ export async function revisarYPublicar(
     }
     if (receta) {
       if (marca) {
+        // La copia de la entrega necesita su propia marca para recuperar las operaciones al abrir.
+        copyFileSync(rutaMarcaArmado(hallado.ruta), rutaMarcaArmado(join(salidas, nombre)))
         // Ya lo armó el editor: lo único sin textos que hace falta son los tramos que pintó el kit (si los hubo).
         if (marca.piezas && existsSync(marca.piezas)) {
           limpio = `salidas/agente-v${version}-limpio.mp4`
@@ -1691,6 +1709,7 @@ async function prepararCapitulos(carpeta: string, version: number, onLinea: (t: 
       if (rutaReceta) {
         const recetaCopia = `salidas/agente-v${version}-cap-${nn}.receta.json`
         copyFileSync(rutaReceta, join(carpeta, recetaCopia))
+        if (marca) copyFileSync(rutaMarcaArmado(ruta), rutaMarcaArmado(join(carpeta, capitulo.archivo)))
         capitulo.receta = recetaCopia
         let limpio: string | undefined
         if (marca?.receta && marca.piezas && existsSync(marca.piezas)) {

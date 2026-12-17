@@ -107,6 +107,8 @@ export interface AdjuntoCreacion {
 }
 
 export interface MensajeCreacion {
+  /** Respuesta local sobre el proyecto, sin una nueva entrega de video. */
+  ajusteLocal?: boolean
   id: string
   rol: 'usuario' | 'agente'
   texto: string

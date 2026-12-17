@@ -44,7 +44,7 @@ export interface CapaTL {
   /** El centro, en fracción del cuadro: 0 (izquierda/arriba) a 1 (derecha/abajo). */
   x: number
   y: number
-  /** El ancho, en fracción del ancho del cuadro: 0.05 a 1 (1 = de borde a borde). */
+  /** El ancho, en fracción del ancho del cuadro: 0.005 a 2 (1 = de borde a borde). */
   ancho: number
   entrada?: EntradaCapa
   /** Cómo se va al terminar; sin ella, de golpe. */

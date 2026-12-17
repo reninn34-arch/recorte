@@ -91,3 +91,17 @@ export function reanclarTexto(t: TextoTL, nueva: AlineacionTexto | undefined, el
 
 /** El rótulo de un texto en el monitor, si se ve. */
 export const rotuloEnMonitor = (id: string): HTMLElement | null => document.querySelector(`.monitor-rotulo[data-texto="${CSS.escape(id)}"]`)
+
+export function fondoTitulo(t: Partial<TextoTL>): React.CSSProperties {
+  const p = t.placa
+  if (!p || !t.caja || t.sinCaja) return {}
+  const alfa = Math.round(255 * (p.opacidad ?? 1)).toString(16).padStart(2, '0')
+  return {
+    background: p.color2 ? 'linear-gradient(' + (p.angulo ?? 90) + 'deg,' + t.caja + alfa + ',' + p.color2 + alfa + ')' : t.caja + alfa,
+    padding: (p.margenY ?? 0.25) + 'em ' + (p.margenX ?? 0.6) + 'em',
+    borderRadius: (p.radio ?? 0.3) + 'em',
+    border: (p.borde ?? 0) + 'em solid ' + (p.colorBorde ?? '#ffffff'),
+    lineHeight: t.interlineado ?? 1.15, textShadow: 'none',
+    ...(p.peso ? { fontWeight: p.peso } : {})
+  }
+}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { COLOR_BRILLO, ESTILOS_TEXTO_LISTOS, FUENTES_TEXTO, movimientoDeTexto, pintaDeTexto, type MovimientoTexto, type PintaTexto, type TextoTL } from '../../../shared/timeline'
-import { sombraBrillo } from '../rotulos'
+import { fondoTitulo, sombraBrillo } from '../rotulos'
 import type { EstiloTextoGuardado } from '../../../shared/api'
 import { Icon } from '../Icons'
 
@@ -28,7 +28,8 @@ function Muestra({ pinta }: { pinta: PintaTexto }) {
           : [pinta.sombra ? `${pinta.sombra}em ${pinta.sombra}em 0 ${pinta.colorSombra ?? '#000000'}` : '', pinta.brillo ? sombraBrillo(pinta.brillo, pinta.colorBrillo ?? COLOR_BRILLO) : '']
               .filter(Boolean)
               .join(', ') || (pinta.contorno ? 'none' : '0 0 0.12em #000c'),
-        letterSpacing: pinta.espaciado ? `${pinta.espaciado}em` : undefined
+        letterSpacing: pinta.espaciado ? `${pinta.espaciado}em` : undefined,
+        ...fondoTitulo(pinta)
       }}
     >
       Aa

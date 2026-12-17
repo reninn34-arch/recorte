@@ -36,7 +36,11 @@ function estiloTexto(t: TextoTL): string {
     t.color ? `color ${t.color}` : '',
     t.fuente ? `letra ${t.fuente}` : '',
     t.sinCaja ? 'sin caja' : t.caja ? `caja ${t.caja}` : '',
-    t.animacion ? `aparece ${t.animacion}` : ''
+    t.confeti ? 'confeti ' + t.confeti + ' durante ' + (t.durConfeti ?? 'auto') : '',
+    t.barrido ? 'barrido ' + t.barrido + ' desde ' + (t.inicioBarrido ?? 'auto') + ' durante ' + (t.durBarrido ?? 'auto') : '',
+    t.placa && !t.sinCaja ? 'placa ' + JSON.stringify(t.placa) : '',
+    t.animacion ? 'aparece ' + t.animacion + (t.durEntrada ? ' en ' + s(t.durEntrada) : '') : '',
+    t.salida ? 'sale con ' + t.salida + (t.durSalida ? ' en ' + s(t.durSalida) : '') : ''
   ]
     .filter(Boolean)
     .join(', ')

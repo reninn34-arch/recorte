@@ -510,7 +510,8 @@ class RotulosEnVivo {
     for (const grupo of ['debajo', 'encima'] as const) {
       const visibles = (this.t[grupo] ?? []).filter((x) => x.texto.trim() && tiempo >= x.inicio && tiempo < x.inicio + x.duracion)
       if (!visibles.length) continue
-      const mueve = visibles.some(seMueve)
+      const mueve = visibles.some(x => seMueve(x, tiempo - x.inicio))
+      if (mueve) this.quietas.delete(grupo)
       const clave = visibles.map((x) => x.id).join('|')
       const guardada = this.quietas.get(grupo)
       let foto = !mueve && guardada?.clave === clave ? guardada.foto : undefined

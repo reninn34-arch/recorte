@@ -220,14 +220,18 @@ export function useReproductor(timeline: Timeline, clave: string, fuentes: Fuent
     }
     setImagen(null)
     if (!video) return
+    // Chromium trunca la búsqueda a microsegundos. En 11/30 s puede acabar en el
+    // cuadro 10. Entrar dos microsegundos en el cuadro sin mover el reloj ni cruzar el corte.
+    const segundo = Math.min(u.tFuente + 0.000002, u.clip.salida - 0.000001)
     if (srcActual.current !== f.url) {
       // Otro archivo: se carga y, al tener sus metadatos, se busca el segundo (y suena si tocaba).
       srcActual.current = f.url
-      pendiente.current = u.tFuente
+      pendiente.current = segundo
       video.src = f.url
       return
     }
-    if (Math.abs(video.currentTime - u.tFuente) > 0.02) video.currentTime = u.tFuente
+    if (pendiente.current !== null) pendiente.current = segundo
+    else if (Math.abs(video.currentTime - segundo) > (jugando.current ? 0.02 : 0.000001)) video.currentTime = segundo
     if (jugando.current && video.paused) void video.play().catch(() => {})
   }, [])
 

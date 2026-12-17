@@ -1,4 +1,5 @@
 import { BrowserWindow, ipcMain, type IpcMainEvent } from 'electron'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Escena } from '../../shared/motor/escena'
 import type { LutPintor } from '../../shared/motor/pintor'
@@ -75,13 +76,24 @@ async function abrirFotografo(): Promise<FotografoTextos> {
     transparent: true,
     frame: false,
     backgroundColor: '#00000000',
-    webPreferences: { offscreen: true, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
+    // Electron comparte el zoom por origen. La escala de la interfaz movería la marca de control del cuadro.
+    webPreferences: { partition: 'motor-textos', offscreen: true, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
   })
-  ventana.webContents.setFrameRate(60)
-  if (process.env.ELECTRON_RENDERER_URL) await ventana.loadURL(`${process.env.ELECTRON_RENDERER_URL}/textos.html`)
-  else await ventana.loadFile(join(__dirname, '../renderer/textos.html'))
   const wc = ventana.webContents
-  await wc.executeJavaScript(`new Promise((r) => { const ver = () => (window.pintarTextos ? r() : setTimeout(ver, 20)); ver() })`, true)
+  try {
+    wc.setFrameRate(60)
+    if (process.env.ELECTRON_RENDERER_URL) await ventana.loadURL(`${process.env.ELECTRON_RENDERER_URL}/textos.html`)
+    else await ventana.loadFile(join(__dirname, '../renderer/textos.html'))
+    await wc.executeJavaScript(`new Promise((r, fallo) => {
+      const limite = Date.now() + 15000
+      const ver = () => window.pintarTextos ? r() : Date.now() > limite ? fallo(new Error('No inició el motor de títulos.')) : setTimeout(ver, 20)
+      ver()
+    })`, true)
+  } catch (error) {
+    if (!ventana.isDestroyed()) ventana.destroy()
+    throw error
+  }
+  let ultimasFuentes = ''
   let tam = { w: 0, h: 0 }
   let marcas = 0
   return {
@@ -92,7 +104,19 @@ async function abrirFotografo(): Promise<FotografoTextos> {
       }
       // Con la tarjeta ocupada, la foto puede traer todavía el cuadro anterior: la marca de la esquina lo dice.
       const marca = (marcas = (marcas + 1) % 36)
-      await wc.executeJavaScript(`window.pintarTextos(${JSON.stringify({ ...d, marca })})`, true)
+      // La sesión aislada no tiene acceso al protocolo de proyectos. Enviar cada juego de fuentes una sola vez,
+      // también para el proyecto temporal del agente, que vive fuera de la biblioteca de proyectos.
+      const fuentes = JSON.stringify(d.urlLetras ?? {})
+      if (fuentes !== ultimasFuentes) {
+        const urls: Record<string, string> = {}
+        for (const [archivo, ruta] of Object.entries(d.urlLetras ?? {})) {
+          const tipo = archivo.toLowerCase().endsWith('.otf') ? 'otf' : 'ttf'
+          urls[archivo] = `data:font/${tipo};base64,${(await readFile(ruta)).toString('base64')}`
+        }
+        await wc.executeJavaScript(`window.fuentesMotor = ${JSON.stringify(urls)}; void 0`, true)
+        ultimasFuentes = fuentes
+      }
+      await wc.executeJavaScript(`window.pintarTextos({...${JSON.stringify({ ...d, urlLetras: undefined, marca })}, urlLetras:window.fuentesMotor})`, true)
       let foto: Electron.NativeImage | null = null
       let bgra: Buffer = Buffer.alloc(0)
       const esquina = ((d.alto - 4) * d.ancho + d.ancho - 4) * 4
@@ -105,6 +129,7 @@ async function abrirFotografo(): Promise<FotografoTextos> {
           // En pantallas con escala (125 %, 150 %) la foto sale más grande: se deja del tamaño del video.
           if (t.width !== d.ancho || t.height !== d.alto) foto = foto.resize({ width: d.ancho, height: d.alto, quality: 'best' })
           bgra = foto.toBitmap()
+          if (bgra.length !== d.ancho * d.alto * 4) throw new Error('La captura del título tiene otra resolución.')
           if (Math.abs(bgra[esquina + 2] - (marca % 6) * 51) > 20 || Math.abs(bgra[esquina + 1] - Math.floor(marca / 6) * 51) > 20 || bgra[esquina] < 235)
             throw new Error('La foto de los textos no es de este cuadro.')
         } catch (error) {

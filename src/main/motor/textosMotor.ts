@@ -1,5 +1,6 @@
+import { adornosActivos } from '../../shared/efectosTitulo'
 import { spawn } from 'node:child_process'
-import type { LetraTL, TextoTL } from '../../shared/timeline'
+import { APARECER_S, durSalidaTexto, pasoAnimacion, tiemposPalabras, type LetraTL, type TextoTL } from '../../shared/timeline'
 import { rutaFfmpeg } from '../ffmpeg'
 
 /**
@@ -44,8 +45,21 @@ export function abrirFotografoTextos(): Promise<FotografoTextos> {
   return fabrica()
 }
 
-/** Un rótulo que cambia mientras está (entra, sale, late, tiene fotogramas clave): hay que pintarlo en cada cuadro. */
-export const seMueve = (t: TextoTL): boolean => Boolean(t.animacion || t.salida || t.bucle || t.claves)
+/** Sólo se reutiliza el cuadro una vez terminada la entrada, antes de que empiece la salida. */
+export function seMueve(t: TextoTL, dt: number): boolean {
+  if (t.bucle || t.claves || adornosActivos(t, dt)) return true
+  if (t.salida && dt >= t.duracion + (t.cola ?? 0) - durSalidaTexto(t)) return true
+  switch (t.animacion) {
+    case undefined: return false
+    case 'pop': return dt < (t.durEntrada || 0.24)
+    case 'maquina': return dt < pasoAnimacion(t) * t.texto.length + APARECER_S
+    case 'palabras': {
+      const palabras = tiemposPalabras(t)
+      return !palabras.length || dt < palabras[palabras.length - 1].inicio + APARECER_S
+    }
+    default: return true
+  }
+}
 
 export interface PedidoTextosMotor {
   /** Los rótulos de esta capa (de abajo arriba). */
@@ -83,13 +97,14 @@ export async function pintarTextosMotor(p: PedidoTextosMotor): Promise<void> {
   )
   let errorFfmpeg = ''
   codificador.stderr.on('data', (b: Buffer) => (errorFfmpeg = (errorFfmpeg + b.toString()).slice(-2000)))
-  codificador.on('error', () => {})
+  codificador.on('error', e => { errorFfmpeg ||= e.message })
+  // Si FFmpeg cierra la tubería, no queda un «drain» pendiente ni una excepción sin manejar.
+  codificador.stdin.on('error', e => { errorFfmpeg ||= e.message })
   const cerrado = new Promise<number | null>((r) => codificador.on('close', r))
   const escribir = (datos: Uint8Array) =>
     new Promise<void>((resolver, rechazar) => {
-      if (codificador.exitCode !== null) return rechazar(new Error(errorFfmpeg.trim() || 'FFmpeg se cerró antes de tiempo.'))
-      if (codificador.stdin.write(datos)) resolver()
-      else codificador.stdin.once('drain', resolver)
+      if (codificador.exitCode !== null || codificador.stdin.destroyed) return rechazar(new Error(errorFfmpeg.trim() || 'FFmpeg se cerró antes de tiempo.'))
+      codificador.stdin.write(datos, error => error ? rechazar(error) : resolver())
     })
 
   let fotografo: FotografoTextos | null = null
@@ -102,7 +117,7 @@ export async function pintarTextosMotor(p: PedidoTextosMotor): Promise<void> {
         await escribir(vacio)
       } else {
         // Quietos, los mismos rótulos se ven igual: la misma foto.
-        const clave = visibles.some(seMueve) ? `${i}` : visibles.map((x) => x.id).join('|')
+        const clave = visibles.some(x => seMueve(x, t - x.inicio)) ? `cuadro:${i}` : JSON.stringify(visibles.map(x => x.id))
         if (ultima?.clave !== clave) {
           fotografo ??= await fabrica()
           const datos = await fotografo.pintar({ ancho: W, alto: H, tiempo: t, textos: visibles, letras: p.letras, urlLetras: p.urlLetras })

@@ -14,6 +14,18 @@ process.env.RECORTE_USERDATA = join(dir, 'datos')
 const { agregarABiblioteca, letraParaKit } = await import('../src/main/bibliotecaletras.ts')
 const { servirGraficos, datosServidorLetra } = await import('../src/main/servidorgraficos.ts')
 const python = process.env.RECORTE_PYTHON || (spawnSync('python3', ['--version']).status === 0 ? 'python3' : 'python')
+
+// En Windows sin privilegio de symlink, una unión NTFS también aparece como
+// enlace en lstat, incluso si el destino no existe. Se mantienen los rechazos.
+function enlace(origen, ruta, tipo) {
+  try {
+    symlinkSync(origen, ruta, tipo)
+  } catch (e) {
+    if (process.platform !== 'win32' || e.code !== 'EPERM') throw e
+    symlinkSync(origen, ruta, 'junction')
+    assert.ok(fs.lstatSync(ruta).isSymbolicLink())
+  }
+}
 try {
   const raiz = join(dir, 'datos', 'creaciones')
   const trabajo = join(raiz, 'c1', 'trabajo')
@@ -48,19 +60,19 @@ try {
   const otra = join(raiz, 'c2', 'trabajo')
   mkdirSync(otra, { recursive: true })
   mkdirSync(join(dir, 'fuera'))
-  symlinkSync(join(dir, 'fuera'), join(otra, 'fuentes'), 'dir')
+  enlace(join(dir, 'fuera'), join(otra, 'fuentes'), 'dir')
   await assert.rejects(letraParaKit({ base: otra, raiz, familia: 'pacifico' }), /fuera de la creación/)
   assert.ok(!existsSync(join(dir, 'fuera', String(r.fuente).replace('fuentes/', ''))), 'nada se copió fuera')
   // Un enlace que no apunta a nada, con el nombre del archivo, en fuentes/: tampoco escribe a través de él.
   const otra3 = join(raiz, 'c3', 'trabajo')
   mkdirSync(join(otra3, 'fuentes'), { recursive: true })
-  symlinkSync(join(dir, 'fuera', 'colgante.ttf'), join(otra3, 'fuentes', String(r.fuente).replace('fuentes/', '')))
+  enlace(join(dir, 'fuera', 'colgante.ttf'), join(otra3, 'fuentes', String(r.fuente).replace('fuentes/', '')))
   await assert.rejects(letraParaKit({ base: otra3, raiz, familia: 'pacifico' }), /es un enlace/)
   assert.ok(!existsSync(join(dir, 'fuera', 'colgante.ttf')), 'nada se escribió a través del enlace colgante')
   // Tampoco si fuentes/ es un enlace a otra carpeta de la misma creación (entrada/, con los originales).
   const otra6 = join(raiz, 'c6', 'trabajo')
   mkdirSync(join(otra6, 'entrada'), { recursive: true })
-  symlinkSync(join(otra6, 'entrada'), join(otra6, 'fuentes'), 'dir')
+  enlace(join(otra6, 'entrada'), join(otra6, 'fuentes'), 'dir')
   const dondeEstaba = process.cwd()
   await assert.rejects(letraParaKit({ base: otra6, raiz, familia: 'pacifico' }), /es un enlace/)
   assert.deepEqual(readdirSync(join(otra6, 'entrada')), [], 'nada se escribió en entrada/')
@@ -71,7 +83,7 @@ try {
   mkdirSync(join(cB, 'fuentes'), { recursive: true })
   const cA = join(raiz, 'c8', 'trabajo')
   mkdirSync(join(raiz, 'c8'), { recursive: true })
-  symlinkSync(cB, cA, 'dir')
+  enlace(cB, cA, 'dir')
   await assert.rejects(letraParaKit({ base: cA, raiz, familia: 'pacifico', carpeta: statSync(cB, { bigint: true }) }), /cambió/)
   assert.deepEqual(readdirSync(join(cB, 'fuentes')), [], 'nada se escribió en la otra creación')
   // Si la ruta de fuentes/ se cambia por un enlace a otra creación justo entre la copia y el cambio de nombre, la letra se
@@ -80,13 +92,21 @@ try {
     const cC = join(raiz, 'c9', 'trabajo')
     mkdirSync(join(cC, 'fuentes'), { recursive: true })
     const original = fs.copyFileSync
-    let cambiada = false
+    let destinoOriginal
     fs.copyFileSync = (...args) => {
       original(...args)
-      if (!cambiada) {
-        cambiada = true
-        renameSync(join(cC, 'fuentes'), join(cC, 'fuentes-vieja'))
-        symlinkSync(join(cB, 'fuentes'), join(cC, 'fuentes'), 'dir')
+      if (!destinoOriginal) {
+        destinoOriginal = join(cC, 'fuentes-vieja')
+        try {
+          renameSync(join(cC, 'fuentes'), destinoOriginal)
+        } catch (e) {
+          // Windows impide renombrar el directorio de trabajo mientras está abierto.
+          if (process.platform !== 'win32' || e.code !== 'EBUSY') throw e
+          destinoOriginal = join(cC, 'fuentes')
+          assert.equal(realpathSync('.'), realpathSync(destinoOriginal))
+          return
+        }
+        enlace(join(cB, 'fuentes'), join(cC, 'fuentes'), 'dir')
       }
     }
     syncBuiltinESMExports()
@@ -96,9 +116,9 @@ try {
       fs.copyFileSync = original
       syncBuiltinESMExports()
     }
-    assert.ok(cambiada, 'la ruta se cambió en medio de la copia')
+    assert.ok(destinoOriginal, 'se intentó cambiar la ruta en medio de la copia')
     assert.deepEqual(readdirSync(join(cB, 'fuentes')), [], 'nada se escribió en la otra creación')
-    assert.deepEqual(readdirSync(join(cC, 'fuentes-vieja')), [String(r.fuente).replace('fuentes/', '')], 'la letra quedó en su carpeta')
+    assert.deepEqual(readdirSync(destinoOriginal), [String(r.fuente).replace('fuentes/', '')], 'la letra quedó en su carpeta')
   }
   console.log('no copia a través de un enlace que sale de las creaciones ✓')
 

@@ -439,11 +439,19 @@ def _plantillas(ffmpeg, A, B):
                 f.write(np.repeat(A[None], PASOS_TRANS + 4, 0).tobytes())
             with open(pb, 'wb') as f:
                 f.write(np.repeat(B[None], PASOS_TRANS + 4, 0).tobytes())
+            def filtro(i, x):
+                # En Windows con FFmpeg 9.0, squeezev puede cerrar el proceso y perder todas las plantillas.
+                # Intercambiar los ejes antes y después de squeezeh produce el mismo movimiento.
+                if x == 'squeezev':
+                    return (f'[a{i}]transpose=cclock_flip[ah{i}];[b{i}]transpose=cclock_flip[bh{i}];'
+                            f'[ah{i}][bh{i}]xfade=transition=squeezeh:duration=1:offset=0,transpose=cclock_flip[x{i}]')
+                return f'[a{i}][b{i}]xfade=transition={x}:duration=1:offset=0[x{i}]'
+
             g = (f'[0]split={n}' + ''.join(f'[a{i}]' for i in range(n)) + f';[1]split={n}' + ''.join(f'[b{i}]' for i in range(n))
-                 + ';' + ';'.join(f'[a{i}][b{i}]xfade=transition={x}:duration=1:offset=0[x{i}]' for i, (_, x) in enumerate(TRANSICIONES))
+                 + ';' + ';'.join(filtro(i, x) for i, (_, x) in enumerate(TRANSICIONES))
                  + ';' + ''.join(f'[x{i}]' for i in range(n)) + f'vstack=inputs={n}[v]')
             entrada = ['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{w}x{h}', '-r', str(PASOS_TRANS)]
-            r = subprocess.run([ffmpeg, '-v', 'error', *entrada, '-i', pa, *entrada, '-i', pb, '-filter_complex', g, '-map', '[v]',
+            r = subprocess.run([ffmpeg, '-v', 'error', *entrada, '-i', pa, *entrada, '-i', pb, '-filter_complex_threads', '1', '-filter_complex', g, '-map', '[v]',
                                 '-frames:v', str(PASOS_TRANS), '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], capture_output=True, timeout=60)
     except (OSError, subprocess.SubprocessError):
         return None

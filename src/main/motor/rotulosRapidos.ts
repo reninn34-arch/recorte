@@ -1,3 +1,4 @@
+import { adornosActivos } from '../../shared/efectosTitulo'
 import { animaEntero, entradaEntera, tamLetraRotulo } from '../../shared/entradaTexto'
 import type { PinturaCapa } from '../../shared/motor/escena'
 import { bucleTexto, pasoAnimacion, porPalabras, salidaTexto, tiemposPalabras, type TextoTL } from '../../shared/timeline'
@@ -31,6 +32,7 @@ export interface CuadroRotulos {
 /** Hasta qué segundo cambia por dentro un rótulo que aparece por partes. */
 function finEntrada(t: TextoTL): number {
   if (!t.animacion || (animaEntero(t.animacion) && t.animacion !== 'juntar')) return 0
+  if (t.animacion === 'cascada') return Math.min((t.relojEfectos?.duracion ?? t.duracion) * 0.9, 0.85) - (t.relojEfectos?.pasado ?? 0)
   if (t.animacion === 'juntar') return 1.2
   if (t.animacion === 'maquina') return pasoAnimacion(t) * t.texto.length + 0.35
   const tiempos = tiemposPalabras(t)
@@ -130,9 +132,10 @@ export class RotulosRapidos {
       for (const [n, x] of (this.t[grupo] ?? []).entries()) {
         if (!x.texto.trim() || tiempo < x.inicio || tiempo >= x.inicio + x.duracion) continue
         const fuente = `texto:${grupo}:${n}`
-        if (x.claves || tiempo - x.inicio < finEntrada(x)) {
+        const completo = x.claves || adornosActivos(x, tiempo - x.inicio)
+        if (completo || tiempo - x.inicio < finEntrada(x)) {
           // La salida y el bucle los hace la tarjeta (en armar): en la foto no van, o contarían dos veces.
-          fotos.set(fuente, this.fotografiar(x.claves ? x : { ...x, salida: undefined, bucle: undefined }, tiempo))
+          fotos.set(fuente, this.fotografiar(completo ? x : { ...x, salida: undefined, bucle: undefined }, tiempo))
           continue
         }
         let quieta = this.quietas.get(fuente)
@@ -159,7 +162,7 @@ export class RotulosRapidos {
         const dt = tiempo - x.inicio
         const fuente = `texto:${grupo}:${n}`
         // Con fotogramas clave, todo lo hace la página, cuadro a cuadro.
-        const porCuadro = Boolean(x.claves)
+        const porCuadro = Boolean(x.claves) || adornosActivos(x, dt)
         const entero = !porCuadro && animaEntero(x.animacion) && x.animacion !== 'juntar'
         const cambia = porCuadro || dt < finEntrada(x)
         const nueva = cambia

@@ -49,12 +49,15 @@ try {
   const almacen = { abrir: () => structuredClone(proyecto) && proyecto, save: () => {}, carpeta: () => dir }
   const avisos = []
   await new Promise((resolver) => {
+    // La espera de seguridad no debe retener el proceso cuando las copias ya terminaron.
+    const limite = setTimeout(resolver, 60_000)
     prepararProxysDeMedios(almacen, 'p', (p) => {
       avisos.push(p.medios.map((m) => `${m.id}:${m.proxy ?? '-'}`).join(' '))
-      if (proyecto.medios[0].proxy !== undefined && proyecto.medios[1].proxy !== undefined && proyecto.medios[2].proxy === '') resolver()
+      if (proyecto.medios[0].proxy !== undefined && proyecto.medios[1].proxy !== undefined && proyecto.medios[2].proxy === '') {
+        clearTimeout(limite)
+        resolver()
+      }
     })
-    // Si no hay nada que esperar, que no se quede colgada la prueba.
-    setTimeout(resolver, 60_000)
   })
   const g = proyecto.medios[0]
   assert.equal(g.proxy, 'medios/m-grande-proxy.mp4', 'el 4K tiene su copia')

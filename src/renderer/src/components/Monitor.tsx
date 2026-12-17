@@ -1,3 +1,4 @@
+import { separarTitulos } from '../../../shared/titulos'
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { MedioProyecto, Project } from '../../../shared/types'
 import { Icon } from '../Icons'
@@ -13,6 +14,7 @@ import { vistaTransicion } from '../../../shared/transiciones'
 import { estiloCapaTransicion } from '../transicionCss'
 import {
   ajustesDe,
+  esDebajo,
   APARECER_S,
   pasoAnimacion,
   tiemposPalabras,
@@ -90,7 +92,7 @@ import { centroEnCuadro, estiloMedioCapa } from '../rotulos'
 import { cssLetras, Rotulo, tamLetraRotulo } from './Rotulo'
 import { cajaEnCuadro, imanEje, objetivosIman, ZONA_ACCION, ZONA_TITULO, type Caja, type TipoGuia } from '../guias'
 import { moverPiezas, type Pieza } from '../grupo'
-import { arrastreEnCapa, cajasDeCapas, capaEnPunto, conCapaCambiada, tamanoDibujo, zonasCristal, type Grafico, type RutaCapa } from '../../../shared/grafico'
+import { arrastreEnCapa, cajasDeCapas, capaEnPunto, capaEnRuta, conCapaCambiada, tamanoDibujo, zonasCristal, type Grafico, type RutaCapa } from '../../../shared/grafico'
 import { redibujarGrafico } from '../redibujarGrafico'
 
 /** Lo que se está moviendo en el monitor, antes de soltarlo: su sitio y su ancho. */
@@ -189,7 +191,8 @@ export function Monitor({
   onGotero,
   rutaGrafico = null,
   onRutaGrafico,
-  onMedios
+  onMedios,
+  onAviso
 }: {
   proyecto: Project
   timeline: Timeline
@@ -216,6 +219,7 @@ export function Monitor({
   onRutaGrafico?: (r: RutaCapa | null) => void
   /** Los medios nuevos (al volver a dibujar un gráfico). */
   onMedios?: (medios: MedioProyecto[]) => void
+  onAviso?: (mensaje: string) => void
 }) {
   // El tramo de vista previa bajo el cabezal (si ya está hecho) y el siguiente (cargado y quieto, para seguir sin pausa).
   const listo = (t?: TramoVista) => (t && t.pesado && vistaPrevia?.listas.has(t.clave) ? t : undefined)
@@ -227,7 +231,11 @@ export function Monitor({
   const src = mediaUrl(proyecto.id, proyecto.proxy ?? 'fuente')
   const enImagen = Boolean(reproductor.imagen)
   // Lo que se ve y suena: sin las pistas ocultas o silenciadas (lo que se edita es `timeline`, entera).
-  const vista = useMemo(() => timelineActiva(timeline, { conSolo: true, marca: proyecto.brand }), [timeline, proyecto.brand])
+  const [escritura, escribir] = useState<string | null>(null)
+  // El cambio de pista de un título antiguo es provisional hasta confirmar la corrección.
+  const previa = useMemo(() => escritura ? separarTitulos(timeline, proyecto.medios ?? [], proyecto.source.width, proyecto.source.height, escritura) : timeline, [timeline, escritura, proyecto])
+  const vista = useMemo(() => timelineActiva(previa, { conSolo: true, marca: proyecto.brand }), [previa, proyecto.brand])
+  useEffect(() => { if (reproductor.reproduciendo) escribir(null) }, [reproductor.reproduciendo])
   // Con el tramo ya renderizado, lo de encima viene en ese video: no se compone en vivo.
   // Cada texto como está ahora (con sus fotogramas clave: sitio, tamaño, giro, opacidad).
   const rotulos = vistaAhora ? [] : textosEn(vista, reproductor.tiempo).map((r) => textoEn(r, reproductor.tiempo - r.inicio))
@@ -608,7 +616,7 @@ export function Monitor({
       if (modo === 'ancho') {
         const k = Math.hypot(ev.clientX - px, ev.clientY - py) / dist0
         if (tipo === 'texto') return { tipo, id, x: inicio.x, y: inicio.y, tamano: Math.round(Math.max(0.5, Math.min(6, (inicio.tamano ?? 1) * k)) * 100) / 100 }
-        const ancho = Math.max(0.05, Math.min(2, (inicio.ancho ?? 0.3) * k))
+        const ancho = Math.max(0.005, Math.min(2, (inicio.ancho ?? 0.3) * k))
         return { tipo, id, x: inicio.x, y: inicio.y, ancho, fin }
       }
       if (modo === 'giro') {
@@ -738,8 +746,8 @@ export function Monitor({
       if (!hecho) return
       onMedios?.(hecho.medios)
       historial.aplicar(hecho.timeline)
-    } catch {
-      // Si no se pudo dibujar, el gráfico se queda como estaba.
+    } catch (error) {
+      onAviso?.(error instanceof Error ? error.message : 'No se pudo actualizar el gráfico. Se conserva el diseño anterior.')
     }
   }
 
@@ -768,7 +776,12 @@ export function Monitor({
             const sombra = c.sombraCapa ? `drop-shadow(${marco.corre.toFixed(2)}px ${marco.corre.toFixed(2)}px ${(marco.sigma * 2).toFixed(2)}px ${conAlfa(c.colorSombraCapa ?? '#000000', SOMBRA_CAPA.opacidad)})` : ''
             const borrosa = desenfoqueCapaEn(timeline, c, reproductor.tiempo - c.inicio)
             // Un gráfico por capas elegido y quieto: con doble clic se elige una capa suya y se mueve con el ratón.
-            const conCapasGrafico = Boolean(editando && !c.bloqueado && c.grafico?.capas?.length && f.tipo === 'imagen' && onRutaGrafico)
+            const editable = editando && !c.bloqueado && !timeline.pistas?.[esDebajo(c) ? 'debajo' : 'encima']?.bloqueada
+            const conCapasGrafico = Boolean(editable && c.grafico?.capas?.length && f.tipo === 'imagen' && onRutaGrafico)
+            const elegirInterior = (ruta: RutaCapa | null, bloqueada?: boolean) => {
+              onRutaGrafico?.(ruta)
+              if (editable && !bloqueada && capaEnRuta(c.grafico?.capas, ruta)?.tipo === 'texto') escribir(c.id)
+            }
             const giroAhora = b && !b.fin && b.giro !== undefined ? b.giro : e.giro
             // Pegada a una superficie (4 esquinas): la imagen entera se deforma hasta ese cuadrilátero, con la misma
             // matriz que el motor y el MP4. Gana a x, y, ancho, giro y escala; la opacidad, la fusión y el desenfoque siguen.
@@ -879,11 +892,16 @@ export function Monitor({
                 onClick={(ev) => ev.stopPropagation()}
                 onPointerDown={(ev) => (gotero === c.id ? elegirColorCroma(ev, c, b && !b.fin && b.giro !== undefined ? b.giro : e.giro, e.escala) : arrastrar(ev, 'capa', c.id, { x: c.x, y: c.y, ancho: c.ancho }))}
                 onDoubleClick={(ev) => {
+                  if (editable && !c.grafico?.capas?.length && c.grafico?.elementos.some(k => k.tipo === 'texto')) {
+                    ev.stopPropagation()
+                    escribir(c.id)
+                    return
+                  }
                   if (!conCapasGrafico || !c.grafico) return
                   ev.stopPropagation()
                   const p = puntoEnCapa(ev, giroAhora, e.escala, c)
                   const caja = p ? capaEnPunto(c.grafico, p.u, p.v) : null
-                  onRutaGrafico!(caja ? caja.ruta : null)
+                  elegirInterior(caja?.ruta ?? null, caja?.bloqueada)
                 }}
               >
                 {/* El cristal de un gráfico desenfoca el video que tiene detrás (el MP4 hace lo mismo con gblur). */}
@@ -897,6 +915,7 @@ export function Monitor({
                     voltearH={Boolean(c.voltearH)}
                     voltearV={Boolean(c.voltearV)}
                     onElegir={onRutaGrafico!}
+                    onEditar={elegirInterior}
                     onMover={(g) => void moverEnGrafico(c.id, g)}
                   />
                 )}
@@ -1166,6 +1185,43 @@ export function Monitor({
       {cw > 0 && (
         <div className={`monitor-cuadro${gotero ? ' con-gotero' : ''}`} style={{ width: cw, height: ch, ['--rotulo' as string]: `${letra.toFixed(1)}px` }}>
           {capas.map(pintarCapa)}
+          {[...capas, ...capasDebajo].map(c => {
+            const g = c.grafico
+            if (!g || escritura !== c.id || c.bloqueado || timeline.pistas?.[esDebajo(c) ? 'debajo' : 'encima']?.bloqueada) return null
+            const interior = capaEnRuta(g.capas, rutaGrafico)
+            if (g.capas?.length && (interior?.tipo !== 'texto' || !cajasDeCapas(g).some(k => !k.bloqueada && k.ruta.join('.') === rutaGrafico?.join('.')))) return null
+            const campos = (interior ? [interior] : g.elementos).filter(k => k.tipo === 'texto')
+            return <div key={JSON.stringify([c.id, rutaGrafico, campos])} className="monitor-editar-grafico"
+              onPointerDown={ev => ev.stopPropagation()} onClick={ev => ev.stopPropagation()}>
+              <form onKeyDown={ev => { ev.stopPropagation(); if (ev.key === 'Escape') escribir(null) }}
+                onSubmit={ev => {
+                  ev.preventDefault()
+                  const datos = new FormData(ev.currentTarget)
+                  const valores = campos.map((_, i) => String(datos.get(String(i)) ?? ''))
+                  if (valores.some(t => !t.trim() || t.length > 400)) {
+                    onAviso?.('Cada texto necesita de 1 a 400 caracteres.')
+                    return
+                  }
+                  escribir(null)
+                  if (campos.every((k, i) => k.texto === valores[i])) return
+                  if (g.capas && rutaGrafico && interior?.tipo === 'texto') {
+                    const capas = conCapaCambiada(g.capas, rutaGrafico, k => k.tipo === 'texto' ? { ...k, texto: valores[0] } : k)
+                    void moverEnGrafico(c.id, { ...g, capas })
+                  } else {
+                    let j = 0
+                    const elementos = g.elementos.map(k => k.tipo === 'texto' ? { ...k, texto: valores[j++] } : k)
+                    void moverEnGrafico(c.id, { ...g, elementos })
+                  }
+                }}>
+                {campos.map((k, i) => {
+                  const props = { 'aria-label': 'Texto del gráfico ' + (i + 1), required: true, autoFocus: i === 0, maxLength: 400, name: String(i), defaultValue: k.texto }
+                  return k.texto.includes('\n') ? <textarea key={i} {...props} /> : <input key={i} {...props} />
+                })}
+                <button className="chip" type="submit">Aplicar</button>
+                <button className="chip" type="button" onClick={() => escribir(null)}>Cancelar</button>
+              </form>
+            </div>
+          })}
           {/* Los rótulos van debajo de los filtros (el grano y el polvo también los gastan, como en el kit); los
               subtítulos, encima y limpios. Igual que el MP4. */}
           {[...rotulos.filter((r) => !r.subtitulo), 'filtros' as const, ...rotulos.filter((r) => r.subtitulo)].map((r) => {
@@ -1175,7 +1231,8 @@ export function Monitor({
             const propia = typeof r.x === 'number' && typeof r.y === 'number' ? { x: r.x, y: r.y } : null
             // Agrandándolo, se queda donde estaba (arriba, al centro o abajo si no tiene sitio propio).
             const libre = b && b.tamano === undefined ? b : propia
-            const elegida = elegido?.tipo === 'texto' && elegido.id === r.id
+            const editandoTexto = escritura === r.id && !r.bloqueado && !timeline.pistas?.texto?.bloqueada
+            const elegida = editandoTexto || (elegido?.tipo === 'texto' && elegido.id === r.id)
             return (
               <Rotulo
                 key={r.id}
@@ -1189,9 +1246,20 @@ export function Monitor({
                 clase={elegida || enGrupo(r.id) ? 'is-elegida' : ''}
                 estiloAntes={corrido(r.id)}
                 onClick={(e) => e.stopPropagation()}
+                title="Doble clic para editar el texto en pausa"
+                onDoubleClick={ev => {
+                  ev.stopPropagation()
+                  if (!reproductor.reproduciendo && !r.bloqueado && !timeline.pistas?.texto?.bloqueada) escribir(r.id)
+                }}
+                edicion={editandoTexto ? <CorregirTitulo inicial={r.texto} terminar={texto => {
+                  escribir(null)
+                  if (!texto?.trim() || (texto === r.texto && previa === timeline)) return
+                  historial.aplicar(cambiarTexto(previa, r.id, { texto }))
+                  onElegir({ tipo: 'texto', id: r.id })
+                }} /> : undefined}
                 onPointerDown={(e) => arrastrar(e, 'texto', r.id, libre ?? centroEnCuadro(e.currentTarget))}
               >
-                {elegida && !reproductor.reproduciendo && !r.bloqueado && (
+                {elegida && !editandoTexto && !reproductor.reproduciendo && !r.bloqueado && (
                   <>
                     <span
                       className="monitor-tirador esquina se"
@@ -1279,9 +1347,6 @@ export function Monitor({
       {src && timeline.portada?.alInicio && timeline.portada.archivo && reproductor.tiempo < 0.5 / (proyecto.source.fps > 0 ? proyecto.source.fps : 30) && cw > 0 && (
         <img className="monitor-portada" src={mediaUrl(proyecto.id, timeline.portada.archivo)} alt="" style={{ width: cw, height: ch }} />
       )}
-      {!reproductor.reproduciendo && src && !vacia && (
-        <span className="monitor-play"><Icon name="play" size={26} /></span>
-      )}
     </div>
   )
 }
@@ -1327,6 +1392,7 @@ function CapasDelGrafico({
   voltearH,
   voltearV,
   onElegir,
+  onEditar,
   onMover
 }: {
   grafico: Grafico
@@ -1336,6 +1402,7 @@ function CapasDelGrafico({
   voltearH: boolean
   voltearV: boolean
   onElegir: (r: RutaCapa | null) => void
+  onEditar: (r: RutaCapa, bloqueada: boolean) => void
   onMover: (g: Grafico) => void
 }) {
   const cajas = useMemo(() => cajasDeCapas(grafico), [grafico])
@@ -1416,7 +1483,7 @@ function CapasDelGrafico({
               ...(k.giro ? { transform: `rotate(${voltearH !== voltearV ? -k.giro : k.giro}deg)` } : {})
             }}
             onClick={(e) => e.stopPropagation()}
-            onDoubleClick={(e) => e.stopPropagation()}
+            onDoubleClick={e => { e.stopPropagation(); onEditar(k.ruta, k.bloqueada) }}
             onPointerDown={(e) => agarrar(e, k)}
           />
         )
@@ -1677,4 +1744,36 @@ function ZonaSegura() {
       <g className="titulo">{caja(ZONA_TITULO)}</g>
     </svg>
   )
+}
+
+function CorregirTitulo({ inicial, terminar }: { inicial: string; terminar: (texto?: string) => void }) {
+  const campo = useRef<HTMLSpanElement>(null)
+  const listo = useRef(false)
+  useEffect(() => {
+    const el = campo.current
+    if (!el) return
+    el.textContent = inicial
+    el.focus()
+    window.getSelection()?.selectAllChildren(el)
+  }, [inicial])
+  function salir(cancelar = false) {
+    if (listo.current) return
+    listo.current = true
+    const el = campo.current
+    if (cancelar || !el) return terminar()
+    // innerText transforma las mayúsculas visuales en letras definitivas.
+    el.style.textTransform = 'none'
+    terminar(el.innerText)
+  }
+  return <span ref={campo} role="textbox" aria-label="Editar título" contentEditable="plaintext-only"
+    style={{ cursor: 'text', userSelect: 'text', outline: '1px solid currentColor', whiteSpace: 'pre-wrap' }}
+    onPointerDown={ev => ev.stopPropagation()} onBlur={() => salir()}
+    onKeyDown={ev => {
+      ev.stopPropagation()
+      if (ev.nativeEvent.isComposing) return
+      if (ev.key === 'Escape' || (ev.key === 'Enter' && !ev.shiftKey)) {
+        ev.preventDefault()
+        salir(ev.key === 'Escape')
+      }
+    }} />
 }

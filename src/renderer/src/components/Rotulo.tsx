@@ -1,3 +1,4 @@
+import { particulasTitulo, tiemposAdornos } from '../../../shared/efectosTitulo'
 import { Fragment, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
 import {
   APARECER_S,
@@ -15,7 +16,7 @@ import {
   type LetraTL,
   type TextoTL
 } from '../../../shared/timeline'
-import { anclajeRotulo, estiloRotulo } from '../rotulos'
+import { anclajeRotulo, estiloRotulo, fondoTitulo } from '../rotulos'
 import { animaEntero, entradaEntera, tamLetraRotulo } from '../../../shared/entradaTexto'
 
 export { tamLetraRotulo }
@@ -44,10 +45,11 @@ export interface PropsRotulo extends Omit<HTMLAttributes<HTMLSpanElement>, 'styl
   tamano?: number
   clase?: string
   estiloAntes?: CSSProperties
+  edicion?: ReactNode
   children?: ReactNode
 }
 
-export function Rotulo({ r, tiempo, animado, letras, libre, giro, tamano, clase = '', estiloAntes, children, ...resto }: PropsRotulo) {
+export function Rotulo({ r, tiempo, animado, letras, libre, giro, tamano, clase = '', estiloAntes, edicion, children, ...resto }: PropsRotulo) {
   const f = letraDe(r.fuente, letras)
   const t = tamano ?? r.tamano
   return (
@@ -64,10 +66,12 @@ export function Rotulo({ r, tiempo, animado, letras, libre, giro, tamano, clase 
         ...(r.color ? { color: r.color } : {}),
         ...(r.caja && !r.sinCaja ? { background: r.caja } : {}),
         // La letra: una de la lista o una propia del proyecto (registrada con @font-face, cssLetras).
-        ...(f ? { fontFamily: `"${f.css}", Arial, sans-serif`, fontWeight: f.negrita ? 700 : 400, fontStyle: f.cursiva ? 'italic' : 'normal' } : {})
+        ...(f ? { fontFamily: `"${f.css}", Arial, sans-serif`, fontWeight: f.negrita ? 700 : 400, fontStyle: f.cursiva ? 'italic' : 'normal' } : {}),
+        ...fondoTitulo(r)
       }}
     >
-      {animado && r.animacion ? <TextoAnimado texto={r} dt={tiempo - r.inicio} /> : <ConClave texto={r} />}
+      {edicion ?? (animado && r.animacion ? <TextoAnimado texto={r} dt={tiempo - r.inicio} /> : <ConClave texto={r} />)}
+      {!edicion && (r.confeti || r.barrido) ? <Adornos titulo={r} dt={tiempo - r.inicio} /> : null}
       {children}
     </span>
   )
@@ -189,6 +193,7 @@ function TextoPildora({ texto, dt }: { texto: TextoTL; dt: number }) {
 function TextoAnimado({ texto, dt }: { texto: TextoTL; dt: number }) {
   // Las que mueven el rótulo entero las hace estiloAnimado sobre el rótulo (con su caja): aquí, la letra quieta.
   if (animaEntero(texto.animacion)) return <ConClave texto={texto} />
+  if (texto.animacion === 'cascada') return <LetrasConRebote titulo={texto} dt={dt} />
   if (texto.animacion === 'pildora') return <TextoPildora texto={texto} dt={dt} />
   const paso = pasoAnimacion(texto)
   const tiempos = tiemposPalabras(texto)
@@ -244,4 +249,50 @@ function TextoAnimado({ texto, dt }: { texto: TextoTL; dt: number }) {
       })}
     </>
   )
+}
+
+function Adornos({ titulo, dt }: { titulo: TextoTL; dt: number }) {
+  const { vuelo, inicio, paso } = tiemposAdornos(titulo)
+  dt += titulo.relojEfectos?.pasado ?? 0
+  const brillo = (dt - inicio) / paso
+  return (
+    <>
+      {titulo.barrido && brillo >= 0 && brillo < 1 ? (
+        <span aria-hidden style={{ position: 'absolute', inset: 0, borderRadius: 'inherit', overflow: 'hidden', pointerEvents: 'none' }}>
+          <span style={{
+            position: 'absolute', top: '-30%', height: '160%', width: '32%', left: (-42 + 154 * brillo) + '%',
+            transform: 'skewX(-22deg)', opacity: titulo.barrido,
+            background: 'linear-gradient(90deg, transparent, #ffffff66 30%, white 52%, #ffffff44 78%, transparent)'
+          }} />
+        </span>
+      ) : null}
+      {titulo.confeti ? particulasTitulo(titulo.confeti, dt / vuelo).map((p, i) => (
+        <span key={i} aria-hidden style={{
+          position: 'absolute', pointerEvents: 'none', top: '50%', left: '50%', width: p.tam + 'em', height: p.tam + 'em',
+          borderRadius: i % 3 ? '12%' : '50%', background: p.color, opacity: p.opacidad,
+          transform: 'translate(-50%, -50%) translate(' + p.x + 'em,' + p.y + 'em) rotate(' + p.giro + 'deg) scaleX(' + p.escala + ')'
+        }} />
+      )) : null}
+    </>
+  )
+}
+
+function LetrasConRebote({ titulo, dt }: { titulo: TextoTL; dt: number }) {
+  const letras = partesClave(titulo.texto).flatMap(p => Array.from(p.texto.normalize('NFC'), x => ({ x, clave: p.clave })))
+  const n = letras.filter(l => l.x.trim()).length
+  dt += titulo.relojEfectos?.pasado ?? 0
+  const total = Math.min((titulo.relojEfectos?.duracion ?? titulo.duracion) * 0.9, 0.85, 0.23 + n * 0.037)
+  const salto = Math.min(0.23, total * 0.55)
+  let indice = 0
+  return <>{letras.map(({ x, clave }, i) => {
+    if (!x.trim()) return x
+    const inicio = indice++ * (total - salto) / Math.max(1, n - 1)
+    const p = Math.max(0, Math.min(1, (dt - inicio) / salto))
+    const y = 0.49 * (1 - p) ** 2 - 0.15 * Math.sin(Math.PI * p)
+    return <span key={i} style={{
+      display: 'inline-block', opacity: Math.min(1, p * 1.7),
+      transform: 'translateY(' + y + 'em) scale(' + (1 - y * 0.75) + ')',
+      ...(clave ? { color: titulo.colorClave ?? COLOR_PINTADO } : {})
+    }}>{x}</span>
+  })}</>
 }

@@ -1,3 +1,5 @@
+import { avisosAdornos } from '../shared/efectosTitulo'
+import { separarTitulos } from '../shared/titulos'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -206,9 +208,10 @@ export async function armarConEditor(
   // sobre lo armado antes de exportar. El inventario dice la numeración (clip 3, texto 2, capa 5) para escribirlas.
   const aplicado = await aplicarEditorDeReceta(receta, timeline, duracion, armado.medios ?? [], carpeta, marca)
   timeline = aplicado.timeline
+  avisos.push(...avisosAdornos(timeline, new Set((armado.medios ?? []).filter(m => m.tipo === 'imagen').map(m => m.id))))
   const editor = aplicado.editor
   const nombresMedios: Record<string, string> = Object.fromEntries((armado.medios ?? []).map((m) => [m.id, m.nombre]))
-  const inventario = describirTimelineParaAgente(timeline, undefined, duracion, 12_000, nombresMedios, { compacto: true, secciones: ['clips', 'textos', 'capas', 'sonido'] })
+  const inventario = describirTimelineParaAgente(aplicado.antesDeTitulos ?? timeline, undefined, duracion, 12_000, nombresMedios, { compacto: true, secciones: ['clips', 'textos', 'capas', 'sonido'] })
   let subtitulos: { ruta: string; huella: string; inicio: number; duracion: number; marca: string } | null = null
   // Los subtítulos con su pieza de estilo (los del Explicativo de un video 3D) se animan antes, como al exportar.
   if (timeline.subtitulosHF && frasesSubtitulos(timeline).frases.length) {
@@ -303,8 +306,13 @@ export async function aplicarEditorDeReceta(
   medios: MedioProyecto[],
   carpetaProyecto: string,
   marca: ColoresMarca = MARCA_POR_DEFECTO
-): Promise<{ timeline: Timeline; editor?: { aplicadas: number; fallos: string[] } }> {
-  if (!Array.isArray(receta.editor) || !receta.editor.length) return { timeline }
+): Promise<{ timeline: Timeline; antesDeTitulos?: Timeline; editor?: { aplicadas: number; fallos: string[] } }> {
+  // El inventario para añadir operaciones debe conservar la numeración que encontrarán al aplicarse.
+  const finalizar = (tl: Timeline) => {
+    const salida = separarTitulos(tl, medios, num(receta.ancho, 1080), num(receta.alto, 1920))
+    return salida === tl ? { timeline: tl } : { timeline: salida, antesDeTitulos: tl }
+  }
+  if (!Array.isArray(receta.editor) || !receta.editor.length) return finalizar(timeline)
   const ops = validarOperaciones(receta.editor)
   const descartadas = receta.editor.length - ops.length
   for (const o of ops) {
@@ -339,7 +347,7 @@ export async function aplicarEditorDeReceta(
     i = j
   }
   return {
-    timeline: tl,
+    ...finalizar(tl),
     editor: {
       aplicadas,
       fallos: [...(descartadas > 0 ? [`${descartadas} operación${descartadas === 1 ? '' : 'es'} de «editor» no tienen una forma válida (op o campos que no existen): revisa EDITOR.md.`] : []), ...fallos]

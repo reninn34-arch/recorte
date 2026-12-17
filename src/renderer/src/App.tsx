@@ -515,7 +515,7 @@ export default function App() {
       const nueva = await paso()
       setCreacion((c) => (c && c.id === id ? nueva : c))
       const ultimo = nueva.mensajes[nueva.mensajes.length - 1]
-      avisarFin(ultimo?.error ? 'El agente no pudo terminar: mira el estudio.' : nueva.fase === 'listo' ? 'Tu video con IA está listo.' : (ultimo?.texto ?? 'Listo.'))
+      avisarFin(ultimo?.ajusteLocal ? ultimo.texto : ultimo?.error ? 'El agente no pudo terminar: mira el estudio.' : nueva.fase === 'listo' ? 'Tu video con IA está listo.' : (ultimo?.texto ?? 'Listo.'))
       // El video entregado se queda en la conversación como una tarjeta: al editor se entra con «Abrir en el editor».
       setCreaciones(await window.recorte.creacionesListar().catch(() => creaciones))
     } catch (error) {

@@ -20,7 +20,10 @@ async function video(nombre, xfade, dura = 0.6) {
   const ruta = join(dir, `${nombre}.mp4`)
   const a = 'testsrc2=s=640x360:r=25:d=5'
   const b = 'mandelbrot=s=640x360:r=25,trim=0:5,hue=h=120'
-  const filtro = xfade
+  // Giro de 90° para crear la referencia horizontal sin invocar squeezev, que falla en FFmpeg 9.0.
+  const filtro = xfade === 'squeezev'
+    ? `[0]transpose=clock[a];[1]transpose=clock[b];[a][b]xfade=transition=squeezeh:duration=${dura}:offset=2,transpose=cclock,format=yuv420p[v]`
+    : xfade
     ? `[0][1]xfade=transition=${xfade}:duration=${dura}:offset=2,format=yuv420p[v]`
     : '[0]trim=0:2,setpts=PTS-STARTPTS[x];[1]trim=0:3,setpts=PTS-STARTPTS[y];[x][y]concat=n=2:v=1:a=0,format=yuv420p[v]'
   await correr(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', a, '-f', 'lavfi', '-i', b, '-filter_complex', filtro, '-map', '[v]',
@@ -38,7 +41,7 @@ async function analizar(ruta, nombre) {
 
 const casos = [
   ['fundido', 'fade'], ['a-negro', 'fadeblack'], ['barrido-izquierda', 'slideleft'], ['cortina-derecha', 'wiperight'],
-  ['circulo', 'circleopen'], ['zoom', 'zoomin'],
+  ['circulo', 'circleopen'], ['zoom', 'zoomin'], ['aplastar-horizontal', 'squeezev'],
 ]
 try {
   const ids = new Set(TRANSICIONES.map((t) => t.id))
