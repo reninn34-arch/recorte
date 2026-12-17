@@ -1186,7 +1186,7 @@ async function exportarTimelineAhora(
             `[trh${i}][vresto${i}]concat=n=2:v=1:a=0[vnuevo${i}]`,
             `[vpa${i}][vnuevo${i}]xfade=transition=custom:expr='B':duration=${D}:offset=${acumulado.toFixed(3)}${salida}`
           )
-        } else if (xf === 'squeezev') {
+        } else if (xf === 'squeezev' && process.platform === 'win32') {
           // Igual que en analizar.py. FFmpeg 9.0 en Windows puede cerrarse en squeezev.
           // Intercambiamos los ejes de ambos clips y los restauramos tras el efecto.
           partes.push(
