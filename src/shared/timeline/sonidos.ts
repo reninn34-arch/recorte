@@ -1,11 +1,11 @@
-import { DURACION_MINIMA, nuevoId } from './base'
+import { DURACION_MINIMA, largo, nuevoId } from './base'
 import { LIMITE_PISTAS } from './limites'
-import { type CapaTL, correrEsquinas, estadoCapa } from './capas'
+import { type CapaTL, esDebajo, correrEsquinas, estadoCapa } from './capas'
 import { type ClavesCapa, type ClaveTL, valorClave } from './claves'
-import type { FuenteId } from './clips'
+import { cambiarATramo, type FuenteId } from './clips'
 import { normalizarSonidos } from './crear'
 import type { Timeline } from './documento'
-import { borrarTramo, conClips, pistaSonidoLibre } from './editar'
+import { borrarTramo, pistaSonidoLibre } from './editar'
 import { duracionTimeline } from './leer'
 import { silenciarClip, type VozTL } from './narracion'
 import { audioEnVentana, relojDeVentana, textoYaEmpezado } from './rangos'
@@ -104,19 +104,26 @@ export function borrarSonido(tl: Timeline, id: string): Timeline {
   return sonidos.length ? { ...resto, sonidos } : resto
 }
 
-/**
- * Cambia el archivo de un clip por otro medio del proyecto (otra foto, otro video) sin mover
- * nada: conserva su lugar y su duración. `duracionNueva` es lo que dura el medio nuevo
- * (en una imagen, lo que se quiera); si es más corto que el clip, el clip se acorta.
- */
-export function cambiarFuente(tl: Timeline, id: string, fuente: FuenteId, duracionNueva: number): Timeline {
-  const clips = tl.clips.map((c) => {
-    if (c.id !== id) return c
-    const cuanto = Math.min(c.salida - c.entrada, Math.max(DURACION_MINIMA, duracionNueva))
-    // Otra foto: desde 0. Otro video: desde su principio (el punto de entrada anterior no significa nada en el nuevo).
-    return { ...c, fuente, entrada: 0, salida: cuanto }
-  })
-  return conClips(tl, clips)
+export function capaReemplazable(c: CapaTL): boolean {
+  return !(c.grafico || c.animada || c.pieza || c.persona || c.borrado || c.cielo || c.roto)
+}
+
+/** Mantiene la ventana de origen y desplaza con ella las claves de la fuente anterior. */
+export function cambiarFuente(tl: Timeline, id: string, fuente: FuenteId, duracionNueva: number, entrada = 0, tipo: 'clip' | 'capa' = 'clip'): Timeline {
+  if (!fuente || !Number.isFinite(entrada) || entrada < 0 || !Number.isFinite(duracionNueva)) return tl
+  if (tipo === 'capa') {
+    const c = tl.capas?.find(x => x.id === id)
+    if (!c || !capaReemplazable(c) || c.bloqueado || tl.pistas?.[esDebajo(c) ? 'debajo' : 'encima']?.bloqueada ||
+        entrada + c.duracion > duracionNueva + 1e-7) return tl
+    return { ...tl, capas: tl.capas?.map(x => x === c ? { ...c, fuente, desde: entrada } : x) }
+  }
+  const c = tl.clips.find(x => x.id === id)
+  if (!c || c.anidado || tl.pistas?.video?.bloqueada || entrada + (c.salida - c.entrada) > duracionNueva + 1e-7) return tl
+  const nueva = cambiarATramo(tl, id, fuente, c.entrada - entrada)
+  // Una rampa recortada puede tener claves anteriores al IN que caerían antes del origen.
+  const cambiado = nueva.clips[tl.clips.indexOf(c)]
+  if (Math.abs(largo(cambiado) - largo(c)) > 1e-6) return tl
+  return nueva
 }
 
 /** El tipo de dato con que un medio de la biblioteca se arrastra a la timeline o al monitor. */

@@ -3,6 +3,8 @@
 // firma válida y, cuando el Recorte «viejo» se cierra, queda la nueva en su lugar.
 // En Mac: npm run prueba:actualizar-mac -- release/Obsicut-Mac-arm64.dmg      (en Windows solo corre lo que no es de Mac)
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { problemaInstalacion } from '../src/main/actualizarmac.ts'
 import { spawn } from 'node:child_process'
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -16,6 +18,21 @@ assert.equal(paqueteDe('/usr/local/bin/electron'), null)
 const ymlEjemplo = 'version: 1.0.0\nfiles:\n  - url: Recorte-Mac-arm64.dmg\n    sha512: AAA=\n    size: 1\n  - url: Recorte-Mac-x64.dmg\n    sha512: BBB=\n    size: 2\npath: Recorte-Mac-arm64.dmg\n'
 assert.equal(huellaEnYml(ymlEjemplo, 'Recorte-Mac-x64.dmg'), 'BBB=')
 assert.equal(huellaEnYml(ymlEjemplo, 'otro.dmg'), null)
+
+assert.match(problemaInstalacion(null), /Aplicaciones/)
+assert.match(problemaInstalacion('/private/a/AppTranslocation/x/Obsicut.app'), /Aplicaciones/)
+const temporal = mkdtempSync(join(tmpdir(), 'obsicut-descarga-'))
+const prueba = join(temporal, 'prueba.dmg')
+try {
+  assert.equal(problemaInstalacion(temporal), undefined)
+  const huella = createHash('sha512').update('prueba').digest('base64')
+  await bajarConHuella('data:,prueba', prueba, huella)
+  assert.equal(readFileSync(prueba, 'utf8'), 'prueba')
+  await assert.rejects(bajarConHuella('data:,alterado', prueba, huella), /huella/)
+  assert.ok(!existsSync(prueba))
+} finally {
+  rmSync(temporal, { recursive: true, force: true })
+}
 
 if (process.platform !== 'darwin') {
   console.log('actualizar en Mac: lo que se puede probar fuera de Mac, bien (el resto corre en la Mac de GitHub)')

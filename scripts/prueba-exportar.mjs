@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { exportarTimeline } from '../src/main/exportar.ts'
+import { juntar } from '../src/main/motor/exportadorRapido.ts'
 import { aplicarParalaje, estadoCapa, normalizarTimeline, referenciaParalaje } from '../src/shared/timeline.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'recorte-exportar-'))
@@ -19,6 +20,19 @@ mkdirSync(join(dir, 'media'))
 const fondo = join(dir, 'fondo.mp4')
 ff(['-f', 'lavfi', '-i', 'color=c=black:s=640x360:d=4:r=30', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', '4', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', fondo])
 const logo = join(dir, 'media', 'logo.png')
+// La pista H.264 sin contenedor puede anunciar otra cadencia. La del proyecto
+// debe mantenerse hasta el último cuadro, incluso tras el cuadro 50.
+const crudo = join(dir, 'rapida.h264')
+ff(['-f', 'lavfi', '-i', 'color=s=128x128:r=60:d=2', '-c:v', 'libx264', '-bf', '0', crudo])
+for (const fps of [24, 30, 60]) {
+  const mp4 = join(dir, 'rapida.mp4')
+  await juntar(crudo, fps === 30 ? fondo : null, mp4, fps, crudo)
+  const marcas = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', mp4], { encoding: 'utf8' })
+  assert.equal(marcas.status, 0, marcas.stderr)
+  const tiempos = marcas.stdout.trim().split(/\s+/).map(Number)
+  assert.equal(tiempos.length, 120)
+  tiempos.forEach((t, i) => assert.ok(Math.abs(t - i / fps) < 0.000002, `cuadro ${i} a ${fps} fps: ${t}`))
+}
 ff(['-f', 'lavfi', '-i', 'color=c=red:s=200x200', '-frames:v', '1', logo])
 const toma = join(dir, 'media', 'toma.mp4')
 ff(['-f', 'lavfi', '-i', 'color=c=blue:s=320x180:d=3:r=30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', toma])

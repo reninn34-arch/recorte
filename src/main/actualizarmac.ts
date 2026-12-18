@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { pipeline } from 'node:stream/promises'
 import { accessSync, constants, createWriteStream, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -45,30 +46,33 @@ export function huellaEnYml(yml: string, archivo: string): string | null {
   return m ? m[1] : null
 }
 
+export function problemaInstalacion(paquete: string | null): string | undefined {
+  if (!paquete || paquete.includes('/AppTranslocation/') || (paquete.startsWith('/Volumes/') && !sePuedeReemplazar(paquete))) {
+    return 'Cierra Obsicut, copia Obsicut.app a Aplicaciones y ábrela desde allí para actualizar.'
+  }
+  if (!sePuedeReemplazar(paquete)) return 'Faltan permisos para modificar Obsicut y su carpeta. Pide acceso de escritura al administrador y vuelve a intentarlo.'
+}
+
 /** Baja `url` a `destino` comprobando su sha512 (base64). Si no coincide, lo borra y falla. */
 export async function bajarConHuella(url: string, destino: string, sha512: string, alPct: (pct: number) => void = () => {}): Promise<void> {
-  const r = await fetch(url, { headers: { 'User-Agent': 'Obsicut' } })
+  const r = await fetch(url, { headers: { 'User-Agent': 'Obsicut' }, signal: AbortSignal.timeout(30 * 60_000) })
   if (!r.ok || !r.body) throw new Error(`La descarga falló (${r.status}).`)
   const total = Number(r.headers.get('content-length')) || 0
   const hash = createHash('sha512')
-  const archivo = createWriteStream(destino)
   let hecho = 0
-  const lector = r.body.getReader()
   try {
-    for (;;) {
-      const { done, value } = await lector.read()
-      if (done) break
-      hash.update(value)
-      hecho += value.length
-      if (!archivo.write(value)) await new Promise<void>((ok) => archivo.once('drain', () => ok()))
-      if (total) alPct(hecho / total)
-    }
-  } finally {
-    await new Promise<void>((ok) => archivo.end(() => ok()))
-  }
-  if (hash.digest('base64') !== sha512) {
+    await pipeline(r.body, async function* (datos) {
+      for await (const value of datos) {
+        hash.update(value)
+        hecho += value.length
+        if (total) alPct(hecho / total)
+        yield value
+      }
+    }, createWriteStream(destino))
+    if (hash.digest('base64') !== sha512) throw new Error('La versión nueva llegó dañada (no coincide su huella).')
+  } catch (error) {
     rmSync(destino, { force: true })
-    throw new Error('La versión nueva llegó dañada (no coincide su huella).')
+    throw error
   }
 }
 

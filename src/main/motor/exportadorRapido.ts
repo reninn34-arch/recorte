@@ -192,6 +192,12 @@ export async function videoRapido(p: PedidoImagen, qp: number, trabajo: string, 
  * se pegan en `entero`: FFmpeg lee un archivo treinta veces más rápido que lo mismo por su entrada estándar.
  */
 export async function juntar(video: string | string[], audio: string | null, salida: string, fps: number, entero: string): Promise<void> {
+  if (!Number.isFinite(fps) || fps <= 0) throw new Error('Frecuencia de exportación inválida.')
+  // WebCodecs entrega un cuadro por índice y rapida.ts rechaza los reordenados.
+  // El H.264 crudo pierde sus tiempos. En algunas salidas de Mac, -framerate
+  // solo espacia los primeros 50 cuadros y el resto queda a microsegundos.
+  const paso = `(1/(${fps}*TB))`
+  const tiempos = `setts=ts=round(N*${paso}):duration=round((N+1)*${paso})-round(N*${paso})`
   if (typeof video !== 'string') {
     for (const [i, tramo] of video.entries()) await pipeline(createReadStream(tramo), createWriteStream(entero, { flags: i ? 'a' : 'w' }))
   }
@@ -203,7 +209,7 @@ export async function juntar(video: string | string[], audio: string | null, sal
       ...(audio ? ['-i', audio] : []),
       '-map', '0:v', ...(audio ? ['-map', '1:a'] : []),
       '-c', 'copy',
-      '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0',
+      '-bsf:v', `h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0,${tiempos}`,
       '-movflags', '+faststart', salida
     ],
     { windowsHide: true }

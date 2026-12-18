@@ -435,6 +435,7 @@ export function cambiarATramo(tl: Timeline, id: string, fuente: FuenteId, desde:
         entrada: Math.max(0, c.entrada - desde),
         salida: Math.max(DURACION_MINIMA, c.salida - desde),
         ...(claves ? { claves } : {}),
+        ...(c.rampa ? { rampa: corre(c.rampa) } : {}),
         ...(c.clavesVolumen ? { clavesVolumen: corre(c.clavesVolumen) } : {}),
         ...(c.zonas ? { zonas: correZonas(c.zonas) } : {})
       }

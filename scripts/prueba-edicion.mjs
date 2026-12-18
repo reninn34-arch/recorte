@@ -1,4 +1,5 @@
 import {
+  cambiarFuente,
   borrarMarcador,
   cambiarMarcador,
   duracionTimeline,
@@ -44,6 +45,27 @@ const ok = (cond, msj) => {
 const cerca = (a, b, msj) => ok(Math.abs(a - b) < 1e-3, `${msj}: ${a} en vez de ${b}`)
 
 try {
+  {
+    const clip = {
+      id: 'elegido', fuente: 'principal', entrada: 5, salida: 9, velocidad: 2,
+      ajustes: { zoom: 1.2 }, claves: { zoom: [{ f: 6, v: 1.3 }] },
+      clavesVolumen: [{ f: 7, v: 0.5 }], zonas: [{ recorrido: [{ f: 8, x: 0.3, y: 0.4 }] }]
+    }
+    const capa = { id: 'superior', fuente: 'a', inicio: 1, duracion: 2, desde: 1, pista: 3, ancho: 0.6 }
+    const tl = { clips: [clip, { id: 'fin', fuente: 'principal', entrada: 0, salida: 3 }], capas: [capa], textos: [] }
+    const nueva = cambiarFuente(tl, clip.id, 'b', 14, 10)
+    const c = nueva.clips[0]
+    ok(c.fuente === 'b' && c.entrada === 10 && c.salida === 14 && c.ajustes === clip.ajustes, 'reemplaza el tramo con sus ajustes')
+    ok(c.claves.zoom[0].f === 11 && c.clavesVolumen[0].f === 12 && c.zonas[0].recorrido[0].f === 13, 'desplaza las claves con la entrada')
+    ok(tramos(nueva)[1].inicio === 2 && nueva.clips[1] === tl.clips[1] && nueva.capas === tl.capas, 'no altera los demás clips')
+    ok(cambiarFuente(tl, clip.id, 'b', 3) === tl, 'rechaza material corto')
+    const bloqueada = { ...tl, pistas: { video: { bloqueada: true } } }
+    ok(cambiarFuente(bloqueada, clip.id, 'b', 8) === bloqueada, 'respeta el bloqueo')
+    const superior = cambiarFuente(tl, capa.id, 'b', 8, 6, 'capa')
+    ok(superior.capas[0].desde === 6 && superior.capas[0].pista === 3 && superior.clips === tl.clips, 'conserva la pista de la capa')
+    const curva = { ...tl, clips: [{ ...clip, rampa: [{ f: 5, v: 1 }, { f: 9, v: 2 }] }] }
+    cerca(duracionTimeline(cambiarFuente(curva, clip.id, 'b', 8, 1)), duracionTimeline(curva), 'mantiene la rampa de velocidad')
+  }
   const base = normalizarTimeline(
     {
       version: 1,

@@ -42,6 +42,28 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.6',
+    fecha: '2026-12-17',
+    resumen: 'Reemplaza clips eligiendo el fragmento y exporta sin que se congele la imagen.',
+    novedades: [
+      {
+        icono: 'check',
+        titulo: 'Reemplazar clip',
+        texto: 'Elige otro archivo, recórrelo y marca la entrada con I o la salida con O. El otro extremo se ajusta para conservar la duración. Usa Ver fragmento antes de confirmar. La pista y los cortes siguientes se mantienen.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Exportación rápida con el ritmo correcto',
+        texto: 'Obsicut asigna a cada cuadro su tiempo al crear el MP4. Si un video salió congelado, vuelve a exportarlo desde el proyecto con esta versión.'
+      },
+      {
+        icono: 'download',
+        titulo: 'Actualizaciones en Mac',
+        texto: 'Obsicut vuelve a intentar la descarga si se corta la conexión. Si necesita tu ayuda, explica el motivo y te deja reintentar o abrir la página de descarga.'
+      }
+    ]
+  },
+  {
     version: '0.9.5',
     fecha: '2026-12-17',
     resumen: 'Edita títulos con efectos desde el monitor y exporta con cortes más precisos.',
@@ -3644,15 +3666,13 @@ export function novedadesPendientes(actual: string, vista?: string): VersionNove
 export function notasMarkdown(version: string): string {
   const v = NOVEDADES.find((x) => x.version === version)
   if (!v) return `${nombreDe(version)} ${version}.`
-  // La app instalada muestra la primera frase de estas notas en el aviso de versión nueva. Si una de las últimas
-  // versiones trajo algo grande (con portada), esa frase va primero: quien viene de antes se entera aunque esta
-  // versión traiga un cambio chico.
+  // La app instalada muestra la primera frase. El resumen de la última versión grande va al final.
   const i = NOVEDADES.indexOf(v), grande = v.portada ? undefined : NOVEDADES.slice(i + 1, i + 6).find((x) => x.portada)
   return [
-    ...(grande ? [`${grande.resumen.replace(/\.$/, '')} (desde la ${grande.version}).`, ''] : []),
     v.resumen,
     '',
     ...v.novedades.map((n) => `- **${n.titulo}.** ${n.texto}`),
+    ...(grande ? ['', `${grande.resumen.replace(/\.$/, '')} (desde la ${grande.version}).`] : []),
     '',
     ...instalar(version)
   ].join('\n')
@@ -3682,6 +3702,6 @@ function instalar(version: string): string[] {
     '**Mac:** ¿cuál es tu Mac? Menú Apple → *Acerca de esta Mac*: si dice «Chip Apple M…», baja el de chip Apple; si dice',
     '«Procesador Intel», el de Intel. Abre el .dmg y arrastra Obsicut a *Aplicaciones* (si ya tenías Recorte, bórralo de *Aplicaciones* para no tener las dos abiertas a la vez). La primera vez, macOS dice que no',
     'puede comprobar la app (aún no está firmada por Apple): ve a *Ajustes del Sistema → Privacidad y seguridad* y da clic en',
-    '*Abrir igualmente*. En Mac, las versiones nuevas se avisan en la app y se bajan desde aquí.'
+    '*Abrir igualmente*. Para las siguientes versiones, usa «Reiniciar y actualizar» en Obsicut. Si la actualización automática falla, puedes descargar el instalador desde esta página.'
   ]
 }

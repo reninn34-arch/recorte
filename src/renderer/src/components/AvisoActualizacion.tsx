@@ -35,12 +35,13 @@ export function AvisoActualizacion() {
         <div className="actualizacion-texto">
           <strong>Hay una versión nueva de Obsicut: {e.nueva}</strong>
           {e.notas && <span className="actualizacion-notas">{e.notas}</span>}
-          <span>Bájala de la página de versiones y reemplaza la app. Tus proyectos no se tocan.</span>
+          <span>{e.error}</span>
         </div>
         <button className="btn small ghost" onClick={() => setLuego(true)}>
           Luego
         </button>
-        <a className="btn small primary" href={PAGINA_VERSIONES} target="_blank" rel="noreferrer">
+        <button className="btn small primary" onClick={() => void window.recorte.actualizacionBuscar()}>Reintentar</button>
+        <a className="btn small ghost" href={PAGINA_VERSIONES} target="_blank" rel="noreferrer">
           Descargar
         </a>
       </div>
@@ -55,7 +56,7 @@ export function AvisoActualizacion() {
         {e.notas && <span className="actualizacion-notas">{e.notas}</span>}
         <span>Reinicia para instalarla. Tus proyectos no se tocan.</span>
       </div>
-      <button className="btn small ghost" onClick={() => setLuego(true)} title="Se instalará sola cuando cierres Obsicut">
+      <button className="btn small ghost" onClick={() => setLuego(true)} title="Puedes actualizar desde Ajustes">
         Luego
       </button>
       <button className="btn small primary" onClick={() => void window.recorte.actualizacionInstalar()}>
@@ -79,7 +80,7 @@ export function FilaVersion({ onNovedades }: { onNovedades?: () => void }) {
     : e.fase === 'al-dia' ? 'Tienes la última versión.'
     : e.fase === 'bajando' ? `Bajando la versión ${e.nueva}… ${e.pct ?? 0}%`
     : e.fase === 'lista' ? `La versión ${e.nueva} está lista para instalar.`
-    : e.fase === 'manual' ? `Hay una versión nueva (${e.nueva}): bájala de la página de versiones.`
+    : e.fase === 'manual' ? `Versión ${e.nueva}. ${e.error}`
     : e.fase === 'error' ? `No pude revisar: ${e.error ?? 'sin conexión'}`
     : 'Se revisa sola al abrir Obsicut y cada cuatro horas.'
   return (
@@ -100,9 +101,10 @@ export function FilaVersion({ onNovedades }: { onNovedades?: () => void }) {
             Reiniciar y actualizar
           </button>
         ) : e.fase === 'manual' ? (
-          <a className="btn small primary" href={PAGINA_VERSIONES} target="_blank" rel="noreferrer">
-            Descargar
-          </a>
+          <>
+            <button className="btn small primary" onClick={() => void window.recorte.actualizacionBuscar()}>Reintentar</button>
+            <a className="btn small ghost" href={PAGINA_VERSIONES} target="_blank" rel="noreferrer">Descargar</a>
+          </>
         ) : (
           <button
             className="btn small ghost"

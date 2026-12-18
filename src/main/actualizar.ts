@@ -1,8 +1,8 @@
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import electronUpdater from 'electron-updater'
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { bajarConHuella, huellaEnYml, paqueteDe, prepararDesdeDmg, reemplazarAlSalir, sePuedeReemplazar } from './actualizarmac'
+import { bajarConHuella, huellaEnYml, paqueteDe, prepararDesdeDmg, reemplazarAlSalir, problemaInstalacion } from './actualizarmac'
 import type { EstadoActualizacion } from '../shared/api'
 
 /**
@@ -21,8 +21,7 @@ const CADA = 4 * 60 * 60_000
  * En Mac, sin la firma de Apple el actualizador de siempre no puede: Obsicut baja el .dmg él mismo y, al reiniciar, cambia
  * la app (ver actualizarmac.ts). Si no se puede (una carpeta sin permiso), avisa y la versión nueva se baja a mano.
  */
-const A_MANO = process.platform === 'darwin'
-const PAGINA_VERSIONES = 'https://github.com/reninn34-arch/recorte/releases/latest'
+const ES_MAC = process.platform === 'darwin'
 const API_ULTIMA = 'https://api.github.com/repos/reninn34-arch/recorte/releases/latest'
 /** Los archivos de cada versión (latest.yml, el instalador): responden aunque la página de GitHub falle. */
 const ARCHIVOS = 'https://github.com/reninn34-arch/recorte/releases'
@@ -41,6 +40,7 @@ let estado: EstadoActualizacion = { fase: 'nada', version: app.getVersion() }
 /** El error del actualizador, en palabras del usuario. */
 function explicar(e: unknown): string {
   const t = e instanceof Error ? e.message : String(e)
+  if (t === PUBLICANDO_MAC) return 'la versión para Mac sigue en publicación. Volveré a buscarla en diez minutos'
   if (sinRed(t)) return 'sin conexión a internet; lo vuelvo a intentar solo en unos minutos'
   if (pasajero(t)) return 'GitHub no responde ahora mismo; lo vuelvo a intentar solo en unos minutos'
   if (/\b404\b/.test(t)) return 'todavía no hay versiones publicadas'
@@ -48,12 +48,12 @@ function explicar(e: unknown): string {
 }
 
 function sinRed(t: string): boolean {
-  return /ENOTFOUND|ECONNREFUSED|ETIMEDOUT|ECONNRESET|EAI_AGAIN|socket hang up|net::/i.test(t)
+  return /ENOTFOUND|ECONNREFUSED|ETIMEDOUT|ECONNRESET|EAI_AGAIN|fetch failed|terminated|timed out|socket hang up|net::/i.test(t)
 }
 
-/** Un fallo que se arregla solo: GitHub caído o lento (5xx, 429) o la red. */
+const PUBLICANDO_MAC = 'Publicación de Mac en curso'
 function pasajero(t: string): boolean {
-  return sinRed(t) || /\b(5\d\d|429)\b/.test(t)
+  return t === PUBLICANDO_MAC || sinRed(t) || /\b(5\d\d|429)\b/.test(t)
 }
 
 /** Si el fallo es pasajero (GitHub a veces da 502/504 un momento), espera un poco y prueba otra vez. */
@@ -69,7 +69,7 @@ async function conReintento(hacer: () => Promise<void>): Promise<void> {
 
 /** La última versión publicada, según la API de GitHub (no según su página, que a veces falla con 504). */
 async function ultimaVersion(): Promise<Release> {
-  const r = await fetch(API_ULTIMA, { headers: { 'User-Agent': `Recorte/${app.getVersion()}`, Accept: 'application/vnd.github+json' } })
+  const r = await fetch(API_ULTIMA, { signal: AbortSignal.timeout(30_000), headers: { 'User-Agent': `Recorte/${app.getVersion()}`, Accept: 'application/vnd.github+json' } })
   if (!r.ok) throw new Error(`GitHub respondió ${r.status}`)
   return (await r.json()) as Release
 }
@@ -97,6 +97,7 @@ async function revisarWindows(): Promise<void> {
 /** Avisa del fallo y, si es pasajero, vuelve a mirar en unos minutos. */
 function fallo(e: unknown): void {
   avisar({ fase: 'error', error: explicar(e) })
+  if (ES_MAC && pasajero(e instanceof Error ? e.message : String(e))) registrarMac(explicar(e))
   if (reintento || !pasajero(e instanceof Error ? e.message : String(e))) return
   reintento = setTimeout(() => {
     reintento = null
@@ -130,10 +131,10 @@ export async function buscarActualizacion(): Promise<EstadoActualizacion> {
     avisar({ fase: 'desarrollo' })
     return estado
   }
-  if (estado.fase === 'bajando' || estado.fase === 'lista' || estado.fase === 'manual') return estado
+  if (estado.fase === 'bajando' || estado.fase === 'lista' || estado.fase === 'buscando') return estado
   try {
     avisar({ fase: 'buscando', error: undefined })
-    await conReintento(A_MANO ? revisarAMano : revisarWindows)
+    await conReintento(ES_MAC ? revisarMac : revisarWindows)
   } catch (e) {
     fallo(e)
   }
@@ -148,12 +149,19 @@ export function esMasNueva(nueva: string, actual: string): boolean {
   return false
 }
 
-/**
- * En Mac no hay actualización sola (sin la firma de Apple no se puede reemplazar la app): se mira la última versión
- * publicada en GitHub y, si es más nueva, se avisa para bajarla a mano. electron-updater pediría un `latest-mac.yml` que
- * no se publica.
- */
-async function revisarAMano(): Promise<void> {
+function manual(error: string): void {
+  avisar({ fase: 'manual', error })
+  registrarMac(error)
+}
+
+function registrarMac(error: string): void {
+  try {
+    // Solo mensajes propios, sin rutas, URL ni datos del proyecto.
+    appendFileSync(join(app.getPath('userData'), 'actualizaciones.log'), `${new Date().toISOString()} ${estado.version} -> ${estado.nueva ?? '?'} ${error}\n`)
+  } catch { /* El aviso sigue disponible aunque el disco esté lleno. */ }
+}
+
+async function revisarMac(): Promise<void> {
   const rel = await ultimaVersion()
   const nueva = (rel.tag_name ?? '').replace(/^v/, '')
   // El .dmg de esta Mac (chip Apple o Intel) y el latest-mac.yml con su huella: los de Mac se suben un rato después que
@@ -164,24 +172,29 @@ async function revisarAMano(): Promise<void> {
   const dmg = assets.find((x) => x.name === `Obsicut-Mac-${arq}.dmg`) ?? assets.find((x) => x.name === `Recorte-Mac-${arq}.dmg`)
   const nombre = dmg?.name ?? `Obsicut-Mac-${arq}.dmg`
   const yml = (rel.assets ?? []).find((x) => x.name === 'latest-mac.yml') as { name: string; browser_download_url?: string } | undefined
-  if (!nueva || !dmg?.browser_download_url || !esMasNueva(nueva, app.getVersion())) {
+  if (!nueva || !esMasNueva(nueva, app.getVersion())) {
     avisar({ fase: 'al-dia', revisado: Date.now() })
     return
   }
   const notas = resumenNotas(rel.body)
   const paquete = paqueteDe(app.getPath('exe'))
-  if (!paquete || !sePuedeReemplazar(paquete) || !yml?.browser_download_url) {
-    avisar({ fase: 'manual', nueva, notas })
-    return
+  avisar({ nueva, notas })
+  if (!dmg?.browser_download_url || !yml?.browser_download_url) {
+    // Windows se publica antes que Mac. No ofrecer una descarga incompleta.
+    throw new Error(PUBLICANDO_MAC)
   }
+  const problema = problemaInstalacion(paquete)
+  if (problema) return manual(problema)
   // Se baja sola y, comprobada, queda lista para «Reiniciar y actualizar» (como en Windows).
   try {
-    const textoYml = await (await fetch(yml.browser_download_url, { headers: { 'User-Agent': `Recorte/${app.getVersion()}` } })).text()
+    const respuesta = await fetch(yml.browser_download_url, { signal: AbortSignal.timeout(30_000), headers: { 'User-Agent': 'Obsicut' } })
+    if (!respuesta.ok) throw new Error(`GitHub respondió ${respuesta.status}`)
+    const textoYml = await respuesta.text()
     const huella = huellaEnYml(textoYml, nombre)
     if (!huella) throw new Error('El release no trae la huella del .dmg.')
     mkdirSync(carpetaBajada(), { recursive: true })
     const destino = join(carpetaBajada(), `Obsicut-Mac-${nueva}.dmg`)
-    if (dmgListo !== destino) {
+    if (dmgListo !== destino || !existsSync(destino)) {
       avisar({ fase: 'bajando', nueva, pct: 0, notas })
       let ultimo = 0
       await bajarConHuella(dmg.browser_download_url, destino, huella, (p) => {
@@ -191,23 +204,34 @@ async function revisarAMano(): Promise<void> {
       dmgListo = destino
     }
     avisar({ fase: 'lista', nueva, pct: 100, notas })
-  } catch {
-    avisar({ fase: 'manual', nueva, notas })
+  } catch (e) {
+    const mensaje = e instanceof Error ? e.message : String(e)
+    if (pasajero(mensaje)) throw e
+    manual(/huella/.test(mensaje) ? 'No se pudo comprobar la integridad de la descarga. Se detuvo la instalación.'
+      : /ENOSPC/.test(mensaje) ? 'Libera espacio en el disco y vuelve a intentarlo.'
+      : /EACCES|EPERM/.test(mensaje) ? 'No hay permiso para guardar la descarga.'
+      : 'No se pudo descargar la actualización. Comprueba la conexión y vuelve a intentarlo.')
   }
 }
 
 /** Mac: saca la app del .dmg, deja el cambio preparado para cuando Obsicut se cierre y se cierra. */
+let instalando = false
 async function instalarEnMac(): Promise<void> {
+  if (instalando) return
+  instalando = true
   const paquete = paqueteDe(app.getPath('exe'))
   try {
     if (!dmgListo || !existsSync(dmgListo) || !paquete) throw new Error('No hay versión bajada.')
     const nueva = await prepararDesdeDmg(dmgListo, paquete)
     reemplazarAlSalir(paquete, nueva, process.pid)
     app.quit()
-  } catch {
-    // Si no se pudo, queda el camino de siempre: bajarla de la página.
-    avisar({ fase: 'manual' })
-    void shell.openExternal(PAGINA_VERSIONES)
+  } catch (e) {
+    instalando = false
+    dmgListo = null
+    const mensaje = e instanceof Error ? e.message : ''
+    manual(/firma/.test(mensaje) ? 'La firma de la actualización no es válida. Se conservó tu versión.'
+      : /copiar/.test(mensaje) ? 'No se pudo copiar Obsicut. Revisa el espacio y los permisos de Aplicaciones.'
+      : 'No se pudo abrir o preparar el instalador. Vuelve a descargarlo con Reintentar.')
   }
 }
 
@@ -225,7 +249,7 @@ function limpiarBajadas(): void {
 
 export function instalarActualizacion(): void {
   if (estado.fase !== 'lista') return
-  if (A_MANO) {
+  if (ES_MAC) {
     void instalarEnMac()
     return
   }
@@ -235,14 +259,14 @@ export function instalarActualizacion(): void {
 
 export function prepararActualizaciones(): void {
   if (!app.isPackaged) return
-  if (A_MANO) {
+  if (ES_MAC) {
     limpiarBajadas()
     setTimeout(() => void buscarActualizacion(), 8_000)
     setInterval(() => void buscarActualizacion(), CADA)
     return
   }
-  autoUpdater.autoDownload = !A_MANO
-  autoUpdater.autoInstallOnAppQuit = !A_MANO
+  autoUpdater.autoDownload = !ES_MAC
+  autoUpdater.autoInstallOnAppQuit = !ES_MAC
   autoUpdater.on('update-available', (info) => avisar({ fase: 'bajando', nueva: info.version, pct: 0, notas: resumenNotas(info.releaseNotes) ?? notasApi }))
   autoUpdater.on('update-not-available', () => avisar({ fase: 'al-dia', revisado: Date.now() }))
   autoUpdater.on('download-progress', (p) => avisar({ fase: 'bajando', pct: Math.round(p.percent) }))

@@ -23,8 +23,8 @@ win:
   artifactName: ${productName}-Setup.${ext}
 
 # Mac: un .dmg para Apple Silicon (M1 y siguientes) y otro para Intel. Sin firma de Apple (hace falta una cuenta de
-# desarrollador): la primera vez se confirma en Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente». Por
-# eso la app no se actualiza sola en Mac: avisa de la versión nueva y manda a la página de versiones (main/actualizar.ts).
+# desarrollador): la primera vez se confirma en Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente».
+# Las siguientes versiones usan el actualizador propio de Mac (main/actualizar.ts).
 mac:
   category: public.app-category.video
   icon: build/icon.icns

@@ -35,6 +35,7 @@ import {
   PISTAS_ENCIMA,
   pistaDeCapa,
   esDebajo,
+  capaReemplazable,
   ajustarSonidoClip,
   sonidoDe,
   LIMITES_VELOCIDAD,
@@ -437,7 +438,7 @@ export function TimelineEditor({
   /** Grabar una frase con tu voz (el micrófono). */
   grabarVoz?: GrabarVoz
   /** Cambia el archivo del clip por otro que elija el usuario (otra foto, otro video). */
-  onCambiarArchivo?: (clipId: string) => void
+  onCambiarArchivo?: (clipId: string, tipo?: 'clip' | 'capa') => void
   /** Quita el fondo liso de la imagen de una capa (la cambia por su recorte). */
   onQuitarFondo?: (capaId: string) => void
   /** Anima la imagen de una capa (respira, se balancea, ondea…) o la deja quieta (null). */
@@ -1821,6 +1822,7 @@ export function TimelineEditor({
       if (!c) return
       const video = esVideo(c.fuente)
       abrirMenu(e, [
+        ...(onCambiarArchivo ? [{ nombre: 'Reemplazar…', atajo: 'Alt+R', desactivada: !!c.anidado || tl.pistas?.video?.bloqueada, accion: () => onCambiarArchivo(c.id) }] : []),
         { nombre: 'Dividir aquí', atajo: 'S', accion: () => historial.aplicar(dividir(timeline, t)) },
         ...(pro
           ? [
@@ -1866,6 +1868,11 @@ export function TimelineEditor({
     const nombres: Record<string, string> = { texto: 'Texto', capa: 'Capa', sonido: 'Sonido', voz: 'Frase de voz', ajuste: 'Capa de color', musica: 'Música' }
     abrirMenu(e, [
       { tipo: 'titulo', nombre: nombres[cual.tipo] ?? '' },
+      ...(() => {
+        const capa = cual.tipo === 'capa' && tl.capas?.find(x => x.id === cual.id)
+        if (!capa || !onCambiarArchivo || !capaReemplazable(capa)) return []
+        return [{ nombre: 'Reemplazar…', atajo: 'Alt+R', desactivada: capa.bloqueado || tl.pistas?.[esDebajo(capa) ? 'debajo' : 'encima']?.bloqueada, accion: () => onCambiarArchivo(capa.id, 'capa') }]
+      })(),
       ...(cual.tipo === 'texto' || cual.tipo === 'capa' || cual.tipo === 'sonido' ? copiarCortar : []),
       ...(cual.tipo === 'texto' || cual.tipo === 'capa' || cual.tipo === 'sonido'
         ? [{ nombre: 'Pegar en el cabezal', atajo: 'Ctrl+V', desactivada: !portapapeles.current, accion: () => acciones.current.accionPegar() }]
@@ -2088,7 +2095,13 @@ export function TimelineEditor({
   teclas.current = (e: KeyboardEvent) => {
     if (esCampoDeTexto(e.target)) return
     // Con la ventana de Efectos o de cámara abierta, Supr, Espacio y demás no tocan la timeline de detrás.
-    if (document.querySelector('.ef-ventana')) return
+    if (document.querySelector('.ef-ventana, dialog[open]')) return
+    if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyR' && onCambiarArchivo && varios.length < 2 &&
+        (elegido?.tipo === 'clip' || elegido?.tipo === 'capa')) {
+      e.preventDefault()
+      if (!e.repeat) onCambiarArchivo(elegido.id, elegido.tipo)
+      return
+    }
     const ctrl = e.ctrlKey || e.metaKey
     // Sin Ctrl ni Alt, una letra cambiada vale como la de siempre (y la de siempre, si se fue a otra, no hace nada).
     const tecla = ctrl || e.altKey ? e.key.toLowerCase() : traducirTecla(e.key.toLowerCase(), atajos.current)
@@ -3768,8 +3781,9 @@ export function TimelineEditor({
               </label>
             )}
             {pestanaVista === 'basico' && onCambiarArchivo && (
-              <button className="btn small ghost" onClick={() => onCambiarArchivo(clipElegido.clip.id)} title="Pone otra foto u otro video en este mismo lugar">
-                <Icon name="image" size={14} /> Cambiar archivo
+              <button className="btn small ghost" disabled={!!clipElegido.clip.anidado || tl.pistas?.video?.bloqueada}
+                onClick={() => onCambiarArchivo(clipElegido.clip.id)} title="Reemplazar el contenido sin mover el corte (Alt+R)">
+                <Icon name="image" size={14} /> Reemplazar
               </button>
             )}
             {pestanaVista === 'basico' && (
@@ -4574,6 +4588,10 @@ export function TimelineEditor({
           <>
             <Icon name="layers" size={14} />
             <b className="tl-musica-nombre">{capaElegida.grafico ? resumenGrafico(capaElegida.grafico) : nombreDe ? nombreDe(capaElegida.fuente) : 'Capa'}</b>
+            {onCambiarArchivo && capaReemplazable(capaElegida) && (
+              <button className="btn small ghost" disabled={capaElegida.bloqueado || tl.pistas?.[esDebajo(capaElegida) ? 'debajo' : 'encima']?.bloqueada}
+                onClick={() => onCambiarArchivo(capaElegida.id, 'capa')} title="Reemplazar el contenido de esta capa (Alt+R)">Reemplazar</button>
+            )}
             {capaElegida.grafico && <p className="tl-dim">Doble clic en el monitor en pausa para corregir el texto de una tarjeta. Más controles en «Gráficos».</p>}
             <label className="ed-campo"><span>Entrada</span><select
               value={capaElegida.entrada ?? 'corte'}

@@ -1,3 +1,4 @@
+import { ReemplazarClip } from './ReemplazarClip'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { OpcionesEditable, OpcionesExport, Progreso } from '../../../shared/api'
 import type { MedioProyecto, Project } from '../../../shared/types'
@@ -20,7 +21,7 @@ import { mediaUrl } from '../media'
 import { describirDonde } from '../donde'
 import type { ModoFondo } from '../../../shared/vistaprevia'
 import { useVistaPrevia } from '../hooks/vistaprevia'
-import { tramos, ajustarClip, anadirCapa, borrarCapa, duracionesDeMedios, ponerMusica, anadirSonido, sobrescribirClip, separarAudio, audioDeCapa, sonidoUnicoMulticam, inicioEscenaMulticam, anidarClips, clipsSeguidos, cambiarATramo, ubicar, capaNueva, cambiarCapa, cambiarFuente, escalaAnimada, type TipoAnimar, BUCLES_CAPA, type BucleCapa, anclaDe, duracionTimeline, DURACION_IMAGEN, insertarClip, MAX_IMAGEN, FUENTE_NEGRO, quitarFuente, timelineInicial, timelineVacia, timelineActiva, type Timeline } from '../../../shared/timeline'
+import { tramos, ajustarClip, anadirCapa, borrarCapa, duracionesDeMedios, ponerMusica, anadirSonido, sobrescribirClip, separarAudio, audioDeCapa, sonidoUnicoMulticam, inicioEscenaMulticam, anidarClips, clipsSeguidos, cambiarATramo, ubicar, capaNueva, cambiarCapa, cambiarFuente, capaReemplazable, esDebajo, largo, escalaAnimada, type TipoAnimar, BUCLES_CAPA, type BucleCapa, anclaDe, duracionTimeline, DURACION_IMAGEN, insertarClip, MAX_IMAGEN, FUENTE_NEGRO, quitarFuente, timelineInicial, timelineVacia, timelineActiva, type Timeline } from '../../../shared/timeline'
 import { useHistorial, useReproductor, type FuentesVista } from '../hooks/timeline'
 import { Monitor } from './Monitor'
 import { MediosPanel } from './MediosPanel'
@@ -514,21 +515,53 @@ export function Editor({
     }
   }
 
-  /** Pone otra foto u otro video en el lugar de un clip (el primero que elija), sin mover lo demás. */
-  async function cambiarArchivo(clipId: string) {
-    if (agregando) return
-    setAgregando(true)
-    try {
-      const r = await window.recorte.agregarMedios(proyecto.id)
-      const m = r?.project.medios?.find((x) => x.id === r.agregados[0])
-      if (!r || !m) return
-      onMedios(r.project.medios ?? [])
-      historial.aplicar(cambiarFuente(timeline, clipId, m.id, m.tipo === 'imagen' ? MAX_IMAGEN : m.duracion))
-    } catch (error) {
-      onAviso(`No pude cambiarlo: ${error instanceof Error ? error.message : String(error)}`)
-    } finally {
-      setAgregando(false)
+  type Destino = { id: string; tipo: 'clip' | 'capa'; original: string; tramo: number; duracion: number }
+  const archivoReemplazo = useRef<HTMLInputElement>(null)
+  const destinoReemplazo = useRef<Destino | null>(null)
+  const seleccionArchivo = useRef(0)
+  const [reemplazo, setReemplazo] = useState<(Destino & { archivo: File }) | null>(null)
+
+  function cambiarArchivo(id: string, tipo: 'clip' | 'capa' = 'clip') {
+    if (agregando || reemplazo) return
+    const clip = timeline.clips.find(c => c.id === id)
+    const capa = timeline.capas?.find(c => c.id === id)
+    if (tipo === 'clip' && clip && !clip.anidado && !timeline.pistas?.video?.bloqueada) {
+      destinoReemplazo.current = { tipo, id, original: JSON.stringify(clip), tramo: clip.salida - clip.entrada, duracion: largo(clip) }
+    } else if (tipo === 'capa' && capa && capaReemplazable(capa) && !capa.bloqueado &&
+        !timeline.pistas?.[esDebajo(capa) ? 'debajo' : 'encima']?.bloqueada) {
+      destinoReemplazo.current = { tipo, id, original: JSON.stringify(capa), tramo: capa.duracion, duracion: capa.duracion }
+    } else {
+      onAviso('Elige un clip de video o imagen desbloqueado. Para una secuencia anidada, desanídala primero.')
+      return
     }
+    reproductor.pausar()
+    archivoReemplazo.current?.click()
+  }
+
+  async function confirmarReemplazo(entrada: number) {
+    if (!reemplazo) return
+    const { archivo, id, tipo, original } = reemplazo
+    const ruta = window.recorte.rutaDeArchivo(archivo)
+    if (!ruta) throw new Error('Vuelve a elegir el archivo desde este equipo.')
+    function validar() {
+      const tl = timelineRef.current
+      const actual = tipo === 'clip' ? tl.clips.find(c => c.id === id) : tl.capas?.find(c => c.id === id)
+      if (JSON.stringify(actual) !== original) throw new Error('El clip cambió. Cancela y vuelve a seleccionarlo.')
+      return tl
+    }
+    const antes = validar()
+    if (cambiarFuente(antes, id, 'vista', entrada + reemplazo.tramo, entrada, tipo) === antes) {
+      throw new Error('Revisa el bloqueo de la pista o elige una entrada posterior para conservar la rampa de velocidad.')
+    }
+    const r = await window.recorte.importarRutas(proyecto.id, [ruta])
+    const medio = r.project.medios?.find(m => m.id === r.agregados[0])
+    if (!medio) throw new Error('No pude importar el archivo seleccionado.')
+    onMedios(r.project.medios ?? [])
+    const tl = validar()
+    const nueva = cambiarFuente(tl, id, medio.id, medio.tipo === 'imagen' ? MAX_IMAGEN : medio.duracion, entrada, tipo)
+    if (nueva === tl) throw new Error('Comprueba el bloqueo de la pista y la duración del archivo.')
+    historial.aplicar(nueva)
+    setReemplazo(null)
   }
 
   /** Agrega varios archivos a la biblioteca y los pone al final de la timeline. */
@@ -726,6 +759,18 @@ export function Editor({
         void importarArchivos([...e.dataTransfer.files], e.target as Element, e.clientX, e.clientY)
       }}
     >
+      <input hidden type="file" ref={archivoReemplazo} accept=".mp4,.mov,.mkv,.webm,.m4v,.png,.jpg,.jpeg,.webp"
+        onChange={e => {
+          const archivo = e.target.files?.[0]
+          e.target.value = ''
+          if (archivo && destinoReemplazo.current) {
+            seleccionArchivo.current++
+            setReemplazo({ ...destinoReemplazo.current, archivo })
+          }
+        }} />
+      {reemplazo && <ReemplazarClip key={seleccionArchivo.current}
+        archivo={reemplazo.archivo} duracion={reemplazo.duracion} tramo={reemplazo.tramo}
+        confirmar={confirmarReemplazo} cancelar={() => setReemplazo(null)} elegir={() => archivoReemplazo.current?.click()} />}
       {editarImgDe && <EditarImagenIA onGuardar={onGuardar} proyecto={proyecto} medio={editarImgDe} onCerrar={() => setEditarImgDe(null)} onAviso={onAviso} />}
       {camaraDe && <AnimarCamara proyecto={proyecto} medio={camaraDe} onCerrar={() => setCamaraDe(null)} onAviso={onAviso} />}
       {efectosDe && <EfectosVideo key={efectosDe.apertura} proyectoId={proyecto.id} clipId={efectosDe.clip} inicio={efectosDe.inicio} fin={efectosDe.fin} onCerrar={() => { const mia = efectosDe.apertura; setEfectosDe((a) => (a && a.apertura === mia ? null : a)) }} onAviso={onAviso} antesDeAplicar={async () => { if (!onGuardar()) throw new Error('Revisa el guardado antes de aplicar el efecto.') }} />}
@@ -973,7 +1018,7 @@ export function Editor({
             return null
           }
         }}
-        onCambiarArchivo={(clipId) => void cambiarArchivo(clipId)}
+        onCambiarArchivo={cambiarArchivo}
         onQuitarFondo={(capaId) => void quitarFondo(capaId)}
         gotero={goteroCapa}
         onGotero={setGoteroCapa}
