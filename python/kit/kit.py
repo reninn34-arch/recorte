@@ -3127,7 +3127,37 @@ def _armar_en_recorte(ruta, prueba=None):
     return fin
 
 
+def _vincular_referencia(ruta):
+    """Fija la referencia del turno en la receta para que se reabra sin depender del chat."""
+    _, activa = _memoria('analisis/activa.json')
+    if not _R.get('turno') or not isinstance(activa, dict) or activa.get('turno') != _R['turno']:
+        return
+    if not re.fullmatch('[a-f0-9]{64}', str(activa.get('referencia', ''))):
+        return
+    raiz = os.path.realpath(_trabajo())
+    destino = os.path.realpath(ruta)
+    if not destino.startswith(raiz + os.sep) or destino.startswith(os.path.join(raiz, 'entrada') + os.sep):
+        return
+    with open(destino, encoding='utf-8-sig') as f:
+        receta = json.load(f)
+    opciones = receta.get('biblioteca', {})
+    if not isinstance(opciones, dict) or 'referencia' in opciones or opciones.get('aplicar') is False:
+        return
+    receta['biblioteca'] = {'referencia': activa['referencia'], 'aplicar': True, **opciones}
+    import tempfile
+    with tempfile.NamedTemporaryFile(dir=os.path.dirname(destino), delete=False) as temporal:
+        nombre = temporal.name
+    try:
+        _guardar_memoria(nombre, receta)
+        os.replace(nombre, destino)
+    finally:
+        if os.path.exists(nombre):
+            os.unlink(nombre)
+
+
 def armar(ruta, prueba=None, todo=False, pintar=False, tramos=None):
+    if not pintar and _R.get('armar') and not os.environ.get('RECORTE_KIT_PINTA'):
+        _vincular_referencia(ruta)
     r, L, momentos, dur = cargar(ruta)
     avisos = avisos_receta(r, L, momentos)
     fundido_final = float(r.get('fundido_final', 0.5))
@@ -3409,6 +3439,9 @@ def analizar_video(video, salida=None, referencia=False):
         os.makedirs(carpeta, exist_ok=True)
         with open(os.path.join(carpeta, 'referencia.json'), 'w', encoding='utf-8') as f:
             json.dump(r, f, ensure_ascii=False, default=float)
+        if _R.get('turno'):
+            _guardar_memoria(os.path.join(_trabajo(), 'analisis', 'activa.json'),
+                             {'turno': _R['turno'], 'referencia': clave})
     r['carpeta'] = os.path.relpath(salida, _trabajo()).replace(os.sep, '/')
     r['siguiente'] = (f"Lee {r['carpeta']}/ANALISIS.md y {r['carpeta']}/tomas.md; abre el fotograma de cada toma "
                       '(tomas/toma-NN.jpg) antes de decidir algo de ella: lo que dice «míralo» o «pista» hay que confirmarlo.')

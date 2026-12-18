@@ -42,6 +42,28 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.8',
+    fecha: '2026-12-18',
+    resumen: 'Encuentra composiciones de otros proyectos, adapta sus textos y decide qué recursos generar.',
+    novedades: [
+      {
+        icono: 'check',
+        titulo: 'Reutiliza tus diseños',
+        texto: 'En Efectos, busca por nombre o etiqueta en la biblioteca visual. El agente puede guardar composiciones originales y cambiar sus textos en otro proyecto conservando las capas y las animaciones.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Edición con o sin referencia',
+        texto: 'El agente puede recuperar efectos de una referencia conocida. Al crear desde cero, recibe tus preferencias si tienes activa la memoria. También puedes ajustar las curvas de animación con valores numéricos.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Tú autorizas la generación',
+        texto: 'Antes de enviar imágenes o clips desde el kit de creación, revisa el proveedor, la descripción, los archivos y el límite de créditos cuando se conoce. Puedes seguir con edición local y omitir los pedidos pendientes de ese turno.'
+      }
+    ]
+  },
+  {
     version: '0.9.7',
     fecha: '2026-12-18',
     resumen: 'Reutiliza textos animados, capas y composiciones entre proyectos y chats del mismo equipo.',

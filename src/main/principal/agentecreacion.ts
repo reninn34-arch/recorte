@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { ajustePuntual } from '../ajustepuntual'
 import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
@@ -146,6 +146,26 @@ const atenderPedidos = (c: Creacion, senal: AbortSignal): (() => void) => {
     c.flow,
     c.formato === 'horizontal' ? '16:9' : '9:16',
     {
+      confirmar: async ({ tipo, proveedor, archivos, prompt, tope }) => {
+        if (senal.aborted) return false
+        const conectado = proveedor.startsWith('Google Flow') ? estadoFlow().cuentas.length : estadoChatGPT().conectado
+        if (!conectado) {
+          avisarAgente(c, `Sin conexión a ${proveedor}. Se usará una alternativa local.`, 0.5)
+          return false
+        }
+        const { response } = await dialog.showMessageBox({
+          type: 'question', title: 'Obsicut · Generación externa', signal: senal,
+          message: `¿Generar ${tipo === 'clip' ? 'un clip' : 'una imagen'} con ${proveedor}?`,
+          detail: [
+            tope ? `Tope de este pedido: ${tope} créditos.` : 'Coste sin confirmar. Puede consumir cuota de tu cuenta.',
+            archivos.length ? 'Se enviará material de tu proyecto: ' + archivos.join(', ') : '',
+            'Si eliges edición local se omiten también los siguientes pedidos de imágenes y clips de este turno.',
+            'Descripción que se enviará:\n' + prompt
+          ].filter(Boolean).join('\n\n'),
+          buttons: ['Seguir con edición local', 'Generar solo este recurso'], defaultId: 0, cancelId: 0
+        })
+        return !senal.aborted && response === 1
+      },
       flow: (pedido, destino) => pedirFlow(pedido, destino, senal),
       chatgpt: (pedido, destino, nombre) => generarImagenChatGPT(pedido, destino, nombre, senal)
     },
@@ -342,7 +362,7 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
       delete c.agente.pausa
       try {
         guardarPlantilla(c)
-        if (estiloPorId(c.estilo).plantilla || c.estilo === 'explicativo3d' || c.estilo === 'cine3d') guardarModelos(join(creaciones.carpeta(c.id), 'trabajo'))
+        guardarModelos(join(creaciones.carpeta(c.id), 'trabajo'))
       } catch {
         // Si no se pudo guardar, el video igual está bien: la próxima vez la arma otra vez.
       }

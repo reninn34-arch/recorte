@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { armarConEditor, marcaArmado } from '../src/main/armareditor.ts'
 import { datosServidorArmar, datosServidorEstilos, servirGraficos } from '../src/main/servidorgraficos.ts'
-import { sugerirRecursos } from '../src/main/recursos.ts'
+import { aprenderRecursos, catalogoAgente, huellaEntrega, sugerirRecursos } from '../src/main/recursos.ts'
 
 const raiz = resolve(import.meta.dirname, '..')
 const dir = mkdtempSync(join(tmpdir(), 'recorte-armar-'))
@@ -101,7 +101,7 @@ try {
   assert.equal(marcaArmado(join(trabajo, 'salida', 'otro.mp4')), null)
   console.log(`armar con el editor: fotogramas de prueba y video del editor, con el tramo que no sabe armar pintado por el kit (${v.log.match(/armando con el editor/g).length} avisos de progreso) ✓`)
 
-  rutas({ armar, estilos: datosServidorEstilos() })
+  rutas({ armar, estilos: datosServidorEstilos(), turno: 'replica' })
   const analizar = async archivo => {
     const inicio = performance.now()
     const { json } = await ejecutarKit('analizar', archivo, '--referencia')
@@ -116,11 +116,14 @@ try {
     ancho: 360, alto: 640, fps: 25, duracion: 2, fundido_final: 0, salida: 'salida/bandas.mp4',
     momentos: [{ tipo: 'foto', archivo: 'entrada/roja.jpg', desde: 0, hasta: 2 }],
     textos: [{ texto: 'Prueba', desde: 0, hasta: 2 }],
-    biblioteca: { ...biblioteca, textos: { 1: 'cine-apertura' }, insertar: [{ id: 'bandas-cine', inicio: 0, duracion: 2 }] }
+    biblioteca: { textos: { 1: 'cine-apertura' }, insertar: [{ id: 'bandas-cine', inicio: 0, duracion: 2 }] }
   }
   writeFileSync(receta, JSON.stringify(datos))
-  const cine = await armarConEditor({ trabajo, receta })
-  assert.ok(cine.ok, JSON.stringify(cine))
+  const armado = await ejecutarKit('armar', 'bandas.json')
+  assert.equal(JSON.parse(readFileSync(receta, 'utf8')).biblioteca.referencia, biblioteca.referencia)
+  const cine = { salida: join(trabajo, armado.json.salida) }
+  const idEntrega = await huellaEntrega(cine.salida)
+  assert.equal(catalogoAgente().referencias[idEntrega].apariciones, 1)
   for (const y of [20, 606]) {
     assert.ok(color(cine.salida, 0, 172, y)[0] > 110, 'empieza sin banda')
     assert.ok(color(cine.salida, 1, 172, y)[0] < 25, 'banda negra')
@@ -134,10 +137,15 @@ try {
   const otra = join(nuevo, 'otra.json')
   writeFileSync(otra, JSON.stringify({ ...datos, biblioteca, textos: [{ texto: 'Nuevo título', desde: 0, hasta: 1 }] }))
   const segundo = await proyectoDesdeReceta(otra, nuevo, nuevo, 2)
+  assert.equal(segundo.timeline.capas.filter(c => c.fuente === 'r-bandas-cine').length, 2)
   assert.equal(segundo.timeline.textos[0].texto, 'Nuevo título')
   assert.equal(segundo.timeline.textos[0].animacion, 'juntar')
   assert.equal(segundo.timeline.textos[0].claves.tamano.at(-1).f, 1)
   console.log('Bandas en MP4 y efecto de referencia en otro chat ✓')
+  writeFileSync(otra, JSON.stringify({ ...datos, biblioteca: { referencia: idEntrega, aplicar: true, objetos: false } }))
+  const soloTexto = await proyectoDesdeReceta(otra, nuevo, nuevo, 2)
+  assert.equal(soloTexto.timeline.textos[0].animacion, 'juntar')
+  assert.ok(!soloTexto.timeline.capas?.length)
   const variante = join(trabajo, 'variante.mp4')
   ff('-i', mp4, '-vf', 'hflip', '-an', variante)
   const similar = await analizar(variante)
@@ -149,6 +157,28 @@ try {
   const sinCambios = await proyectoDesdeReceta(otra, nuevo, nuevo, 2)
   assert.equal(sinCambios.timeline.textos[0].animacion, undefined)
   console.log('La referencia parecida sugiere el estilo sin imponerlo ✓')
+  const prisma = join(trabajo, 'recursos', 'prisma')
+  mkdirSync(prisma, { recursive: true })
+  const ruta = join(prisma, 'disco.jpg')
+  cpSync(join(trabajo, 'entrada', 'roja.jpg'), ruta)
+  const disco = { id: 'disco', tipo: 'imagen', nombre: 'Disco', ruta, ancho: 64, alto: 64, conAudio: false, duracion: 0 }
+  const original = { ...segundo.timeline, capas: segundo.timeline.capas.map(c => ({ ...c, fuente: disco.id })) }
+  const guardar = [{ nombre: 'Pórtico', etiquetas: ['arquitectura'], capas: [1, 2], textos: [1] }]
+  for (let i = 0; i < 2; i++) aprenderRecursos(original, [disco], trabajo, trabajo, { guardar })
+  const guardadas = catalogoAgente().recursos.filter(r => r.nombre === 'Pórtico')
+  assert.equal(guardadas.length, 1)
+  assert.equal(guardadas[0].capas, 2)
+  writeFileSync(otra, JSON.stringify({ ...datos, textos: [], biblioteca: { insertar: [{ id: guardadas[0].id, inicio: 0, rotulos: ['Museo'] }] } }))
+  const tercero = await proyectoDesdeReceta(otra, nuevo, nuevo, 2)
+  assert.equal(tercero.timeline.textos[0].texto, 'Museo')
+  assert.equal(tercero.timeline.textos[0].animacion, 'juntar')
+  assert.equal(tercero.timeline.capas.length, 2)
+  assert.equal(original.textos[0].texto, 'Nuevo título')
+  aprenderRecursos(original, [disco], trabajo, trabajo)
+  assert.ok(catalogoAgente().recursos.some(r => r.nombre === 'prisma' && r.capas === 2))
+  writeFileSync(otra, JSON.stringify({ ...datos, biblioteca: undefined }))
+  assert.ok(!(await proyectoDesdeReceta(otra, nuevo, nuevo, 2)).timeline.capas?.length)
+  console.log('Composición original en otro chat, texto nuevo y uso opcional ✓')
 
   // Sin Recorte (no contesta), el kit lo pinta él como antes.
   rutas({ armar: { url: 'http://127.0.0.1:9/armar', token: 'x' } })

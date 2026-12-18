@@ -9,6 +9,32 @@
  */
 
 import { jsonsEn } from './json'
+import type { Creacion } from './creacion'
+
+/** Orienta al agente. Las instrucciones concretas pueden combinar marca, diseño propio y una referencia parcial. */
+export function direccionDeEdicion(c: Pick<Creacion, 'peticion' | 'mensajes' | 'adjuntos'>, pedido?: string) {
+  const mensajes = [c.peticion, ...c.mensajes.filter(m => m.rol === 'usuario').map(m => m.texto), pedido ?? '']
+  const normalizar = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const dichos = mensajes.map(normalizar)
+  const marca = dichos.some(t => /\b(logo|logotipo|marca|paleta|branding|identidad visual)\b|#[a-f0-9]{6}\b/.test(t)) ||
+    c.adjuntos.some(a => a.tipo === 'imagen' && /(?:^|[\W_])logo(?:tipo)?(?:$|[\W_])/i.test(a.nombre))
+  let referencia = false
+  for (const t of dichos) {
+    if (/\b((?:sin|no (?:quiero|uses?|tengo|hay)) (?:\w+ ){0,5}referencias?|no (?:lo )?copi\w*|ignora (?:la )?referencia|desde cero)\b/.test(t)) referencia = false
+    else if (/\b(como (este|ese|el de|la de)|igual (que|a|al)|igualito|copi(?:a|ar|ame|es)|replic\w*|referencia|inspir\w+ en|estilo del video)\b/.test(t)) referencia = true
+  }
+  const buscarReferencia = referencia && c.adjuntos.some(a => a.tipo === 'video')
+  const criterio = [
+    'La última indicación del usuario tiene prioridad sobre el plan, las plantillas y los valores predeterminados. Conserva literalmente textos, tiempos, orden, movimientos y exclusiones que especificó. Diseña solo lo que dejó abierto.',
+    referencia
+      ? 'Fidelidad a referencia. Identifica el ejemplo antes de replicarlo y copia solo los aspectos pedidos. Si falta, trabaja con la descripción y di qué no pudiste comprobar.'
+      : 'Creación original. Parte de lo que sucede en las tomas. Define un motivo visual y cómo evoluciona con el montaje. Evita aplicar automáticamente recursos de otras producciones.',
+    marca ? 'Identidad de marca. Respeta los colores indicados antes de extraer tonos del logo. Conserva sus proporciones. Deriva del diseño una forma, una transición o un movimiento coherente.' : ''
+  ].filter(Boolean).join('\n')
+  return { buscarReferencia, marca, criterio }
+}
+
+export const REVISION_CREATIVA = 'Contrasta cada requisito con el resultado. Para movimientos complejos comprueba inicio, recorrido y final en una tira de fotogramas. Revisa jerarquía, legibilidad, sincronía, pausas, aceleración y repeticiones involuntarias. Corrige la parte que falla y declara cualquier aproximación o elemento que solo sea editable como capa.'
 
 export interface PlanAgente {
   /** Lo que entendió del pedido, en una o dos frases. */

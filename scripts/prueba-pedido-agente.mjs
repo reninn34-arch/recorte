@@ -1,6 +1,19 @@
 // Prueba de «no me gusta» y «Seguir donde iba»: qué es una queja sin detalle y qué mensaje recibe el agente.
 // node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs scripts/prueba-pedido-agente.mjs
 import assert from 'node:assert/strict'
+import { direccionDeEdicion } from '../src/shared/modoagente.ts'
+
+const material = { peticion: 'Edita mi video, sin referencia', mensajes: [], adjuntos: [{tipo: 'video'}, {tipo: 'imagen', nombre: 'logo_marca.png'}] }
+const original = direccionDeEdicion(material)
+assert.equal(original.buscarReferencia, false)
+assert.equal(original.marca, true)
+assert.equal(direccionDeEdicion({ ...material, peticion: 'No tengo un video de referencia. Haz un acercamiento lento.' }).buscarReferencia, false)
+assert.match(original.criterio, /Creación original/)
+const copiar = { ...material, peticion: 'Copia el estilo del video adjunto' }
+assert.equal(direccionDeEdicion(copiar).buscarReferencia, true)
+assert.equal(direccionDeEdicion(copiar, 'Olvida eso, crea desde cero').buscarReferencia, false)
+assert.equal(direccionDeEdicion(material, 'Ahora sí replica el segundo video').buscarReferencia, true)
+assert.equal(direccionDeEdicion({ ...material, adjuntos: [], peticion: 'Usa #dd0102 y un título al segundo 2' }).marca, true)
 import { esPedidoVago, OPCIONES_QUE_CAMBIAR, pasosAnunciados, ultimoPedidoDelUsuario } from '../src/shared/modoagente.ts'
 
 for (const t of ['edita mejor ese video no me gusta la edicion', 'No me gusta', 'está muy feo', 'mejóralo', 'edita mejor', 'cámbialo', 'no me gusta, al final quedó feo']) {

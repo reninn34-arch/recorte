@@ -64,5 +64,12 @@ export function avisosAdornos(tl: Timeline, imagenes: Set<string>): string[] {
     '. Si buscas confeti, usa confeti en el título o anima x e y. Si son adornos fijos, consérvalos.')
   const fuera = tl.textos.find(t => t.barrido && (t.inicioBarrido ?? 0) >= t.duracion)
   if (fuera) avisos.push('El barrido del título de ' + fuera.inicio + ' s empieza cuando ya ha desaparecido. Adelanta inicio_barrido.')
+  const entradas = tl.textos.filter(t => !t.oculto && !t.subtitulo && !t.claves && t.animacion)
+  if (entradas.length >= 4 && entradas.length === tl.textos.filter(t => !t.oculto && !t.subtitulo).length &&
+      entradas.every(t => t.animacion === entradas[0].animacion)) {
+    avisos.push(`Los ${entradas.length} títulos usan la misma entrada «${entradas[0].animacion}». Comprueba si es parte de la identidad visual o si conviene variar el ritmo.`)
+  }
+  const corto = tl.textos.find(t => !t.oculto && (t.durEntrada ?? 0) + (t.durSalida ?? 0) > t.duracion)
+  if (corto) avisos.push(`Las animaciones del texto en ${corto.inicio} s ocupan más que su duración. Comprueba si hay tiempo para leerlo.`)
   return avisos
 }

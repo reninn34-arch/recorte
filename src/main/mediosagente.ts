@@ -29,12 +29,23 @@ export interface RespuestaMedio {
 
 /** Lo que hace falta para generar (lo pone index.ts; en las pruebas, uno falso). */
 export interface Generadores {
+  confirmar: (detalle: { proveedor: string; prompt: string; archivos: string[]; tope?: number; tipo: 'clip' | 'imagen' }) => Promise<boolean>
   flow: (pedido: PedidoFlow, carpeta: string) => Promise<ResultadoFlow>
   chatgpt: (pedido: { prompt: string; formato: string }, carpeta: string, nombre: string) => Promise<string>
 }
 
 /** Cuántas imágenes puede pedir el agente en una ronda (son gratis, pero tardan). */
 export const MAX_IMAGENES_RONDA = 24
+
+/** Una elección anterior no habilita otra cuenta por sustitución. */
+export function mediosConectados(flow: FlowCreacion | undefined, cuentas: { flow: boolean; chatgpt: boolean }) {
+  if (!flow) return undefined
+  return {
+    ...flow,
+    imagenes: flow.imagenes && (flow.modeloImagen === MODELO_CHATGPT ? cuentas.chatgpt : cuentas.flow),
+    videos: flow.videos && cuentas.flow
+  }
+}
 
 /** Lo que el usuario dejó elegido, en palabras para el manual del agente. */
 export function mediosDisponibles(flow: FlowCreacion | undefined): { imagenes: string | null; clips: string | null } {
@@ -64,6 +75,18 @@ export function atenderMedios(
   let imagenes = 0
   let clips = 0
   let parado = false
+  let local = false
+  let turno = Promise.resolve()
+  // Una decisión visible por vez, incluso si el kit manda una tanda en paralelo.
+  function autorizar(detalle: Parameters<Generadores['confirmar']>[0]) {
+    const permiso = turno.then(async () => {
+      if (parado || local) return false
+      local = !(await generar.confirmar(detalle).catch(() => false))
+      return !parado && !local
+    })
+    turno = permiso.then(() => {})
+    return permiso
+  }
   let ocupado = false
 
   const responder = (id: string, r: RespuestaMedio) => guardar(join(dir, `respuesta-${id}.json`), JSON.stringify(r, null, 2))
@@ -128,6 +151,10 @@ export function atenderMedios(
       imagenes -= 1
       return responder(id, { ok: false, tipo, error: 'Este pedido parte de una imagen de origen y no hay ninguna válida (la ruta no existe o no es una imagen). No se generó nada: usa una imagen de entrada/ o medios/ que exista.' })
     }
+    const permitir = async (proveedor: string, archivos: string[], tope?: number) => {
+      if (!await autorizar({ tipo, proveedor, archivos, prompt, tope }))
+        throw new Error('Sin autorización para generar en esta ronda. No reintentes. Continúa con material local, capas o código y explica la alternativa.')
+    }
     const n = tipo === 'imagen' ? imagenes : clips
     onLinea(`${tipo === 'imagen' ? `Imagen ${n}` : `Clip ${n}`} (${tipo === 'imagen' ? disponible.imagenes : disponible.clips}): ${prompt.slice(0, 80)}`)
     try {
@@ -137,6 +164,7 @@ export function atenderMedios(
           imagenes -= 1
           return responder(id, { ok: false, tipo, error: 'Este pedido parte de una imagen de origen (tomas o editar-imagen) y ChatGPT Imágenes no la recibe: el usuario necesita elegir Nano Banana (Google Flow) como modelo de imágenes. Dilo en el resumen o usa otro camino.' })
         }
+        await permitir('ChatGPT Imágenes', [])
         const archivo = await generar.chatgpt({ prompt, formato }, dir, `img-${id}`)
         const nombre = `img-${id}${extname(archivo) || '.png'}`
         if (archivo !== join(dir, nombre)) renameSync(archivo, join(dir, nombre))
@@ -145,6 +173,8 @@ export function atenderMedios(
       if (video) {
         const total = await duracionMedio(video)
         const dura = Math.min(MAX_EDITAR_VIDEO_S, total || MAX_EDITAR_VIDEO_S)
+        const tope = Math.ceil(dura * PUNTOS_POR_SEGUNDO_OMNI) + 6
+        await permitir(`Google Flow · ${MODELO_EDITAR_VIDEO}`, [video], tope)
         const tmp = mkdtempSync(join(tmpdir(), 'recorte-efecto-'))
         try {
           // El trozo, sin sonido y a 1280 px como mucho (lo que Flow edita a 720p), en H.264.
@@ -152,7 +182,7 @@ export function atenderMedios(
           const c = await ffmpegAsync(['-v', 'error', '-y', '-i', video, '-t', dura.toFixed(3), '-an', '-vf', "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))'", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', tramo],
             { encoding: 'utf8', windowsHide: true, timeout: 180_000 })
           if (c.status !== 0 || !existsSync(tramo)) throw new Error(`no pude preparar el trozo de video: ${(c.stderr || '').slice(0, 200)}`)
-          const r = await generar.flow({ tipo: 'video', prompt, formato, modelo: MODELO_EDITAR_VIDEO, video: tramo, tope: Math.ceil(dura * PUNTOS_POR_SEGUNDO_OMNI) + 6 }, dir)
+          const r = await generar.flow({ tipo: 'video', prompt, formato, modelo: MODELO_EDITAR_VIDEO, video: tramo, tope }, dir)
           const nombre = `clip-${id}${extname(r.archivo)}`
           renameSync(r.archivo, join(dir, nombre))
           return responder(id, { ok: true, tipo, archivo: `medios/${nombre}`, hecho: `Google Flow · ${MODELO_EDITAR_VIDEO}`, creditos: r.creditos })
@@ -163,6 +193,7 @@ export function atenderMedios(
       const modelo = tipo === 'imagen' ? flow?.modeloImagen : flow?.modeloVideo
       // El tope de cada clip es lo que cuesta su modelo (nunca menos que el tope de siempre).
       const tope = tipo === 'clip' ? Math.max(TOPE_CLIP_VEO, COSTO_CLIP[modelo ?? ''] ?? 0) : undefined
+      await permitir((tipo === 'clip' ? disponible.clips : disponible.imagenes)!, refs, tope)
       const r = await generar.flow(
         { tipo: tipo === 'clip' ? 'video' : 'imagen', prompt, formato, ...(modelo ? { modelo } : {}), ...(tope ? { tope } : {}), ...(refs.length ? { referencias: refs } : {}) },
         dir

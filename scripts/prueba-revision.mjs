@@ -133,6 +133,10 @@ import { soloTramo, normalizarTimeline, cambiarTexto, recortarClip, timelineInic
   assert.deepEqual(particulasTitulo(19, 1), [])
   const capas = Array.from({length: 5}, () => ({ inicio: 0, ancho: 0.018, fuente: 'punto', entrada: 'pop' }))
   const imagenes = new Set(['punto'])
+  const repetidos = Array.from({length: 4}, (_, inicio) => ({ inicio, duracion: 1, animacion: 'pop' }))
+  assert.match(avisosAdornos({ textos: repetidos }, imagenes)[0], /misma entrada/)
+  assert.deepEqual(avisosAdornos({ textos: repetidos.map(t => ({ ...t, subtitulo: true })) }, imagenes), [])
+  assert.match(avisosAdornos({ textos: [{ inicio: 2, duracion: 1, durEntrada: 0.8, durSalida: 0.5 }] }, imagenes)[0], /leerlo/)
   assert.equal(avisosAdornos({ textos: [t], capas }, imagenes).length, 1)
   assert.equal(avisosAdornos({ textos: [t], capas: capas.map(c => ({...c, fin: { x: 1 }})) }, imagenes).length, 0)
 }

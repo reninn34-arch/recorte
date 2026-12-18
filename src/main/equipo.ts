@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { permitidasClaude } from './adaptadoresagente'
+import { REVISION_CREATIVA } from '../shared/modoagente'
 import { PLANOS_TOMA, pedidoDeToma } from '../shared/tomasimagen'
 import { gastoDeError, type PeticionTurno, type ResultadoTurno } from './turnoagente'
 import {
@@ -168,7 +169,7 @@ ${plan}
 ${hayRef ? `El analista dejó la receta de la referencia en \`equipo/referencia.md\`: léela y reparte cada parte en el encargo de quien le toca (los especialistas leerán su sección).\n` : ''}
 Escribe \`equipo/direccion.json\` (UTF-8 sin BOM) con este formato y nada más:
 ${FORMATO_DIRECCION}
-- «idea»: la dirección creativa, libre. Dónde quieres llevarlo, qué debe sentir quien lo vea, cómo respira. No pongas reglas ni cifras de estilo.
+- «idea»: respeta la visión del usuario y concreta la intención, el ritmo y el lenguaje de movimiento. Traslada los tiempos, textos, colores y exclusiones exactos al encargo correspondiente.
 - Cada encargo: de 2 a 5 líneas, lo que ese especialista decide y entrega, con lo que necesita de los otros (por ejemplo, las escenas se ajustan a la duración de cada frase de la voz).
 - Deja el encargo vacío ("") en el rol que no hace falta: «guion» solo si el video va sin voz (si el usuario trajo su narración, «guion» la coloca y la sincroniza, sin generar otra voz); «sonido» si no lleva música ni efectos; «textos» si no lleva rótulos ni subtítulos. «escenas» siempre se llena.
 ${HERRAMIENTAS_DEL_EQUIPO}
@@ -198,7 +199,7 @@ function promptAnalista(ctx: ContextoEquipo): string {
 ${ctx.pedido}
 
 0. Busca cuál de los videos de \`entrada/\` (mira \`vistazo/LEEME.txt\`) es la referencia: el que el usuario señala como ejemplo («como este», «igual que»); el material del usuario no lo es. Si ninguno lo es, escribe \`equipo/referencia.md\` con solo «(sin referencia)» y termina.
-1. Lee la habilidad \`habilidades/copiar-un-video/HABILIDAD.md\` si existe, y analiza la referencia: \`python kit/kit.py analizar entrada/<referencia>\` (local y gratis). MIRA las imágenes que deja en \`analisis/\` (la hoja general, las tiras de las tomas largas, los textos de cerca, el cierre).
+1. Lee la habilidad \`habilidades/copiar-un-video/HABILIDAD.md\` si existe, y analiza la referencia: \`python kit/kit.py analizar entrada/<referencia> --referencia\` (local y gratis). Si solo se pide ritmo o cámara omite --referencia. Indica al director qué recursos se recuperan para no duplicarlos. MIRA las imágenes que deja en \`analisis/\` (la hoja general, las tiras de las tomas largas, los textos de cerca, el cierre).
 2. Compara fotogramas cercanos al inicio, mitad y fin de los efectos. Anota si hay volumen 3D, trayectorias de partículas, reflejos y aceleración de cámara. Para cotejar un efecto breve, usa python kit/kit.py comparar-efecto VIDEO REFERENCIA --desde T --desde-ref R --duracion S y mira la hoja. Copia solo lo que el usuario pide de ella (si dice «igualito», todo; si dice «el ritmo», eso). Lo que la referencia hace mal no se copia.
 3. Escribe \`equipo/referencia.md\` (UTF-8 sin BOM). La primera línea es «archivo: entrada/<la referencia>». Luego UNA sección por especialista, concreta y con lo medido, sin adornos:
 ## Guion y voz
@@ -228,6 +229,8 @@ ${ctx.pedido}
 
 CÓMO TRABAJAS
 - Tu parte vive en \`receta.json\`. Cambia SOLO estas claves: ${rol.claves.join(', ')}. Lo de los demás se queda tal cual (los otros especialistas lo completan; si ya hay algo suyo, léelo y ajústate).
+${rol.id === 'escenas' || rol.id === 'textos' ? '- Puedes añadir entradas a biblioteca.guardar e insertar en receta.json para tus capas y textos. Conserva las entradas ajenas y comprueba los índices finales.' : ''}
+- Conserva las indicaciones precisas del usuario. Si un efecto básico queda corto, diseña su recorrido mediante claves o código propio y separa cada elemento editable.
 - Si \`receta.json\` no existe, créala con lo mínimo (ancho, alto, fps, duracion, salida «salida/final.mp4») y tus claves.
 - NO armes el video final ni lances renders: lo arma el revisor. Para comprobar tu parte puedes sacar fotogramas con \`python kit/kit.py armar receta.json --prueba 1,3,5\`.
 ${rol.id === 'escenas' ? `- OTRO PLANO DE CÁMARA DE UNA IMAGEN (si el usuario permitió generar imágenes): \`python kit/kit.py imagen "<texto>" --ref <la imagen>\` con un texto como este, cambiando solo el plano. Planos que ya conoce Obsicut: ${PLANOS_TOMA.map((x) => x.nombre).join(', ')}. Texto de ejemplo: «${pedidoDeToma('un plano cenital', '')}»\n` : ''}- Ya hay trabajo de: ${hechas.length ? hechas.join(', ') : 'nadie todavía'} (mira \`equipo/*.md\` si te sirve).
@@ -248,7 +251,8 @@ ${ctx.pedido}
 
 1. Arma el video EN PRIMER PLANO y espera a que acabe: \`python kit/kit.py armar receta.json\`.
 2. Míralo en pequeño: \`revision/hoja-final.jpg\` y, si hace falta, unos pocos fotogramas con \`--prueba\`. Comprueba que se vea lo que se pidió, que la voz y las escenas coincidan, que ningún texto se corte y que el audio suene.
-${referencia ? `2b. Compáralo con la referencia: \`python kit/kit.py revisar salida/<tu video> --referencia ${referencia}\` y abre lo que deja en \`revision/\` (tu video al lado de la referencia, cortes por segundo, tramos vacíos). Mira \`equipo/referencia.md\`: ¿se parece en ritmo, textos, color, transiciones y cierre, con el contenido del usuario? Una diferencia que no pidió el usuario es un fallo.
+${REVISION_CREATIVA}
+${referencia ? `2b. Compáralo con la referencia: \`python kit/kit.py revisar salida/<tu video> --referencia ${referencia}\` y abre lo que deja en \`revision/\` (tu video al lado de la referencia, cortes por segundo, tramos vacíos). Mira \`equipo/referencia.md\`: ¿se parece en ritmo, textos, color, transiciones y cierre, con el contenido del usuario? Comprueba solo lo que se pidió replicar y conserva los cambios expresos del usuario.
 2c. COMPÁRALO TOMA POR TOMA, CON NÚMEROS (no a ojo): \`python kit/kit.py comparar salida/<tu video> ${referencia}\` y lee \`revision/comparar-tomas.md\`: la cámara de cada toma (zoom total y su forma: golpe o parejo), el paneo, el texto, el encuadre y la duración, contra los del original. Cada diferencia en lo que el usuario pidió copiar es un fallo: no entregues una copia «parecida». Mira también las tiras de cortes de \`revision/\` para ver las animaciones de los textos y el movimiento. Antes de entregar, di en tu resumen qué tomas siguen distintas y por qué.\n` : ''}3. Si algo falla y es un ajuste (un texto, un tiempo, un zoom, la entrada de un texto), arréglalo tú en \`receta.json\`, con la clave \`editor\` si hace falta (\`kit/EDITOR.md\`; la numeración, en \`revision/inventario.txt\`), y vuelve a armar y a comparar.
 ${segunda ? '4. Ya hubo una vuelta con el especialista: no devuelvas más; deja la mejor versión.' : '4. Si el problema es de fondo y le toca a UN especialista (guion, escenas, textos o sonido), NO entregues: escribe `equipo/devolucion.json` con {"rol": "escenas", "nota": "qué cambiar, concreto"} y termina.'}
 5. Si está bien, entrega: lee en AGENTS.md los pasos 6 y 7 y escribe \`resultado.json\` como dicen. Termina sin dejar procesos abiertos.`

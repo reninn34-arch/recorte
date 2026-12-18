@@ -1,5 +1,13 @@
 import { useState } from 'react'
-import { avanceBezier, type Bezier, type CurvaClave } from '../../../shared/timeline'
+import { avanceBezier, normalizarBezier, type Bezier, type CurvaClave } from '../../../shared/timeline'
+
+const PERFILES: Record<string, Bezier> = {
+  'Deslizamiento': [0.22, 1, 0.36, 1],
+  'Impulso': [0.76, 0, 0.24, 1],
+  'Anticipación': [0.36, -0.35, 0.64, 1],
+  'Rebote leve': [0.23, 1.28, 0.45, 1],
+  'Ida y vuelta': [0.68, -0.42, 0.32, 1.42]
+}
 
 /** Los puntos de control de las curvas de siempre, para empezar a editar desde una de ellas. */
 const DE_CURVA: Record<CurvaClave, Bezier> = {
@@ -26,7 +34,8 @@ const deY = (p: number) => Y_MIN + (1 - (p - MARGEN) / (ALTO - 2 * MARGEN)) * (Y
  * igual en el monitor y en el MP4. Al soltar un tirador se guarda; «Quitar» vuelve a una curva de la lista.
  */
 export function CurvaLibre({ bezier, curva, onCambio }: { bezier?: Bezier; curva?: CurvaClave; onCambio: (b: Bezier | null) => void }) {
-  const [local, setLocal] = useState<Bezier>(bezier ?? DE_CURVA[curva ?? 'suave'])
+  const [borrador, setLocal] = useState<Bezier | null>(null)
+  const local = borrador ?? bezier ?? DE_CURVA[curva ?? 'suave']
   const [arrastrando, setArrastrando] = useState<0 | 1 | null>(null)
   const [x1, y1, x2, y2] = local
 
@@ -42,6 +51,7 @@ export function CurvaLibre({ bezier, curva, onCambio }: { bezier?: Bezier; curva
     if (arrastrando === null) return
     setArrastrando(null)
     onCambio(local)
+    setLocal(null)
   }
 
   const puntos = Array.from({ length: 41 }, (_, i) => `${px(i / 40).toFixed(1)},${py(avanceBezier(local, i / 40)).toFixed(1)}`).join(' ')
@@ -62,6 +72,11 @@ export function CurvaLibre({ bezier, curva, onCambio }: { bezier?: Bezier; curva
   )
   return (
     <div className="ed-curva-libre" onClick={(e) => e.stopPropagation()}>
+      <select aria-label="Perfil de movimiento" value={Object.keys(PERFILES).find(k => PERFILES[k].every((v, i) => v === local[i])) ?? ''}
+        onChange={e => { const b = PERFILES[e.target.value]; if (b) onCambio([...b]) }}>
+        <option value="" disabled>Curva personalizada</option>
+        {Object.keys(PERFILES).map(k => <option key={k}>{k}</option>)}
+      </select>
       <svg
         width={ANCHO}
         height={ALTO}
@@ -70,7 +85,7 @@ export function CurvaLibre({ bezier, curva, onCambio }: { bezier?: Bezier; curva
         style={{ width: ANCHO, height: ALTO, cursor: 'default' }}
         onPointerMove={mover}
         onPointerUp={soltar}
-        onPointerCancel={soltar}
+        onPointerCancel={() => { setLocal(null); setArrastrando(null) }}
         role="img"
         aria-label="Curva libre: dos tiradores"
       >
@@ -84,8 +99,24 @@ export function CurvaLibre({ bezier, curva, onCambio }: { bezier?: Bezier; curva
         {tirador(0, x1, y1)}
         {tirador(1, x2, y2)}
       </svg>
+      <div className="ed-bezier-valores">
+        {local.map((v, i) => (
+          <label key={i}>{['X1', 'Y1', 'X2', 'Y2'][i]}
+            <input key={v} type="number" step="0.001" min={i % 2 ? -1 : 0} max={i % 2 ? 2 : 1} defaultValue={v}
+              onKeyDown={e => {
+                e.stopPropagation()
+                if (e.key === 'Escape') e.currentTarget.value = String(v)
+                if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur() }
+              }}
+              onBlur={e => {
+                const b = normalizarBezier(local.map((x, n) => n === i ? e.currentTarget.valueAsNumber : x))
+                e.currentTarget.value = String(b?.[i] ?? v)
+                if (b && b[i] !== v) onCambio(b)
+              }} />
+          </label>
+        ))}
+      </div>
       <div className="ed-curvas-pie">
-        <span className="tl-dim">{local.map((v) => v.toFixed(2)).join(' · ')}</span>
         <button className="chip" onClick={() => onCambio(null)} title="Vuelve a una de las curvas de la lista">
           Quitar
         </button>

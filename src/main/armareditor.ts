@@ -286,8 +286,10 @@ export async function armarConEditor(
   }
   writeFileSync(rutaMarcaArmado(salida), JSON.stringify(marcaArmado), 'utf8')
   try {
-    const { aprenderRecursos } = await import('./recursos')
-    aprenderRecursos(timeline, armado.medios ?? [], pedido.trabajo, carpeta, receta.biblioteca)
+    if (timeline.textos.length || timeline.capas?.length) {
+      const { aprenderRecursos, huellaEntrega } = await import('./recursos')
+      aprenderRecursos(timeline, armado.medios ?? [], pedido.trabajo, carpeta, receta.biblioteca, await huellaEntrega(salida))
+    }
   } catch (e) {
     avisos.push('Biblioteca incompleta. ' + String(e))
   }

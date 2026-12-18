@@ -2,6 +2,28 @@
 
 La biblioteca pertenece al perfil local de la aplicación. Los chats de ese perfil comparten los recursos. No hay sincronización entre equipos.
 
+## Crear sin referencia
+
+La creación individual y por equipos recibe las preferencias guardadas cuando la memoria está activa. El encargo actual tiene prioridad. El asistente recibe hasta tres coincidencias por nombre o etiqueta para el pedido. Una coincidencia de palabras por sí sola nunca añade nada al montaje.
+
+Para guardar una composición en la entrega, usa los índices finales de la línea de tiempo desde 1. Por ejemplo, dos capas generadas y un título editable se declaran así en la receta.
+
+```json
+{"biblioteca":{"guardar":[{"nombre":"Pórtico","etiquetas":["arquitectura","geometría"],"capas":[1,2],"textos":[1]}]}}
+```
+
+Las capas independientes sin audio creadas en `trabajo/recursos/<nombre>/` se agrupan al entregar si no están declaradas. Reserva esa carpeta para material reutilizable. No copies allí tomas privadas. El editor conserva la edición de las capas y los textos nativos. Una animación ya renderizada en un archivo sigue siendo una capa, sin acceso a los elementos internos del render.
+
+En otro proyecto, busca en **Efectos → Biblioteca visual** o mediante `biblioteca_visual` con acción `ver` y campo `buscar`. Para insertar en una receta sin referencia, usa el identificador devuelto y un rótulo por texto en el orden guardado.
+
+```json
+{"biblioteca":{"insertar":[{"id":"ID_DEL_CATALOGO","inicio":0,"rotulos":["Museo"]}]}}
+```
+
+## Generación externa en el kit de creación
+
+Si la cuenta seleccionada falta, el manual indica qué está disponible y pide ofrecer una alternativa local. No se cambia automáticamente a otra cuenta de otro proveedor. Para imágenes y clips del kit, cada envío requiere confirmación, incluso en una tanda. La ventana muestra el proveedor, la descripción, los archivos que se enviarían y el tope si se conoce. Elegir edición local descarta también las solicitudes aún sin autorizar en ese turno. Los envíos ya autorizados pueden seguir ejecutándose. La voz, el sonido y las integraciones externas al kit tienen controles independientes.
+
 ## Desde el editor
 
 - En **Efectos → Biblioteca visual**, selecciona textos y capas superiores con Ctrl o Mayús + clic. Pon un nombre y guarda la composición. Al insertarla en el cabezal se conservan los tiempos relativos y cada elemento tiene su propio identificador. Deshacer revierte la inserción completa.
@@ -14,7 +36,7 @@ La biblioteca pertenece al perfil local de la aplicación. Los chats de ese perf
 
 MCP ofrece `plantilla_texto` y `biblioteca_visual`. Usa la acción `ver` para obtener identificadores. La segunda herramienta admite `guardar_estilo`, `aplicar_estilo`, `guardar` e `insertar`. Los números de texto y capa empiezan en 1.
 
-En el chat de creación, el manual describe `biblioteca.json`. Para una referencia ejecuta `python kit/kit.py analizar entrada/video.mp4 --referencia`. Examina el análisis y las secuencias con `comparar-efecto`. Copia el campo `biblioteca` del resultado en la raíz de la receta. Ejemplo con opciones adicionales que se pueden omitir
+En el chat de creación, el manual describe `biblioteca.json`. Para una referencia ejecuta `python kit/kit.py analizar entrada/video.mp4 --referencia`. Examina el análisis y las secuencias con `comparar-efecto`. Al armar, el kit guarda automáticamente la huella en la receta de trabajo de esa entrega. Se respeta una referencia indicada explícitamente. El plan y la producción comparten la selección. Si se analizan varias referencias con esa opción, se usa la última. Para estudiar solo la cámara o el ritmo usa `analizar` sin `--referencia`. Ejemplo con opciones adicionales que se pueden omitir
 
 ```json
 {
@@ -28,9 +50,11 @@ En el chat de creación, el manual describe `biblioteca.json`. Para una referenc
 }
 ```
 
-La primera vez el agente debe recrear los efectos con piezas editables. Al finalizar el armado completo con el motor del editor se guardan estilos y se asocian a la huella el primer título y el primer subtítulo elegibles. Las pruebas de fotogramas quedan fuera. En otra receta con idéntico archivo y `aplicar` activo se reutilizan por tipo, salvo instrucciones explícitas en `textos`. Las operaciones de `editor` se ejecutan después. Recodificar el archivo cambia la huella.
+La primera vez el agente debe recrear los efectos con piezas editables. Al finalizar el armado completo con el motor del editor se guardan los estilos de título y subtítulo en orden, las bandas y cada aparición de los objetos compatibles. Las pruebas de fotogramas quedan fuera. También se registra la huella del MP4 entregado para reconocerlo si posteriormente se usa como referencia.
 
-El agente elige qué objetos insertar y cuándo. Se recuperan automáticamente capas independientes sin audio en WebM, PNG o WebP dentro de carpetas del trabajo como `emoji3d/`, `objetos3d/`, `stickers/` y `graficos/emoji/`. Una animación WebM permite cambiar su posición, duración y efectos de capa. Para editar sus componentes internos hacen falta los originales.
+Cuando se reconoce el mismo archivo, se mantienen las palabras del nuevo montaje. Las curvas de texto se adaptan a cada duración. Los objetos se colocan en tiempos proporcionales, con duración limitada al fragmento original. Es posible ajustar su sincronía desde la línea de tiempo. Un recurso pedido mediante `insertar` tiene prioridad sobre sus apariciones automáticas. Con `"objetos": false` se omiten objetos y bandas automáticos. Con `"aplicar": false` se desactiva la reutilización automática en esa receta. Los estilos de `textos` y las operaciones posteriores de `editor` tienen prioridad. Las referencias guardadas por la 0.9.7 sin tiempos necesitan otra entrega para aprender las apariciones.
+
+Se recuperan automáticamente capas independientes sin audio en WebM, PNG o WebP dentro de carpetas del trabajo como `emoji3d/`, `objetos3d/`, `stickers/` y `graficos/emoji/`. Una animación WebM permite cambiar su posición, duración y efectos de capa. Para editar sus componentes internos hacen falta los originales.
 
 ## Referencias parecidas
 

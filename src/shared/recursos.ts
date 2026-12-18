@@ -11,10 +11,24 @@ export interface FichaRecurso {
   id: string
   nombre: string
   tipo: 'objeto' | 'composicion' | 'bandas'
+  etiquetas?: string[]
   duracion: number
   capas: number
   textos: number
 }
+/** Busca por palabras del pedido sin enviar el catálogo completo al modelo. */
+export function buscarRecursos(lista: FichaRecurso[], consulta: string) {
+  const limpio = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const excluir = new Set('para como este esta mismo misma otro otra quiero usar crear hacer poner video edicion animacion efecto recurso estilo nuevo nueva'.split(' '))
+  const palabras = (s: string) => new Set((limpio(s).match(/[a-z0-9]{3,}/g) ?? []).map(x => x.replace(/s$/, '')).filter(x => !excluir.has(x)))
+  const pedido = palabras(consulta)
+  return lista.map(ficha => {
+    const claves = palabras([ficha.nombre, ...(ficha.etiquetas ?? [])].join(' '))
+    const aciertos = [...claves].filter(x => pedido.has(x)).length
+    return { ficha, puntos: aciertos ? aciertos + aciertos / claves.size : 0 }
+  }).filter(x => x.puntos > 0).sort((a, b) => b.puntos - a.puntos).map(x => x.ficha)
+}
+
 export interface Piezas {
   textos: TextoTL[]
   capas: CapaTL[]
@@ -65,10 +79,21 @@ export function insertarPiezas(tl: Timeline, piezas: Piezas, inicio: number): Ti
   const pistaTexto = asignar(textos, tl.textos, PISTAS_TEXTO)
   const letras = [...new Map([...(piezas.letras ?? []), ...(tl.letras ?? [])].map(l => [l.id, l])).values()]
   if (letras.length > 20) throw new Error('La composición supera el límite de fuentes del proyecto.')
+  // Las piezas de un mismo gráfico se editan juntas solo dentro de esta copia.
+  const grupos = new Map<string, string>()
+  function copiarCapa(c: CapaTL) {
+    const copia = { ...structuredClone(c), id: nuevoId('capa'), pista: pistaCapa(c), inicio: inicio + c.inicio }
+    const parte = copia.grafico?.parte
+    if (parte) {
+      if (!grupos.has(parte.grupo)) grupos.set(parte.grupo, nuevoId('grupo'))
+      parte.grupo = grupos.get(parte.grupo)!
+    }
+    return copia
+  }
   return {
     ...tl,
     ...(letras.length ? { letras } : {}),
-    ...(capas.length ? { capas: [...(tl.capas ?? []), ...capas.map(c => ({ ...c, id: nuevoId('capa'), pista: pistaCapa(c), inicio: inicio + c.inicio }))] } : {}),
+    ...(capas.length ? { capas: [...(tl.capas ?? []), ...capas.map(copiarCapa)] } : {}),
     textos: [...tl.textos, ...textos.map(t => ({ ...t, id: nuevoId('texto'), pista: pistaTexto(t), inicio: inicio + t.inicio }))]
   }
 }

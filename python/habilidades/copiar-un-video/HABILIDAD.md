@@ -13,7 +13,7 @@ resto lo decides tú como siempre. Si dice «igualito», cópialo todo. Lo que l
 texto que tapa una cara) no se copia.
 
 ## 1. Analízala, no la adivines
-`python kit/kit.py analizar entrada/<referencia>` (local, gratis, segundos). Lee `analisis/<nombre>/ANALISIS.md`
+`python kit/kit.py analizar entrada/<referencia> --referencia` vincula el estilo a la receta del turno. Para copiar solo ritmo o cámara omite `--referencia`. Evita duplicar los objetos recuperados. Lee `ANALISIS.md` en la carpeta indicada
 (el resumen) y `tomas.md` (una línea por toma), y MIRA las imágenes (una foto por toma no basta: dentro de una toma
 pasan cosas):
 - `vistazo.jpg`: todo el video en una hoja. Cómo se arma, qué entra, cuándo y desde dónde (cae, vuela girando desde un

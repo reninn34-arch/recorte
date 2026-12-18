@@ -72,8 +72,8 @@ import { analisisGuardado, analizarVideo, type VideoAnalizado } from './analizar
 import { exportarTimeline } from './exportar'
 import { agregarABiblioteca, buscarGoogle, letraDeBibliotecaParaProyecto, listarBiblioteca, traerGoogle } from './bibliotecaletras'
 import { borrarEstiloTexto, buscarEstiloTexto, guardarEstiloTexto, leerEstilosTexto } from './estilostexto'
-import { catalogo, guardarCapa, guardarPiezas, prepararRecurso, sugerirRecursos } from './recursos'
-import { estiloEnCapas, estilosCapaIncluidos, insertarPiezas } from '../shared/recursos'
+import { catalogo, guardarCapa, guardarPiezas, prepararRecurso, seleccionar, sugerirRecursos } from './recursos'
+import { buscarRecursos, estiloEnCapas, estilosCapaIncluidos, insertarPiezas } from '../shared/recursos'
 import { plantillaDeCapa } from '../shared/timeline'
 import { EFECTOS_TEXTO } from '../shared/timeline'
 import { separarFlujos } from './audioseparado'
@@ -1694,6 +1694,9 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           accion: { type: 'string', enum: ['ver','guardar','guardar_estilo','aplicar_estilo','insertar'] },
           proyecto: proyectoArg, recurso: { type: 'string' }, nombre: { type: 'string' },
           inicio: { type: 'number' }, duracion: { type: 'number' },
+          buscar: { type: 'string', description: 'En ver, busca por nombre o etiquetas antes de crear desde cero.' },
+          etiquetas: { type: 'array', items: { type: 'string' } },
+          rotulos: { type: 'array', items: { type: 'string' }, description: 'En insertar, contenido nuevo de cada texto en orden. Conserva su estilo y movimiento.' },
           textos: { type: 'array', items: { type: 'integer' } }, capas: { type: 'array', items: { type: 'integer' } }
         }
       },
@@ -1701,19 +1704,17 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         try {
           const datos = catalogo()
           const estilos = [...estilosCapaIncluidos, ...datos.estilos]
-          if (args.accion === 'ver') return ok(JSON.stringify({ estilos: estilos.map(x => x.nombre), recursos: datos.recursos }))
+          if (args.accion === 'ver') {
+            const recursos = args.buscar ? buscarRecursos(datos.recursos, texto(args.buscar)).slice(0, 10) : datos.recursos
+            return ok(JSON.stringify({ estilos: estilos.map(x => x.nombre), recursos }))
+          }
           const p = buscar(args.proyecto)
           comprobar(sesion, p)
           const tl = timelineDe(p)
           const carpeta = ctx.proyectos.carpeta(p.id)
-          function seleccionar<T>(valor: unknown, lista: T[]) {
-            if (valor === undefined) return []
-            if (!Array.isArray(valor) || valor.some(n => !Number.isInteger(n) || !lista[n-1])) throw new Error('Número de texto o capa inválido.')
-            return [...new Set(valor)].map(n => lista[n-1])
-          }
           const capas = seleccionar(args.capas, tl.capas ?? [])
           const textos = seleccionar(args.textos, tl.textos)
-          if (args.accion === 'guardar') return ok(guardarPiezas(texto(args.nombre), { capas, textos, letras: tl.letras }, p.medios ?? [], carpeta))
+          if (args.accion === 'guardar') return ok(guardarPiezas(texto(args.nombre), { capas, textos, letras: tl.letras }, p.medios ?? [], carpeta, false, args.etiquetas as string[] | undefined))
           if (args.accion === 'guardar_estilo') {
             if (capas.length !== 1) return fallo('Elige una capa.')
             guardarCapa({ nombre: texto(args.nombre), plantilla: plantillaDeCapa(capas[0]) })
@@ -1727,7 +1728,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             timeline = estiloEnCapas(tl, capas.map(c => c.id), e.plantilla, medios)
           } else if (args.accion === 'insertar') {
             if (typeof args.inicio !== 'number') return fallo('Falta el inicio en segundos.')
-            const entrega = prepararRecurso(p, carpeta, texto(args.recurso), typeof args.duracion === 'number' ? args.duracion : undefined)
+            const entrega = prepararRecurso(p, carpeta, texto(args.recurso), typeof args.duracion === 'number' ? args.duracion : undefined, undefined, args.rotulos as string[] | undefined)
             timeline = insertarPiezas(tl, entrega.piezas, args.inicio)
             medios = entrega.medios
           } else return fallo('Acción desconocida.')

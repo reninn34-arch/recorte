@@ -7,7 +7,12 @@ import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { atenderMedios } from '../src/main/mediosagente.ts'
+import { atenderMedios, mediosConectados } from '../src/main/mediosagente.ts'
+
+const elegido = { imagenes: true, videos: true, modeloImagen: 'ChatGPT Imágenes' }
+assert.deepEqual(mediosConectados(elegido, { flow: true, chatgpt: false }), { ...elegido, imagenes: false })
+assert.deepEqual(mediosConectados(elegido, { flow: false, chatgpt: true }), { ...elegido, videos: false })
+assert.deepEqual(mediosConectados({ imagenes: true, videos: true }, { flow: false, chatgpt: true }), { imagenes: false, videos: false })
 
 const raiz = resolve(import.meta.dirname, '..')
 const python = process.platform === 'win32' ? 'python' : 'python3'
@@ -31,6 +36,7 @@ function kit(args) {
 
 const pedidos = []
 const falsos = {
+  confirmar: async () => true,
   flow: async (pedido, carpeta) => {
     pedidos.push(pedido)
     const archivo = join(carpeta, `bajado-${pedidos.length}${pedido.tipo === 'video' ? '.mp4' : '.png'}`)
@@ -122,6 +128,17 @@ try {
   parar()
 
   // 4. Varias a la vez con `kit.py medios`: se piden juntas, Flow las hace en paralelo, se recogen después.
+  let consultas = 0
+  const previosAlRechazo = pedidos.length
+  parar = atenderMedios(dir, { imagenes: true, videos: true }, '9:16', {
+    ...falsos, confirmar: async detalle => { consultas++; assert.ok(detalle.tope); return false }
+  }, () => {})
+  const denegado = await kit(['clip', 'una ola'])
+  assert.match(denegado.error, /Sin autorización/)
+  assert.notEqual((await kit(['imagen', 'otra ola'])).codigo, 0)
+  assert.equal(consultas, 1)
+  assert.equal(pedidos.length, previosAlRechazo)
+  parar()
   const lentos = {
     ...falsos,
     flow: async (pedido, carpeta) => {

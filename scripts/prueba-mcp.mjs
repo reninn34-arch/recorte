@@ -230,14 +230,17 @@ try {
   const cs = proyectos.get(id).timeline.capas
   assert.equal(cs.at(-1).claves.y.length, 4)
   const indices = [cs.length-1, cs.length]
-  const comp = await visual('guardar', { nombre: 'Créditos', capas: indices, textos: [1] })
+  const comp = await visual('guardar', { nombre: 'Créditos', etiquetas: ['geométrico'], capas: indices, textos: [1] })
+  assert.match((await visual('ver', { buscar: 'geometrico' })).content[0].text, /Créditos/)
+  assert.doesNotMatch((await visual('ver', { buscar: 'acuarela' })).content[0].text, /Créditos/)
   assert.ok(!comp.isError, comp.content[0].text)
   assert.ok(!(await visual('guardar_estilo', { capas: [cs.length], nombre: 'Banda' })).isError)
   assert.ok(!(await visual('aplicar_estilo', { capas: indices, recurso: 'Ventana flotante' })).isError)
-  const ponerComp = await visual('insertar', { recurso: comp.content[0].text, inicio: 0 })
+  const ponerComp = await visual('insertar', { recurso: comp.content[0].text, inicio: 0, rotulos: ['Dirección'] })
   assert.ok(!ponerComp.isError, ponerComp.content[0].text)
   const copia = proyectos.get(id).timeline
-  assert.equal(copia.textos.at(-1).texto, 'Otro')
+  assert.equal(copia.textos[0].texto, 'Otro')
+  assert.equal(copia.textos.at(-1).texto, 'Dirección')
   assert.equal(copia.capas.length, cs.length + 2)
   assert.notEqual(copia.capas.at(-1).id, cs.at(-1).id)
   assert.equal(copia.capas.at(-1).claves.y.length, 4)
