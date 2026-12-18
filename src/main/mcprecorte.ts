@@ -547,8 +547,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     {
       nombre: 'ver_cuadro',
       descripcion:
-        'Una imagen de cómo se ve el video exportado en un segundo de la timeline: con capas, rótulos y color, tal cual saldría. ' +
-        'Úsala para comprobar un cambio (dónde quedó un logo, si un rótulo tapa algo).',
+        'Comprueba un retoque en un fotograma de la exportación con capas, rótulos y color.',
       esquema: {
         type: 'object',
         properties: { proyecto: proyectoArg, segundo: { type: 'number', description: 'Segundo de la timeline.' } },
@@ -913,8 +912,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     {
       nombre: 'agregar_medios',
       descripcion:
-        'Agrega videos o imágenes del equipo a la biblioteca de un proyecto (por su ruta completa). Después se usan con ' +
-        'editar_timeline: como capa encima ("anadir_capa" con su id) o como clip. Devuelve el id de cada uno.',
+        'Importa videos e imágenes locales. Usa los ID devueltos en editar_timeline como clips o capas (anadir_capa).',
       esquema: {
         type: 'object',
         properties: { proyecto: proyectoArg, rutas: { type: 'array', items: { type: 'string' }, description: 'Rutas completas de los archivos (mp4, mov, mkv, webm, m4v, jpg, png, webp).' } },
@@ -1209,9 +1207,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     {
       nombre: 'ver_sonidos',
       descripcion:
-        'Los efectos de sonido que puedes poner con editar_timeline (anadir_sonido, por su id): los que trae Obsicut y los que se crearon con IA, ' +
-        'agrupados por uso, con para qué sirve cada uno. Mírala antes de decidir los sonidos de un video. Dice también si «Sonidos con IA» está activo ' +
-        '(para crear sonidos a medida con crear_sonido y escucharlos con oir_sonido).',
+        'Consulta efectos incluidos y creados, agrupados por uso, antes de elegir. Usa su ID en anadir_sonido. Indica si hay IA para crear_sonido y oir_sonido.',
       esquema: { type: 'object', properties: {} },
       soloLee: true,
       correr: async () => {
@@ -1688,15 +1684,15 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     },
     {
       nombre: 'biblioteca_visual',
-      descripcion: 'Biblioteca local compartida entre chats. ver lista recursos y estilos de capa. guardar combina capas superiores y textos editables por número desde 1. guardar_estilo copia una capa sin su medio. aplicar_estilo usa el nombre del estilo en recurso. insertar usa id e inicio en segundos, con duración opcional para bandas-cine.',
+      descripcion: 'Biblioteca entre chats. ver admite buscar por nombre o etiqueta. guardar combina capas superiores y textos desde 1. guardar_estilo copia una capa sin medio. aplicar_estilo usa recurso=nombre. insertar usa recurso=id, inicio en s, duracion para bandas-cine y rotulos en orden.',
       esquema: {
         type: 'object', required: ['accion'], properties: {
           accion: { type: 'string', enum: ['ver','guardar','guardar_estilo','aplicar_estilo','insertar'] },
           proyecto: proyectoArg, recurso: { type: 'string' }, nombre: { type: 'string' },
           inicio: { type: 'number' }, duracion: { type: 'number' },
-          buscar: { type: 'string', description: 'En ver, busca por nombre o etiquetas antes de crear desde cero.' },
+          buscar: { type: 'string' },
           etiquetas: { type: 'array', items: { type: 'string' } },
-          rotulos: { type: 'array', items: { type: 'string' }, description: 'En insertar, contenido nuevo de cada texto en orden. Conserva su estilo y movimiento.' },
+          rotulos: { type: 'array', items: { type: 'string' } },
           textos: { type: 'array', items: { type: 'integer' } }, capas: { type: 'array', items: { type: 'integer' } }
         }
       },
