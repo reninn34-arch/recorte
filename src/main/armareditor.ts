@@ -285,6 +285,12 @@ export async function armarConEditor(
     ...(subtitulosJunto ? { subtitulos: subtitulosJunto } : {})
   }
   writeFileSync(rutaMarcaArmado(salida), JSON.stringify(marcaArmado), 'utf8')
+  try {
+    const { aprenderRecursos } = await import('./recursos')
+    aprenderRecursos(timeline, armado.medios ?? [], pedido.trabajo, carpeta, receta.biblioteca)
+  } catch (e) {
+    avisos.push('Biblioteca incompleta. ' + String(e))
+  }
   return { ok: true, salida, editables: armado.editables, fijos: armado.fijos, ...(avisos.length ? { avisos } : {}), ...(editor ? { editor } : {}), inventario }
 }
 

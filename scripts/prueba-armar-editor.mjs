@@ -7,10 +7,12 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { armarConEditor, marcaArmado } from '../src/main/armareditor.ts'
-import { datosServidorArmar, servirGraficos } from '../src/main/servidorgraficos.ts'
+import { datosServidorArmar, datosServidorEstilos, servirGraficos } from '../src/main/servidorgraficos.ts'
+import { sugerirRecursos } from '../src/main/recursos.ts'
 
 const raiz = resolve(import.meta.dirname, '..')
 const dir = mkdtempSync(join(tmpdir(), 'recorte-armar-'))
+process.env.RECORTE_USERDATA = dir
 const ff = (...a) => assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-y', ...a]).status, 0, a.join(' '))
 const python = process.env.RECORTE_PYTHON || (spawnSync('python3', ['--version']).status === 0 ? 'python3' : 'python')
 /** El color medio de un recuadro de un cuadro del MP4. */
@@ -40,15 +42,16 @@ try {
   )
 
   // Recorte escucha (como en la app) y deja su dirección en rutas.json del kit.
-  await servirGraficos(join(dir, 'creaciones'), async () => ({ ancho: 1, alto: 1 }), (pedido, onProgreso) => armarConEditor(pedido, onProgreso))
+  await servirGraficos(join(dir, 'creaciones'), async () => ({ ancho: 1, alto: 1 }), (pedido, onProgreso) => armarConEditor(pedido, onProgreso), undefined, { sugerir: sugerirRecursos })
   const armar = datosServidorArmar()
   assert.ok(armar?.url.endsWith('/armar'), 'el servidor da su dirección de armar')
   const rutas = (extra) => writeFileSync(join(trabajo, 'kit', 'rutas.json'), JSON.stringify({ ffmpeg: 'ffmpeg', ffprobe: 'ffprobe', ...extra }))
   rutas({ armar })
   // El kit corre aparte (sin bloquear: el servidor de Recorte está en este mismo proceso).
-  const kit = (...args) =>
+  const kit = (...args) => ejecutarKit('armar', 'receta.json', ...args)
+  const ejecutarKit = (...args) =>
     new Promise((ok, mal) => {
-      const h = spawn(python, ['kit/kit.py', 'armar', 'receta.json', ...args], { cwd: trabajo, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })
+      const h = spawn(python, ['kit/kit.py', ...args], { cwd: trabajo, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })
       let out = ''
       let err = ''
       h.stdout.on('data', (b) => (out += b))
@@ -97,6 +100,55 @@ try {
   writeFileSync(join(trabajo, 'salida', 'otro.mp4'), readFileSync(mp4).subarray(0, 1000))
   assert.equal(marcaArmado(join(trabajo, 'salida', 'otro.mp4')), null)
   console.log(`armar con el editor: fotogramas de prueba y video del editor, con el tramo que no sabe armar pintado por el kit (${v.log.match(/armando con el editor/g).length} avisos de progreso) ✓`)
+
+  rutas({ armar, estilos: datosServidorEstilos() })
+  const analizar = async archivo => {
+    const inicio = performance.now()
+    const { json } = await ejecutarKit('analizar', archivo, '--referencia')
+    console.log('Análisis local', Math.round(performance.now() - inicio), 'ms', json.reutilizado ? 'reutilizado' : 'nuevo')
+    return json
+  }
+  const { biblioteca } = await analizar(mp4)
+  assert.equal((await analizar(mp4)).reutilizado, true)
+  assert.match(biblioteca.referencia, /^[a-f0-9]{64}$/)
+  const receta = join(trabajo, 'bandas.json')
+  const datos = {
+    ancho: 360, alto: 640, fps: 25, duracion: 2, fundido_final: 0, salida: 'salida/bandas.mp4',
+    momentos: [{ tipo: 'foto', archivo: 'entrada/roja.jpg', desde: 0, hasta: 2 }],
+    textos: [{ texto: 'Prueba', desde: 0, hasta: 2 }],
+    biblioteca: { ...biblioteca, textos: { 1: 'cine-apertura' }, insertar: [{ id: 'bandas-cine', inicio: 0, duracion: 2 }] }
+  }
+  writeFileSync(receta, JSON.stringify(datos))
+  const cine = await armarConEditor({ trabajo, receta })
+  assert.ok(cine.ok, JSON.stringify(cine))
+  for (const y of [20, 606]) {
+    assert.ok(color(cine.salida, 0, 172, y)[0] > 110, 'empieza sin banda')
+    assert.ok(color(cine.salida, 1, 172, y)[0] < 25, 'banda negra')
+    const fin = color(cine.salida, 1.92, 172, y)
+    assert.ok(fin[0] > 110, 'se retira la banda ' + y + ' ' + fin + ' centro ' + color(cine.salida, 1.92, 172, 210))
+  }
+  const { proyectoDesdeReceta } = await import('../src/main/recetaeditor.ts')
+  const nuevo = join(dir, 'otro-chat')
+  mkdirSync(nuevo)
+  cpSync(join(trabajo, 'entrada'), join(nuevo, 'entrada'), { recursive: true })
+  const otra = join(nuevo, 'otra.json')
+  writeFileSync(otra, JSON.stringify({ ...datos, biblioteca, textos: [{ texto: 'Nuevo título', desde: 0, hasta: 1 }] }))
+  const segundo = await proyectoDesdeReceta(otra, nuevo, nuevo, 2)
+  assert.equal(segundo.timeline.textos[0].texto, 'Nuevo título')
+  assert.equal(segundo.timeline.textos[0].animacion, 'juntar')
+  assert.equal(segundo.timeline.textos[0].claves.tamano.at(-1).f, 1)
+  console.log('Bandas en MP4 y efecto de referencia en otro chat ✓')
+  const variante = join(trabajo, 'variante.mp4')
+  ff('-i', mp4, '-vf', 'hflip', '-an', variante)
+  const similar = await analizar(variante)
+  assert.notEqual(similar.biblioteca.referencia, biblioteca.referencia)
+  assert.ok(similar.sugerencias?.[0]?.titulo, JSON.stringify(similar))
+  assert.deepEqual(sugerirRecursos({ ...similar.resumen, formato: '1:1' }), [])
+  assert.deepEqual(sugerirRecursos({ ...similar.resumen, cortes_por_minuto: 500 }), [])
+  writeFileSync(otra, JSON.stringify({ ...datos, biblioteca: similar.biblioteca }))
+  const sinCambios = await proyectoDesdeReceta(otra, nuevo, nuevo, 2)
+  assert.equal(sinCambios.timeline.textos[0].animacion, undefined)
+  console.log('La referencia parecida sugiere el estilo sin imponerlo ✓')
 
   // Sin Recorte (no contesta), el kit lo pinta él como antes.
   rutas({ armar: { url: 'http://127.0.0.1:9/armar', token: 'x' } })

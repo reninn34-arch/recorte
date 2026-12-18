@@ -2,7 +2,7 @@ import { pinza } from './base'
 import { LIMITE_PISTAS } from './limites'
 import { LETRAS_LIBRES } from './fuentesLibres'
 import { DURACIONES_ANIMACION } from './capas'
-import type { ClavesTexto } from './claves'
+import { normalizarClavesTexto, PARAMETROS_CLAVE_TEXTO, type ClavesTexto } from './claves'
 import type { Timeline } from './documento'
 import { cambiarTexto } from './editar'
 
@@ -505,19 +505,77 @@ export function ponerPintaTexto(tl: Timeline, id: string, pinta: PintaTexto): Ti
 
 /** Cómo se mueve un texto (lo que, con la pinta, forma una plantilla completa): su entrada, su salida y su bucle. */
 export const CAMPOS_MOVIMIENTO_TEXTO = ['animacion', 'durEntrada', 'confeti', 'durConfeti', 'barrido', 'inicioBarrido', 'durBarrido', 'pintado', 'colorClave', 'salida', 'durSalida', 'bucle'] as const
-export type MovimientoTexto = Pick<TextoTL, (typeof CAMPOS_MOVIMIENTO_TEXTO)[number]>
+export type MovimientoTexto = Pick<TextoTL, (typeof CAMPOS_MOVIMIENTO_TEXTO)[number] | 'detras' | 'claves'> & {
+  duracionClaves?: number
+}
 
 /** El movimiento de un texto (o de algo que llega de fuera, ya limpio): solo sus campos de movimiento. */
-export function movimientoDeTexto(t: Partial<TextoTL>): MovimientoTexto {
+export function movimientoDeTexto(t: Partial<TextoTL> & { duracionClaves?: number }): MovimientoTexto {
   const e = estiloTexto(t) as Partial<TextoTL>
-  return Object.fromEntries(CAMPOS_MOVIMIENTO_TEXTO.filter((k) => e[k] !== undefined).map((k) => [k, e[k]])) as MovimientoTexto
+  const movimiento = Object.fromEntries(CAMPOS_MOVIMIENTO_TEXTO.filter((k) => e[k] !== undefined).map((k) => [k, e[k]])) as MovimientoTexto
+  if (t.detras === true) movimiento.detras = true
+  const duracion = t.duracion ?? t.duracionClaves
+  if (duracion && Number.isFinite(duracion) && duracion > 0) {
+    const claves = normalizarClavesTexto(t.claves, duracion)
+    if (claves) return { ...movimiento, claves, duracionClaves: duracion }
+  }
+  return movimiento
+}
+
+/** Cada curva ocupa la misma fracción del nuevo título. Conserva los demás canales del destino. */
+export function adaptarMovimiento(t: TextoTL, movimiento: MovimientoTexto): Partial<TextoTL> {
+  const { claves, duracionClaves, ...efectos } = movimiento
+  if (!claves || !duracionClaves) return efectos
+  const adaptadas = { ...t.claves }
+  for (const p of PARAMETROS_CLAVE_TEXTO) {
+    const puntos = claves[p]
+    if (puntos?.length) adaptadas[p] = puntos.map(k => ({ ...k, f: k.f * t.duracion / duracionClaves }))
+  }
+  return { ...efectos, claves: adaptadas }
 }
 
 /** Le pone a un texto una plantilla completa: su pinta y su movimiento (lo que la plantilla no trae vuelve a lo de siempre). */
 export function ponerPlantillaTexto(tl: Timeline, id: string, pinta: PintaTexto, movimiento?: MovimientoTexto): Timeline {
+  const texto = tl.textos.find(x => x.id === id)
+  if (!texto || texto.bloqueado || tl.pistas?.texto?.bloqueada) return tl
   const vacio = Object.fromEntries([...CAMPOS_PINTA_TEXTO, ...(movimiento ? CAMPOS_MOVIMIENTO_TEXTO : [])].map((k) => [k, undefined])) as Partial<TextoTL>
-  return cambiarTexto(tl, id, { ...vacio, ...pinta, ...(movimiento ?? {}) })
+  return cambiarTexto(tl, id, { ...vacio, ...pinta, ...(movimiento ? adaptarMovimiento(texto, movimiento) : {}) })
 }
+
+export const EFECTOS_TEXTO: { id: string; nombre: string; pinta: PintaTexto; movimiento: MovimientoTexto }[] = [
+  {
+    id: 'cine-apertura', nombre: 'Apertura de cine',
+    pinta: { fuente: 'elegante', sinCaja: true, color: '#fffbe9', espaciado: 0.1, sombra: 0, contorno: 0 },
+    movimiento: { animacion: 'juntar', salida: 'fundido', duracionClaves: 2,
+      claves: { tamano: [{ f: 0, v: 0.88 }, { f: 2, v: 1.08 }] } }
+  },
+  {
+    id: 'cine-fondo', nombre: 'Tras la persona',
+    pinta: { fuente: 'negra', sinCaja: true, color: '#c7f465', sombra: 0, contorno: 0 },
+    movimiento: { detras: true, animacion: 'subir', salida: 'fundido', duracionClaves: 2,
+      claves: { tamano: [{ f: 0, v: 1.4 }, { f: 2, v: 1.65 }] } }
+  },
+  {
+    id: 'cine-escritura', nombre: 'Escritura',
+    pinta: { fuente: 'maquina', caja: '#101a11', placa: { color2: '#243817', radio: 0.35, borde: 0.03, colorBorde: '#97b973' } },
+    movimiento: { animacion: 'maquina', salida: 'fundido' }
+  },
+  {
+    id: 'cine-ritmo', nombre: 'Al ritmo de voz',
+    pinta: { fuente: 'gruesa', sinCaja: true, color: '#ffffff', contorno: 0, sombra: 0 },
+    movimiento: { animacion: 'pintar', pintado: '#c7f465', salida: 'fundido' }
+  },
+  {
+    id: 'cine-llamada', nombre: 'Llamada final',
+    pinta: { fuente: 'negra', color: '#152108', caja: '#c7f465', placa: { radio: 0.45, color2: '#e7ffa1' } },
+    movimiento: { animacion: 'pop', barrido: 0.6, inicioBarrido: 0.35, durBarrido: 0.5, salida: 'encoger' }
+  },
+  {
+    id: 'promo-cascada', nombre: 'Cascada rosa',
+    pinta: { fuente: 'gruesa', caja: '#db1678', placa: { color2: '#ff89bd', opacidad: 0.68, radio: 0.36, borde: 0.03, colorBorde: '#ffe4f3' } },
+    movimiento: { animacion: 'cascada', confeti: 18, durConfeti: 0.9, barrido: 0.42, inicioBarrido: 0.58, durBarrido: 0.45, salida: 'fundido' }
+  }
+]
 
 /** Los estilos listos de los textos (como los «Aa» de CapCut): un toque y el texto toma esa pinta. */
 export const ESTILOS_TEXTO_LISTOS: { id: string; nombre: string; pinta: PintaTexto }[] = [

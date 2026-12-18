@@ -35,6 +35,7 @@ type Letra = (pedido: { base: string; raiz?: string; carpeta?: { dev: bigint; in
  * (con las rutas de sus letras de «Mis letras», que el kit copia a su carpeta) y guardar uno nuevo desde la carpeta de trabajo.
  */
 export interface EstilosKit {
+  sugerir?: (resumen: unknown) => unknown
   ver: () => unknown
   poner: (pedido: { estilo: string; textos?: string[]; marca?: string[]; logo?: string }) => unknown
   guardar: (pedido: { grafico: Grafico; nombre: string; para?: string; marca?: string[]; logo?: string; base: string }) => Promise<unknown>
@@ -176,6 +177,7 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
         const marca = Array.isArray(pedido.marca) ? pedido.marca.filter((c): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)).slice(0, 2) : undefined
         try {
           if (pedido.accion === 'ver') return responder(res, 200, estilos.ver())
+          if (pedido.accion === 'sugerir') return responder(res, 200, estilos.sugerir?.('resumen' in pedido ? pedido.resumen : undefined) ?? [])
           if (pedido.accion === 'poner') {
             if (typeof pedido.estilo !== 'string' || !pedido.estilo.trim()) return responder(res, 400, { error: 'Dime "estilo": su id o su nombre (míralos con kit.py estilos).' })
             const logo = typeof pedido.logo === 'string' && pedido.logo.trim() && !isAbsolute(pedido.logo) ? pedido.logo.trim().slice(0, 400) : undefined

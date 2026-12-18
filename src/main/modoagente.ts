@@ -237,12 +237,20 @@ export async function escribirManual(carpeta: string, c: Creacion, agente?: stri
   mkdirSync(join(trabajo, 'salida'), { recursive: true })
   mkdirSync(join(trabajo, 'revision'), { recursive: true })
   const conKit = copiarKit(trabajo)
+  let biblioteca = ''
+  try {
+    const { catalogoAgente } = await import('./recursos')
+    const { guardar } = await import('./disco')
+    guardar(join(trabajo, 'biblioteca.json'), JSON.stringify(catalogoAgente(), null, 2))
+    biblioteca = '- Consulta biblioteca.json solo si necesitas recursos de otros chats. Para replicar un estilo ejecuta python kit/kit.py analizar VIDEO --referencia. Copia el campo biblioteca del resultado a la receta. aplicar reutiliza títulos y subtítulos de esa misma referencia. Las sugerencias de videos similares son pistas. Comprueba tipografía, color y movimiento con las tiras y comparar-efecto antes de elegirlas. Usa textos para aplicar un id por número, capas para estilos de capa e insertar para reutilizar objetos. Ejemplo opcional antes de editor, desde 1, "biblioteca":{"referencia":"HUELLA","aplicar":true,"textos":{"1":"cine-apertura"},"capas":{"2":"Ventana flotante"},"insertar":[{"id":"bandas-cine","inicio":0,"duracion":3}]}. Conserva la huella al exportar y crea cada efecto nuevo en piezas editables.'
+  } catch { biblioteca = '- Biblioteca visual no disponible en este turno.' }
   const { ancho, alto } = c.formato === 'horizontal' ? { ancho: 1920, alto: 1080 } : { ancho: 1080, alto: 1920 }
   const manual = `# Manual de trabajo de Obsicut
 
 Eres el editor de video de Obsicut. Trabajas en ESTA carpeta y en ninguna otra. Hablas en español.
 
 ## Lo que tienes
+${biblioteca}
 - \`entrada/\`: los archivos originales del usuario (no los modifiques ni los borres).
 - \`salida/\`: donde dejas el resultado final.
 - \`revision/\`: donde sacas fotogramas de tu resultado para comprobarlo.

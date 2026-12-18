@@ -1,8 +1,8 @@
 import { app } from 'electron'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { movimientoDeTexto, pintaDeTexto } from '../shared/timeline'
+import { EFECTOS_TEXTO, movimientoDeTexto, pintaDeTexto } from '../shared/timeline'
 import type { EstiloTextoGuardado } from '../shared/api'
 import { guardar } from './disco'
 
@@ -28,10 +28,25 @@ function limpiar(x: unknown): EstiloTextoGuardado | null {
   }
 }
 
+const automaticos = () => join(app.getPath('userData'), 'estilos-automaticos.json')
 export function leerEstilosTexto(): EstiloTextoGuardado[] {
+  return [...leer(archivo()), ...leer(automaticos())]
+}
+
+export function guardarEstiloAutomatico(nombre: string, pinta: unknown, movimiento: unknown) {
+  const estilo = limpiar({ id: '', nombre, pinta, movimiento })!
+  const huella = createHash('sha256').update(JSON.stringify(estilo)).digest('hex').slice(0, 12)
+  estilo.id = 'auto-' + huella
+  estilo.nombre = 'Auto · ' + nombre + ' · ' + huella.slice(0, 4)
+  const lista = leer(automaticos())
+  if (!lista.some(e => e.id === estilo.id)) guardar(automaticos(), JSON.stringify([estilo, ...lista].slice(0, MAX)))
+  return estilo.id
+}
+
+function leer(ruta: string): EstiloTextoGuardado[] {
   try {
-    if (!existsSync(archivo())) return []
-    const d = JSON.parse(readFileSync(archivo(), 'utf8')) as unknown
+    if (!existsSync(ruta)) return []
+    const d = JSON.parse(readFileSync(ruta, 'utf8')) as unknown
     return Array.isArray(d) ? d.map(limpiar).filter((x): x is EstiloTextoGuardado => x !== null).slice(0, MAX) : []
   } catch {
     // Un archivo roto no debe parar la app: sin estilos guardados.
@@ -43,19 +58,18 @@ export function leerEstilosTexto(): EstiloTextoGuardado[] {
 export function guardarEstiloTexto(nombre: string, pinta: unknown, movimiento?: unknown): EstiloTextoGuardado[] {
   const nuevo = limpiar({ id: randomUUID(), nombre, pinta, movimiento })
   if (!nuevo) return leerEstilosTexto()
-  const lista = [nuevo, ...leerEstilosTexto()].slice(0, MAX)
+  const lista = [nuevo, ...leer(archivo())].slice(0, MAX)
   guardar(archivo(), JSON.stringify(lista, null, 2))
-  return lista
+  return leerEstilosTexto()
 }
 
 /** La plantilla con ese id (o, si no, con ese nombre sin distinguir mayúsculas). */
-export function buscarEstiloTexto(clave: string): EstiloTextoGuardado | undefined {
-  const lista = leerEstilosTexto()
+export function buscarEstiloTexto(clave: string, lista: EstiloTextoGuardado[] = [...leerEstilosTexto(), ...EFECTOS_TEXTO]): EstiloTextoGuardado | undefined {
   return lista.find((x) => x.id === clave) ?? lista.find((x) => x.nombre.toLowerCase() === clave.trim().toLowerCase())
 }
 
 export function borrarEstiloTexto(id: string): EstiloTextoGuardado[] {
-  const lista = leerEstilosTexto().filter((x) => x.id !== id)
-  guardar(archivo(), JSON.stringify(lista, null, 2))
-  return lista
+  const ruta = id.startsWith('auto-') ? automaticos() : archivo()
+  guardar(ruta, JSON.stringify(leer(ruta).filter(x => x.id !== id)))
+  return leerEstilosTexto()
 }

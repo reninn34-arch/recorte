@@ -911,6 +911,7 @@ def resumir(info, tomas, ritmo, snd, duracion):
         f'{info["ancho"]}x{info["alto"]}'
     zonas = [z for t in tomas for z in t['texto'][:1]]
     con_texto = sum(1 for t in tomas if t['texto'])
+    detalles = [t['texto_de_cerca'] for t in tomas if t.get('texto_de_cerca')]
     malas = [t['n'] for t in tomas if t['fallos']]
     return {
         'duracion': round(duracion, 2), 'formato': formato, 'tomas': len(tomas),
@@ -921,7 +922,8 @@ def resumir(info, tomas, ritmo, snd, duracion):
         'encuadre': _reparto([t['encuadre']['tipo'] for t in tomas]),
         'transiciones': _reparto([(t.get('entra_con') or {}).get('tipo') or 'sin reconocer' for t in tomas[1:]]),
         'origen': _reparto([t['origen']['tipo'] for t in tomas]),
-        'texto_encima': {'tomas': con_texto, 'zona': max(set(zonas), key=zonas.count) if zonas else None},
+        'texto_encima': {'tomas': con_texto, 'zona': max(dict.fromkeys(zonas), key=zonas.count) if zonas else None,
+                         'animado': round(sum(t['se_anima'] for t in detalles) / len(detalles), 2) if detalles else None},
         'temperatura': _reparto([t['color']['temperatura'] for t in tomas if t.get('color')])[:1],
         'luz_media': round(float(np.mean([t['luz'] for t in tomas]))),
         'ritmo': ritmo, 'tomas_con_fallos': malas,

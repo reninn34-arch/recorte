@@ -42,6 +42,28 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.7',
+    fecha: '2026-12-18',
+    resumen: 'Reutiliza textos animados, capas y composiciones entre proyectos y chats del mismo equipo.',
+    novedades: [
+      {
+        icono: 'check',
+        titulo: 'Biblioteca visual',
+        texto: 'En Efectos, guarda una selección de textos y capas. Insértala en el cabezal de otro proyecto y edita cada elemento por separado. También puedes insertar bandas de cine animadas o recuperar efectos de un proyecto guardado.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Textos animados y estilos de capa',
+        texto: 'Prueba seis efectos de texto y guarda tus propios estilos. Las curvas de animación se adaptan a la duración del nuevo título. También puedes copiar el encuadre y los efectos de una capa a otra.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Recursos para tus agentes',
+        texto: 'Los agentes pueden consultar la biblioteca local y reutilizar recursos desde otro chat. Al analizar una referencia, Obsicut puede sugerir estilos de montajes parecidos para que el agente los compruebe antes de elegirlos.'
+      }
+    ]
+  },
+  {
     version: '0.9.6',
     fecha: '2026-12-17',
     resumen: 'Reemplaza clips eligiendo el fragmento y exporta sin que se congele la imagen.',

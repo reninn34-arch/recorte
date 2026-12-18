@@ -89,6 +89,7 @@ export interface EfectoClip {
 export const LOOKS: EfectoClip[] = [
   { id: 'natural', nombre: 'Natural', para: 'quitar el look: el color tal como viene', ajustes: {} },
   { id: 'cine', nombre: 'Cine', para: 'más contraste y menos color, como una película', ajustes: { contraste: 1.22, saturacion: 0.82, brillo: -0.03 } },
+  { id: 'cine-verde', nombre: 'Cine verde', para: 'sombras profundas y un tinte verde en todo el plano', ajustes: { contraste: 1.14, sombras: -0.22, tinte: -0.24, saturacion: 1.08, altas: -0.12 } },
   { id: 'vivo', nombre: 'Vivo', para: 'colores fuertes para redes', ajustes: { saturacion: 1.5, contraste: 1.1 } },
   { id: 'apagado', nombre: 'Apagado', para: 'colores suaves, tono sobrio', ajustes: { saturacion: 0.55, contraste: 0.92, brillo: 0.02 } },
   { id: 'bn', nombre: 'Blanco y negro', para: 'archivo, recuerdo, dramatismo', ajustes: { saturacion: 0, contraste: 1.15 } },

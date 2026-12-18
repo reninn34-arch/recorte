@@ -600,8 +600,9 @@ export interface RecorteApi {
   /** Lo que hizo el usuario con una propuesta del agente (el agente lo lee para aprender). */
   gustoSenal: (tipo: SenalGusto['tipo'], detalle: string) => Promise<void>
   /** Los estilos de texto guardados por el usuario, para todos sus proyectos. */
+  bibliotecaVisual: (pedido: import('./recursos').PedidoBiblioteca) => Promise<import('./recursos').CatalogoRecursos>
   estilosTexto: () => Promise<EstiloTextoGuardado[]>
-  estiloTextoGuardar: (nombre: string, pinta: PintaTexto, movimiento?: MovimientoTexto) => Promise<EstiloTextoGuardado[]>
+  estiloTextoGuardar: (nombre: string, pinta: PintaTexto, movimiento?: MovimientoTexto, proyecto?: string) => Promise<EstiloTextoGuardado[]>
   /** Las letras de la biblioteca del usuario (Google Fonts), y copiar una al proyecto: devuelve su ficha para `timeline.letras`. */
   letrasBiblioteca: () => Promise<LetraBibliotecaVista[]>
   importarLetras: () => Promise<{ agregadas: LetraBibliotecaVista[]; fallos: number }>

@@ -72,6 +72,10 @@ import { analisisGuardado, analizarVideo, type VideoAnalizado } from './analizar
 import { exportarTimeline } from './exportar'
 import { agregarABiblioteca, buscarGoogle, letraDeBibliotecaParaProyecto, listarBiblioteca, traerGoogle } from './bibliotecaletras'
 import { borrarEstiloTexto, buscarEstiloTexto, guardarEstiloTexto, leerEstilosTexto } from './estilostexto'
+import { catalogo, guardarCapa, guardarPiezas, prepararRecurso, sugerirRecursos } from './recursos'
+import { estiloEnCapas, estilosCapaIncluidos, insertarPiezas } from '../shared/recursos'
+import { plantillaDeCapa } from '../shared/timeline'
+import { EFECTOS_TEXTO } from '../shared/timeline'
 import { separarFlujos } from './audioseparado'
 import { duracionMedio, ffmpegAsync, rutaFfmpeg } from './ffmpeg'
 import { rutaScriptPython } from './transcribir'
@@ -690,7 +694,9 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         }
         const cierre = join(a.carpeta, 'cierre.jpg')
         if (existsSync(cierre)) vistas.push({ que: 'el cierre, cuadro a cuadro', ruta: cierre })
+        const opciones = sugerirRecursos(a.resumen)
         const cuerpo =
+          (opciones.length ? 'Estilos similares. Verifica el texto y el movimiento antes de aplicar con plantilla_texto o biblioteca_visual. ' + JSON.stringify(opciones) + '\n' : '') +
           `${a.md.split('## Para seguir')[0].trim()}\n\n${a.tomasMd.trim()}\n\n` +
           (vistas.length ? `Las imágenes, en orden: ${vistas.map((v, i) => `${i + 1}) ${v.que}`).join('; ')}. ` : '') +
           `Todo está en ${a.carpeta} (tomas/toma-NN.jpg, -tira.jpg, -texto.jpg, cierre.jpg). Lo marcado «míralo» o «pista» ` +
@@ -1681,12 +1687,62 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       }
     },
     {
+      nombre: 'biblioteca_visual',
+      descripcion: 'Biblioteca local compartida entre chats. ver lista recursos y estilos de capa. guardar combina capas superiores y textos editables por número desde 1. guardar_estilo copia una capa sin su medio. aplicar_estilo usa el nombre del estilo en recurso. insertar usa id e inicio en segundos, con duración opcional para bandas-cine.',
+      esquema: {
+        type: 'object', required: ['accion'], properties: {
+          accion: { type: 'string', enum: ['ver','guardar','guardar_estilo','aplicar_estilo','insertar'] },
+          proyecto: proyectoArg, recurso: { type: 'string' }, nombre: { type: 'string' },
+          inicio: { type: 'number' }, duracion: { type: 'number' },
+          textos: { type: 'array', items: { type: 'integer' } }, capas: { type: 'array', items: { type: 'integer' } }
+        }
+      },
+      correr: async (args, sesion) => {
+        try {
+          const datos = catalogo()
+          const estilos = [...estilosCapaIncluidos, ...datos.estilos]
+          if (args.accion === 'ver') return ok(JSON.stringify({ estilos: estilos.map(x => x.nombre), recursos: datos.recursos }))
+          const p = buscar(args.proyecto)
+          comprobar(sesion, p)
+          const tl = timelineDe(p)
+          const carpeta = ctx.proyectos.carpeta(p.id)
+          function seleccionar<T>(valor: unknown, lista: T[]) {
+            if (valor === undefined) return []
+            if (!Array.isArray(valor) || valor.some(n => !Number.isInteger(n) || !lista[n-1])) throw new Error('Número de texto o capa inválido.')
+            return [...new Set(valor)].map(n => lista[n-1])
+          }
+          const capas = seleccionar(args.capas, tl.capas ?? [])
+          const textos = seleccionar(args.textos, tl.textos)
+          if (args.accion === 'guardar') return ok(guardarPiezas(texto(args.nombre), { capas, textos, letras: tl.letras }, p.medios ?? [], carpeta))
+          if (args.accion === 'guardar_estilo') {
+            if (capas.length !== 1) return fallo('Elige una capa.')
+            guardarCapa({ nombre: texto(args.nombre), plantilla: plantillaDeCapa(capas[0]) })
+            return ok('Estilo guardado.')
+          }
+          let timeline = tl
+          let medios = p.medios ?? []
+          if (args.accion === 'aplicar_estilo') {
+            const e = estilos.find(e => e.nombre === args.recurso)
+            if (!e || !capas.length) return fallo('Elige un estilo y sus capas.')
+            timeline = estiloEnCapas(tl, capas.map(c => c.id), e.plantilla, medios)
+          } else if (args.accion === 'insertar') {
+            if (typeof args.inicio !== 'number') return fallo('Falta el inicio en segundos.')
+            const entrega = prepararRecurso(p, carpeta, texto(args.recurso), typeof args.duracion === 'number' ? args.duracion : undefined)
+            timeline = insertarPiezas(tl, entrega.piezas, args.inicio)
+            medios = entrega.medios
+          } else return fallo('Acción desconocida.')
+          guardarEdicion({ ...p, timeline, medios, updatedAt: Date.now() }, p, sesion)
+          return ok('Listo. Las capas y los textos siguen editables.')
+        } catch (e) { return fallo(String(e)) }
+      }
+    },
+    {
       nombre: 'plantilla_texto',
       descripcion:
         'Plantillas de texto: el estilo completo de un rótulo (letra, color, caja, borde, sombra, brillo, cómo entra y sale) guardado para todos los proyectos del usuario, como las de CapCut. ' +
         '«accion»: ver (lista), guardar, aplicar o borrar. guardar: «nombre» y, o «desde_texto» (el número de un rótulo de «proyecto», con su estilo tal cual), o los campos a mano ' +
         '(fuente, color, sin_caja, caja, contorno, color_contorno, sombra, color_sombra, brillo, color_brillo, mayusculas, espaciado, animacion, pintado, color_clave, bucle). ' +
-        'aplicar: «proyecto», «plantilla» (id o nombre) y «textos» (números de rótulo).',
+        'aplicar: «proyecto», «plantilla» (id o nombre) y «textos» (números de rótulo). Reutiliza las curvas a la duración de cada título. Para cine-fondo, separa antes a la persona.',
       esquema: {
         type: 'object',
         properties: {
@@ -1720,15 +1776,18 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const accion = texto(args.accion)
           if (accion === 'ver') {
             const l = leerEstilosTexto()
-            return ok(
-              l.length
-                ? l.map((e) => `- ${e.id} · ${e.nombre}: ${JSON.stringify({ ...e.pinta, ...(e.movimiento ?? {}) })}`).join('\n')
-                : 'Aún no hay plantillas guardadas. Crea una con accion «guardar».'
-            )
+            const incluidos = EFECTOS_TEXTO.map(e => `${e.id} · ${e.nombre}`).join('\n')
+            const propios = l.map(e => {
+              if (e.id.startsWith('auto-')) return e.id + ' · ' + e.nombre
+              const { claves, ...efectos } = e.movimiento ?? {}
+              return `- ${e.id} · ${e.nombre}: ${JSON.stringify({ ...e.pinta, ...efectos, curvas: claves && Object.keys(claves) })}`
+            })
+            return ok([...propios, 'Incluidos en Obsicut', incluidos].join('\n'))
           }
           if (accion === 'borrar') {
             const e = buscarEstiloTexto(texto(args.plantilla))
             if (!e) return fallo('No encuentro esa plantilla (míralas con accion «ver»).')
+            if (EFECTOS_TEXTO.some(x => x.id === e.id)) return fallo('Los efectos incluidos son de solo lectura.')
             borrarEstiloTexto(e.id)
             return ok(`Borrada: ${e.nombre}.`)
           }
@@ -1775,6 +1834,9 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             const numeros = Array.isArray(args.textos) ? args.textos.filter((n): n is number => typeof n === 'number') : []
             const ids = numeros.map((n) => tl.textos[Math.round(n) - 1]?.id)
             if (!numeros.length || ids.some((i) => !i)) return fallo('Dime «textos»: los números de rótulo que existen (míralos con ver_proyecto).')
+            if (tl.pistas?.texto?.bloqueada || numeros.some(n => tl.textos[Math.round(n) - 1]?.bloqueado)) {
+              return fallo('La pista o uno de los textos está bloqueado. Desbloquéalo antes de aplicar la plantilla.')
+            }
             let pinta = e.pinta
             const f = pinta.fuente
             if (f && esIdLetra(f) && !(tl.letras ?? []).some((l) => l.id === f)) {
@@ -1854,7 +1916,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     'agregar_medios', 'separar_audio', 'poner_audio', 'anadir_pieza', 'crear_animacion', 'revisar_audio', 'ver_sonidos',
     'buscar_sonidos', 'buscar_sonidos_ia', 'crear_sonido', 'oir_sonido', 'quitar_fondo', 'animar_capa',
     'transcribir', 'exportar', 'congelar_cuadro', 'estabilizar_clip', 'seguir_zona', 'pegar_a_superficie',
-    'buscar_letra', 'traer_letra', 'plantilla_texto', 'cargar_lut', 'ver_voces', 'probar_voz',
+    'buscar_letra', 'traer_letra', 'plantilla_texto', 'biblioteca_visual', 'cargar_lut', 'ver_voces', 'probar_voz',
     'generar_con_flow', 'editar_imagen_con_flow', 'separar_en_capas', 'tomas_cinematograficas',
     'editar_video_con_flow', 'ver_efectos', 'animar_con_camara'
   ])

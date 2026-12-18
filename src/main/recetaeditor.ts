@@ -843,7 +843,10 @@ export async function proyectoDesdeReceta(
     throw new Error('No pude recuperar todas las pistas de audio originales. Conservo la mezcla para que no falte sonido.')
   }
   if (!timeline.clips.length) return null
-  return { medios, timeline, editables, fijos, tramosFijos }
+  const final = receta.biblioteca
+    ? (await import('./recursos')).aplicarBiblioteca(receta, trabajo, carpetaProyecto, timeline, medios)
+    : timeline
+  return { medios, timeline: final, editables, fijos, tramosFijos }
 }
 
 /** Si un archivo está en `medios/` de la carpeta de trabajo, donde deja el kit lo que genera la IA (no lo que trae el usuario, en `entrada/`). */

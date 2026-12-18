@@ -57,6 +57,51 @@ export interface VideoAnalizado {
 
 const VERSION = 3
 
+/** Solo medidas de montaje. No se guardan rutas, fotogramas ni texto del usuario. */
+export function perfilEdicion(resumen: unknown) {
+  if (!resumen || typeof resumen !== 'object') return
+  const r = resumen as Record<string, unknown>
+  const t = r.texto_encima as { tomas?: number; zona?: string; animado?: number } | undefined
+  if (typeof r.tomas !== 'number' || r.tomas < 1 || typeof r.formato !== 'string' ||
+      typeof r.cortes_por_minuto !== 'number' || typeof r.toma_mediana !== 'number') return
+  const dominante = (campo: string) => {
+    const lista = r[campo]
+    const valor = Array.isArray(lista) ? lista[0]?.que : undefined
+    return typeof valor === 'string' ? valor.slice(0, 48) : undefined
+  }
+  return {
+    formato: r.formato.slice(0, 24), cortes: r.cortes_por_minuto, mediana: r.toma_mediana,
+    camara: dominante('camara'), encuadre: dominante('encuadre'), transicion: dominante('transiciones'),
+    zona: typeof t?.zona === 'string' ? t.zona.slice(0, 32) : undefined,
+    texto: typeof t?.tomas === 'number' ? t.tomas / r.tomas : 0,
+    animado: typeof t?.animado === 'number' ? t.animado : undefined
+  }
+}
+
+export type PerfilEdicion = NonNullable<ReturnType<typeof perfilEdicion>>
+
+/** Puntos de afinidad, no una probabilidad. Un encuadre estático por sí solo no identifica un estilo. */
+export function compararEdicion(a: PerfilEdicion, b: PerfilEdicion) {
+  if (a.formato !== b.formato || a.zona !== b.zona || Math.abs(a.texto - b.texto) > 0.35) return
+  const motivos: string[] = []
+  let puntos = 0
+  function sumar(motivo: string, peso: number) { motivos.push(motivo); puntos += peso }
+  if (a.zona) sumar('texto en ' + a.zona, 3)
+  if (a.animado !== undefined && b.animado !== undefined) {
+    if (Math.abs(a.animado - b.animado) > 0.5) return
+    if (a.zona && Math.abs(a.animado - b.animado) <= 0.2) sumar('movimiento del texto', 2)
+  }
+  if (a.cortes || b.cortes) {
+    if (Math.min(a.cortes, b.cortes) < 0.7 * Math.max(a.cortes, b.cortes)) return
+    sumar('ritmo de cortes', 2)
+    if (Math.min(a.mediana, b.mediana) >= 0.75 * Math.max(a.mediana, b.mediana)) sumar('duración de tomas', 1)
+    if (a.transicion && a.transicion !== 'sin reconocer' && a.transicion === b.transicion) sumar('transiciones', 1)
+  }
+  if (a.camara && a.camara !== 'sin medir' && a.camara === b.camara) sumar('cámara', 2)
+  if (a.encuadre && a.encuadre === b.encuadre) sumar('encuadre', 1)
+  if (puntos >= 7) return { puntos, motivos }
+}
+
 function leer(carpeta: string): VideoAnalizado | null {
   try {
     const datos = JSON.parse(readFileSync(join(carpeta, 'analisis.json'), 'utf8')) as Omit<VideoAnalizado, 'md' | 'tomasMd' | 'carpeta'>

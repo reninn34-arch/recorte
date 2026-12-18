@@ -70,6 +70,7 @@ import {
   vozEnTimeline,
   type PosicionTexto,
   type CapaTL,
+  aplicarPlantillaCapa,
   type Timeline,
   borrarVoz,
   cambiarVoz,
@@ -165,6 +166,9 @@ import type { CajaEspacio } from '../../../shared/espacio'
 import type { Caja } from '../guias'
 import { traducirTecla } from '../../../shared/atajos'
 import { duplicarCapa, duplicarTexto, estiloDeCapa, estiloDeTexto, ordenarCapa, pegarEstiloCapa, pegarEstiloTexto, type EstiloCapa, type TextoTL } from '../../../shared/timeline'
+import { EstilosCapa } from './EstilosCapa'
+import { BibliotecaVisual } from './BibliotecaVisual'
+import { insertarPiezas } from '../../../shared/recursos'
 import { cambiarTextoEn, textoEn } from '../../../shared/timeline'
 import { CROMA_INICIAL, LIMITE_BORDE_CAPA, CURVAS_CLAVE, bezierClaveCapa, curvaClaveCapa, type CurvaClave } from '../../../shared/timeline'
 import { CurvaLibre } from './CurvaLibre'
@@ -297,6 +301,7 @@ export function TimelineEditor({
   importarMusica,
   generarVoz,
   grabarVoz,
+  onMediosBiblioteca,
   onCambiarArchivo,
   onQuitarFondo,
   onAnimarCapa,
@@ -438,6 +443,7 @@ export function TimelineEditor({
   /** Grabar una frase con tu voz (el micrófono). */
   grabarVoz?: GrabarVoz
   /** Cambia el archivo del clip por otro que elija el usuario (otra foto, otro video). */
+  onMediosBiblioteca?: (medios: import('../../../shared/types').MedioProyecto[]) => void
   onCambiarArchivo?: (clipId: string, tipo?: 'clip' | 'capa') => void
   /** Quita el fondo liso de la imagen de una capa (la cambia por su recorte). */
   onQuitarFondo?: (capaId: string) => void
@@ -2571,6 +2577,17 @@ export function TimelineEditor({
 
               {pestana === 'efectos' && (
                 <>
+                  {portadaDe && onMediosBiblioteca && <BibliotecaVisual proyecto={portadaDe.proyectoId} inicio={tiempo}
+                    piezas={{
+                      textos: timeline.textos.filter(t => (varios.length ? enVarios(t.id) : elegido?.id === t.id)),
+                      capas: (timeline.capas ?? []).filter(c => (varios.length ? enVarios(c.id) : elegido?.id === c.id))
+                    }}
+                    insertar={({ piezas, medios }) => {
+                      if (!montadoRef.current || proyectoAbiertoRef.current !== portadaDe.proyectoId) return
+                      const nueva = insertarPiezas(timelineVivo.current, piezas, tiempo)
+                      onMediosBiblioteca(medios)
+                      historial.aplicar(nueva)
+                    }} />}
                   <input
                     className="ed-buscar"
                     type="search"
@@ -4588,6 +4605,11 @@ export function TimelineEditor({
           <>
             <Icon name="layers" size={14} />
             <b className="tl-musica-nombre">{capaElegida.grafico ? resumenGrafico(capaElegida.grafico) : nombreDe ? nombreDe(capaElegida.fuente) : 'Capa'}</b>
+            {!capaElegida.persona && !capaElegida.roto && !capaElegida.esquinas && !capaElegida.sigue && (
+              <EstilosCapa key={capaElegida.id} capa={capaElegida}
+                bloqueada={!!(capaElegida.bloqueado || tl.pistas?.[esDebajo(capaElegida) ? 'debajo' : 'encima']?.bloqueada)}
+                aplicar={plantilla => historial.aplicar(aplicarPlantillaCapa(timeline, capaElegida.id, plantilla, medidas))} />
+            )}
             {onCambiarArchivo && capaReemplazable(capaElegida) && (
               <button className="btn small ghost" disabled={capaElegida.bloqueado || tl.pistas?.[esDebajo(capaElegida) ? 'debajo' : 'encima']?.bloqueada}
                 onClick={() => onCambiarArchivo(capaElegida.id, 'capa')} title="Reemplazar el contenido de esta capa (Alt+R)">Reemplazar</button>
@@ -5494,7 +5516,7 @@ export function TimelineEditor({
               }}
             />
             <span className="ed-seccion">Estilo</span>
-            <EstilosTexto texto={textoElegido} onPoner={(pinta, movimiento) => void ponerPlantilla(textoElegido.id, pinta, movimiento)} />
+            <EstilosTexto key={textoElegido.id} proyecto={portadaDe?.proyectoId} texto={textoElegido} onPoner={(pinta, movimiento) => void ponerPlantilla(textoElegido.id, pinta, movimiento)} />
             <label className="ed-campo"><span>Posición</span><select
               value={typeof textoElegido.x === 'number' ? 'libre' : textoElegido.posicion}
               title="Dónde va; arrástralo en el monitor para ponerlo donde quieras"

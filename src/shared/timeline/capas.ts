@@ -2,7 +2,7 @@ import type { Grafico } from '../grafico'
 import { esquinasValidas, type Punto2 } from '../perspectiva'
 import { LIMITE_PISTAS } from './limites'
 import { DURACION_MINIMA, nuevoId, pinza } from './base'
-import { type ClavesCapa, valorClave } from './claves'
+import { normalizarClavesCapa, PARAMETROS_CLAVE_CAPA, type ClavesCapa, valorClave } from './claves'
 import type { FuenteId, PuntoRecorrido } from './clips'
 import { normalizarCapas } from './crear'
 import type { CromaCapa } from './croma'
@@ -456,6 +456,33 @@ export const CAMPOS_ESTILO_CAPA = ['ancho', 'giro', 'recorte', 'voltearH', 'volt
 export type EstiloCapa = Partial<Pick<CapaTL, (typeof CAMPOS_ESTILO_CAPA)[number]>>
 export function estiloDeCapa(c: CapaTL): EstiloCapa {
   return Object.fromEntries(CAMPOS_ESTILO_CAPA.map((k) => [k, c[k]])) as EstiloCapa
+}
+
+const ATRIBUTOS_PLANTILLA = [...CAMPOS_ESTILO_CAPA, 'x', 'y', 'fin', 'bucle', 'ancla', 'claves'] as const
+export type PlantillaCapa = Pick<CapaTL, (typeof ATRIBUTOS_PLANTILLA)[number] | 'duracion'>
+
+/** Una plantilla no lleva identificadores, medios, sonido ni referencias a otras pistas. */
+export function plantillaDeCapa(c: CapaTL): PlantillaCapa {
+  return { ...estiloDeCapa(c), ancho: c.ancho, x: c.x, y: c.y, duracion: c.duracion,
+    fin: c.fin, bucle: c.bucle, ancla: c.ancla, claves: c.claves }
+}
+
+export function aplicarPlantillaCapa(tl: Timeline, id: string, plantilla: PlantillaCapa, medios: Record<string, number>): Timeline {
+  const capa = tl.capas?.find(c => c.id === id)
+  if (!capa || capa.bloqueado || tl.pistas?.[esDebajo(capa) ? 'debajo' : 'encima']?.bloqueada ||
+      capa.persona || capa.roto || capa.sigue || capa.esquinas) return tl
+  if (!plantilla || !Number.isFinite(plantilla.duracion) || plantilla.duracion <= 0 ||
+      ![plantilla.x, plantilla.y, plantilla.ancho].every(Number.isFinite)) return tl
+  const cambio = Object.fromEntries(ATRIBUTOS_PLANTILLA.map(k => [k, plantilla[k]])) as Partial<CapaTL>
+  const claves = normalizarClavesCapa(plantilla.claves, plantilla.duracion)
+  if (claves) {
+    for (const canal of PARAMETROS_CLAVE_CAPA) {
+      for (const punto of claves[canal] ?? []) punto.f *= capa.duracion / plantilla.duracion
+    }
+  }
+  const [actualizada] = normalizarCapas([{ ...capa, ...cambio, claves }], duracionTimeline(tl), medios)
+  if (!actualizada) return tl
+  return { ...tl, capas: tl.capas?.map(c => c === capa ? actualizada : c) }
 }
 /** Le pone a una capa el estilo de otra (lo que la otra no tiene, se le quita: queda igual). */
 export function pegarEstiloCapa(tl: Timeline, id: string, estilo: EstiloCapa, medios: Record<string, number>): Timeline {

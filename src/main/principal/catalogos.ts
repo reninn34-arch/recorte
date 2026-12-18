@@ -1,10 +1,14 @@
 import { dialog, ipcMain, shell } from 'electron'
 import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { esIdLetra, normalizarLetras, pintaDeTexto } from '../../shared/timeline'
 import { anadirEstilo, borrarEstilo, catalogoEstilos, crearEstilo, quitarEstilo } from '../estiloscatalogo'
 import { agregarABiblioteca, letraDeBibliotecaParaProyecto, listarBiblioteca } from '../bibliotecaletras'
 import { borrarEstiloTexto, guardarEstiloTexto, leerEstilosTexto } from '../estilostexto'
 import { activarGustos, agregarGustos, cargarGustos, olvidarGustos, quitarGusto, senalGusto } from '../gustos'
-import { proyectos } from './estado'
+import { creaciones, proyectos } from './estado'
+import { aprenderRecursos, catalogo, guardarCapa, guardarPiezas, prepararRecurso, quitarRecurso } from '../recursos'
+import { insertarPiezas, type PedidoBiblioteca } from '../../shared/recursos'
 import { anadirHabilidad, carpetaHabilidadesUsuario, habilidadesConLecciones, leerLecciones, olvidarLeccion } from '../habilidades'
 
 /** Las habilidades del agente, los estilos, los estilos de texto y los gustos. */
@@ -64,8 +68,43 @@ export function registrarCatalogos(): void {
 
   // El criterio que Obsicut aprende del usuario (ver shared/gustos.ts).
   ipcMain.handle('gustos:ver', () => cargarGustos())
+  ipcMain.handle('biblioteca:visual', (_, pedido: PedidoBiblioteca) => {
+    if (pedido.accion === 'estilo') guardarCapa(pedido.estilo)
+    if (pedido.accion === 'quitarEstilo') quitarRecurso(pedido.nombre, true)
+    if (pedido.accion === 'borrar') quitarRecurso(pedido.id)
+    if (pedido.accion === 'guardar' || pedido.accion === 'insertar' || pedido.accion === 'recuperar') {
+      const p = /^[\w-]+$/.test(pedido.proyecto) && proyectos.get(pedido.proyecto)
+      if (!p || !p.timeline) throw new Error('Guarda primero el proyecto.')
+      const carpeta = proyectos.carpeta(p.id)
+      if (pedido.accion === 'recuperar') {
+        const c = creaciones.listar().find(c => c.proyectoEditor === p.id)
+        const trabajo = c ? join(creaciones.carpeta(c.id), 'trabajo') : ''
+        const recuperados = aprenderRecursos(p.timeline, p.medios ?? [], trabajo, carpeta)
+        return { ...catalogo(), recuperados }
+      }
+      if (pedido.accion === 'guardar') {
+        guardarPiezas(pedido.nombre, { ...pedido.piezas, letras: p.timeline.letras }, p.medios ?? [], carpeta)
+      } else {
+        const entrega = prepararRecurso(p, carpeta, pedido.id, pedido.duracion)
+        insertarPiezas(p.timeline, entrega.piezas, pedido.inicio)
+        proyectos.save({ ...p, medios: entrega.medios })
+        return { ...catalogo(), entrega }
+      }
+    }
+    return catalogo()
+  })
   ipcMain.handle('estilos-texto:ver', () => leerEstilosTexto())
-  ipcMain.handle('estilos-texto:guardar', (_evento, nombre: unknown, pinta: unknown, movimiento: unknown) => guardarEstiloTexto(typeof nombre === 'string' ? nombre : 'Mi estilo', pinta, movimiento))
+  ipcMain.handle('estilos-texto:guardar', (_evento, nombre: unknown, pinta: unknown, movimiento: unknown, proyecto: unknown) => {
+    const { fuente } = pintaDeTexto((pinta ?? {}) as object)
+    if (esIdLetra(fuente) && !listarBiblioteca().some(l => l.id === fuente)) {
+      const p = typeof proyecto === 'string' && /^[\w-]+$/.test(proyecto) ? proyectos.get(proyecto) : undefined
+      const propia = normalizarLetras(p?.timeline?.letras).find(l => l.id === fuente)
+      if (!p || !propia || agregarABiblioteca(join(proyectos.carpeta(p.id), propia.archivo), 400, 'Mi equipo')?.id !== fuente) {
+        throw new Error('No se pudo guardar la fuente del proyecto en Mis letras.')
+      }
+    }
+    return guardarEstiloTexto(typeof nombre === 'string' ? nombre : 'Mi estilo', pinta, movimiento)
+  })
   // La biblioteca de letras (Google Fonts) del usuario: verla y copiar una a un proyecto.
   ipcMain.handle('letras-biblioteca:ver', () => listarBiblioteca().map((l) => ({ id: l.id, nombre: l.nombre })))
   // «Importar mi letra»: el usuario elige sus .ttf/.otf; quedan en su biblioteca (y el agente las ve con buscar_letra).

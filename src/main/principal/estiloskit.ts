@@ -6,6 +6,7 @@ import { agregarABiblioteca, listarBiblioteca, rutaLetraBiblioteca } from '../bi
 import { carpetaVistasEstilos, guardarEstiloGrafico, leerEstilosGrafico, vistaDeEstilo } from '../estilosgraficos'
 import { dibujarGrafico } from '../graficos'
 import type { EstilosKit } from '../servidorgraficos'
+import { sugerirRecursos } from '../recursos'
 
 /**
  * La biblioteca de estilos de gráfico para el agente (`kit.py estilos`, por el servidor de gráficos): la misma que el
@@ -31,6 +32,7 @@ const piezas = (g: Grafico) => (g.capas?.length ? capasPlanas(g.capas) : g.eleme
 const ESCALA_VISTA = 0.5
 
 export const estilosParaKit: EstilosKit = {
+  sugerir: sugerirRecursos,
   ver: () => {
     const lista = leerEstilosGrafico()
     return {

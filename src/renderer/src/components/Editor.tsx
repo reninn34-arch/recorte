@@ -1018,6 +1018,7 @@ export function Editor({
             return null
           }
         }}
+        onMediosBiblioteca={onMedios}
         onCambiarArchivo={cambiarArchivo}
         onQuitarFondo={(capaId) => void quitarFondo(capaId)}
         gotero={goteroCapa}

@@ -3556,6 +3556,15 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .et-guardar { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border-style: dashed; white-space: nowrap; }
 .et-pestanas button { white-space: nowrap; }
 .et-rejilla { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.et-rejilla.et-animados { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.et-animados .et-tarjeta { height: 84px; grid-template-rows: 1fr 23px; background: radial-gradient(ellipse at 25% 0%, #414a3a, #1b1d22); }
+.et-vista { position: relative; isolation: isolate; width: 100%; height: 100%; --rotulo: 19px; pointer-events: none; overflow: hidden; }
+.et-nombre { width: 100%; padding: 4px; background: #0004; color: #eee; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.et-formulario { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+.et-formulario input { flex: 1; min-width: 60px; width: 0; }
+.et-capas { width: 100%; padding: 8px 0; }
+.et-capas summary { cursor: pointer; font-weight: 600; }
+.et-capas select { width: 100%; margin-top: 8px; }
 .et-celda { position: relative; }
 .et-tarjeta { display: grid; place-items: center; width: 100%; height: 46px; padding: 0; border: 1.5px solid var(--line); border-radius: 8px; background: #353440 linear-gradient(160deg, #56614a, #2b2b32); overflow: hidden; }
 .et-tarjeta:hover { border-color: var(--line-2); }

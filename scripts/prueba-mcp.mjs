@@ -11,6 +11,7 @@ import { herramientasRecorte } from '../src/main/mcprecorte.ts'
 import { Proyectos } from '../src/main/proyectos.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'recorte-prueba-mcp-'))
+process.env.RECORTE_USERDATA = dir
 const proyectos = new Proyectos(join(dir, 'proyectos'))
 const video = join(dir, 'clase.mp4')
 spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=320x180:d=4:r=30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', video])
@@ -200,6 +201,49 @@ try {
   assert.equal(p.timeline.sonidos[0].nombre, 'Pop')
   assert.deepEqual(p.timeline.filtros, { grano: 0.3, vineta: 0.6 }, 'los filtros por chat o MCP')
   assert.deepEqual([avisos.length, avisos[0].quien, avisos[0].conTimeline], [1, 'claude-code', true], 'avisa a la interfaz quién y que cambió la timeline')
+  const plantilla = (accion, args = {}) => llamar('plantilla_texto', { accion, proyecto: id, ...args })
+  assert.match((await plantilla('ver')).content[0].text, /cine-apertura/)
+  assert.ok((await plantilla('borrar', { plantilla: 'cine-apertura' })).isError)
+  const aplicar = (nombre) => plantilla('aplicar', { plantilla: nombre, textos: [1] })
+  const cine = await aplicar('cine-apertura')
+  assert.ok(!cine.isError, cine.content[0].text)
+  const titulo = proyectos.get(id).timeline.textos[0]
+  assert.equal(titulo.claves.tamano.at(-1).f, titulo.duracion)
+  assert.equal(titulo.animacion, 'juntar')
+  assert.ok(!(await plantilla('guardar', { desde_texto: 1, nombre: 'Mi apertura' })).isError)
+  const original = proyectos.get(id)
+  const destino = { ...p.timeline.textos[0], texto: 'Otro', duracion: 1.25, claves: { giro: [{ f: 0, v: 8 }] } }
+  const cambiarDestino = (t) => proyectos.save({ ...original, timeline: { ...original.timeline, textos: [t] } })
+  cambiarDestino({ ...destino, bloqueado: true })
+  assert.ok((await aplicar('Mi apertura')).isError)
+  cambiarDestino(destino)
+  assert.ok(!(await aplicar('Mi apertura')).isError)
+  const editado = proyectos.get(id).timeline.textos[0]
+  assert.equal(editado.texto, 'Otro')
+  assert.equal(editado.claves.tamano.at(-1).f, 1.25)
+  assert.equal(editado.claves.giro[0].v, 8)
+  assert.equal(editado.x, 0.3)
+  const visual = (accion, args = {}) => llamar('biblioteca_visual', { accion, proyecto: id, ...args })
+  assert.match((await visual('ver')).content[0].text, /bandas-cine/)
+  const bandas = await visual('insertar', { recurso: 'bandas-cine', inicio: 0, duracion: 1 })
+  assert.ok(!bandas.isError, bandas.content[0].text)
+  const cs = proyectos.get(id).timeline.capas
+  assert.equal(cs.at(-1).claves.y.length, 4)
+  const indices = [cs.length-1, cs.length]
+  const comp = await visual('guardar', { nombre: 'Créditos', capas: indices, textos: [1] })
+  assert.ok(!comp.isError, comp.content[0].text)
+  assert.ok(!(await visual('guardar_estilo', { capas: [cs.length], nombre: 'Banda' })).isError)
+  assert.ok(!(await visual('aplicar_estilo', { capas: indices, recurso: 'Ventana flotante' })).isError)
+  const ponerComp = await visual('insertar', { recurso: comp.content[0].text, inicio: 0 })
+  assert.ok(!ponerComp.isError, ponerComp.content[0].text)
+  const copia = proyectos.get(id).timeline
+  assert.equal(copia.textos.at(-1).texto, 'Otro')
+  assert.equal(copia.capas.length, cs.length + 2)
+  assert.notEqual(copia.capas.at(-1).id, cs.at(-1).id)
+  assert.equal(copia.capas.at(-1).claves.y.length, 4)
+  proyectos.save({ ...proyectos.get(id), timeline: p.timeline, medios: p.medios })
+  await llamar('ver_proyecto', { proyecto: id })
+  console.log('Plantillas de texto guardadas, curvas adaptadas y bloqueo respetado ✓')
   // La voz nueva gasta: primero el costo y un código; con el código, se genera y entra.
   const opsVoz = [{ op: 'anadir_voz', inicio: 1, texto: 'hola' }]
   const previo = proyectos.get(id)

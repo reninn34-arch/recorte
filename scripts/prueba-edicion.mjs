@@ -1,4 +1,6 @@
 import {
+  aplicarPlantillaCapa,
+  plantillaDeCapa,
   cambiarFuente,
   borrarMarcador,
   cambiarMarcador,
@@ -45,6 +47,22 @@ const ok = (cond, msj) => {
 const cerca = (a, b, msj) => ok(Math.abs(a - b) < 1e-3, `${msj}: ${a} en vez de ${b}`)
 
 try {
+  {
+    const estilo = plantillaDeCapa({
+      id: 'modelo', fuente: 'anterior', x: 0.25, y: 0.5, ancho: 0.46, duracion: 4, entrada: 'izquierda',
+      claves: { x: [{ f: 0, v: 0.1 }, { f: 4, v: 0.25 }] },
+      croma: { color: '#00ff00', tolerancia: 0.2, suavizado: 0.1, derrame: 0.5 }
+    })
+    const destino = { id: 'nuevo', fuente: 'b', pista: 2, inicio: 1, duracion: 2, x: 0.5, y: 0.5, ancho: 0.6 }
+    const otra = { ...destino, id: 'otra', fuente: 'c' }
+    const tl = { clips: [{ id: 'base', fuente: 'principal', entrada: 0, salida: 4 }], textos: [], capas: [destino, otra] }
+    const guardado = JSON.parse(JSON.stringify(estilo))
+    const [capa, vecina] = aplicarPlantillaCapa(tl, 'nuevo', guardado, { b: 5 }).capas
+    ok(capa.fuente === 'b' && capa.pista === 2 && capa.inicio === 1 && capa.duracion === 2 && vecina === otra, 'aplica el estilo a una sola capa')
+    ok(capa.claves.x[1].f === 2 && capa.croma.color === '#00ff00' && capa.entrada === 'izquierda', 'adapta la curva y conserva el croma')
+    const bloqueada = { ...tl, pistas: { encima: { bloqueada: true } } }
+    ok(aplicarPlantillaCapa(bloqueada, 'nuevo', estilo, { b: 5 }) === bloqueada, 'no toca una capa bloqueada')
+  }
   {
     const clip = {
       id: 'elegido', fuente: 'principal', entrada: 5, salida: 9, velocidad: 2,

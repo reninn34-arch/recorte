@@ -3135,6 +3135,8 @@ def armar(ruta, prueba=None, todo=False, pintar=False, tramos=None):
     os.makedirs(revision, exist_ok=True)
     # Dentro de Recorte, el video lo dibuja su editor: lo que ve el agente es lo que el usuario abre y exporta.
     hecho = None if pintar else _armar_en_recorte(ruta, prueba)
+    if hecho is None and not pintar and r.get('biblioteca'):
+        raise SystemExit('La receta usa la biblioteca de Obsicut. Abre el editor y vuelve a armar para conservar los efectos.')
     if hecho is None and r.get('editor'):
         print('Aviso: la receta trae «editor», pero esas operaciones solo las aplica el editor de Recorte; el kit las ignora.', file=sys.stderr, flush=True)
     if hecho is not None:
@@ -3359,17 +3361,54 @@ def armar(ruta, prueba=None, todo=False, pintar=False, tramos=None):
 # Medir y revisar
 # ---------------------------------------------------------------------------
 
-def analizar_video(video, salida=None):
+def analizar_video(video, salida=None, referencia=False):
     """El video toma por toma (analizar.py, junto a este kit): deja ANALISIS.md, tomas.md y un fotograma por toma."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import analizar as _an
     if not os.path.isfile(video):
         raise SystemExit(f'No existe: {video}')
     nombre = re.sub(r'[^\w.-]+', '-', os.path.splitext(os.path.basename(video))[0]).strip('-') or 'video'
-    salida = salida or os.path.join(_trabajo(), 'analisis', nombre)
+    clave = None
+    if referencia:
+        h = hashlib.sha256()
+        with open(video, 'rb') as f:
+            for bloque in iter(lambda: f.read(1024 * 1024), b''):
+                h.update(bloque)
+        clave = h.hexdigest()
+    carpeta = os.path.join(_trabajo(), 'analisis', clave or nombre)
+    salida = salida or carpeta
     os.makedirs(salida, exist_ok=True)
-    datos = _an.analizar(video, salida, FFMPEG, FFPROBE)
+    datos = None
+    if clave and salida == carpeta:
+        try:
+            with open(os.path.join(salida, 'analisis.json'), encoding='utf-8') as f:
+                previo = json.load(f)
+            archivos = ['ANALISIS.md', 'tomas.md'] + [t['foto'] for t in previo['tomas'] if t.get('foto')]
+            if previo['version'] == _an.VERSION and all(os.path.isfile(os.path.join(salida, a)) for a in archivos):
+                datos = previo
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+    reutilizado = datos is not None
+    if not reutilizado:
+        datos = _an.analizar(video, salida, FFMPEG, FFPROBE)
     r = _an.breve(datos)
+    r['archivo'] = os.path.basename(video)
+    if clave:
+        r['reutilizado'] = reutilizado
+        r['biblioteca'] = {'referencia': clave, 'aplicar': True}
+        try:
+            with open(os.path.join(_trabajo(), 'biblioteca.json'), encoding='utf-8') as f:
+                r['recursos_previos'] = json.load(f)['referencias'].get(clave, {})
+        except (OSError, ValueError, KeyError):
+            r['recursos_previos'] = {}
+        if not r['recursos_previos'] and _R.get('estilos'):
+            try:
+                r['sugerencias'] = _pedir_estilos({'accion': 'sugerir', 'resumen': r['resumen']})
+            except SystemExit:
+                r['aviso'] = 'No se pudo consultar la biblioteca de estilos similares.'
+        os.makedirs(carpeta, exist_ok=True)
+        with open(os.path.join(carpeta, 'referencia.json'), 'w', encoding='utf-8') as f:
+            json.dump(r, f, ensure_ascii=False, default=float)
     r['carpeta'] = os.path.relpath(salida, _trabajo()).replace(os.sep, '/')
     r['siguiente'] = (f"Lee {r['carpeta']}/ANALISIS.md y {r['carpeta']}/tomas.md; abre el fotograma de cada toma "
                       '(tomas/toma-NN.jpg) antes de decidir algo de ella: lo que dice «míralo» o «pista» hay que confirmarlo.')
@@ -6515,6 +6554,7 @@ def main():
     ro.add_argument('--tolerante', action='store_true')
     anz = sub.add_parser('analizar', help='un video toma por toma: cortes, cámara, encuadre, origen, color, texto y ritmo')
     anz.add_argument('video')
+    anz.add_argument('--referencia', action='store_true', help='buscar estilos y objetos de esta referencia en la biblioteca local')
     anz.add_argument('--salida', help='por defecto analisis/<nombre del video>/')
     fx = sub.add_parser('comparar-efecto', help='dos tiras sincronizadas para comprobar un movimiento corto')
     fx.add_argument('video')
@@ -6697,7 +6737,7 @@ def main():
     elif x.orden == 'rotoscopia':
         print(json.dumps(rotoscopia(x.video, x.caja, x.salida, x.desde, x.hasta, x.tolerante, x.caja_archivo), ensure_ascii=False))
     elif x.orden == 'analizar':
-        print(json.dumps(analizar_video(x.video, x.salida), ensure_ascii=False, default=float))
+        print(json.dumps(analizar_video(x.video, x.salida, x.referencia), ensure_ascii=False, default=float))
     elif x.orden == 'comparar-efecto':
         print(json.dumps(comparar_efecto(x.video, x.referencia, x.desde, x.desde_ref, x.duracion, x.zona, x.salida), ensure_ascii=False))
     elif x.orden == 'comparar':
