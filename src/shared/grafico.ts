@@ -119,8 +119,8 @@ export interface AspectoCapa {
 }
 
 /** Cómo entra una parte de un gráfico (las mismas entradas que una capa del video). */
-export type EntradaParte = 'pop' | 'fundido' | 'izquierda' | 'derecha' | 'arriba' | 'abajo'
-const ENTRADAS_PARTE: EntradaParte[] = ['pop', 'fundido', 'izquierda', 'derecha', 'arriba', 'abajo']
+export type EntradaParte = 'pop' | 'fundido' | 'izquierda' | 'derecha' | 'arriba' | 'abajo' | 'despliegue'
+const ENTRADAS_PARTE: EntradaParte[] = ['pop', 'fundido', 'izquierda', 'derecha', 'arriba', 'abajo', 'despliegue']
 
 /** Una forma: un rectángulo (con sus esquinas), una píldora, un círculo o una línea. */
 export interface FormaCapa extends AspectoCapa {

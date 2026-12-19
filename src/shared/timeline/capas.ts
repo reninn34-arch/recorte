@@ -13,8 +13,8 @@ import { duracionTimeline } from './leer'
 import { CAMPOS_ESTILO_TEXTO, type TextoTL } from './textos'
 
 /** Cómo entra una capa: con un pequeño rebote o fundiéndose; sin él, de golpe. */
-export type EntradaCapa = 'pop' | 'fundido' | 'izquierda' | 'derecha' | 'arriba' | 'abajo'
-export const ENTRADAS_CAPA: EntradaCapa[] = ['pop', 'fundido', 'izquierda', 'derecha', 'arriba', 'abajo']
+export type EntradaCapa = 'pop' | 'fundido' | 'izquierda' | 'derecha' | 'arriba' | 'abajo' | 'despliegue'
+export const ENTRADAS_CAPA: EntradaCapa[] = ['pop', 'fundido', 'izquierda', 'derecha', 'arriba', 'abajo', 'despliegue']
 /** Cómo se va una capa al terminar: fundiéndose, encogiéndose o saliendo por un lado; sin ella, de golpe. */
 export type SalidaCapa = 'fundido' | 'encoger' | 'izquierda' | 'derecha' | 'arriba' | 'abajo'
 export const SALIDAS_CAPA: SalidaCapa[] = ['fundido', 'encoger', 'izquierda', 'derecha', 'arriba', 'abajo']
@@ -47,6 +47,8 @@ export interface CapaTL {
   /** El ancho, en fracción del ancho del cuadro: 0.005 a 2 (1 = de borde a borde). */
   ancho: number
   entrada?: EntradaCapa
+  /** Tiempo transcurrido al exportar una ventana de la entrada. */
+  pasadoDespliegue?: number
   /** Cómo se va al terminar; sin ella, de golpe. */
   salida?: SalidaCapa
   /** Lo que dura la entrada y la salida (segundos); sin ellas, lo de cada tipo (pop 0,24, fundido 0,35, por un lado 0,45). */
@@ -731,7 +733,7 @@ function fueraPor(lado: string | undefined, ancho: number): { x?: number; y?: nu
 /** Lo que dura la entrada de una capa: la suya o la de su tipo. */
 export function durEntradaCapa(c: Pick<CapaTL, 'entrada' | 'durEntrada'>): number {
   if (!c.entrada) return 0
-  return c.durEntrada ?? (c.entrada === 'pop' ? 0.24 : c.entrada === 'fundido' ? 0.35 : ENTRADA_LADO_S)
+  return c.durEntrada ?? (c.entrada === 'despliegue' ? 0.94 : c.entrada === 'pop' ? 0.24 : c.entrada === 'fundido' ? 0.35 : ENTRADA_LADO_S)
 }
 /** Lo que dura la salida de una capa: la suya o la de su tipo. */
 export function durSalidaCapa(c: Pick<CapaTL, 'salida' | 'durSalida'>): number {

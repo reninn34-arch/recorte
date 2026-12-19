@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { TransicionClip } from '../../../shared/timeline'
 import { vistaTransicion } from '../../../shared/transiciones'
-import { estiloCapaTransicion } from '../transicionCss'
+import { estiloCapaTransicion, fondoTransicion } from '../transicionCss'
 
 /**
  * La muestra de una transición en el panel: dos cuadros (A sale, B entra) con la misma fórmula que el monitor y el
@@ -28,7 +28,7 @@ export function MuestraTransicion({ tipo, viva }: { tipo: TransicionClip; viva: 
   const v = vistaTransicion(tipo, q)
   const ancho = 84
   return (
-    <span className="tr-muestra" style={{ background: v.fondo }} aria-hidden="true">
+    <span className="tr-muestra" style={{ background: fondoTransicion(v) }} aria-hidden="true">
       <span className="tr-muestra-a" style={estiloCapaTransicion(v.sale, `tr-muestra-${tipo}-a`, ancho, v.saleEncima ? 2 : 0)}>
         A
       </span>

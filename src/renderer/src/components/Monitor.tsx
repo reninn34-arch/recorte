@@ -1,5 +1,6 @@
 import { separarTitulos } from '../../../shared/titulos'
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { faseDespliegue, pintarDespliegue } from '../../../shared/despliegue'
 import type { MedioProyecto, Project } from '../../../shared/types'
 import { Icon } from '../Icons'
 import { mediaUrl } from '../media'
@@ -10,8 +11,8 @@ import { Medidores } from './Medidores'
 import { aplicarCadena } from '../audio'
 import type { VistaPrevia } from '../hooks/vistaprevia'
 import { claveSalida, firmaProyecto, recorteSalida, type TramoVista } from '../../../shared/vistaprevia'
-import { vistaTransicion } from '../../../shared/transiciones'
-import { estiloCapaTransicion } from '../transicionCss'
+import { vistaTransicion, type CapaTransicion } from '../../../shared/transiciones'
+import { estiloCapaTransicion, fondoTransicion } from '../transicionCss'
 import {
   ajustesDe,
   esDebajo,
@@ -173,6 +174,62 @@ function useCuadrosSalida(proyecto: Project, timeline: Timeline, actual: number,
     return () => { vigente = false; clearTimeout(id) }
   }, [timeline, proyecto.id, firma, fps, actual, pausa])
   return { listas, clave }
+}
+
+/** Sin WebGL, reduce el fotograma de salida a una muestra por celda. */
+function ImagenTarjeta({ src, fase }: { src: string; fase: number }) {
+  const foto = useRef<HTMLImageElement>(null)
+  const lienzo = useRef<HTMLCanvasElement>(null)
+  const pintar = () => {
+    const img = foto.current, canvas = lienzo.current
+    if (!img?.naturalWidth || !canvas) return
+    const escala = Math.min(1, 1600 / img.naturalWidth)
+    const w = Math.round(img.naturalWidth * escala), h = Math.round(img.naturalHeight * escala)
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w
+      canvas.height = h
+    }
+    const ctx = canvas.getContext('2d')
+    if (ctx) pintarDespliegue(ctx, img, fase)
+  }
+  useLayoutEffect(pintar, [fase, src])
+  return <>
+    <img ref={foto} src={src} alt="" draggable={false} crossOrigin="anonymous" data-fuente-capa=""
+      style={fase < 1 ? { visibility: 'hidden' } : undefined} onLoad={pintar} />
+    {fase < 1 && <canvas ref={lienzo} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }} />}
+  </>
+}
+
+function SalidaPixelada({ src, capa, ancho, ajuste }: {
+  src: string; capa: CapaTransicion; ancho: number; ajuste: 'contain' | 'cover' | 'fill'
+}) {
+  const { columnas, filas, q } = capa.mosaico!
+  const foto = useRef<HTMLImageElement>(null)
+  const bloques = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const img = foto.current!
+    const ctx = bloques.current!.getContext('2d')
+    function dibujar() {
+      if (!ctx || !img.naturalWidth) return
+      const sx = columnas / img.naturalWidth, sy = filas / img.naturalHeight
+      const escala = ajuste === 'cover' ? Math.max(sx, sy) : Math.min(sx, sy)
+      const w = ajuste === 'fill' ? columnas : img.naturalWidth * escala
+      const h = ajuste === 'fill' ? filas : img.naturalHeight * escala
+      ctx.fillStyle = '#000'
+      ctx.fillRect(0, 0, columnas, filas)
+      ctx.imageSmoothingEnabled = true
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(img, (columnas - w) / 2, (filas - h) / 2, w, h)
+    }
+    dibujar()
+    img.addEventListener('load', dibujar)
+    return () => img.removeEventListener('load', dibujar)
+  }, [src, columnas, filas, ajuste])
+  return <div style={{ position: 'absolute', inset: 0, ...estiloCapaTransicion(capa, '', ancho, 0) }}>
+    <img ref={foto} src={src} alt="" className="monitor-imagen" style={{ objectFit: ajuste }} />
+    <canvas ref={bloques} width={columnas} height={filas} className="monitor-imagen"
+      style={{ objectFit: 'fill', imageRendering: 'pixelated', opacity: Math.min(1, 6 * q) }} />
+  </div>
 }
 
 export function Monitor({
@@ -760,6 +817,9 @@ export function Monitor({
             // de FIN (silueta punteada), las dos para arrastrarlas. Si no, donde va en este momento.
             const editando = elegida && !reproductor.reproduciendo
             const b = borrador?.tipo === 'capa' && borrador.id === c.id ? borrador : null
+            const imagenCapa = f.tipo === 'imagen' && c.grafico && c.entrada === 'despliegue'
+              ? <ImagenTarjeta src={f.url} fase={editando ? 1 : faseDespliegue(c, reproductor.tiempo - c.inicio)} />
+              : <img src={f.url} alt="" draggable={false} crossOrigin="anonymous" data-fuente-capa="" />
             const e0 = editando && !c.claves ? estadoCapa(c, 0, false) : estadoCapa(c, reproductor.tiempo - c.inicio, !editando)
             // Escena 2.5D: con profundidad, la capa sigue a la cámara del clip de debajo (más cuanto más cerca).
             const ref = editando ? null : referenciaParalaje(timeline, c)
@@ -820,7 +880,7 @@ export function Monitor({
                 >
                   <div className="monitor-capa-medio" style={{ ...estiloMedioCapa(c, b?.recorte, 0), height: '100%' }}>
                     {f.tipo === 'imagen' ? (
-                      <img src={f.url} alt="" draggable={false} crossOrigin="anonymous" data-fuente-capa="" />
+                      imagenCapa
                     ) : (
                       <CapaVideo capa={c} url={f.url} tiempo={reproductor.tiempo} reproduciendo={reproductor.reproduciendo} largo={medios[c.fuente]} />
                     )}
@@ -924,7 +984,7 @@ export function Monitor({
                   {c.croma ? (
                     <CapaCroma capa={c} url={f.url} esImagen={f.tipo === 'imagen'} tiempo={reproductor.tiempo} reproduciendo={reproductor.reproduciendo} largo={medios[c.fuente]} />
                   ) : f.tipo === 'imagen' ? (
-                    <img src={f.url} alt="" draggable={false} crossOrigin="anonymous" data-fuente-capa="" />
+                    imagenCapa
                   ) : (
                     <CapaVideo capa={c} url={f.url} tiempo={reproductor.tiempo} reproduciendo={reproductor.reproduciendo} largo={medios[c.fuente]} />
                   )}
@@ -1019,8 +1079,10 @@ export function Monitor({
                 funde), como en el MP4: sin ella, cada corte con transición parpadeaba a negro. */}
             <div className="monitor-pila">
             {tr && !usaMotor && (
-              <div className="monitor-transicion-fondo" style={{ background: tr.fondo }}>
-                {previoUrl && tr.sale.visible && (
+              <div className="monitor-transicion-fondo" style={{ background: fondoTransicion(tr) }}>
+                {previoUrl && tr.sale.visible && (tr.sale.mosaico ? (
+                  <SalidaPixelada src={previoUrl} capa={tr.sale} ancho={cw} ajuste={salidaLista ? 'fill' : clipPrevio?.llenar ? 'cover' : 'contain'} />
+                ) : (
                   <img
                     className={`monitor-imagen ${claveSale && salidas.listas[claveSale] ? 'monitor-salida' : ''}`}
                     src={previoUrl}
@@ -1031,7 +1093,7 @@ export function Monitor({
                       ...(clipPrevio?.llenar && !(claveSale && salidas.listas[claveSale]) ? { objectFit: 'cover' as const } : {})
                     }}
                   />
-                )}
+                ))}
               </div>
             )}
             {tr && !usaMotor && (tr.entra.desenfoqueX > 0 || tr.sale.desenfoqueX > 0) && (
@@ -1238,7 +1300,7 @@ export function Monitor({
                 key={r.id}
                 r={r}
                 tiempo={reproductor.tiempo}
-                animado={reproductor.reproduciendo || !elegida}
+                animado={reproductor.reproduciendo || !elegida || ((r.animacion === 'ola' || r.animacion === 'trama') && !editandoTexto)}
                 letras={timeline.letras}
                 libre={libre}
                 giro={b?.giro}

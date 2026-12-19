@@ -34,9 +34,10 @@ export function audioEnVentana(a: number, b: number) {
 
 /** El encuadre temporal de los efectos se usa solo para previsualizar o exportar. */
 export function relojDeVentana(t: TextoTL, original: TextoTL, desde: number): TextoTL {
-  if (!original.confeti && !original.barrido && original.animacion !== 'cascada') return t
+  const porLetra = original.animacion === 'cascada' || original.animacion === 'ola' || original.animacion === 'trama'
+  if (!original.confeti && !original.barrido && !porLetra) return t
   return {
-    ...t, ...(original.animacion === 'cascada' ? { animacion: original.animacion } : {}),
+    ...t, ...(porLetra ? { animacion: original.animacion, durEntrada: original.durEntrada } : {}),
     relojEfectos: {
       pasado: (original.relojEfectos?.pasado ?? 0) + Math.max(0, desde - original.inicio),
       duracion: original.relojEfectos?.duracion ?? original.duracion
@@ -84,6 +85,13 @@ export function soloTramo(tl: Timeline, a: number, b: number): Timeline {
   return {
     ...r,
     textos: r.textos.map(t => relojDeVentana(t, originales.get(t.id) ?? t, a)),
+    ...(r.capas && tl.capas?.some(c => c.entrada === 'despliegue') ? {
+      capas: r.capas.map(c => {
+        const original = tl.capas?.find(x => x.id === c.id)
+        if (original?.entrada !== 'despliegue') return c
+        return { ...c, entrada: original.entrada, pasadoDespliegue: (original.pasadoDespliegue ?? 0) + Math.max(0, a - original.inicio) }
+      })
+    } : {}),
     ...(tl.voces?.length ? { voces: tl.voces.flatMap(x => dentro(x) ?? []) } : {}),
     ...(tl.sonidos?.length ? { sonidos: tl.sonidos.flatMap(x => dentro(x) ?? []) } : {})
   }

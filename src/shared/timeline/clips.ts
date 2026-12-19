@@ -128,6 +128,7 @@ export type TransicionClip =
   | 'aplastar-vertical'
   | 'aplastar-horizontal'
   | 'nube'
+  | 'mosaico-azul'
   | 'giro-derecha'
   | 'giro-izquierda'
   | 'onda'
@@ -153,6 +154,7 @@ export const TRANSICIONES: { id: TransicionClip; nombre: string; grupo: GrupoTra
   { id: 'gris', nombre: 'Por blanco y negro', grupo: 'Disolver', xfade: 'fadegrays', para: 'pierde el color y entra el siguiente' },
   { id: 'desenfoque', nombre: 'Desenfoque', grupo: 'Disolver', xfade: 'hblur', para: 'un salto de tiempo suave' },
   { id: 'nube', nombre: 'Nube', grupo: 'Disolver', xfade: 'custom', para: 'entra a manchas suaves, como humo o un recuerdo (tarda más en exportar)' },
+  { id: 'mosaico-azul', nombre: 'Mosaico azul', grupo: 'Disolver', xfade: 'custom', para: 'abre desde el centro con un anillo de cuadros azules escalonados' },
   { id: 'barrido-izquierda', nombre: 'Empujar ←', grupo: 'Deslizar', xfade: 'slideleft', para: 'el siguiente empuja al anterior' },
   { id: 'barrido-derecha', nombre: 'Empujar →', grupo: 'Deslizar', xfade: 'slideright', para: 'el siguiente empuja al anterior' },
   { id: 'barrido-arriba', nombre: 'Empujar ↑', grupo: 'Deslizar', xfade: 'slideup', para: 'el siguiente empuja al anterior' },

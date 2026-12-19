@@ -3516,6 +3516,26 @@ button.tl-tc-grande:hover { background: var(--panel-3); }
 .at-entrada-juntar { animation-name: at-juntar; }
 .at-entrada-palabras b, .at-entrada-maquina b { animation-name: at-aparece; }
 .at-entrada-palabras-desenfoque b { animation-name: at-nitida; }
+.at-entrada-ola b { display: inline-block; animation-name: at-ola; }
+.at-entrada-trama { display: inline-grid; }
+.at-entrada-trama b { grid-area: 1 / 1; animation-name: at-trama; }
+.at-entrada-trama b:first-child { animation-name: at-puntos; }
+@keyframes at-puntos {
+  0%, 36%, 100% { opacity: 0; }
+  14%, 35% { opacity: 1; }
+}
+@keyframes at-trama {
+  0%, 35% { opacity: 0; }
+  36% { opacity: 1; color: white; }
+  60%, 80% { opacity: 1; color: #32b5ff; }
+  100% { opacity: 0; color: #32b5ff; }
+}
+@keyframes at-ola {
+  0% { transform: translateY(.65em); filter: blur(.16em); opacity: 0; }
+  14% { transform: translateY(-.17em); opacity: .9; }
+  30%, 85% { transform: none; filter: none; opacity: 1; }
+  100% { opacity: 0; }
+}
 .at-entrada-pintar b { animation-name: at-pinta; }
 @keyframes at-rotulo { 0% { opacity: 0; transform: scale(0.86); } 12%, 85% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
 @keyframes at-pop { 0% { opacity: 0; transform: scale(0.45); } 8% { opacity: 1; transform: scale(1.17); } 14%, 85% { transform: scale(1); opacity: 1; } 100% { opacity: 0; } }

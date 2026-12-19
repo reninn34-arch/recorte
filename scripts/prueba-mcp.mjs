@@ -230,6 +230,7 @@ try {
   const cs = proyectos.get(id).timeline.capas
   assert.equal(cs.at(-1).claves.y.length, 4)
   const indices = [cs.length-1, cs.length]
+  assert.ok((await visual('cuadricula', { capas: indices, columnas: 2 })).isError, 'no pisar movimientos de las bandas')
   const comp = await visual('guardar', { nombre: 'Créditos', etiquetas: ['geométrico'], capas: indices, textos: [1] })
   assert.match((await visual('ver', { buscar: 'geometrico' })).content[0].text, /Créditos/)
   assert.doesNotMatch((await visual('ver', { buscar: 'acuarela' })).content[0].text, /Créditos/)

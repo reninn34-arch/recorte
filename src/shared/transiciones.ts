@@ -28,6 +28,7 @@ export interface CapaTransicion {
   origen?: [number, number]
   /** La nube: cuánto entró (q). La máscara la pinta el monitor con nubeAlfa (en un lienzo), la misma fórmula del MP4. */
   nube?: number
+  mosaico?: { columnas: number; filas: number; q: number; entrada: boolean }
   /** Giro en grados (en el sentido del reloj), desde el centro. */
   giro?: number
   /** Desenfoque parejo, en fracciones del ancho del cuadro (la estela de «empujar rápido», aproximada). */
@@ -248,6 +249,13 @@ export function vistaTransicion(tipo: TransicionClip | undefined, q0: number, an
     case 'circulo':
       entra.mascara = `radial-gradient(circle farthest-corner at 50% 50%, ${paradas((r) => 1 - smoothstep(0, 1, r + 3 * P - 1.5))})`
       return v
+    case 'mosaico-azul': {
+      const grid = { ...dimensionesMosaico(ancho, alto), q }
+      entra.mosaico = { ...grid, entrada: true }
+      sale.mosaico = { ...grid, entrada: false }
+      v.fondo = '#008fe8'
+      return v
+    }
     case 'nube':
       entra.nube = q
       return v
@@ -283,6 +291,47 @@ export function vistaTransicion(tipo: TransicionClip | undefined, q0: number, an
       return v
   }
 }
+
+// La distancia al centro ordena las celdas. El resto entero dispersa los bordes sin azar por fotograma.
+export function faseMosaico(x: number, y: number, columnas: number, filas: number, q: number) {
+  const radio = Math.hypot(x + 0.5 - columnas / 2, y + 0.5 - filas / 2) / Math.hypot(columnas, filas)
+  const ruido = ((13 * x * y + 7 * x + 11 * y + 5 * x * x + 3 * y * y) % 47) / 46
+  // Hay celdas que se adelantan al frente principal y se ven como chispas sueltas.
+  const frente = q <= 0.224 ? -0.3 : 1.22 * Math.sqrt((q - 0.224) / 0.776)
+  return frente - 2 * radio - 0.134 + 0.28 * (1 - ruido) ** 4
+}
+export function dimensionesMosaico(ancho: number, alto: number) {
+  const escala = 27 / Math.max(ancho, alto, 1)
+  return { columnas: Math.max(1, Math.round(ancho * escala)), filas: Math.max(1, Math.round(alto * escala)) }
+}
+
+const tonosMosaico = ['#1077b1', '#1391d4', '#20bef0', '#0087ca']
+export function tonoMosaico(x: number, y: number) {
+  return tonosMosaico[((x * 17 + y * 31 + x * y * 7) % 43) % 4]
+}
+
+// Coordenadas por plano. No usar registros st/ld compartidos por los hilos de xfade.
+export function exprMosaico(ancho: number, alto: number) {
+  const { columnas: w, filas: h } = dimensionesMosaico(ancho, alto)
+  const x = `floor(X*${w}/W)`, y = `floor(Y*${h}/H)`
+  const hash = `mod(13*${x}*${y}+7*${x}+11*${y}+5*${x}*${x}+3*${y}*${y},47)`
+  const fase = `if(gte(P,0.776),-0.3,1.22*sqrt((0.776-P)/0.776))-2*hypot(${x}+0.5-${w/2},${y}+0.5-${h/2})/${Math.hypot(w,h)}-0.134+0.28*pow(1-${hash}/46,4)`
+  // Cuatro muestras evitan que un solo borde tiña una celda completa.
+  const muestra = (i: number, j: number) => {
+    const u = `floor((${x}+${i})*W/${w})`, v = `floor((${y}+${j})*H/${h})`
+    return `if(PLANE,if(eq(PLANE,1),a1(${u},${v}),a2(${u},${v})),a0(${u},${v}))`
+  }
+  const pixel = `((${muestra(0.25,0.25)}+${muestra(0.75,0.25)}+${muestra(0.25,0.75)}+${muestra(0.75,0.75)})/4)`
+  const tono = `mod(mod(${x}*17+${y}*31+${x}*${y}*7,43),4)`
+  const azules = tonosMosaico.map(hex => {
+    const [r,g,b] = hex.slice(1).match(/../g)!.map(n => parseInt(n,16))
+    const l = 0.2126*r + 0.7152*g + 0.0722*b
+    return `if(PLANE,if(eq(PLANE,1),${Math.round(128+(b-l)*224/255/1.8556)},${Math.round(128+(r-l)*224/255/1.5748)}),${Math.round(16+l*219/255)})`
+  })
+  const azul = `if(lt(${tono},2),if(eq(${tono},0),${azules[0]},${azules[1]}),if(eq(${tono},2),${azules[2]},${azules[3]}))`
+  return `if(lt(${fase},-0.11),A+(${pixel}-A)*clip((1-P)*6,0,1),if(lt(${fase},0.11),${azul},B))`
+}
+
 
 // ===== La nube: el siguiente entra a manchas suaves =====
 // Una textura de nubes hecha con senos (la misma en el monitor y en FFmpeg, sin archivos): donde es más baja, el que

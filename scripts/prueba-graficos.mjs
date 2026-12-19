@@ -2,9 +2,12 @@
 // El dibujo con Chromium se prueba en la app (scripts/vista-capas-textos.mjs).
 // node scripts/prueba-graficos.mjs
 import assert from 'node:assert/strict'
+import { TARJETAS } from '../src/shared/tarjetas.ts'
+import { faseDespliegue } from '../src/shared/despliegue.ts'
+import { textosVisibles } from '../src/shared/grafico.ts'
 import { arrastreEnCapa, cajasDeCapas, capaEnPunto, capaEnRuta, conCapaCambiada, conCapaLlevada, tamanoDibujo, capasDeGrupo, capasPlanas, conMargen, zonasCristal, elementosDeGrafico, parteDeGrafico, partesDeGrafico, esDibujoGrafico, graficoCambiado, htmlDeGrafico, margenCapas, margenSombra, normalizarGrafico, PLANTILLAS_GRAFICO, plantillaConMarca, prepararGraficos, resumenGrafico, textosOcultos, hayCapaVisible } from '../src/shared/grafico.ts'
 import { aplicarOperaciones, describirTimelineParaAgente, validarOperaciones } from '../src/shared/chat.ts'
-import { MAX_IMAGEN, normalizarTimeline } from '../src/shared/timeline.ts'
+import { MAX_IMAGEN, soloTramo, estadoCapa, normalizarTimeline } from '../src/shared/timeline.ts'
 import { buscarEstiloGrafico, estilosParaPrompt, graficoDeEstilo, letrasDeGrafico, limpiarEstiloGrafico, movimientoDeCapa, textosDeEstilo } from '../src/shared/estilografico.ts'
 
 let bien = 0
@@ -586,5 +589,34 @@ caso('estilos: el agente ve los guardados con su nombre y sus textos, y nada si 
   assert.ok(t.includes('«Rótulo rosa» (palabra clave): PALABRA | la frase'))
   assert.ok(t.includes('"estilo":"NOMBRE"'))
 })
+
+for (const { id, grafico } of TARJETAS) {
+  const original = JSON.stringify(grafico)
+  const textos = textosVisibles(grafico).map((_, i) => 'Edición ' + i)
+  const ops = validarOperaciones([{ op: 'anadir_grafico', tarjeta: id, inicio: 1, duracion: 3, textos }])
+  assert.deepEqual(await prepararGraficos(ops, base, dibujarP, () => 700), [])
+  const r = aplicarOperaciones(base, ops, { duracionFuente: 10 })
+  caso('tarjeta editable por partes · ' + id, () => {
+    assert.deepEqual(r.fallos, [])
+    const medios = Object.fromEntries(r.timeline.capas.map(c => [c.fuente, MAX_IMAGEN]))
+    const tl = normalizarTimeline(JSON.parse(JSON.stringify(r.timeline)), 10, medios)
+    const partes = capasDeGrupo(tl.capas, ops[0].partes[0].grafico.parte.grupo)
+    assert.equal(partes.length, grafico.capas.length)
+    assert.ok(partes.some(c => c.inicio > 1))
+    assert.ok(partes.every(c => Math.abs(c.inicio + c.duracion - 4) < 0.001 && c.salida === 'fundido'))
+    assert.deepEqual(textosVisibles(partes[0].grafico).map(t => t.texto), textos)
+    if (id === 'comparacion') {
+      assert.equal(partes[0].entrada, 'despliegue')
+      const ventana = soloTramo(tl, 1.25, 3.5)
+      const primera = ventana.capas.find(c => c.id === partes[0].id)
+      assert.equal(faseDespliegue(primera, 0), faseDespliegue(partes[0], 0.25))
+      for (const tiempo of [2.25, 3, 3.5]) {
+        const activas = partes.filter(c => c.inicio <= tiempo).map(c => estadoCapa(c, tiempo - c.inicio))
+        assert.ok(activas.every(e => Math.abs(e.x - activas[0].x) < 0.002 && Math.abs(e.ancho - activas[0].ancho) < 0.002))
+      }
+    }
+    assert.equal(JSON.stringify(grafico), original)
+  })
+}
 
 console.log(`\n${bien} bien`)

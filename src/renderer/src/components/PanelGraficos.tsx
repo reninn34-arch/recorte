@@ -5,6 +5,7 @@ import {
   grupoNuevo,
   parteDeGrafico,
   PLANTILLAS_GRAFICO,
+  prepararGraficos,
   plantillaConMarca,
   resumenGrafico,
   type ElementoGrafico,
@@ -12,9 +13,11 @@ import {
   type RutaCapa,
   type TextoGrafico
 } from '../../../shared/grafico'
-import { anadirCapa, borrarCapa, duracionesDeMedios, FUENTES_TEXTO, type CapaTL, type Timeline } from '../../../shared/timeline'
+import { anadirCapa, borrarCapa, duracionesDeMedios, duracionTimeline, FUENTES_TEXTO, type CapaTL, type Timeline } from '../../../shared/timeline'
 import type { MedioProyecto, Project } from '../../../shared/types'
 import type { Historial } from '../hooks/timeline'
+import { duracionTarjeta, TARJETAS } from '../../../shared/tarjetas'
+import { aplicarOperaciones, validarOperaciones } from '../../../shared/chat'
 import { Icon } from '../Icons'
 import { redibujarGrafico } from '../redibujarGrafico'
 import { CapasGrafico } from './CapasGrafico'
@@ -113,6 +116,36 @@ export function PanelGraficos({
       setDibujando(false)
     }
   }, [borrador, editando?.id, editando?.grafico])
+
+  const ponerTarjeta = async (tarjeta: string) => {
+    if (dibujando) return
+    if (timeline.pistas?.encima?.bloqueada) return onAviso('Desbloquea las capas superiores para insertar la tarjeta.')
+    const duracion = Math.min(duracionTarjeta(tarjeta), duracionTimeline(timeline) - tiempo)
+    if (duracion < 0.9) return onAviso('Deja al menos 0,9 segundos desde el cabezal para la entrada de la tarjeta.')
+    setDibujando(true)
+    try {
+      const ops = validarOperaciones([{ op: 'anadir_grafico', inicio: tiempo, duracion, tarjeta }])
+      let medios = proyecto.medios ?? []
+      const errores = await prepararGraficos(ops, timeline, async g => {
+        const r = await window.recorte.dibujarGrafico(proyecto.id, g, timeline.letras)
+        medios = r.project.medios ?? medios
+        return r
+      }, () => undefined)
+      if (errores.length) throw new Error(errores.join(' '))
+      if (ultimo.current.timeline !== timeline || ultimo.current.proyecto.id !== proyecto.id)
+        return onAviso('El montaje cambió mientras se dibujaba la tarjeta. Vuelve a insertarla.')
+      const r = aplicarOperaciones(timeline, ops, { duracionFuente: proyecto.source.duration, medios: duracionesDeMedios(medios) })
+      const nuevas = r.timeline.capas?.filter(c => !timeline.capas?.some(antes => antes.id === c.id)) ?? []
+      const op = ops[0]
+      if (r.fallos.length || !nuevas.length || op?.op !== 'anadir_grafico' || nuevas.length !== op.partes?.length)
+        throw new Error(r.fallos.join(' ') || 'No cupieron todas las partes de la tarjeta.')
+      onMedios(medios)
+      historial.aplicar(r.timeline)
+      onElegirCapa(nuevas[0].id)
+      onAviso('Tarjeta insertada. Edita el diseño en Gráficos o mueve sus partes en la línea de tiempo.')
+    } catch (e) { onAviso(sinPrefijo(e)) }
+    finally { setDibujando(false) }
+  }
 
   const poner = async (id: string) => {
     const p = PLANTILLAS_GRAFICO.find((x) => x.id === id)
@@ -296,6 +329,15 @@ export function PanelGraficos({
             <button key={p.id} className="ed-fila" disabled={dibujando} onClick={() => void poner(p.id)}>
               <Icon name="type" size={14} />
               <span>{p.nombre}</span>
+            </button>
+          ))}
+        </div>
+        <span className="ed-seccion">Tarjetas animadas</span>
+        <p className="tl-dim">Cada parte entra a su tiempo. Puedes cambiar las palabras, los colores y las formas.</p>
+        <div className="gr-plantillas">
+          {TARJETAS.map(t => (
+            <button key={t.id} className="ed-fila" disabled={dibujando} onClick={() => void ponerTarjeta(t.id)}>
+              <Icon name="type" size={14} /><span>{t.nombre}</span>
             </button>
           ))}
         </div>

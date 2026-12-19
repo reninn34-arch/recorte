@@ -168,7 +168,7 @@ import { traducirTecla } from '../../../shared/atajos'
 import { duplicarCapa, duplicarTexto, estiloDeCapa, estiloDeTexto, ordenarCapa, pegarEstiloCapa, pegarEstiloTexto, type EstiloCapa, type TextoTL } from '../../../shared/timeline'
 import { EstilosCapa } from './EstilosCapa'
 import { BibliotecaVisual } from './BibliotecaVisual'
-import { insertarPiezas } from '../../../shared/recursos'
+import { cuadriculaCapas, insertarPiezas } from '../../../shared/recursos'
 import { cambiarTextoEn, textoEn } from '../../../shared/timeline'
 import { CROMA_INICIAL, LIMITE_BORDE_CAPA, CURVAS_CLAVE, bezierClaveCapa, curvaClaveCapa, type CurvaClave } from '../../../shared/timeline'
 import { CurvaLibre } from './CurvaLibre'
@@ -2582,6 +2582,9 @@ export function TimelineEditor({
                       textos: timeline.textos.filter(t => (varios.length ? enVarios(t.id) : elegido?.id === t.id)),
                       capas: (timeline.capas ?? []).filter(c => (varios.length ? enVarios(c.id) : elegido?.id === c.id))
                     }}
+                    ordenar={(columnas, animar) => historial.aplicar(cuadriculaCapas(timeline,
+                      (timeline.capas ?? []).filter(c => enVarios(c.id)).map(c => c.id), medios ?? [],
+                      portadaDe.ancho / portadaDe.alto, columnas, animar))}
                     insertar={({ piezas, medios }) => {
                       if (!montadoRef.current || proyectoAbiertoRef.current !== portadaDe.proyectoId) return
                       const nueva = insertarPiezas(timelineVivo.current, piezas, tiempo)
@@ -4624,6 +4627,7 @@ export function TimelineEditor({
               }}
             >
               <option value="pop">Entra con pop</option>
+              {capaElegida.grafico && <option value="despliegue">Despliegue de puntos</option>}
               <option value="fundido">Entra fundiéndose</option>
               <option value="izquierda">Entra desde la izquierda</option>
               <option value="derecha">Entra desde la derecha</option>

@@ -167,6 +167,8 @@ Efectos opcionales independientes en cada título
 - `"confeti":19,"dur_confeti":0.92` lanza círculos y cuadrados que vuelan, giran, caen y se desvanecen. Admite de 1 a 64 partículas.
 - `"barrido":0.42,"inicio_barrido":0.64,"dur_barrido":0.47` recorre la caja con luz diagonal. Intensidad de 0 a 1 y tiempos en segundos relativos al título.
 - `"animacion":"cascada"` hace que las letras entren con rebote una tras otra.
+- `"animacion":"ola"` curva y enfoca las letras al entrar. Ajusta `dur_entrada` (0.1–2 s), `altura_ola` (−2 a 2 em) y `desenfoque_ola` (0–0.5 em). En `"texto":"Un *detalle*"` puedes destacar la segunda palabra con `"fuente_clave":"gruesa","color_clave":"#46bcff"`. Usa fuentes integradas para el énfasis.
+- Para **Puntos a tinta** usa `"texto":"este\ntexto","animacion":"trama","fuente":"coiny","fuente_clave":"normal","color_clave":"#32b5ff","densidad_puntos":15,"dur_entrada":0.9,"salida":"fundido"`. La última línea es grande. La densidad admite de 7 a 26 puntos por em.
 
 Elige el movimiento por el pedido y la referencia. Si necesitas otra trayectoria, usa claves de posición o código.
 Revisa cuadros cercanos de la entrada, el vuelo y la salida. Los puntos inmóviles no reproducen un estallido.

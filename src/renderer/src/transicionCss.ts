@@ -1,5 +1,40 @@
 import type { CSSProperties } from 'react'
-import { nubeAlfa, type CapaTransicion } from '../../shared/transiciones'
+import { faseMosaico, nubeAlfa, tonoMosaico, type CapaTransicion, type VistaTransicion } from '../../shared/transiciones'
+
+const fondos = new Map<string, string>()
+export function fondoTransicion(v: VistaTransicion) {
+  const m = v.entra.mosaico
+  if (!m || typeof document === 'undefined') return v.fondo
+  const id = m.columnas + 'x' + m.filas
+  const anterior = fondos.get(id)
+  if (anterior) return anterior
+  const canvas = document.createElement('canvas')
+  canvas.width = m.columnas * 8
+  canvas.height = m.filas * 8
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return v.fondo
+  for (let y = 0; y < m.filas; y++) for (let x = 0; x < m.columnas; x++) {
+    ctx.fillStyle = tonoMosaico(x, y)
+    ctx.fillRect(x * 8, y * 8, 8, 8)
+  }
+  const fondo = `url(${canvas.toDataURL()}) center / 100% 100% no-repeat`
+  fondos.set(id, fondo)
+  return fondo
+}
+
+function mascaraMosaico({ columnas, filas, q, entrada }: NonNullable<CapaTransicion['mosaico']>) {
+  if (typeof document === 'undefined') return undefined
+  const canvas = document.createElement('canvas')
+  canvas.width = columnas * 8
+  canvas.height = filas * 8
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return undefined
+  for (let y = 0; y < filas; y++) for (let x = 0; x < columnas; x++) {
+    const f = faseMosaico(x, y, columnas, filas, q)
+    if (entrada ? f >= 0.11 : f < -0.11) ctx.fillRect(x * 8, y * 8, 8, 8)
+  }
+  return `url(${canvas.toDataURL()})`
+}
 
 /**
  * La máscara de la nube en un momento q: la textura de nubeAlfa pintada en un lienzo chico (se estira suave, como las
@@ -34,7 +69,7 @@ function mascaraNube(q: number): string | undefined {
 export function estiloCapaTransicion(c: CapaTransicion, idFiltro: string, ancho: number, z: number): CSSProperties {
   const mover = c.x || c.y || c.desenfoqueX
   const escalar = c.escalaX !== 1 || c.escalaY !== 1
-  const mascara = c.nube !== undefined ? mascaraNube(c.nube) : c.mascara
+  const mascara = c.mosaico ? mascaraMosaico(c.mosaico) : c.nube !== undefined ? mascaraNube(c.nube) : c.mascara
   const girar = c.giro !== undefined && Math.abs(c.giro) > 0.001
   const filtros = `${c.gris > 0.001 ? `grayscale(${c.gris.toFixed(4)}) ` : ''}${c.desenfoqueX > 0 && ancho > 0 ? `url(#${idFiltro}) ` : ''}${c.borroso && c.borroso > 0.0005 && ancho > 0 ? `blur(${(c.borroso * ancho).toFixed(2)}px)` : ''}`.trim()
   return {

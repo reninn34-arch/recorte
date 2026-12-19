@@ -1,4 +1,4 @@
-import { adornosActivos } from '../../shared/efectosTitulo'
+import { adornosActivos, finOla, finTrama } from '../../shared/efectosTitulo'
 import { spawn } from 'node:child_process'
 import { APARECER_S, durSalidaTexto, pasoAnimacion, tiemposPalabras, type LetraTL, type TextoTL } from '../../shared/timeline'
 import { rutaFfmpeg } from '../ffmpeg'
@@ -52,6 +52,8 @@ export function seMueve(t: TextoTL, dt: number): boolean {
   switch (t.animacion) {
     case undefined: return false
     case 'pop': return dt < (t.durEntrada || 0.24)
+    case 'ola': return dt < finOla(t)
+    case 'trama': return dt < finTrama(t)
     case 'maquina': return dt < pasoAnimacion(t) * t.texto.length + APARECER_S
     case 'palabras': {
       const palabras = tiemposPalabras(t)

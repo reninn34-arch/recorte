@@ -73,7 +73,7 @@ import { exportarTimeline } from './exportar'
 import { agregarABiblioteca, buscarGoogle, letraDeBibliotecaParaProyecto, listarBiblioteca, traerGoogle } from './bibliotecaletras'
 import { borrarEstiloTexto, buscarEstiloTexto, guardarEstiloTexto, leerEstilosTexto } from './estilostexto'
 import { catalogo, guardarCapa, guardarPiezas, prepararRecurso, seleccionar, sugerirRecursos } from './recursos'
-import { buscarRecursos, estiloEnCapas, estilosCapaIncluidos, insertarPiezas } from '../shared/recursos'
+import { buscarRecursos, cuadriculaCapas, estiloEnCapas, estilosCapaIncluidos, insertarPiezas } from '../shared/recursos'
 import { plantillaDeCapa } from '../shared/timeline'
 import { EFECTOS_TEXTO } from '../shared/timeline'
 import { separarFlujos } from './audioseparado'
@@ -1684,10 +1684,11 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     },
     {
       nombre: 'biblioteca_visual',
-      descripcion: 'Biblioteca entre chats. ver admite buscar por nombre o etiqueta. guardar combina capas superiores y textos desde 1. guardar_estilo copia una capa sin medio. aplicar_estilo usa recurso=nombre. insertar usa recurso=id, inicio en s, duracion para bandas-cine y rotulos en orden.',
+      descripcion: 'Biblioteca entre chats. ver admite buscar por nombre o etiqueta. guardar combina capas superiores y textos desde 1. guardar_estilo copia una capa sin medio. aplicar_estilo usa recurso=nombre. insertar usa recurso=id, inicio en s, duracion para bandas-cine y rotulos en orden. cuadricula distribuye capas simultáneas en columnas, con animar opcional.',
       esquema: {
         type: 'object', required: ['accion'], properties: {
-          accion: { type: 'string', enum: ['ver','guardar','guardar_estilo','aplicar_estilo','insertar'] },
+          accion: { type: 'string', enum: ['ver','guardar','guardar_estilo','aplicar_estilo','insertar','cuadricula'] },
+          columnas: { type: 'integer', minimum: 1 }, animar: { type: 'boolean' },
           proyecto: proyectoArg, recurso: { type: 'string' }, nombre: { type: 'string' },
           inicio: { type: 'number' }, duracion: { type: 'number' },
           buscar: { type: 'string' },
@@ -1718,7 +1719,9 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           }
           let timeline = tl
           let medios = p.medios ?? []
-          if (args.accion === 'aplicar_estilo') {
+          if (args.accion === 'cuadricula') {
+            timeline = cuadriculaCapas(tl, capas.map(c => c.id), medios, p.source.width / p.source.height, Number(args.columnas ?? 2), args.animar === true)
+          } else if (args.accion === 'aplicar_estilo') {
             const e = estilos.find(e => e.nombre === args.recurso)
             if (!e || !capas.length) return fallo('Elige un estilo y sus capas.')
             timeline = estiloEnCapas(tl, capas.map(c => c.id), e.plantilla, medios)

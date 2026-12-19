@@ -42,6 +42,28 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.9',
+    fecha: '2026-12-18',
+    resumen: 'Crea tarjetas animadas por capas, títulos con puntos y transiciones de mosaico azul.',
+    novedades: [
+      {
+        icono: 'check',
+        titulo: 'Cuatro tarjetas editables',
+        texto: 'En Gráficos puedes insertar una comparación, una ficha verificada, una caja de comentarios o una llamada a la acción. La comparación despliega los paneles con una ola de puntos y acerca la cámara a cada lado. Puedes cambiar los textos y ajustar el movimiento.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Títulos que se forman con puntos',
+        texto: 'En Puntos a tinta, los círculos crecen hasta formar las letras y luego cambia su color. También puedes animar las letras en una ola, combinar dos tipografías y añadir un barrido de luz a una tarjeta.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Mosaico azul y cuadrículas',
+        texto: 'Prueba la transición Mosaico azul entre dos clips. Para mostrar varias tomas juntas, selecciona sus capas y distribúyelas en una cuadrícula desde la Biblioteca visual.'
+      }
+    ]
+  },
+  {
     version: '0.9.8',
     fecha: '2026-12-18',
     resumen: 'Encuentra composiciones de otros proyectos, adapta sus textos y decide qué recursos generar.',

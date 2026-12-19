@@ -1,10 +1,13 @@
 // La persona recorta, corrige una frase y retoca una capa. Otro agente pide cambiar solo la viñeta.
 import assert from 'node:assert/strict'
+import { cuadriculaCapas } from '../src/shared/recursos.ts'
+import { faseMosaico, vistaTransicion } from '../src/shared/transiciones.ts'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { comandoSolicitado } from '../src/main/modelos.ts'
-import { adornosActivos, avisosAdornos, particulasTitulo } from '../src/shared/efectosTitulo.ts'
+import { adornosActivos, avisosAdornos, particulasTitulo, muestraOla, muestraTrama, necesitaMotorTitulo } from '../src/shared/efectosTitulo.ts'
+import { pintaDeTexto, movimientoDeTexto, ponerPlantillaTexto } from '../src/shared/timeline.ts'
 import { validarOperaciones, aplicarOperaciones, ordenAudioLocal, ordenEdicionLocal } from '../src/shared/chat.ts'
 import { resolverAjusteLocal } from '../src/shared/edicionlocal.ts'
 import { Proyectos } from '../src/main/proyectos.ts'
@@ -99,6 +102,102 @@ import { soloTramo, normalizarTimeline, cambiarTexto, recortarClip, timelineInic
     { ...base, capas: [{ ...capa, bloqueado: true }] },
     { ...base, capas: [{ ...capa, grafico: { ...g, elementos: [...g.elementos, { tipo: 'imagen', medio: 'icono', alto: 60 }] } }] }])
     assert.equal(separar(caso), caso)
+}
+
+{
+  const ops = validarOperaciones([
+    { op: 'anadir_texto', inicio: 0, texto: 'Un *café*', animacion: 'ola', altura_ola: -0.8, fuente_clave: 'gruesa', color_clave: '#46bcff' },
+    { op: 'cambiar_texto', texto_n: 1, dur_entrada: 1.5, desenfoque_ola: 0.2 },
+    { op: 'cambiar_texto', texto_n: 1, texto: 'Otra *mañana*' }
+  ])
+  const entrega = aplicarOperaciones(timelineInicial(3), ops, { duracionFuente: 3 })
+  assert.deepEqual(entrega.fallos, [])
+  const tl = normalizarTimeline(JSON.parse(JSON.stringify(entrega.timeline)), 3)
+  const t = tl.textos[0]
+  assert.equal(t.texto, 'Otra *mañana*')
+  assert.equal(t.animacion, 'ola')
+  assert.equal(t.fuenteClave, 'gruesa')
+  assert.equal(t.colorClave, '#46bcff')
+  assert.equal(t.alturaOla, -0.8)
+  assert.equal(t.desenfoqueOla, 0.2)
+  assert.equal(t.durEntrada, 1.5)
+  assert.ok(necesitaMotorTitulo(t) && seMueve(t, 1.45) && !seMueve(t, 1.51))
+  const corto = soloTramo(tl, 0.5, 1).textos[0]
+  assert.deepEqual(muestraOla(corto, 0.25, 5, 10), muestraOla(t, 0.75, 5, 10))
+  assert.ok(muestraOla(t, 0.75, 5, 10).blur > 0)
+  assert.equal(muestraOla(t, 1.6, 9, 10).opacidad, 1)
+  const otro = ponerPlantillaTexto(cambiarTexto(tl, t.id, { texto: 'Más *ritmo*', animacion: undefined, fuenteClave: undefined }), t.id, pintaDeTexto(t), movimientoDeTexto(t)).textos[0]
+  assert.equal(otro.texto, 'Más *ritmo*')
+  assert.equal(otro.fuenteClave, 'gruesa')
+  assert.equal(otro.animacion, 'ola')
+  assert.equal(otro.alturaOla, -0.8)
+  console.log('Ola por letra, segunda fuente, edición, intervalo y plantilla ✓')
+}
+
+{
+  const capas = ['a', 'b', 'c'].map((id, i) => ({ id, fuente: id, x: 0.5, y: 0.5, ancho: 1, inicio: 0.1*i, duracion: 2, pista: i + 1 }))
+  const tl = { ...timelineInicial(3), capas }
+  const medios = capas.map(({ id }) => ({ id, ancho: 1920, alto: 1080 }))
+  const ordenar = base => cuadriculaCapas(base, ['a','b','c'], medios, 16/9, 2, true)
+  const grid = ordenar(tl)
+  assert.deepEqual(grid.capas.map(c => [c.x, c.y]), [[0.25,0.25],[0.75,0.25],[0.5,0.75]])
+  assert.ok(grid.capas.every((c, i) => c.entrada === 'pop' && c.inicio === capas[i].inicio && c.pista === capas[i].pista))
+  assert.equal(tl.capas[0].ancho, 1)
+  assert.throws(() => ordenar({ ...tl, pistas: { encima: { bloqueada: true } } }), /desbloqueadas/)
+  assert.throws(() => ordenar({ ...tl, capas: [{ ...capas[0], inicio: 2.5 }, ...capas.slice(1)] }), /coincidir/)
+  for (const [w, h] of [[1080,1920], [1920,1080], [800,800]]) {
+    const { columnas, filas } = vistaTransicion('mosaico-azul', 0.5, w, h).entra.mosaico
+    for (let x = 0; x < columnas; x++) for (let y = 0; y < filas; y++) {
+      assert.ok(faseMosaico(x, y, columnas, filas, 0) < 0)
+      assert.ok(faseMosaico(x, y, columnas, filas, 1) >= 0.11)
+    }
+  }
+  console.log('Cuadrícula editable y transición de mosaico en tres formatos ✓')
+}
+
+{
+  const ops = validarOperaciones([
+    { op: 'anadir_texto', inicio: 0, texto: 'este\ntexto', animacion: 'trama', densidad_puntos: 16, dur_entrada: 0.9, fuente_clave: 'normal' },
+    { op: 'cambiar_texto', texto_n: 1, fuente: 'coiny', salida: 'fundido', dur_salida: 0.4, texto: 'esta\ncanción' }
+  ])
+  const entrega = aplicarOperaciones(timelineInicial(3), ops, { duracionFuente: 3 })
+  assert.deepEqual(entrega.fallos, [])
+  const tl = normalizarTimeline(JSON.parse(JSON.stringify(entrega.timeline)), 3)
+  const t = tl.textos[0]
+  assert.equal(t.texto, 'esta\ncanción')
+  assert.equal(t.animacion, 'trama')
+  assert.equal(t.fuente, 'coiny')
+  assert.equal(t.fuenteClave, 'normal')
+  assert.equal(movimientoDeTexto(t).densidadPuntos, 16)
+  assert.ok(necesitaMotorTitulo(t) && seMueve(t, 0.4) && !seMueve(t, 1.5) && seMueve(t, 2.8))
+  const inicio = muestraTrama(t, 0.2, 0, false)
+  assert.ok(inicio.radio > 0 && inicio.radio < 1)
+  // El dibujo se sostiene dos o tres fotogramas a 30 fps sin parpadear.
+  const primera = (f) => muestraTrama(t, f / 30, 0, false)
+  assert.deepEqual(primera(2), primera(4))
+  assert.ok(primera(4).radio < primera(5).radio && primera(5).radio < primera(7).radio)
+  assert.equal(primera(4).opacidad, primera(7).opacidad)
+  assert.equal(primera(12).radio, 1)
+  const corta = { ...t, durEntrada: 0.1 }
+  assert.ok(muestraTrama(corta, 0.03, 0, false).radio < 1)
+  assert.equal(muestraTrama(corta, 0.05, 0, false).radio, 1)
+  assert.ok(muestraTrama(corta, 0.05, 1, false).radio < 1)
+  for (let f = 0; f < 90; f++) {
+    for (const posicion of [0, 0.25, 0.5, 0.75, 1]) {
+      const letra = muestraTrama(t, f / 30, posicion, false)
+      if (letra.radio < 1) assert.equal(letra.color, 0, 'los puntos del titular son blancos')
+      if (f >= 81) assert.equal(letra.radio, 1, 'el disuelto no reconstruye los puntos')
+    }
+  }
+  assert.equal(muestraTrama(t, 0.1, 0, true).color, 1)
+  assert.equal(muestraTrama(t, 0.2, 1, false).opacidad, 0)
+  assert.equal(muestraTrama(t, 1, 1, false).radio, 1)
+  assert.equal(muestraTrama(t, 1, 1, true).color, 0)
+  assert.equal(muestraTrama(t, 1, 1, false).color, 1)
+  assert.ok(muestraTrama(t, 2.8, 1, false).opacidad < muestraTrama(t, 2.8, 0, false).opacidad)
+  const recorte = soloTramo(tl, 0.5, 1.2).textos[0]
+  assert.deepEqual(muestraTrama(recorte, 0.125, 0.65, false), muestraTrama(t, 0.625, 0.65, false))
+  console.log('Trama de puntos editable, color, salida inversa y recorte ✓')
 }
 
 // Los efectos se calculan con el reloj del proyecto y sobreviven a una corrección del texto.

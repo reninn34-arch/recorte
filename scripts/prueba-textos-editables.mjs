@@ -25,6 +25,9 @@ try {
       texto: 'OFERTA *HOY*', desde: 0.2, hasta: 2.8, x: 0.5, y: 0.3, tam: 0.11, color: '#ffffff', color_clave: '#ffd60a',
       contorno: 0.08, color_contorno: '#000000', sombra: 0.05, brillo: 0.3, color_brillo: '#00e5ff', bucle: 'latido',
       espaciado: 0.04, interlineado: 1.1, alineacion: 'izquierda', giro: -6, opacidad: 0.95, animacion: 'pop', salida: 'fundido'
+    }, {
+      texto: 'Una *idea*', desde: 0.5, hasta: 2, animacion: 'ola', fuente_clave: 'titular',
+      dur_entrada: 0.7, altura_ola: -0.5, desenfoque_ola: 0.3
     }]
   }))
   const armado = await proyectoDesdeReceta(join(trabajo, 'receta.json'), trabajo, join(dir, 'proyecto'), 3)
@@ -39,6 +42,11 @@ try {
   assert.equal(t.espaciado, 0.04)
   assert.equal(t.contorno, 0.08)
   assert.equal(t.animacion, 'pop')
+  const ola = armado.timeline.textos.find(x => x.animacion === 'ola')
+  assert.equal(ola.fuenteClave, 'titular')
+  assert.equal(ola.durEntrada, 0.7)
+  assert.equal(ola.alturaOla, -0.5)
+  assert.equal(ola.desenfoqueOla, 0.3)
   console.log('receta: el título con brillo, bucle, giro y alineación queda como texto editable ✓')
 
   // 2. Lo mismo con las operaciones del editor (cambio rápido o la clave `editor`), y quitarlo.

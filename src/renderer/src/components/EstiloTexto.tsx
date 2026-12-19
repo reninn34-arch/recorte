@@ -4,6 +4,7 @@ import { ColorBoton, coloresDelProyecto } from './ControlesTexto'
 import { CurvaLibre } from './CurvaLibre'
 import {
   COLOR_BRILLO,
+  FUENTES_TEXTO,
   INTERLINEADO_TEXTO,
   LIMITE_BRILLO,
   cambiarTexto,
@@ -265,6 +266,28 @@ export function EstiloTexto({
         {ajuste('Barrido', tiempos.paso, 0.1, 5, 0.01, v => v.toFixed(2) + ' s', durBarrido => cambiar({ durBarrido }), 0.47)}
       </> : null}
       {t.animacion === 'pop' && ajuste('Rebote', t.durEntrada ?? 0.24, 0.1, 2, 0.01, v => v.toFixed(2) + ' s', v => cambiar({ durEntrada: v }), 0.24)}
+      {t.animacion === 'trama' && <>
+        <span className="ed-seccion">Trama de puntos</span>
+        <span className="tl-dim">Separa el texto con Enter. La última línea será el titular.</span>
+        {ajuste('Duración', t.durEntrada ?? 0.9, 0.1, 2, 0.01, v => v.toFixed(2) + ' s', durEntrada => cambiar({ durEntrada }), 0.9)}
+        {ajuste('Densidad', t.densidadPuntos ?? 15, 7, 26, 1, String, densidadPuntos => cambiar({ densidadPuntos }), 15)}
+        <ColorBoton titulo="Color de la trama" valor={t.colorClave ?? '#32b5ff'} colores={coloresDelProyecto(timeline)}
+          onCambio={colorClave => historial.aplicar(cambiar({ colorClave }))}/>
+      </>}
+      {t.animacion === 'ola' && <>
+        <span className="ed-seccion">Ola de letras</span>
+        {ajuste('Duración', t.durEntrada ?? 1.2, 0.1, 2, 0.01, v => v.toFixed(2) + ' s', durEntrada => cambiar({ durEntrada }), 1.2)}
+        {ajuste('Altura', t.alturaOla ?? 0.65, -2, 2, 0.01, v => v.toFixed(2) + ' em', alturaOla => cambiar({ alturaOla }), 0.65)}
+        {ajuste('Desenfoque', t.desenfoqueOla ?? 0.16, 0, 0.5, 0.01, v => v.toFixed(2) + ' em', desenfoqueOla => cambiar({ desenfoqueOla }), 0.16)}
+      </>}
+      {(t.animacion === 'ola' || t.animacion === 'trama' || t.texto.includes('*') || t.fuenteClave) && t.animacion !== 'maquina' && t.animacion !== 'pintar' && (
+        <label className="tl-dim">{t.animacion === 'trama' ? 'Fuente de apoyo' : 'Fuente para *palabras destacadas*'}
+          <select value={t.fuenteClave ?? ''} onChange={e => historial.aplicar(cambiar({ fuenteClave: e.target.value || undefined }))}>
+            <option value="">La del título</option>
+            {Object.entries(FUENTES_TEXTO).map(([id, f]) => <option key={id} value={id}>{f.nombre}</option>)}
+          </select>
+        </label>
+      )}
       {!t.sinCaja && t.caja && (
         <>
           <span className="ed-seccion">Fondo del título</span>
@@ -277,6 +300,9 @@ export function EstiloTexto({
           {t.placa?.color2 && ajuste('Ángulo', t.placa.angulo ?? 90, -360, 360, 1, v => v + '°', angulo => cambiar({ placa: { ...t.placa, angulo } }), 90)}
           {ajuste('Opacidad del fondo', t.placa?.opacidad ?? 1, 0, 1, 0.01, v => Math.round(v * 100) + '%', opacidad => cambiar({ placa: { ...t.placa, opacidad } }), 1)}
           {ajuste('Esquinas', t.placa?.radio ?? 0.3, 0, 2, 0.01, v => v.toFixed(2), radio => cambiar({ placa: { ...t.placa, radio } }), 0.3)}
+          {ajuste('Luz del borde', t.placa?.halo ?? 0, 0, 1, 0.01, v => Math.round(v * 100) + '%', halo => cambiar({ placa: { ...t.placa, halo } }), 0)}
+          {ajuste('Margen lateral', t.placa?.margenX ?? 0.6, 0, 5, 0.05, v => v.toFixed(2), margenX => cambiar({ placa: { ...t.placa, margenX } }), 0.6)}
+          {ajuste('Margen vertical', t.placa?.margenY ?? 0.25, 0, 5, 0.05, v => v.toFixed(2), margenY => cambiar({ placa: { ...t.placa, margenY } }), 0.25)}
           <div className="ed-fila-color">
             {ajuste('Borde', t.placa?.borde ?? 0, 0, 0.3, 0.005, v => v.toFixed(3), borde => cambiar({ placa: { ...t.placa, borde } }), 0)}
             <ColorBoton titulo="Color del borde" valor={t.placa?.colorBorde ?? '#ffffff'} colores={coloresDelProyecto(timeline)}

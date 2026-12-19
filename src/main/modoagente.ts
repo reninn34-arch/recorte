@@ -321,6 +321,7 @@ de museo bajo un foco que entra girando en 3D y fotos de archivo que caen apilad
   \`tomas/toma-NN-texto.jpg\` y \`-texto-tira.jpg\` (el texto de cerca y cómo se anima) y \`cierre.jpg\`.
 - Los títulos y frases van en textos de la receta, con su fuente y animación. Para fondos usa caja (#rrggbb)
   y placa (color2, angulo en grados, opacidad de 0 a 1, radio, margenX, margenY y borde en em, colorBorde).
+  Para tipografía cinética editable usa animacion "ola" y fuente_clave para *énfasis*, o "trama" para letras que se forman con puntos. Hay tarjetas con placa.halo y transición "mosaico-azul" si encajan.
   Para partículas en movimiento, reflejos y letras escalonadas tienes confeti, barrido y animacion "cascada"
   en textos (kit/RECETA.md). Elige según el pedido. Puedes crear otros movimientos con claves o código.
   Separa iconos y adornos en capas. Nunca hornees las letras en imágenes.

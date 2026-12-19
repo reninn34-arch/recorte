@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { buscarRecursos, type CatalogoRecursos, type PedidoBiblioteca, type Piezas } from '../../../shared/recursos'
 
-export function BibliotecaVisual({ proyecto, piezas, inicio, insertar }: {
+export function BibliotecaVisual({ proyecto, piezas, inicio, insertar, ordenar }: {
+  ordenar?: (columnas: number, animar: boolean) => void
   proyecto: string
   piezas: Piezas
   inicio: number
@@ -14,6 +15,9 @@ export function BibliotecaVisual({ proyecto, piezas, inicio, insertar }: {
   const [aviso, informar] = useState('')
   const [ocupado, ocupar] = useState(false)
   const [consulta, buscar] = useState('')
+  const [columnas, ajustarColumnas] = useState(2)
+  const [animar, activar] = useState(true)
+  const cols = Math.min(piezas.capas.length, columnas)
   const visibles = consulta.trim() ? buscarRecursos(lista, consulta) : lista
   const actual = visibles.find(r => r.id === id) ?? visibles[0]
   async function pedir(p: PedidoBiblioteca) {
@@ -37,6 +41,17 @@ export function BibliotecaVisual({ proyecto, piezas, inicio, insertar }: {
   const total = piezas.capas.length + piezas.textos.length
   return <details className="et-capas">
     <summary>Biblioteca visual</summary>
+    {ordenar && piezas.capas.length >= 2 && <>
+      <div className="et-formulario">
+        <label>Columnas <input type="number" min={1} max={piezas.capas.length} value={cols}
+          onChange={e => ajustarColumnas(Math.max(1, Math.round(Number(e.target.value))))} onKeyDown={e => e.stopPropagation()}/></label>
+        <label className="tl-check"><input type="checkbox" checked={animar} onChange={e => activar(e.target.checked)}/>Animar entrada</label>
+      </div>
+      <button className="btn small" onClick={() => {
+        try { ordenar(cols, animar); informar('Cuadrícula aplicada. Puedes editar cada capa o deshacer el conjunto.') }
+        catch (e) { informar(e instanceof Error ? e.message : String(e)) }
+      }}>Distribuir {piezas.capas.length} capas en cuadrícula</button>
+    </>}
     <input type="search" aria-label="Buscar recurso" placeholder="Nombre o etiqueta" value={consulta} onChange={e => buscar(e.target.value)} onKeyDown={e => e.stopPropagation()}/>
     <select aria-label="Recurso visual" value={actual?.id ?? ''} disabled={!actual} onChange={e => elegir(e.target.value)}>
       {!actual && <option value="">Sin coincidencias</option>}
@@ -51,7 +66,7 @@ export function BibliotecaVisual({ proyecto, piezas, inicio, insertar }: {
         if (window.confirm('¿Quitar «' + actual.nombre + '» de la biblioteca de todos los proyectos?')) void pedir({ accion: 'borrar', id: actual.id })
       }}>Quitar</button>}
     </>}
-    <p className="tl-dim">Selecciona textos y capas con Ctrl o Mayús + clic para guardar una composición.</p>
+    <p className="tl-dim">Selecciona textos y capas con Ctrl o Mayús + clic para guardar una composición. Con dos o más capas puedes crear una cuadrícula.</p>
     <div className="et-formulario">
       <input placeholder="Nombre de composición" maxLength={64} value={nombre} onChange={e => setNombre(e.target.value)} onKeyDown={e => e.stopPropagation()}/>
       <button className="btn small ghost" disabled={ocupado || !total || !nombre.trim()} onClick={() => pedir({ accion: 'guardar', nombre, proyecto, piezas })}>Guardar ({total})</button>

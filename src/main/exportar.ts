@@ -1,3 +1,4 @@
+import { filtroDespliegue } from '../shared/despliegue'
 import { necesitaMotorTitulo } from '../shared/efectosTitulo'
 import { normalizarLetras } from '../shared/timeline/textos'
 import { spawn, spawnSync } from 'node:child_process'
@@ -104,7 +105,7 @@ import {
   FUNDIDO_SALIDA_MUSICA,
   type TramoMusica
 } from '../shared/timeline'
-import { EXPR_NUBE, exprOnda, filtrosPropia, TRANSICIONES_PROPIAS, type TransicionPropia } from '../shared/transiciones'
+import { exprMosaico, EXPR_NUBE, exprOnda, filtrosPropia, TRANSICIONES_PROPIAS, type TransicionPropia } from '../shared/transiciones'
 import { aplicarHomografia, esquinasRect, homografia, type Punto2 } from '../shared/perspectiva'
 import type { OpcionesExport } from '../shared/api'
 
@@ -1197,7 +1198,7 @@ async function exportarTimelineAhora(
         } else {
           // La nube y la onda no son de FFmpeg: son fórmulas propias (las mismas del monitor) con la transición «custom».
           // (Un giro o un empujar rápido en un clip más corto que su transición, por si acaso, se funde.)
-          const tipo = xf !== 'custom' ? xf : id === 'nube' ? `custom:expr='${EXPR_NUBE}'` : id === 'onda' ? `custom:expr='${exprOnda()}'` : 'fade'
+          const tipo = xf !== 'custom' ? xf : id === 'mosaico-azul' ? `custom:expr='${exprMosaico(ancho, alto)}'` : id === 'nube' ? `custom:expr='${EXPR_NUBE}'` : id === 'onda' ? `custom:expr='${exprOnda()}'` : 'fade'
           partes.push(`[vp${i}][v${i}]xfade=transition=${tipo}:duration=${d.toFixed(3)}:offset=${acumulado.toFixed(3)}${salida}`)
         }
       } else {
@@ -1254,7 +1255,7 @@ async function exportarTimelineAhora(
     let capaBase = baseInicial
     // FFmpeg pone las capas en píxeles enteros: una que se mueve o crece despacio temblaría. Con alguna así,
     // se compone al doble de tamaño y luego se reduce (medio píxel de paso, imperceptible).
-    const sup = lista.some((c) => c.fin || c.claves || c.giro || c.bucle || c.profundidad != null || (c.entrada && !['pop', 'fundido'].includes(c.entrada))) ? 2 : 1
+    const sup = lista.some((c) => c.fin || c.claves || c.giro || c.bucle || c.profundidad != null || (c.entrada && !['pop', 'fundido', 'despliegue'].includes(c.entrada))) ? 2 : 1
     const anchoC = ancho * sup
     const altoC = alto * sup
     if (sup > 1) {
@@ -1304,7 +1305,7 @@ async function exportarTimelineAhora(
       // Chroma key: el color elegido pasa a transparente (chromakey) y se le quita el derrame (lut3d), antes de escalar.
       // `chromakey` escribe su máscara en el alfa sin mirar el de la capa: el alfa final es el original por la máscara
       // (lo que ya era transparente, una foto recortada, sigue transparente).
-      let inicioCapa = `[${k}:v]setpts=PTS-STARTPTS,fps=${fps},format=rgba`
+      let inicioCapa = `[${k}:v]setpts=PTS-STARTPTS,fps=${fps},format=rgba${filtroDespliegue(c)}`
       // (Una exportación de solo audio no pinta video: no hace falta el chroma.)
       // El color pasa por normalizarCroma aquí también: a la cadena de FFmpeg solo llega un #rrggbb válido, venga la timeline de donde venga (también la vista previa).
       const cromaValido = normalizarCroma(c.croma)

@@ -118,7 +118,7 @@ const CASOS = [
   },
   // Entrega 11: las transiciones de xfade, pintadas por el motor (una de cada forma de hacerlas).
   ...[
-    'a-negro', 'gris', 'desenfoque', 'nube', 'barrido-izquierda', 'barrido-abajo', 'tapar-derecha', 'destapar-arriba', 'cortina-izquierda',
+    'a-negro', 'gris', 'desenfoque', 'nube', 'mosaico-azul', 'barrido-izquierda', 'barrido-abajo', 'tapar-derecha', 'destapar-arriba', 'cortina-izquierda',
     'suave-abajo', 'reloj', 'circulo', 'circulo-cierra', 'abrir-vertical', 'cerrar-horizontal', 'iris-negro', 'cuadro-negro', 'zoom',
     'aplastar-vertical', 'aplastar-horizontal',
     // Etapa 6c: las propias hechas con filtros (giro, empujar rápido) y con expresión (onda).
@@ -128,7 +128,7 @@ const CASOS = [
     clips: [clip({ salida: 1.5 }), { id: 'c2', fuente: 'cuatro', entrada: 0.2, salida: 2, fundido: 0.8, transicion, mudo: true }],
     // En cuadros justos (38 y 47 a 30 por segundo): una transición que se mueve cambia mucho de un cuadro a otro.
     // (En «zoom», de la mitad al final el que sale es solo su píxel del centro: se mira la primera mitad.)
-    tiempos: transicion === 'zoom' ? [34 / 30, 38 / 30] : [38 / 30, 47 / 30],
+    tiempos: transicion === 'mosaico-azul' ? [34/30, 38/30, 43/30, 47/30, 52/30] : transicion === 'zoom' ? [34 / 30, 38 / 30] : [38 / 30, 47 / 30],
     // El giro pasa por rotate, que calcula el seno a su manera (int_sin): los bordes finos quedan medio píxel corridos.
     ...(transicion.startsWith('giro') ? { minimo: 25 } : {})
   }))
@@ -348,6 +348,9 @@ usarFotografoTextos(async () => ({
   cerrar: () => {}
 }))
 const TEXTOS = [
+  { id: 'trama', inicio: 0.12, duracion: 2.1, texto: 'este\ntexto', x: 0.76, y: 0.3, fuente: 'coiny', fuenteClave: 'normal', animacion: 'trama', salida: 'fundido', durSalida: 0.4, sinCaja: true, contorno: 0, sombra: 0 },
+  { id: 'ola', inicio: 0, duracion: 2, texto: 'Una *ola*', x: 0.62, y: 0.58, fuente: 'fina', fuenteClave: 'gruesa',
+    animacion: 'ola', alturaOla: -0.8, desenfoqueOla: 0.25, durEntrada: 1.6, colorClave: '#46bcff', sinCaja: true },
   { id: 't1', inicio: 0.2, duracion: 1.5, texto: 'Hola *mundo*', posicion: 'abajo' },
   { id: 't2', inicio: 0, duracion: 2, texto: 'Título', posicion: 'arriba', sinCaja: true, animacion: 'pop', color: '#ffd23f' },
   { id: 't3', inicio: 0.5, duracion: 1, texto: 'Aquí', x: 0.3, y: 0.45, giro: -8, tamano: 1.4, salida: 'encoger' }
@@ -394,6 +397,12 @@ const TEXTOS = [
 // Entrega 5: las capas de encima (gráficos, piezas animadas, tomas de apoyo, 3D: todas son un medio con transparencia)
 // pintadas por el motor, frente al MP4 de siempre (scale, rotate y overlay de FFmpeg).
 const CAPAS = [
+  {
+    nombre: 'despliegue de puntos',
+    tiempos: [0.3, 0.5, 0.7, 1.3],
+    capas: [{ id: 'panel', fuente: 'logo', inicio: 0, duracion: 2.3, x: 0.5, y: 0.5, ancho: 0.42,
+      entrada: 'despliegue', grafico: { elementos: [{ tipo: 'texto', texto: 'Aa' }] } }]
+  },
   {
     nombre: 'un logo quieto con «pop» y una toma de apoyo',
     capas: [
@@ -492,7 +501,7 @@ const CAPAS = [
       assert.ok(!siempre.capasConMotor)
     } else siempre = await exportar(tl, false, 'capas-ffmpeg')
     const notas = []
-    for (const t of [0.15, 0.7, 1.3, 1.9]) {
+    for (const t of caso.tiempos ?? [0.15, 0.7, 1.3, 1.9]) {
       const mp4 = cuadro(conMotor.output, t)
       const db = psnr(mp4, cuadro(siempre.output, t))
       const sinNada = psnr(mp4, cuadro(fondoSolo.output, t))

@@ -40,6 +40,7 @@ export function rutaPorDefecto(capas: CapaGrafico[]): Ruta | null {
 
 const ENTRADAS: { id: EntradaParte; nombre: string }[] = [
   { id: 'pop', nombre: 'Pop' },
+  { id: 'despliegue', nombre: 'Despliegue de puntos' },
   { id: 'fundido', nombre: 'Fundido' },
   { id: 'izquierda', nombre: 'Desde la izquierda' },
   { id: 'derecha', nombre: 'Desde la derecha' },

@@ -13,6 +13,7 @@ export function tiemposAdornos(t: TextoTL) {
 }
 
 export function adornosActivos(t: TextoTL, dt: number): boolean {
+  if (t.animacion === 'trama' && t.salida === 'fundido' && dt >= t.duracion + (t.cola ?? 0) - (t.durSalida ?? 0.3)) return true
   if (!t.confeti && !t.barrido) return false
   dt += t.relojEfectos?.pasado ?? 0
   const { vuelo, inicio, paso } = tiemposAdornos(t)
@@ -20,10 +21,63 @@ export function adornosActivos(t: TextoTL, dt: number): boolean {
 }
 
 export const necesitaMotorTitulo = (t: TextoTL) =>
-  Boolean(t.confeti || t.barrido || t.animacion === 'cascada' || (t.placa && t.caja && !t.sinCaja) || t.durEntrada)
+  Boolean(t.confeti || t.barrido || t.fuenteClave || t.animacion === 'trama' || t.animacion === 'ola' || t.animacion === 'cascada' || (t.placa && t.caja && !t.sinCaja) || t.durEntrada)
 
 const colores = ['#ff309d', '#fff9f2', '#ffd240', '#ff66b9', '#ffffff']
 const unidad = (x: number) => Math.min(1, Math.max(0, x))
+
+export const duracionTrama = (t: TextoTL) =>
+  Math.max(0.001, Math.min(t.durEntrada ?? 0.9, (t.relojEfectos?.duracion ?? t.duracion) * 0.72))
+export const finTrama = (t: TextoTL) => duracionTrama(t) - (t.relojEfectos?.pasado ?? 0)
+
+/** Las dos líneas se dibujan en paralelo. Cada letra pasa de puntos a tinta y después cambia de color. */
+export function muestraTrama(t: TextoTL, dt: number, posicion: number, apoyo: boolean) {
+  // Dibujo a doce poses por segundo, siempre en el reloj original al recortar.
+  const tiempo = dt + (t.relojEfectos?.pasado ?? 0)
+  const duracion = duracionTrama(t)
+  const frecuencia = Math.max(12, 4 / duracion)
+  const pose = Math.floor(tiempo * frecuencia + 0.2 + 1e-7)
+  const u = tiempo >= duracion ? 1 : Math.max(0, pose / (frecuencia * duracion))
+  const fase = u - (apoyo ? 0.18 : 0.32) * posicion
+  const salida = t.salida === 'fundido' ? unidad(1 - (t.duracion + (t.cola ?? 0) - dt) / (t.durSalida ?? 0.3)) : 0
+  const retiro = apoyo ? salida : unidad((salida - (1 - posicion) * 0.36) / 0.64)
+  const puntos = unidad(fase / (apoyo ? 0.3 : 0.405))
+  // El diámetro se aproxima al paso de la rejilla y después se cierran los huecos.
+  const radio = puntos === 1 ? 1 : 0.115 + 0.435 * puntos
+  const inicioTinta = (apoyo ? 0.36 : 0.405) + posicion * 0.36
+  const tinta = unidad((u - inicioTinta) / (1 - inicioTinta))
+  return {
+    opacidad: unidad(fase * 28) * (1 - retiro),
+    radio,
+    dx: apoyo ? 0 : 0.26 * posicion * (1 - puntos) ** 2,
+    dy: apoyo ? 0 : 0.12 * Math.sin(2.5 * Math.PI * posicion) * (1 - puntos),
+    color: apoyo ? 1 - tinta : tinta,
+    escala: 1 + salida * 0.16,
+    blur: retiro * 0.042
+  }
+}
+
+/** Duración en el título original, incluso al exportar un intervalo. */
+export const duracionOla = (t: TextoTL) =>
+  Math.max(0.001, Math.min(t.durEntrada ?? 1.2, (t.relojEfectos?.duracion ?? t.duracion) * 0.9))
+
+export const finOla = (t: TextoTL) => duracionOla(t) - (t.relojEfectos?.pasado ?? 0)
+
+/** Desplazamiento en em. La cresta pasa por cada letra y frena en la línea base. */
+export function muestraOla(t: TextoTL, dt: number, indice: number, total: number) {
+  const tiempo = (dt + (t.relojEfectos?.pasado ?? 0)) / duracionOla(t)
+  const tramo = total <= 1 ? 1 : 0.38
+  const inicio = (1 - tramo) * indice / Math.max(1, total - 1)
+  const p = unidad((tiempo - inicio) / tramo)
+  const resto = (1 - p) ** 2
+  const altura = t.alturaOla ?? 0.65
+  return {
+    y: altura * resto * Math.cos(2 * Math.PI * p),
+    giro: -18 * altura * resto * Math.sin(2 * Math.PI * p),
+    blur: (t.desenfoqueOla ?? 0.16) * resto,
+    opacidad: 1 - (1 - p) ** 3
+  }
+}
 
 // La posición se expresa en em para que el recorrido escale con el título.
 export function particulasTitulo(cantidad: number, p: number) {

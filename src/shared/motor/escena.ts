@@ -1,3 +1,4 @@
+import { faseDespliegue } from '../despliegue'
 import { ajustesDe, tramos } from '../timeline/leer'
 import { ajustesEn } from '../timeline/claves'
 import { camaraEn, DESENFOQUE_CLIP, desenfoqueDeCampo, matrizColor, pixelesRgb } from '../timeline/efectos'
@@ -96,6 +97,7 @@ export interface Pintura {
  * medio, con su transparencia, puesto donde y como lo pone el MP4.
  */
 export interface PinturaCapa {
+  despliegue?: number
   /** La capa (cada una lee su medio por su cuenta: dos capas del mismo video pueden ir en segundos distintos). */
   id: string
   fuente: string
@@ -363,7 +365,7 @@ export function faltanEnCapas(tl: Timeline): string[] {
  * no tiemble al ir en píxeles enteros. Lo mismo que exportar.ts.
  */
 function superMuestreo(tl: Timeline): number {
-  return (tl.capas ?? []).some((c) => c.fin || c.claves || c.giro || c.bucle || c.profundidad != null || (c.entrada && !['pop', 'fundido'].includes(c.entrada))) ? 2 : 1
+  return (tl.capas ?? []).some((c) => c.fin || c.claves || c.giro || c.bucle || c.profundidad != null || (c.entrada && !['pop', 'fundido', 'despliegue'].includes(c.entrada))) ? 2 : 1
 }
 
 /** Las capas que se ven en el segundo `t`, como las pone el MP4 (scale, pad, rotate y overlay de FFmpeg). */
@@ -448,6 +450,7 @@ function capasDeEscena(tl: Timeline, t: number, o: OpcionesEscena, duraciones: R
       pivote: { x: (x0 + ladoX / 2) / sup, y: (y0 + ladoY / 2) / sup },
       ancla: ancla ?? { x: 0.5, y: 0.5 },
       tam: { w: w / sup, h: h / sup },
+      despliegue: faseDespliegue(c, dt),
       giro: e.giro,
       opacidad: Math.max(0, Math.min(1, e.opacidad)),
       voltearH: Boolean(c.voltearH),

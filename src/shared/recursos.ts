@@ -60,6 +60,42 @@ export function estiloEnCapas(tl: Timeline, ids: string[], plantilla: PlantillaC
   return nueva
 }
 
+/** Ordena tomas simultáneas sin recortar el material ni tocar el audio o los tiempos. */
+export function cuadriculaCapas(tl: Timeline, ids: string[], medios: { id: string; ancho?: number; alto?: number }[],
+  aspecto: number, columnas: number, animar: boolean): Timeline {
+  if (ids.length < 2 || new Set(ids).size !== ids.length || !Number.isInteger(columnas) || columnas < 1 || columnas > ids.length)
+    throw new Error('Selecciona al menos dos capas distintas y una cantidad válida de columnas.')
+  if (!Number.isFinite(aspecto) || aspecto <= 0) throw new Error('Falta el formato del lienzo.')
+  const capas = ids.map(id => tl.capas?.find(c => c.id === id))
+  const filas = Math.ceil(ids.length / columnas)
+  const cambios = new Map<string, CapaTL>()
+  let desde = 0, hasta = Infinity
+  for (const [i, c] of capas.entries()) {
+    if (!c || esDebajo(c) || c.oculto || c.bloqueado || tl.pistas?.encima?.bloqueada || c.sigue || c.esquinas ||
+        c.fin || c.claves || c.ancla || c.giro || c.bucle || c.grafico?.parte)
+      throw new Error('Usa capas superiores visibles, desbloqueadas e independientes, sin giro, seguimiento ni movimiento previo.')
+    desde = Math.max(desde, c.inicio)
+    hasta = Math.min(hasta, c.inicio + c.duracion)
+    const m = medios.find(m => m.id === c.fuente)
+    const ratio = m?.ancho && m.alto ? m.ancho / m.alto : c.fuente === 'principal' ? aspecto : 0
+    if (!ratio) throw new Error('Faltan las dimensiones de una de las capas.')
+    const r = c.recorte
+    const visible = r ? ratio * (1 - r.izq - r.der) / (1 - r.arriba - r.abajo) : ratio
+    const fila = Math.floor(i / columnas)
+    const cantidad = Math.min(columnas, ids.length - fila * columnas)
+    const x = 0.5 + (i % columnas + 0.5 - cantidad / 2) / columnas
+    const y = (fila + 0.5) / filas
+    const ancho = Math.min(2, 0.94 * Math.min(1 / columnas, visible / (filas * aspecto)) / (r ? 1 - r.izq - r.der : 1))
+    const cx = x - (r ? (r.izq - r.der) * ancho / 2 : 0)
+    const cy = y - (r ? (r.arriba - r.abajo) * ancho * aspecto / ratio / 2 : 0)
+    if (ancho < 0.005 || cx < 0 || cx > 1 || cy < 0 || cy > 1) throw new Error('El recorte no cabe en su celda. Ajusta el recorte o las columnas.')
+    cambios.set(c.id, { ...c, x: cx, y: cy, ancho, redondeo: c.redondeo ?? 0.08,
+      ...(animar && !c.entrada ? { entrada: 'pop' as const, durEntrada: Math.max(0.1, Math.min(0.32, c.duracion * 0.4)) } : {}) })
+  }
+  if (desde >= hasta) throw new Error('Las capas deben coincidir en el tiempo para verse juntas.')
+  return { ...tl, capas: tl.capas!.map(c => cambios.get(c.id) ?? c) }
+}
+
 /** Reserva pistas encima de las ocupadas en este intervalo sin desplazar el montaje. */
 export function insertarPiezas(tl: Timeline, piezas: Piezas, inicio: number): Timeline {
   const { capas, textos } = piezas

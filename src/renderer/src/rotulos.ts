@@ -102,6 +102,7 @@ export function fondoTitulo(t: Partial<TextoTL>): React.CSSProperties {
     borderRadius: (p.radio ?? 0.3) + 'em',
     border: (p.borde ?? 0) + 'em solid ' + (p.colorBorde ?? '#ffffff'),
     lineHeight: t.interlineado ?? 1.15, textShadow: 'none',
+    ...(p.halo ? { boxShadow: `0 ${0.24 * p.halo}em ${p.halo}em ${p.colorBorde ?? '#437aff'}aa, inset 0 -0.06em ${0.6 * p.halo}em ${p.colorBorde ?? '#437aff'}55` } : {}),
     ...(p.peso ? { fontWeight: p.peso } : {})
   }
 }

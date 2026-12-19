@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { LetraPuntos } from './LetraPuntos'
 import { ANIMACIONES_TEXTO, BUCLES_TEXTO, durSalidaTexto, SALIDAS_TEXTO, type AnimacionTexto, type BucleTexto, type SalidaTexto, type TextoTL } from '../../../shared/timeline'
 
 type Pestana = 'entrada' | 'salida' | 'bucle'
@@ -23,7 +24,7 @@ const CORTOS: Record<string, string> = {
 }
 
 /** Las animaciones que van palabra a palabra o letra a letra: su muestra se arma por trozos. */
-const POR_TROZOS = new Set(['palabras', 'palabras-desenfoque', 'pintar', 'maquina'])
+const POR_TROZOS = new Set(['palabras', 'palabras-desenfoque', 'pintar', 'maquina', 'ola'])
 
 /**
  * Las animaciones de un texto como en CapCut: tres pestañas (Entrada, Salida, En bucle), cada una con una cuadrícula de
@@ -46,7 +47,7 @@ export function AnimacionesTexto({
   const elegida = pestana === 'entrada' ? texto.animacion : pestana === 'salida' ? texto.salida : texto.bucle
   const lista: { id: string; nombre: string }[] = pestana === 'entrada' ? ANIMACIONES_TEXTO : pestana === 'salida' ? SALIDAS_TEXTO : BUCLES_TEXTO
   const poner = (id: string | undefined) => {
-    if (pestana === 'entrada') onCambio({ animacion: id as AnimacionTexto | undefined })
+    if (pestana === 'entrada') onCambio({ animacion: id as AnimacionTexto | undefined, ...(texto.animacion !== id ? { durEntrada: undefined } : {}) })
     else if (pestana === 'salida') onCambio({ salida: id as SalidaTexto | undefined })
     else onCambio({ bucle: id as BucleTexto | undefined })
     if (id) onVer(pestana)
@@ -88,9 +89,14 @@ export function AnimacionesTexto({
             title={a.nombre}
           >
             <span className="at-muestra" aria-hidden="true">
-              {POR_TROZOS.has(a.id) ? (
+              {a.id === 'trama' ? (
+                <span className="at-demo at-entrada-trama">
+                  <b><LetraPuntos letra="Aa" densidad={10} radio={0.41} /></b>
+                  <b>Aa</b>
+                </span>
+              ) : POR_TROZOS.has(a.id) ? (
                 <span className={`at-demo at-${pestana}-${a.id}`}>
-                  {(a.id === 'maquina' ? ['A', 'b', 'c'] : ['Aa', 'Bb']).map((x, i) => (
+                  {(a.id === 'maquina' || a.id === 'ola' ? ['A', 'b', 'c'] : ['Aa', 'Bb']).map((x, i) => (
                     <b key={i} style={{ animationDelay: `${i * (a.id === 'maquina' ? 0.18 : 0.3)}s` }}>
                       {x}
                     </b>

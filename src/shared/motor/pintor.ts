@@ -237,6 +237,7 @@ uniform float borde;
 uniform vec3 colorBorde;
 uniform bool premult;
 uniform bool conEsquinas;
+uniform float despliegue;
 uniform mat3 homo;
 float dentro(vec2 x, vec4 r, float rad) {
   float R = max(0.5, rad);
@@ -261,6 +262,15 @@ void main() {
   if (!visible && !conMarco) discard;
   vec2 u = mix(r, 1.0 - r, voltear);
   vec4 m = visible ? texture(imagen, u) : vec4(0.0);
+  if (despliegue < 1.0) {
+    float t = min(1.0, despliegue / 0.55);
+    float frente = 1.0 - 1.1*t*t*(3.0-2.0*t) + 0.056*sin(25.0*u.x + 8.0*despliegue)*sin(3.141593*t);
+    if (u.y < frente) discard;
+    vec2 celda = fract(u * vec2(tam.x/tam.y, 1.0) * 44.0) - 0.5;
+    float punto = 1.0 - smoothstep(0.13, 0.23, length(celda));
+    float velo = clamp((1.39 - 1.5*despliegue - u.y)/0.29, 0.0, 1.0);
+    m.rgb = mix(m.rgb, mix(vec3(64,76,112), vec3(173,188,225), punto)/255.0, velo);
+  }
   if (!premult) {
     color = vec4(m.rgb, m.a * opacidad);
     return;
@@ -494,6 +504,19 @@ void main() {
     float u = float(x) + 0.04 * fw * sin(3.141592654 * q) * sin(6.283185307 * (3.0 * float(y) / fh + 2.0 * q));
     int ux = int(clamp(u + 0.5, 0.0, fw - 1.0));
     r = mix(a(ux, y), b(ux, y), suave(0.35, 0.65, q));
+  } else if (tipo == 46) {
+    vec2 grid = max(vec2(1.0), floor(27.0 * vec2(fw, fh) / max(fw, fh) + 0.5));
+    vec2 celda = floor(vec2(x, y) * grid / vec2(fw, fh));
+    float cx = celda.x, cy = celda.y;
+    float radio = length(celda + 0.5 - grid * 0.5) / length(grid);
+    float borde = mod(13.0*cx*cy + 7.0*cx + 11.0*cy + 5.0*cx*cx + 3.0*cy*cy, 47.0);
+    float paso = (P >= 0.776 ? -0.3 : 1.22 * sqrt((0.776-P)/0.776)) - 2.0*radio - 0.134 + 0.28*pow(1.0-borde/46.0,4.0);
+    ivec2 ini = ivec2((celda + 0.25) * vec2(fw, fh) / grid);
+    ivec2 fin = ivec2((celda + 0.75) * vec2(fw, fh) / grid);
+    vec3 pixel = (a(ini.x,ini.y) + a(fin.x,ini.y) + a(ini.x,fin.y) + a(fin.x,fin.y)) * 0.25;
+    int tono = int(mod(mod(cx*17.0 + cy*31.0 + cx*cy*7.0, 43.0), 4.0));
+    vec3 azul = tono == 0 ? vec3(16,119,177) : tono == 1 ? vec3(19,145,212) : tono == 2 ? vec3(32,190,240) : vec3(0,135,202);
+    r = paso < -0.11 ? mix(A0, pixel, min(1.0,6.0*(1.0-P))) : paso < 0.11 ? azul/255.0 : B0;
   } else if (tipo >= 42) {
     // Empujar rápido (42 ←, 43 →, 44 ↑, 45 ↓; transiciones.ts: BORROSO y recortesBorroso): siete recortes de la tira
     // de los dos clips, corridos según la velocidad, y su media.
@@ -595,7 +618,7 @@ void main() {
 const TIPOS_TRANSICION = ['fade', 'fadeblack', 'fadewhite', 'fadegrays', 'hblur', 'wipeleft', 'wiperight', 'wipeup', 'wipedown', 'slideleft', 'slideright', 'slideup', 'slidedown', 'coverleft', 'coverright', 'coverup', 'coverdown', 'revealleft', 'revealright', 'revealup', 'revealdown', 'smoothleft', 'smoothright', 'smoothup', 'smoothdown', 'circleopen', 'circleclose', 'circlecrop', 'rectcrop', 'radial', 'horzopen', 'horzclose', 'vertopen', 'vertclose', 'squeezeh', 'squeezev', 'zoomin', 'custom:nube',
   // Las propias (TRANSICIONES_PROPIAS de transiciones.ts, en el mismo orden): tipos 39 a 45 del sombreador.
   'custom:giro-derecha', 'custom:giro-izquierda', 'custom:onda',
-  'custom:borroso-izquierda', 'custom:borroso-derecha', 'custom:borroso-arriba', 'custom:borroso-abajo']
+  'custom:borroso-izquierda', 'custom:borroso-derecha', 'custom:borroso-arriba', 'custom:borroso-abajo', 'custom:mosaico-azul']
 
 interface Programa {
   p: WebGLProgram
@@ -1118,6 +1141,7 @@ export class Pintor {
     gl.uniform2f(this.capa.u('voltear'), 0, 0)
     gl.uniform1i(this.capa.u('conMarco'), 0)
     gl.uniform1i(this.capa.u('conEsquinas'), 0)
+    gl.uniform1f(this.capa.u('despliegue'), 1)
     gl.uniform1i(this.capa.u('premult'), 0)
     gl.uniform1f(this.capa.u('opacidad'), 1)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
@@ -1269,6 +1293,7 @@ export class Pintor {
     gl.uniform2f(this.capa.u('voltear'), c.voltearH ? 1 : 0, c.voltearV ? 1 : 0)
     gl.uniform1i(this.capa.u('conMarco'), c.marco ? 1 : 0)
     gl.uniform1i(this.capa.u('conEsquinas'), c.homografia ? 1 : 0)
+    gl.uniform1f(this.capa.u('despliegue'), c.despliegue ?? 1)
     // WebGL lee las matrices por columnas: la de escena.ts va por filas.
     if (c.homografia) {
       const m = c.homografia

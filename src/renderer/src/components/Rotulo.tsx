@@ -1,5 +1,6 @@
-import { particulasTitulo, tiemposAdornos } from '../../../shared/efectosTitulo'
-import { Fragment, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
+import { muestraOla, muestraTrama, particulasTitulo, tiemposAdornos } from '../../../shared/efectosTitulo'
+import { Fragment, useId, useMemo, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
+import { LetraPuntos } from './LetraPuntos'
 import {
   APARECER_S,
   bucleTexto,
@@ -79,6 +80,14 @@ export function Rotulo({ r, tiempo, animado, letras, libre, giro, tamano, clase 
 
 /** Un rótulo que aparece palabra a palabra, letra a letra, con rebote o subiendo (como en el MP4). */
 /** El texto con sus palabras resaltadas (las de entre *asteriscos*) en su color. */
+function estiloClave(t: TextoTL): CSSProperties {
+  const f = letraDe(t.fuenteClave, undefined)
+  return {
+    color: t.colorClave ?? COLOR_PINTADO,
+    ...(f ? { fontFamily: `"${f.css}", Arial, sans-serif`, fontWeight: f.negrita ? 700 : 400, fontStyle: f.cursiva ? 'italic' : 'normal' } : {})
+  }
+}
+
 function ConClave({ texto }: { texto: TextoTL }) {
   const partes = partesClave(texto.texto)
   if (partes.length <= 1 && !partes[0]?.clave) return <>{sinMarcas(texto.texto)}</>
@@ -86,7 +95,7 @@ function ConClave({ texto }: { texto: TextoTL }) {
     <>
       {partes.map((p, i) =>
         p.clave ? (
-          <span key={i} style={{ color: texto.colorClave ?? COLOR_PINTADO }}>
+          <span key={i} style={estiloClave(texto)}>
             {p.texto}
           </span>
         ) : (
@@ -106,7 +115,7 @@ function ConClave({ texto }: { texto: TextoTL }) {
  * sube y su desenfoque. Se escala sobre su punto de anclaje, después de colocarlo.
  */
 function estiloAnimado(r: TextoTL, dt: number, transformLibre: string | null): CSSProperties {
-  const s = salidaTexto(r, dt)
+  const s = salidaTexto(r.animacion === 'trama' && r.salida === 'fundido' ? { ...r, salida: undefined } : r, dt)
   const e = animaEntero(r.animacion) ? entradaEntera(r, dt) : { opacidad: 1, escala: 1, sube: 0, desenfoque: 0 }
   const lado = e.lado ?? 0
   // El bucle (late, se balancea…) mientras está, encima de todo lo demás.
@@ -175,6 +184,7 @@ function TextoPildora({ texto, dt }: { texto: TextoTL; dt: number }) {
               display: 'inline-block',
               whiteSpace: 'pre',
               opacity: Math.max(0, Math.min(1, p)),
+              ...(esClave ? estiloClave(texto) : {}),
               borderRadius: '0.2em',
               padding: '0 0.16em',
               margin: '0 -0.16em',
@@ -193,7 +203,8 @@ function TextoPildora({ texto, dt }: { texto: TextoTL; dt: number }) {
 function TextoAnimado({ texto, dt }: { texto: TextoTL; dt: number }) {
   // Las que mueven el rótulo entero las hace estiloAnimado sobre el rótulo (con su caja): aquí, la letra quieta.
   if (animaEntero(texto.animacion)) return <ConClave texto={texto} />
-  if (texto.animacion === 'cascada') return <LetrasConRebote titulo={texto} dt={dt} />
+  if (texto.animacion === 'trama') return <Trama titulo={texto} dt={dt} />
+  if (texto.animacion === 'ola' || texto.animacion === 'cascada') return <EntradaPorLetra titulo={texto} dt={dt} />
   if (texto.animacion === 'pildora') return <TextoPildora texto={texto} dt={dt} />
   const paso = pasoAnimacion(texto)
   const tiempos = tiemposPalabras(texto)
@@ -240,7 +251,7 @@ function TextoAnimado({ texto, dt }: { texto: TextoTL; dt: number }) {
             style={{
               opacity: op,
               ...(nitida && op < 1 ? { display: 'inline-block', filter: `blur(${(DESENFOQUE_TEXTO * (1 - op)).toFixed(3)}em)` } : {}),
-              ...(clave ? { color: texto.colorClave ?? COLOR_PINTADO } : {})
+              ...(clave ? estiloClave(texto) : {})
             }}
           >
             {x}
@@ -277,22 +288,81 @@ function Adornos({ titulo, dt }: { titulo: TextoTL; dt: number }) {
   )
 }
 
-function LetrasConRebote({ titulo, dt }: { titulo: TextoTL; dt: number }) {
-  const letras = partesClave(titulo.texto).flatMap(p => Array.from(p.texto.normalize('NFC'), x => ({ x, clave: p.clave })))
-  const n = letras.filter(l => l.x.trim()).length
-  dt += titulo.relojEfectos?.pasado ?? 0
+const segmentador = new Intl.Segmenter('es', { granularity: 'grapheme' })
+
+function Trama({ titulo, dt }: { titulo: TextoTL; dt: number }) {
+  const lineas = useMemo(() => sinMarcas(titulo.texto).normalize('NFC').split('\n').map(linea => {
+    const grupos = linea.split(/(\s+)/).filter(Boolean).map(x => ({
+      x, letras: x.trim() ? Array.from(segmentador.segment(x), s => s.segment) : []
+    }))
+    return { grupos, n: grupos.reduce((s, g) => s + g.letras.length, 0) }
+  }), [titulo.texto])
+  const densidad = titulo.densidadPuntos ?? 15
+  // Una textura estable por título, relativa al glifo para conservar el grano al exportar.
+  const borde = useId()
+  return <>
+    <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
+      <defs>
+        <filter id={borde} primitiveUnits="objectBoundingBox" colorInterpolationFilters="sRGB">
+          <feTurbulence type="fractalNoise" baseFrequency="0.085 0.075" numOctaves="2" seed="17" result="grano" />
+          <feDisplacementMap in="SourceGraphic" in2="grano" scale="0.032" xChannelSelector="R" yChannelSelector="G" />
+          <feGaussianBlur stdDeviation="0.004" />
+        </filter>
+      </defs>
+    </svg>
+    {lineas.map(({ grupos, n }, l) => {
+    const apoyo = l < lineas.length - 1
+    let i = 0
+    return <span key={l} style={apoyo
+      ? { ...estiloClave(titulo), display: 'block', fontSize: '0.285em', lineHeight: 1.06, letterSpacing: '-0.04em' }
+      : { display: 'block', lineHeight: 0.98, letterSpacing: '-0.089em', transform: 'scale(0.98, 1.16)', transformOrigin: 'center 40%' }}>
+      {grupos.map(({ x, letras }, g) => letras.length ? <span key={g} style={{ whiteSpace: 'nowrap' }}>{letras.map((s, j) => {
+        const m = muestraTrama(titulo, dt, i++ / Math.max(1, n - 1), apoyo)
+        const puntos = m.radio < 1 && m.opacidad > 0
+        return <span key={j} style={{
+          display: 'inline-block', whiteSpace: 'nowrap', opacity: m.opacidad, paddingInline: '0.12em', marginInline: '-0.12em',
+          color: `color-mix(in srgb, ${titulo.colorClave ?? '#32b5ff'} ${m.color * 100}%, ${titulo.color ?? '#ffffff'})`,
+          transform: `translate(${m.dx}em, ${m.dy}em) scale(${m.escala})`,
+          filter: [!apoyo && !puntos && m.opacidad ? `url(#${borde})` : '', m.blur ? `blur(${m.blur}em)` : ''].join(' ').trim() || undefined
+        }}>{puntos ? <LetraPuntos letra={s} densidad={densidad} radio={m.radio} alto={apoyo ? 1 : 1.16 / 0.98} /> : s}</span>
+      })}</span> : x)}
+    </span>
+  })}</>
+}
+
+function EntradaPorLetra({ titulo, dt }: { titulo: TextoTL; dt: number }) {
+  const ola = titulo.animacion === 'ola'
+  const { grupos, n } = useMemo(() => {
+    let n = 0
+    const grupos = partesClave(titulo.texto).flatMap(p => p.texto.split(/(\s+)/).filter(Boolean).map(x => {
+      const letras = x.trim() ? Array.from(segmentador.segment(x.normalize('NFC')), s => s.segment) : []
+      n += letras.length
+      return { x, letras, clave: p.clave }
+    }))
+    return { grupos, n }
+  }, [titulo.texto])
   const total = Math.min((titulo.relojEfectos?.duracion ?? titulo.duracion) * 0.9, 0.85, 0.23 + n * 0.037)
   const salto = Math.min(0.23, total * 0.55)
   let indice = 0
-  return <>{letras.map(({ x, clave }, i) => {
-    if (!x.trim()) return x
+  const letra = (x: string, i: number) => {
+    if (ola) {
+      const m = muestraOla(titulo, dt, indice++, n)
+      return <span key={i} style={{
+        display: 'inline-block', opacity: m.opacidad,
+        transform: m.y || m.giro ? `translateY(${m.y}em) rotate(${m.giro}deg)` : undefined,
+        filter: m.blur && m.opacidad ? `blur(${m.blur}em)` : undefined
+      }}>{x}</span>
+    }
     const inicio = indice++ * (total - salto) / Math.max(1, n - 1)
-    const p = Math.max(0, Math.min(1, (dt - inicio) / salto))
+    const p = Math.max(0, Math.min(1, (dt + (titulo.relojEfectos?.pasado ?? 0) - inicio) / salto))
     const y = 0.49 * (1 - p) ** 2 - 0.15 * Math.sin(Math.PI * p)
     return <span key={i} style={{
       display: 'inline-block', opacity: Math.min(1, p * 1.7),
-      transform: 'translateY(' + y + 'em) scale(' + (1 - y * 0.75) + ')',
-      ...(clave ? { color: titulo.colorClave ?? COLOR_PINTADO } : {})
+      transform: 'translateY(' + y + 'em) scale(' + (1 - y * 0.75) + ')'
     }}>{x}</span>
-  })}</>
+  }
+  const destacado = estiloClave(titulo)
+  return <>{grupos.map(({ x, letras, clave }, i) => letras.length
+    ? <span key={i} style={{ whiteSpace: 'nowrap', ...(clave ? destacado : {}) }}>{letras.map(letra)}</span>
+    : x)}</>
 }

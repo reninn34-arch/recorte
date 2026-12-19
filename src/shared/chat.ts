@@ -1,5 +1,6 @@
 import type { TextoTL } from './timeline'
-import { elementosDeGrafico, normalizarGrafico, resumenGrafico, textosOcultos, type Grafico, type ParteDibujada } from './grafico'
+import { elementosDeGrafico, graficoCambiado, normalizarGrafico, resumenGrafico, textosOcultos, type Grafico, type ParteDibujada } from './grafico'
+import { duracionTarjeta, recorridoComparacion, TARJETAS } from './tarjetas'
 import { esquinasValidas, type Punto2 } from './perspectiva'
 import {
   ajustarClip,
@@ -143,6 +144,12 @@ const CAMPOS_COLOR = ['brillo', 'contraste', 'saturacion', 'desenfoque', 'sepia'
 const CAMPOS_CAMARA = ['zoom', 'acercar', 'cx', 'cy', 'panx', 'pany', 'temblor', 'campo', 'foco', 'escala', 'posx', 'posy', 'giro', 'recorteIzq', 'recorteDer', 'recorteArr', 'recorteAba'] as const
 
 interface AdornosPedido {
+  dur_entrada?: number
+  altura_ola?: number
+  densidad_puntos?: number
+  desenfoque_ola?: number
+  fuente_clave?: string
+  color_clave?: string
   confeti?: number
   barrido?: number
   dur_confeti?: number
@@ -153,7 +160,9 @@ interface AdornosPedido {
 
 function leerAdornos(x: Record<string, unknown>): AdornosPedido {
   const datos: AdornosPedido = {}
-  for (const k of ['confeti', 'barrido', 'dur_confeti', 'inicio_barrido', 'dur_barrido'] as const) {
+  if (typeof x.fuente_clave === 'string') datos.fuente_clave = x.fuente_clave
+  if (typeof x.color_clave === 'string' && /^#[0-9a-f]{6}$/i.test(x.color_clave)) datos.color_clave = x.color_clave
+  for (const k of ['dur_entrada', 'densidad_puntos', 'altura_ola', 'desenfoque_ola', 'confeti', 'barrido', 'dur_confeti', 'inicio_barrido', 'dur_barrido'] as const) {
     const valor = num(x[k])
     if (valor !== null) datos[k] = valor
   }
@@ -163,6 +172,12 @@ function leerAdornos(x: Record<string, unknown>): AdornosPedido {
 
 function adornosDe(o: AdornosPedido): Partial<TextoTL> {
   return {
+    ...(o.dur_entrada !== undefined ? { durEntrada: o.dur_entrada } : {}),
+    ...(o.altura_ola !== undefined ? { alturaOla: o.altura_ola } : {}),
+    ...(o.densidad_puntos !== undefined ? { densidadPuntos: o.densidad_puntos } : {}),
+    ...(o.desenfoque_ola !== undefined ? { desenfoqueOla: o.desenfoque_ola } : {}),
+    ...(o.fuente_clave !== undefined ? { fuenteClave: o.fuente_clave } : {}),
+    ...(o.color_clave !== undefined ? { colorClave: o.color_clave } : {}),
     ...(o.confeti !== undefined ? { confeti: o.confeti } : {}),
     ...(o.barrido !== undefined ? { barrido: o.barrido } : {}),
     ...(o.dur_confeti !== undefined ? { durConfeti: o.dur_confeti } : {}),
@@ -195,8 +210,6 @@ export type OperacionTL =
       animacion?: AnimacionTexto | 'golpe'
       /** El color con que se pintan las palabras («pintar»). */
       pintado?: string
-      /** El color de las palabras entre *asteriscos*. */
-      color_clave?: string
       /** Cuándo se dice cada palabra (segundos desde que empieza el rótulo). */
       tiempos?: number[]
       /** Posición libre: el centro del rótulo, en fracción del cuadro (0–1). */
@@ -236,7 +249,7 @@ export type OperacionTL =
    * Un gráfico editable (tarjeta, rótulo con caja, botón: src/shared/grafico.ts). El proceso principal lo dibuja antes de
    * aplicar y deja aquí su medio y el ancho que le toca a su tamaño de diseño; sin medio, no se pudo dibujar.
    */
-  | ({ op: 'anadir_grafico'; inicio: number; grafico: Grafico; medio?: string; anchoReal?: number; partes?: ParteDibujada[]; estilo?: string; textos?: string[]; letras?: LetraTL[] } & CamposCapa)
+  | ({ op: 'anadir_grafico'; inicio: number; grafico: Grafico; tarjeta?: string; medio?: string; anchoReal?: number; partes?: ParteDibujada[]; estilo?: string; textos?: string[]; letras?: LetraTL[] } & CamposCapa)
   /**
    * Cambia el diseño de un gráfico ya puesto: `grafico` con lo que cambia (lo demás se queda) o `textos` con los textos
    * nuevos en orden. El proceso principal arma el diseño final (`final`), lo dibuja y deja el medio y cuánto cambió su ancho.
@@ -559,7 +572,6 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
             fuente: typeof x.fuente === 'string' && (x.fuente in FUENTES_TEXTO || esIdLetra(x.fuente)) ? x.fuente : undefined,
             animacion: x.animacion === 'golpe' || ANIMACIONES_TEXTO.some((a) => a.id === x.animacion) ? (x.animacion as AnimacionTexto | 'golpe') : undefined,
             pintado: typeof x.pintado === 'string' && /^#[0-9a-f]{6}$/i.test(x.pintado) ? x.pintado : undefined,
-            color_clave: typeof x.color_clave === 'string' && /^#[0-9a-f]{6}$/i.test(x.color_clave) ? x.color_clave : undefined,
             tiempos: Array.isArray(x.tiempos) && x.tiempos.every((y) => typeof y === 'number' && Number.isFinite(y)) ? (x.tiempos as number[]).slice(0, 200) : undefined,
             ...(num(x.x) !== null && num(x.y) !== null ? { x: num(x.x)!, y: num(x.y)! } : {}),
             ...(typeof x.subtitulo === 'boolean' ? { subtitulo: x.subtitulo } : {}),
@@ -611,6 +623,27 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
         // Uno de la biblioteca de estilos ("estilo" y sus "textos"): Obsicut lo busca y lo dibuja antes de aplicar.
         const estilo = typeof x.estilo === 'string' && x.estilo.trim() ? x.estilo.trim().slice(0, 80) : undefined
         const textos = Array.isArray(x.textos) ? x.textos.filter((t): t is string => typeof t === 'string').map((t) => t.slice(0, 400)) : undefined
+        if (x.tarjeta !== undefined) {
+          const modelo = TARJETAS.find(t => t.id === x.tarjeta)
+          if (i === null || !modelo || estilo || x.grafico) break
+          const grafico = graficoCambiado(modelo.grafico, undefined, textos)
+          if (grafico) {
+            const campos = camposCapa(x)
+            if (modelo.id === 'comparacion') {
+              // Admite palabras y cifras sin desbordar el espacio de la muestra «Aa».
+              for (const panel of grafico.capas?.slice(0, 2) ?? []) {
+                if (panel.tipo !== 'grupo') continue
+                const muestra = panel.capas.find(c => c.tipo === 'texto')
+                if (muestra?.tipo === 'texto') {
+                  muestra.anchoMax = 346
+                  muestra.tamano = Math.min(muestra.tamano, Math.max(18, Math.floor(340 / Array.from(muestra.texto).length)))
+                }
+              }
+            }
+            ops.push({ op: 'anadir_grafico', inicio: i, grafico, tarjeta: modelo.id, salida: 'fundido', ...campos })
+          }
+          break
+        }
         const g = normalizarGrafico(x.grafico) ?? (estilo ? normalizarGrafico({ elementos: [{ tipo: 'texto', texto: textos?.[0] || estilo }] }) : null)
         if (i === null || !g) break
         delete g.parte // las partes las arma Obsicut (con "entrada"/"retraso" en sus capas)
@@ -1056,7 +1089,6 @@ export function aplicarOperaciones(
         if (o.fuente !== undefined) cambio.fuente = o.fuente
         if (o.animacion !== undefined) cambio.animacion = o.animacion === 'golpe' ? undefined : o.animacion
         if (o.pintado !== undefined) cambio.pintado = o.pintado
-        if (o.color_clave !== undefined) cambio.colorClave = o.color_clave
         if (o.tiempos !== undefined) cambio.tiempos = o.tiempos
         if (o.subtitulo !== undefined) cambio.subtitulo = o.subtitulo
         if (o.detras !== undefined) cambio.detras = o.detras
@@ -1136,12 +1168,19 @@ export function aplicarOperaciones(
         if (o.partes?.length) {
           // Animado por partes: una capa del video por cada capa del diseño, en el mismo sitio, cada una con su entrada.
           const { op: _op, inicio, grafico, medio: _m, anchoReal, partes, entrada: _e, duracion, ...campos } = o
-          const largo = duracion ?? 3
+          const largo = o.tarjeta ? Math.min(duracion ?? duracionTarjeta(o.tarjeta), duracionTimeline(tl) - inicio) : duracion ?? 3
+          if (o.tarjeta && largo < 0.9) {
+            fallos.push('Deja al menos 0,9 segundos para la tarjeta.')
+            break
+          }
+          const ritmo = o.tarjeta ? largo / duracionTarjeta(o.tarjeta) : 1
+          const recorrer = o.tarjeta === 'comparacion' && campos.x === undefined && campos.ancho === undefined &&
+            campos.fin === undefined && !campos.esquinas && !campos.bucle
           const ancho = campos.ancho ?? anchoReal
           let puestas = 0
           for (const [k, p] of partes.entries()) {
             const capaDiseno = grafico.capas?.[p.capa]
-            const retraso = Math.min(capaDiseno?.retraso ?? 0, Math.max(0, largo - 0.3))
+            const retraso = Math.min((capaDiseno?.retraso ?? 0) * ritmo, Math.max(0, largo - 0.3))
             if (medios[p.medio] === undefined) medios[p.medio] = MAX_IMAGEN
             const r = anadirCapa(
               tl,
@@ -1154,6 +1193,11 @@ export function aplicarOperaciones(
                 ancho,
                 pista: campos.pista ?? 3,
                 grafico: p.grafico,
+                ...(recorrer ? { claves: recorridoComparacion(largo, retraso, ancho) } : {}),
+                ...(o.tarjeta && ritmo < 1 ? {
+                  durEntrada: Math.max(0.1, ritmo * (capaDiseno?.entrada === 'despliegue' ? 0.94 : 0.3)),
+                  durSalida: Math.max(0.1, ritmo * 0.3)
+                } : {}),
                 orden: k,
                 ...(capaDiseno?.entrada ? { entrada: capaDiseno.entrada } : o.entrada === 'corte' ? {} : { entrada: o.entrada ?? 'pop' })
               },
@@ -1987,6 +2031,8 @@ export function describirTimelineParaAgente(
       t.confeti ? 'confeti ' + t.confeti + (t.durConfeti ? ' (' + t.durConfeti + ' s)' : '') : '',
       t.barrido ? 'barrido ' + t.barrido + ' desde ' + (t.inicioBarrido ?? 'auto') + ' durante ' + (t.durBarrido ?? 'auto') : '',
       t.animacion ? `entra: ${t.animacion}` : '',
+      t.animacion === 'ola' ? `${t.durEntrada ?? 1.2} s, altura ${t.alturaOla ?? 0.65}, desenfoque ${t.desenfoqueOla ?? 0.16}` : '',
+      t.fuenteClave ? 'fuente_clave ' + t.fuenteClave : '',
       t.salida ? `sale: ${t.salida}${t.durSalida ? ` (${t.durSalida} s)` : ''}` : '',
       t.oculto ? 'OCULTO (no se ve)' : '',
       t.claves ? `claves: ${Object.entries(t.claves).map(([k, l]) => `${k} ${(l ?? []).map((c) => `${c.v}@${c.f}s${c.curva ? ` ${c.curva}` : ''}`).join(' → ')}`).join('; ')}` : '',
@@ -2131,6 +2177,8 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
 - {"op":"recortar_clip","clip":N,"entrada":F,"salida":F}  cambia los bordes del clip N en tiempo de FUENTE (uno o ambos).
 - {"op":"anadir_texto","inicio":T,"duracion":S,"texto":"…","posicion":"arriba|centro|abajo"}  añade un rótulo en tiempo de timeline.
 - En anadir_texto y cambiar_texto puedes combinar "animacion":"cascada" (letras con rebote), "caja":"#ed549a", "placa":{"color2":"#ab1561","radio":0.28,"opacidad":0.66}, "confeti":19 (1–64 partículas con trayectoria), "dur_confeti":0.92, "barrido":0.42 (intensidad 0–1), "inicio_barrido":0.64 y "dur_barrido":0.47 (segundos desde el inicio del título). Cero quita el confeti o el barrido. Usa solo los efectos que encajen en el encargo.
+- En anadir_texto o cambiar_texto usa "animacion":"ola" para letras que se curvan y enfocan. "dur_entrada":1.2 (0.1–2 s), "altura_ola":0.65 (−2 a 2 em), "desenfoque_ola":0.16 (0–0.5 em). Dentro de "texto":"Un *detalle*" destaca lo marcado con "fuente_clave":"gruesa" (fuente integrada) y "color_clave":"#46bcff". Para tarjetas usa "placa":{"halo":0.55,"colorBorde":"#437aff"} con "caja":"#080d1b".
+- Para una trama de puntos redondos que se convierte en letras sólidas, usa cambiar_texto con "sin_caja":true, "animacion":"trama", "texto":"este\\ntexto", "fuente":"coiny", "fuente_clave":"normal", "color_clave":"#32b5ff", "densidad_puntos":15 (7–26), "dur_entrada":0.9 y "salida":"fundido". La primera línea es pequeña y la última es el titular. Para el cambio de escena usa transicion "mosaico-azul" de 0.43 s.
 - {"op":"cambiar_texto","texto_n":N, "texto":"…", "inicio":T, "duracion":S, "posicion":"…"}  cambia el rótulo N.
 - {"op":"borrar_texto","texto_n":N}
 - {"op":"reconstruir","cortes":[{"entrada":F,"salida":F}, …]}  rehace la pista de video con estos tramos de la FUENTE, en este orden (para resúmenes, versiones cortas o reordenar por contenido). Los clips nuevos salen sin zoom ni color.
@@ -2172,6 +2220,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
   PISTAS: "pista" (1 en adelante, sin límite) es en qué pista de video de «Encima» va la capa (sin ella, la 1): las de una pista más alta tapan a las de abajo. "pista" 0 o negativa (0, -1, -2…) es «Debajo»: va por detrás del video principal y solo se ve donde este deja hueco (un clip achicado, girado o movido con Transformar), como el fondo en CapCut. Úsalo para apilar varias cosas a la vez (una toma de apoyo en la 1, un marco en la 2 y el logo en la 3).
 - {"op":"anadir_grafico","inicio":T,"duracion":S,"x":0.5,"y":0.5,"grafico":{…}}  pone un GRÁFICO EDITABLE: una tarjeta con palabra clave, un rótulo con su caja, un botón de llamada a la acción, un dato, el logo con un texto. Es TEXTO DE VERDAD con su caja diseñada (como los gráficos de Premiere o los textos de CapCut): el usuario cambia después las palabras, la letra y los colores en la pestaña «Gráficos». Úsalo en vez de una imagen hecha con el texto dentro. Entra con pop; lleva "entrada", "salida", "ancho" (sin él, su tamaño de diseño), claves… como cualquier capa.
 - {"op":"anadir_grafico","inicio":T,"estilo":"NOMBRE","textos":["PALABRA","la frase"]}  pone uno de los GRÁFICOS GUARDADOS del usuario («Mis estilos», si los hay te los digo con su nombre) con sus palabras: un texto por cada texto del estilo, en su orden (los que no pongas quedan como estaban). Lleva los colores de la marca del proyecto, y su tamaño, altura, entrada y duración (pon "x", "y", "ancho", "duracion" o "entrada" solo para cambiarlos). Si uno encaja, úsalo antes que componer otro.
+- {"op":"anadir_grafico","tarjeta":"accion","inicio":2,"textos":["Comenta la palabra","tipografía","Guía de estilos","Comentar"]} crea una tarjeta editable por partes. Otros modelos con sus textos en orden son "comparacion" (muestras izquierda y derecha, título y detalle de cada lado), "ficha" (etiqueta, título, detalle) y "comentarios" (encabezado, respuesta). Adapta textos y tiempos al encargo. Evita textos de ejemplo en la entrega. La comparación trae barrido de puntos y recorrido de cámara de 5,6 s ajustable con duracion. Para dejarla fija usa "x":0.5. En los gráficos, "entrada":"despliegue" revela el panel con una ola de puntos.
   "grafico": {"disposicion":"columna|fila","alinear":"izquierda|centro|derecha","separacion":12,"margenX":40,"margenY":28,"ancho":PX opcional,
     "fondo":{"color":"#rrggbb","color2":"#rrggbb" (degradado, opcional),"angulo":90,"radio":24,"opacidad":1,"borde":0,"colorBorde":"#ffffff"} (sin fondo, solo los textos),
     "acento":{"lado":"izquierda|arriba|abajo","color":"#rrggbb","grosor":12} (una barra de color, como en un rótulo de nombre),

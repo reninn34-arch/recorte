@@ -51,7 +51,7 @@ function VistaEfecto({ estilo, activo }: { estilo: EstiloTextoGuardado; activo: 
     const reloj = window.setInterval(() => setTiempo(((performance.now() - inicio) / 1000) % 2.6), 40)
     return () => window.clearInterval(reloj)
   }, [activo])
-  const base: TextoTL = { id: estilo.id, texto: estilo.id === 'cine-ritmo' ? 'Mi voz' : 'Aa', inicio: 0, duracion: 2.6, posicion: 'centro', ...estilo.pinta }
+  const base: TextoTL = { id: estilo.id, texto: estilo.id === 'trama-azul' ? 'este\ntexto' : estilo.id === 'cine-ritmo' ? 'Mi voz' : estilo.pinta.fuenteClave ? 'Mi *voz*' : 'Aa', inicio: 0, duracion: 2.6, posicion: 'centro', ...estilo.pinta }
   const titulo = { ...base, ...adaptarMovimiento(base, estilo.movimiento ?? {}) }
   const dt = activo ? tiempo : 1.4
   const r = textoEn(titulo, dt)

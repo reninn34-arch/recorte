@@ -24,6 +24,35 @@ En otro proyecto, busca en **Efectos → Biblioteca visual** o mediante `bibliot
 
 Si la cuenta seleccionada falta, el manual indica qué está disponible y pide ofrecer una alternativa local. No se cambia automáticamente a otra cuenta de otro proveedor. Para imágenes y clips del kit, cada envío requiere confirmación, incluso en una tanda. La ventana muestra el proveedor, la descripción, los archivos que se enviarían y el tope si se conoce. Elegir edición local descarta también las solicitudes aún sin autorizar en ese turno. Los envíos ya autorizados pueden seguir ejecutándose. La voz, el sonido y las integraciones externas al kit tienen controles independientes.
 
+## Tarjetas animadas
+
+En **Gráficos → Tarjetas animadas**, con el cabezal al menos 0,9 segundos antes del final, elige una tarjeta. La comparación dura 5,6 segundos y las demás tarjetas duran 3. Se adaptan al tiempo restante si es menor. El fondo y el contenido entran por etapas. En pausa, haz doble clic en el texto del monitor para corregirlo. En Gráficos puedes cambiar los colores y las formas. Deshacer revierte toda la inserción.
+
+Para reutilizar una personalización con sus tiempos, selecciona todas sus partes y guárdalas como composición en la Biblioteca visual. Los modelos integrados están disponibles en cada proyecto.
+
+El chat del editor y MCP aceptan `anadir_grafico` con `tarjeta` y una lista opcional de `textos` en orden.
+
+| Tarjeta | Identificador | Orden de los textos |
+| --- | --- | --- |
+| Comparación luminosa | `comparacion` | Muestra izquierda, muestra derecha, título y detalle izquierdos, título y detalle derechos |
+| Ficha verificada | `ficha` | Etiqueta, titular, detalle |
+| Caja de comentarios | `comentarios` | Encabezado, respuesta |
+| Llamada a la acción | `accion` | Indicación, palabra, recurso, acción |
+
+La comparación despliega los dos paneles de abajo arriba con una ola de puntos. El segundo empieza 0,7 segundos después del primero a duración normal. Los detalles se revelan al acercarse a cada lado. Se pueden editar las claves de posición y ancho, la entrada **Despliegue de puntos** y su duración. En el chat, fijar `x` o `ancho` omite el recorrido de cámara. Para comparar otros temas cambia las muestras por palabras breves o cifras y sustituye los cuatro rótulos.
+
+Los botones e indicadores son elementos gráficos del video. No envían comentarios ni ejecutan acciones.
+
+## Tipografía y montaje por capas
+
+- **Puntos a tinta** conserva el título editable. Escribe «este», pulsa Intro y escribe «texto». La última línea se destaca. Los puntos crecen de izquierda a derecha y se funden en letras que cambian de color. Ajusta la densidad entre 7 y 26. Con **Fundido**, la salida empieza por la derecha.
+
+- En los efectos del texto, **Ola azul** combina la entrada **Ola de letras** con dos fuentes. Escribe `El secreto es el *contraste*` para destacar la última palabra. Ajusta la duración, altura y desenfoque de la entrada. Una altura negativa invierte la curva. En títulos cortos el recorrido se limita al 90 % del tiempo disponible.
+- **Tarjeta luminosa** combina degradado, halo del borde y barrido de luz. Los márgenes y la luz se ajustan en Fondo del título. La segunda fuente se elige entre las integradas. La máquina de escribir y el karaoke conservan su dibujo propio.
+- Entre dos clips, elige **Disolver → Mosaico azul**. Prueba 0,43 s para pixelar la toma saliente y abrir el centro con un anillo de cuadros azules dispersos.
+- Para un mosaico de videos, selecciona dos o más capas superiores que coincidan en el tiempo. Abre **Efectos → Biblioteca visual**, elige las columnas y pulsa **Distribuir**. Mantiene tiempos, pistas, recortes y entradas existentes. La entrada opcional añade un rebote a las capas que carecen de entrada. Una acción de deshacer restaura el conjunto.
+- Desde MCP se puede usar `biblioteca_visual` con `{"accion":"cuadricula","proyecto":"…","capas":[1,2,3,4],"columnas":2,"animar":true}`. Los índices empiezan en 1. No redistribuye capas con movimiento propio, seguimiento, giro o bloqueo.
+
 ## Desde el editor
 
 - En **Efectos → Biblioteca visual**, selecciona textos y capas superiores con Ctrl o Mayús + clic. Pon un nombre y guarda la composición. Al insertarla en el cabezal se conservan los tiempos relativos y cada elemento tiene su propio identificador. Deshacer revierte la inserción completa.

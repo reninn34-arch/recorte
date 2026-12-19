@@ -1,4 +1,4 @@
-import { adornosActivos } from '../../shared/efectosTitulo'
+import { adornosActivos, finOla, finTrama } from '../../shared/efectosTitulo'
 import { animaEntero, entradaEntera, tamLetraRotulo } from '../../shared/entradaTexto'
 import type { PinturaCapa } from '../../shared/motor/escena'
 import { bucleTexto, pasoAnimacion, porPalabras, salidaTexto, tiemposPalabras, type TextoTL } from '../../shared/timeline'
@@ -34,6 +34,8 @@ function finEntrada(t: TextoTL): number {
   if (!t.animacion || (animaEntero(t.animacion) && t.animacion !== 'juntar')) return 0
   if (t.animacion === 'cascada') return Math.min((t.relojEfectos?.duracion ?? t.duracion) * 0.9, 0.85) - (t.relojEfectos?.pasado ?? 0)
   if (t.animacion === 'juntar') return 1.2
+  if (t.animacion === 'ola') return finOla(t)
+  if (t.animacion === 'trama') return finTrama(t)
   if (t.animacion === 'maquina') return pasoAnimacion(t) * t.texto.length + 0.35
   const tiempos = tiemposPalabras(t)
   if (!tiempos.length || (!porPalabras(t.animacion) && t.animacion !== 'pintar')) return t.duracion
