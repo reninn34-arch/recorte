@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../Icons'
+import { hayModalAbierto } from '../modalEditor'
 import { tcCuadros } from './TimelineEditor'
 
 /**
@@ -47,6 +48,7 @@ export function MonitorOrigen({
   // Coma y punto: insertar y sobrescribir (los atajos de Premiere), mientras el monitor de origen está abierto.
   const teclas = useRef<(e: KeyboardEvent) => void>(() => {})
   teclas.current = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || hayModalAbierto()) return
     const el = e.target as HTMLElement | null
     if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return
     if (e.key === ',' && valido) onInsertar(entrada, salida)

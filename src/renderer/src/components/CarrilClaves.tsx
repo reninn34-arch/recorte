@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { avanceClave, type ClaveTL } from '../../../shared/timeline'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { valorClave, MISMA_CLAVE, type ClaveTL } from '../../../shared/timeline'
 
 /**
  * La mini línea de tiempo de un ajuste animado, debajo de su fila (como en «Controles de efectos»):
@@ -13,6 +13,7 @@ export function CarrilClaves({
   hasta,
   cabezal,
   nombre,
+  bloqueado = false,
   onIr,
   onMover,
   onQuitar,
@@ -25,16 +26,43 @@ export function CarrilClaves({
   hasta: number
   cabezal: number
   nombre: string
+  /** La pieza o su pista están bloqueadas: se puede ir a una clave, pero no moverla ni quitarla. */
+  bloqueado?: boolean
   onIr: (f: number) => void
   onMover: (de: number, a: number) => void
   onQuitar: (f: number) => void
   /** Abre un paso de deshacer antes de mover. */
-  onEmpezar: () => void
+  onEmpezar?: () => void
 }) {
   const caja = useRef<HTMLDivElement>(null)
+  const enfocar = useRef<number | null>(null)
   const gesto = useRef<{ f: number; actual: number; x: number; movido: boolean; id: number } | null>(null)
   const [moviendo, setMoviendo] = useState<number | null>(null)
+  const [aviso, setAviso] = useState('')
   const largo = Math.max(1e-6, hasta - desde)
+  function mover(de: number, a: number) {
+    if (bloqueado) return
+    const destino = Math.max(desde, Math.min(hasta, a))
+    if (Math.abs(destino - de) < 1e-6) return
+    // El modelo fusiona claves muy próximas. Un gesto manual no debe sustituir otra por accidente.
+    if (claves.some(k => k.f !== de && Math.abs(k.f - Math.round(destino * 1000) / 1000) < MISMA_CLAVE)) {
+      setAviso('Hay otra clave demasiado cerca. Elige otro instante.')
+      return
+    }
+    setAviso('')
+    onEmpezar?.()
+    onMover(de, destino)
+    onIr(destino)
+    enfocar.current = Math.round(destino * 1000)
+  }
+  // El rombo movido es otro botón: recibe el foco en el mismo dibujo, para que la tecla siguiente no se vaya a los atajos.
+  useLayoutEffect(() => {
+    if (enfocar.current === null) return
+    const rombo = caja.current?.querySelector<HTMLButtonElement>(`[data-ms="${enfocar.current}"]`)
+    if (!rombo) return
+    enfocar.current = null
+    rombo.focus({ preventScroll: true })
+  })
   const pct = (f: number) => `${(Math.min(1, Math.max(0, (f - desde) / largo)) * 100).toFixed(3)}%`
   // Al cuadro del proyecto, como el resto de la edición.
   const aF = (clientX: number) => {
@@ -44,23 +72,28 @@ export function CarrilClaves({
   }
 
   // La forma del valor a lo largo del tramo, entre el mínimo y el máximo de sus claves.
-  const vs = claves.map((x) => x.v)
-  const vMin = Math.min(...vs)
-  const vMax = Math.max(...vs)
-  const alto = (v: number) => (vMax - vMin < 1e-9 ? 50 : 85 - ((v - vMin) / (vMax - vMin)) * 70)
-  const valorEn = (f: number) => {
-    if (f <= claves[0].f) return claves[0].v
-    const ultima = claves[claves.length - 1]
-    if (f >= ultima.f) return ultima.v
-    const i = claves.findIndex((x) => x.f > f)
-    const a = claves[i - 1]
-    const b = claves[i]
-    return a.v + (b.v - a.v) * avanceClave(a, (f - a.f) / Math.max(1e-6, b.f - a.f))
+  const puntos = useMemo(() => {
+    // Previsualizar el movimiento sin modificar las claves hasta soltar.
+    const lista = moviendo === null ? claves : claves.map(k =>
+      k.f === gesto.current?.f ? { ...k, f: moviendo } : k).sort((a, b) => a.f - b.f)
+    const tiempos = Array.from({ length: 81 }, (_, i) => desde + largo * i / 80)
+    for (const k of lista) if (k.f >= desde && k.f <= hasta) tiempos.push(k.f)
+    tiempos.sort((a, b) => a - b)
+    const valores = tiempos.map(t => valorClave(lista, t))
+    const min = Math.min(...valores)
+    const rango = Math.max(...valores) - min
+    return valores.map((v, i) => {
+      const x = ((tiempos[i] - desde) / largo) * 100
+      const y = rango < 1e-9 ? 50 : 85 - (v - min) * 70 / rango
+      return `${x.toFixed(2)},${y.toFixed(2)}`
+    }).join(' ')
+  }, [claves, desde, hasta, largo, moviendo])
+
+  function cancelar() {
+    gesto.current = null
+    setMoviendo(null)
+    setAviso('')
   }
-  const puntos = Array.from({ length: 61 }, (_, i) => {
-    const f = desde + (largo * i) / 60
-    return `${((i / 60) * 100).toFixed(2)},${alto(valorEn(f)).toFixed(2)}`
-  }).join(' ')
 
   return (
     <div
@@ -68,7 +101,7 @@ export function CarrilClaves({
       className="aj-carril"
       role="group"
       aria-label={`Fotogramas clave de ${nombre}`}
-      title="Clic: lleva el cabezal ahí · arrastra un rombo para moverlo · doble clic en un rombo lo quita"
+      title={bloqueado ? 'Clic: lleva el cabezal ahí (bloqueado: sus claves no se tocan)' : 'Clic: lleva el cabezal ahí · arrastra un rombo para moverlo · doble clic en un rombo lo quita'}
       onPointerDown={(e) => {
         if (e.button !== 0 || (e.target as HTMLElement).closest('.aj-carril-clave')) return
         onIr(aF(e.clientX))
@@ -78,26 +111,54 @@ export function CarrilClaves({
         <polyline points={puntos} />
       </svg>
       <span className="aj-carril-cabezal" style={{ left: pct(cabezal) }} />
+      {(aviso || moviendo !== null) && (
+        <span className="aj-clave-aviso" role="status">{moviendo !== null ? `${moviendo.toFixed(3)} s` : aviso}</span>
+      )}
       {claves.map((k) => {
         const f = moviendo !== null && gesto.current?.f === k.f ? moviendo : k.f
-        const aqui = Math.abs(k.f - cabezal) < 0.034
+        const aqui = Math.abs(k.f - cabezal) < MISMA_CLAVE
         return (
           <button
             key={k.f}
+            data-ms={Math.round(k.f * 1000)}
             type="button"
             className={`aj-carril-clave ${aqui ? 'is-aqui' : ''}`}
             style={{ left: pct(f) }}
-            aria-label={`Clave de ${nombre} en ${k.f.toFixed(2)} s`}
+            aria-label={`Clave de ${nombre} en ${k.f.toFixed(3)} s`}
+            title={bloqueado ? 'Bloqueada: Enter para ir' : 'Enter para ir · ← y → mueven un cuadro · Mayús mueve diez · Supr quita esta clave'}
+            onBlur={cancelar}
+            onClick={e => { if (!e.detail) onIr(k.f) }}
+            onKeyDown={e => {
+              if (gesto.current && e.key === 'Escape') {
+                e.preventDefault()
+                e.stopPropagation()
+                cancelar()
+              } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                e.preventDefault()
+                e.stopPropagation()
+                const paso = (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1)
+                mover(k.f, (Math.round(k.f / cuadro) + paso) * cuadro)
+              } else if (e.key === 'Delete' || e.key === 'Backspace') {
+                e.preventDefault()
+                e.stopPropagation()
+                if (!e.repeat && !bloqueado) {
+                  setAviso('')
+                  onQuitar(k.f)
+                }
+              }
+            }}
             onPointerDown={(e) => {
               if (e.button !== 0) return
               e.preventDefault()
               e.stopPropagation()
+              e.currentTarget.focus({ preventScroll: true })
+              setAviso('')
               e.currentTarget.setPointerCapture(e.pointerId)
               gesto.current = { f: k.f, actual: k.f, x: e.clientX, movido: false, id: e.pointerId }
             }}
             onPointerMove={(e) => {
               const g = gesto.current
-              if (!g || g.id !== e.pointerId) return
+              if (!g || g.id !== e.pointerId || bloqueado) return
               if (!g.movido && Math.abs(e.clientX - g.x) < 3) return
               g.movido = true
               g.actual = aF(e.clientX)
@@ -109,20 +170,14 @@ export function CarrilClaves({
               gesto.current = null
               setMoviendo(null)
               if (!g.movido) onIr(g.f)
-              else if (Math.abs(g.actual - g.f) > 1e-6) {
-                onEmpezar()
-                onMover(g.f, g.actual)
-                onIr(g.actual)
-              }
+              else mover(g.f, aF(e.clientX))
             }}
-            onPointerCancel={() => {
-              gesto.current = null
-              setMoviendo(null)
-            }}
+            onPointerCancel={cancelar}
+            onLostPointerCapture={() => { if (gesto.current) cancelar() }}
             onDoubleClick={(e) => {
               e.preventDefault()
               e.stopPropagation()
-              onQuitar(k.f)
+              if (!bloqueado) onQuitar(k.f)
             }}
           />
         )

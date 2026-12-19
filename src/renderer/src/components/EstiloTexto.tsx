@@ -1,5 +1,5 @@
 import { tiemposAdornos } from '../../../shared/efectosTitulo'
-import { useState } from 'react'
+import { CarrilClaves } from './CarrilClaves'
 import { ColorBoton, coloresDelProyecto } from './ControlesTexto'
 import { CurvaLibre } from './CurvaLibre'
 import {
@@ -10,20 +10,22 @@ import {
   cambiarTexto,
   bezierClaveTexto,
   cambiarTextoEn,
-  CURVAS_CLAVE,
+  claveCercana,
+  moverClaveEnLista,
   curvaClaveTexto,
   LIMITE_TRAZO,
   ponerClaveTexto,
   quitarClaveTexto,
+  sitioDeTexto,
   textoEn,
   type AlineacionTexto,
-  type CurvaClave,
+  type ClaveTL,
   type ParametroClaveTexto,
   type TextoTL,
   type Timeline
 } from '../../../shared/timeline'
 import type { Historial } from '../hooks/timeline'
-import { ValorArrastrable } from './ValorArrastrable'
+import { porcentajeFino, ValorArrastrable } from './ValorArrastrable'
 import { reanclarTexto, rotuloEnMonitor } from '../rotulos'
 
 /**
@@ -51,12 +53,12 @@ export function RomboTexto({
   historial: Historial
   onBuscar: (t: number) => void
 }) {
-  const [libre, setLibre] = useState(false)
-  const lista = t.claves?.[params[0]] ?? []
-  const aqui = lista.find((x) => Math.abs(x.f - dt) < 0.034)
-  const anterior = [...lista].reverse().find((x) => x.f < dt - 0.02)
-  const siguiente = lista.find((x) => x.f > dt + 0.02)
+  const lista = clavesDeTexto(t, params)
+  const aqui = claveCercana(lista, dt)
+  const anterior = [...lista].reverse().find(x => x.f < (aqui?.f ?? dt))
+  const siguiente = lista.find(x => x.f > (aqui?.f ?? dt))
   const n = nombre.toLowerCase()
+  const bloqueado = textoBloqueado(t, timeline)
   return (
     <span className="ed-claves" onClick={(e) => e.preventDefault()}>
       {lista.length > 0 && (
@@ -65,6 +67,7 @@ export function RomboTexto({
         </button>
       )}
       <button
+        disabled={bloqueado}
         className={`ed-clave ${aqui ? 'is-on' : lista.length ? 'is-animado' : ''}`}
         aria-pressed={Boolean(aqui)}
         title={aqui ? `Quitar este fotograma clave de ${n}` : lista.length ? `Añadir un fotograma clave de ${n} en el cabezal` : `Animar ${n}: pone un fotograma clave en el cabezal. Mueve el cabezal, cámbialo y se anima solo.`}
@@ -87,40 +90,17 @@ export function RomboTexto({
         </button>
       )}
       {aqui && siguiente && (
-        <select
-          className="ed-curva"
-          value={aqui.bezier ? 'libre' : (aqui.curva ?? 'suave')}
-          title={`Cómo va ${n} de esta clave a la siguiente`}
-          aria-label={`Curva de ${nombre} hasta la clave siguiente`}
-          onClick={(e) => e.stopPropagation()}
-          onChange={(e) => {
-            if (e.target.value === 'libre') return setLibre(true)
+        <CurvaLibre key={`${t.id}:${nombre}:${aqui.f}`} nombre={nombre} bezier={aqui.bezier} curva={aqui.curva} bloqueado={bloqueado}
+          onCambio={forma => {
             let nueva = timeline
-            for (const p of params) nueva = curvaClaveTexto(nueva, t.id, p, aqui.f, e.target.value as CurvaClave)
+            for (const p of params) {
+              if (!t.claves?.[p]?.some(k => k.f === aqui.f)) continue
+              nueva = typeof forma === 'string'
+                ? curvaClaveTexto(nueva, t.id, p, aqui.f, forma)
+                : bezierClaveTexto(nueva, t.id, p, aqui.f, forma)
+            }
             historial.aplicar(nueva)
-          }}
-        >
-          {CURVAS_CLAVE.map((x) => (
-            <option key={x.id} value={x.id} title={x.para}>
-              {x.nombre}
-            </option>
-          ))}
-          <option value="libre" title="Dibuja la curva con dos tiradores">
-            Libre…
-          </option>
-        </select>
-      )}
-      {aqui && siguiente && libre && (
-        <CurvaLibre
-          bezier={aqui.bezier}
-          curva={aqui.curva}
-          onCambio={(b) => {
-            let nueva = timeline
-            for (const p of params) nueva = bezierClaveTexto(nueva, t.id, p, aqui.f, b)
-            historial.aplicar(nueva)
-            if (!b) setLibre(false)
-          }}
-        />
+          }} />
       )}
     </span>
   )
@@ -130,15 +110,51 @@ export function RomboTexto({
  * El estilo fino de un rótulo en el inspector: alineación, mayúsculas, espaciado, opacidad, giro y, sin caja, su
  * contorno y su sombra. Todo se ve igual en el monitor y en el MP4.
  */
-export function EstiloTexto({
-  texto: t,
-  timeline,
-  historial,
-  deslizar,
-  empezarAjuste,
-  tiempo,
-  onBuscar
-}: {
+const textoBloqueado = (t: TextoTL, timeline: Timeline) => Boolean(t.bloqueado || timeline.pistas?.texto?.bloqueada)
+
+function clavesDeTexto(t: TextoTL, params: ParametroClaveTexto[]): ClaveTL[] {
+  if (params.length === 1) return t.claves?.[params[0]] ?? []
+  // X e Y pueden tener tiempos distintos. Un rombo compartido mueve los ejes que coinciden.
+  const porTiempo = new Map<number, ClaveTL>()
+  for (const p of params) for (const k of t.claves?.[p] ?? []) {
+    if (!porTiempo.has(k.f)) porTiempo.set(k.f, k)
+  }
+  return [...porTiempo.values()].sort((a, b) => a.f - b.f)
+}
+
+const pistasTexto: [string, ParametroClaveTexto[]][] = [
+  ['Posición', ['x', 'y']], ['Tamaño', ['tamano']], ['Giro', ['giro']], ['Opacidad', ['opacidad']]
+]
+
+export function CarrilesTexto({ texto: t, timeline, historial, tiempo, cuadro, onBuscar }: Omit<PropsTexto, 'deslizar' | 'empezarAjuste'> & { cuadro: number }) {
+  if (!t.claves) return null
+  return <div className="ed-claves-texto">
+    {pistasTexto.map(([nombre, params]) => {
+      const claves = clavesDeTexto(t, params)
+      if (!claves.length) return null
+      return <div key={nombre}>
+        <span>{nombre} · {claves.length}</span>
+        <CarrilClaves cuadro={cuadro} claves={claves} desde={0} hasta={t.duracion} cabezal={tiempo - t.inicio}
+          nombre={nombre + ' del texto'} bloqueado={textoBloqueado(t, timeline)} onIr={f => onBuscar(t.inicio + f)}
+          onMover={(de, a) => {
+            const editadas = { ...t.claves }
+            for (const p of params) {
+              const lista = editadas[p]
+              if (lista?.some(k => k.f === de)) editadas[p] = moverClaveEnLista(lista, de, a)
+            }
+            historial.aplicar(cambiarTexto(timeline, t.id, { claves: editadas }))
+          }}
+          onQuitar={f => {
+            let nueva = timeline
+            for (const p of params) if (t.claves?.[p]?.some(k => k.f === f)) nueva = quitarClaveTexto(nueva, t.id, p, f)
+            historial.aplicar(nueva)
+          }} />
+      </div>
+    })}
+  </div>
+}
+
+interface PropsTexto {
   texto: TextoTL
   timeline: Timeline
   historial: Historial
@@ -147,7 +163,42 @@ export function EstiloTexto({
   /** El cabezal (segundo de la timeline): lo que tiene fotogramas clave se ve y se cambia ahí. */
   tiempo: number
   onBuscar: (t: number) => void
-}) {
+}
+
+export function PosicionTextoInspector({ texto: t, timeline, historial, deslizar, empezarAjuste, tiempo, onBuscar }: PropsTexto) {
+  const dt = Math.min(t.duracion, Math.max(0, tiempo - t.inicio))
+  const ahora = textoEn(t, dt)
+  const sitio = sitioDeTexto(ahora)
+  // Medir el anclaje solo al editar, sin forzar el cálculo del diseño durante la reproducción.
+  const ancla = () => typeof ahora.x === 'number' && typeof ahora.y === 'number'
+    ? sitio : reanclarTexto(ahora, ahora.alineacion, rotuloEnMonitor(t.id)) ?? sitio
+  return (
+    <div className="ed-coordenadas">
+      <div className="tl-ajuste-nombre">
+        Posición libre
+        <RomboTexto t={t} params={['x', 'y']} nombre="Sitio" dt={dt} valor={ancla} timeline={timeline} historial={historial} onBuscar={onBuscar} />
+      </div>
+      {(['x', 'y'] as const).map(eje => {
+        const animado = Boolean(t.claves?.[eje]?.length)
+        return (
+          <div className="tl-ajuste aj en-linea" key={eje}>
+            <span>{eje.toUpperCase()}
+              <ValorArrastrable nombre={`Posición ${eje.toUpperCase()} del texto`} valor={sitio[eje]}
+                min={animado ? -0.5 : 0} max={animado ? 1.5 : 1} paso={0.001} formato={porcentajeFino} desactivado={textoBloqueado(t, timeline)}
+                onEmpezar={empezarAjuste}
+                onCambio={v => deslizar(cambiarTextoEn(timeline, t.id, {
+                  ...(typeof ahora.x === 'number' && typeof ahora.y === 'number' ? {} : ancla()),
+                  [eje]: v
+                }, dt))} />
+            </span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+export function EstiloTexto({ texto: t, timeline, historial, deslizar, empezarAjuste, tiempo, onBuscar }: PropsTexto) {
   const dt = Math.min(t.duracion, Math.max(0, tiempo - t.inicio))
   /** El texto como está en el cabezal (con sus claves). */
   const ahora = textoEn(t, dt)
@@ -183,15 +234,11 @@ export function EstiloTexto({
           {nombre}
           {clave && <RomboTexto t={t} params={clave.params} nombre={nombre} dt={dt} valor={clave.valor} timeline={timeline} historial={historial} onBuscar={onBuscar} />}
         </span>
-        <ValorArrastrable nombre={nombre} valor={valor} min={min} max={max} paso={paso} formato={formato} porDefecto={porDefecto} onEmpezar={empezarAjuste} onCambio={(v) => deslizar(alCambiar(v))} />
+        <ValorArrastrable nombre={nombre} valor={valor} min={min} max={max} paso={paso} formato={formato} porDefecto={porDefecto} desactivado={Boolean(clave) && textoBloqueado(t, timeline)} onEmpezar={empezarAjuste} onCambio={(v) => deslizar(alCambiar(v))} />
       </span>
     </div>
   )
-  /** El sitio del texto como se ve ahora (sin sitio propio, el centro de su caja en el monitor). */
-  const sitioAhora = () => {
-    const d = typeof ahora.x === 'number' && typeof ahora.y === 'number' ? { x: ahora.x, y: ahora.y } : (reanclarTexto(ahora, ahora.alineacion, rotuloEnMonitor(t.id)) ?? { x: 0.5, y: 0.5 })
-    return { x: d.x, y: d.y }
-  }
+
   const tiempos = tiemposAdornos(t)
   const trazoElegido = t.contorno !== undefined || t.sombra !== undefined
   return (
@@ -238,15 +285,7 @@ export function EstiloTexto({
         'También se gira arrastrando el tirador redondo de arriba en el monitor',
         { params: ['giro'], valor: () => ({ giro: ahora.giro ?? 0 }) }
       )}
-      <div className="tl-ajuste aj en-linea con-claves" title="El sitio se anima arrastrando el texto en el monitor en otro momento">
-        <span>
-          <span className="tl-ajuste-nombre">
-            Sitio
-            <RomboTexto t={t} params={['x', 'y']} nombre="Sitio" dt={dt} valor={sitioAhora} timeline={timeline} historial={historial} onBuscar={onBuscar} />
-          </span>
-          <span className="tl-dim">{libre ? `${Math.round((ahora.x ?? 0.5) * 100)} %, ${Math.round((ahora.y ?? 0.5) * 100)} %` : 'el de su posición'}</span>
-        </span>
-      </div>
+
       <span className="ed-seccion">Efectos de tarjeta</span>
       <label className="tl-check">
         <input type="checkbox" checked={!!t.confeti} onChange={ev => historial.aplicar(cambiar({ confeti: ev.target.checked ? 19 : undefined }))} />

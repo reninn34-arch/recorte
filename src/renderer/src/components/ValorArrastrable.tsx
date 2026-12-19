@@ -34,6 +34,8 @@ export function ValorArrastrable({
   const [arrastrando, setArrastrando] = useState(false)
   const gesto = useRef<{ x: number; v: number; ultimo: number; movido: boolean; id: number } | null>(null)
   const campo = useRef<HTMLInputElement>(null)
+  const numero = useRef<HTMLSpanElement>(null)
+  const devolverFoco = useRef(false)
 
   const ajustar = (v: number) => {
     const conPaso = Math.round((v - min) / paso) * paso + min
@@ -43,6 +45,10 @@ export function ValorArrastrable({
 
   useEffect(() => {
     if (editando) campo.current?.select()
+    else if (devolverFoco.current) {
+      devolverFoco.current = false
+      numero.current?.focus({ preventScroll: true })
+    }
   }, [editando])
 
   function abajo(e: React.PointerEvent<HTMLSpanElement>) {
@@ -65,7 +71,10 @@ export function ValorArrastrable({
     }
     // Todo el recorrido en unos 240 px; Mayús afina diez veces y Ctrl va cuatro veces más rápido.
     const sensibilidad = ((max - min) / 240) * (e.shiftKey ? 0.1 : e.ctrlKey ? 4 : 1)
-    const v = ajustar(g.v + dx * sensibilidad)
+    // El modificador solo afecta al recorrido nuevo. Conservar la fracción entre pasos.
+    g.v = Math.min(max, Math.max(min, g.v + dx * sensibilidad))
+    g.x = e.clientX
+    const v = ajustar(g.v)
     if (v !== g.ultimo) {
       g.ultimo = v
       onCambio(v)
@@ -80,7 +89,7 @@ export function ValorArrastrable({
     gesto.current = null
     setArrastrando(false)
     // Un clic sin arrastrar: escribir el número.
-    if (!g.movido) setEditando(true)
+    if (!g.movido && e.type === 'pointerup') setEditando(true)
   }
 
   function tecla(e: React.KeyboardEvent<HTMLSpanElement>) {
@@ -102,8 +111,13 @@ export function ValorArrastrable({
     }
   }
 
+  // Las flechas ← y ↑ representan magnitudes negativas en los ajustes de cámara.
+  const mostrado = numeroMostrado(formato(valor))
+  const inicial = mostrado === null ? String(valor) : valor < 0 && Number(mostrado) > 0 ? '-' + mostrado : mostrado
+
   function aplicarTexto(texto: string) {
     setEditando(false)
+    if (texto === inicial) return
     const v = interpretarValor(texto, formato, min, max)
     if (v === null) return
     const final = ajustar(v)
@@ -137,18 +151,23 @@ export function ValorArrastrable({
         <input
           ref={campo}
           className="aj-editar"
-          defaultValue={numeroMostrado(formato(valor)) ?? String(valor)}
+          defaultValue={inicial}
           aria-label={nombre}
+          inputMode="decimal"
           onKeyDown={(e) => {
             e.stopPropagation()
+            if (e.nativeEvent.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return
+            e.preventDefault()
+            devolverFoco.current = true
             if (e.key === 'Enter') aplicarTexto(e.currentTarget.value)
-            else if (e.key === 'Escape') setEditando(false)
+            else setEditando(false)
           }}
-          onBlur={(e) => aplicarTexto(e.currentTarget.value)}
+          onBlur={(e) => { if (!devolverFoco.current) aplicarTexto(e.currentTarget.value) }}
         />
       ) : (
         <span
           className={`aj-valor ${arrastrando ? 'is-arrastrando' : ''} ${desactivado ? 'is-off' : ''}`}
+          ref={numero}
           role="slider"
           tabIndex={desactivado ? -1 : 0}
           aria-label={nombre}
@@ -162,6 +181,7 @@ export function ValorArrastrable({
           onPointerMove={mover}
           onPointerUp={arriba}
           onPointerCancel={arriba}
+          onLostPointerCapture={arriba}
           onKeyDown={tecla}
         >
           {formato(valor)}
@@ -170,6 +190,9 @@ export function ValorArrastrable({
     </span>
   )
 }
+
+/** Las coordenadas del proyecto se guardan en milésimas del cuadro. */
+export const porcentajeFino = (v: number) => `${Math.round(v * 1000) / 10} %`
 
 /** El primer número de un texto como «→ 20 %», «frío −15» o «+0.50» (el signo menos tipográfico también cuenta). */
 function numeroMostrado(texto: string): string | null {

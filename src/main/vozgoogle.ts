@@ -296,7 +296,8 @@ async function generarVozGoogleYa(
     if (corte) throw new Error('AI Studio cortó la voz a medias. Inténtalo una vez más.')
 
     // El botón Download sale antes de que el audio esté completo: se repite hasta que baje.
-    const bajar = page.getByRole('button', { name: 'Download' }).first()
+    // AI Studio sale en el idioma de la cuenta: en español el botón dice «Descargar».
+    const bajar = page.getByRole('button', { name: /Download|Descargar/i }).first()
     await bajar.waitFor({ timeout: 120_000 })
     // La carpeta de descargas es de todo el navegador: en su turno, para no pisar a Flow.
     const wav = await enDescarga(async () => {

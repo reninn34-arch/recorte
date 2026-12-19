@@ -65,9 +65,11 @@ export function BarraZoom({
     const soltar = () => {
       window.removeEventListener('pointermove', mover)
       window.removeEventListener('pointerup', soltar)
+      window.removeEventListener('pointercancel', soltar)
     }
     window.addEventListener('pointermove', mover)
     window.addEventListener('pointerup', soltar)
+    window.addEventListener('pointercancel', soltar)
   }
 
   const pct = (t: number) => `${((t / largo) * 100).toFixed(3)}%`
@@ -92,11 +94,32 @@ export function BarraZoom({
         className={`tl-barra-zoom-ventana ${todo ? 'is-todo' : ''}`}
         style={{ left: pct(t0), width: pct(t1 - t0) }}
         role="scrollbar"
+        aria-controls="pistas-editor"
+        tabIndex={0}
+        title="Flechas para recorrer, Inicio y Fin para ir a los extremos, Enter para ver todo"
+        onKeyDown={e => {
+          const el = scrollRef.current
+          if (!el) return
+          const paso = el.clientWidth * (e.shiftKey ? 0.5 : 0.1)
+          switch (e.key) {
+            case 'ArrowLeft': el.scrollLeft -= paso; break
+            case 'ArrowRight': el.scrollLeft += paso; break
+            case 'PageUp': el.scrollLeft -= el.clientWidth; break
+            case 'PageDown': el.scrollLeft += el.clientWidth; break
+            case 'Home': el.scrollLeft = 0; break
+            case 'End': el.scrollLeft = el.scrollWidth; break
+            case 'Enter': onAjustar(); break
+            default: return
+          }
+          e.preventDefault()
+          e.stopPropagation()
+        }}
         aria-orientation="horizontal"
         aria-label="Lo que se ve de la línea de tiempo"
         aria-valuemin={0}
-        aria-valuemax={Math.round(largo)}
-        aria-valuenow={Math.round(t0)}
+        aria-valuemax={largo}
+        aria-valuenow={t0}
+        aria-valuetext={`Desde ${t0.toFixed(1)} hasta ${t1.toFixed(1)} segundos`}
         onPointerDown={(e) => arrastrar(e, 'mover')}
       >
         <span className="tl-barra-zoom-tirador izq" onPointerDown={(e) => arrastrar(e, 'izq')} />

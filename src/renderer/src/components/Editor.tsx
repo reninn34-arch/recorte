@@ -1,4 +1,5 @@
 import { ReemplazarClip } from './ReemplazarClip'
+import { hayModalAbierto } from '../modalEditor'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { OpcionesEditable, OpcionesExport, Progreso } from '../../../shared/api'
 import type { MedioProyecto, Project } from '../../../shared/types'
@@ -17,6 +18,12 @@ import { SubtitulosAnimados } from './SubtitulosAnimados'
 import { PreparandoEditor } from './PreparandoEditor'
 
 const CLAVE_ALTO_TL = 'recorte.altoLineaDeTiempo'
+const CLAVE_VISTA = 'recorte.vistaEditor'
+type VistaEditor = 'normal' | 'monitor' | 'pistas' | 'personal'
+const MIN_TL = 150
+// Deja 258 px útiles para monitor, biblioteca y mezclador incluso en «Más pistas».
+const RESERVA_SUPERIOR = 290
+const maximoTL = (editor: HTMLElement) => Math.max(MIN_TL, editor.clientHeight - RESERVA_SUPERIOR)
 import { mediaUrl } from '../media'
 import { describirDonde } from '../donde'
 import type { ModoFondo } from '../../../shared/vistaprevia'
@@ -107,10 +114,17 @@ export function Editor({
   const [altoTL, setAltoTL] = useState<number | null>(() => {
     try {
       const v = Number(localStorage.getItem(CLAVE_ALTO_TL))
-      return v >= 150 ? v : null
+      return Number.isFinite(v) && v >= MIN_TL ? v : null
     } catch {
       return null
     }
+  })
+  const [vistaEditor, setVistaEditor] = useState<VistaEditor>(() => {
+    try {
+      const vista = localStorage.getItem(CLAVE_VISTA)
+      if (vista === 'monitor' || vista === 'pistas' || vista === 'normal') return vista
+    } catch { /* Sin preferencias persistentes. */ }
+    return altoTL ? 'personal' : 'normal'
   })
   // La capa a la que se le está eligiendo el color del chroma key con el gotero.
   const [goteroCapa, setGoteroCapa] = useState<string | null>(null)
@@ -698,6 +712,7 @@ export function Editor({
   // Pegar archivos copiados en el Explorador (Ctrl+V): van a la biblioteca (o a los sonidos) y al cabezal.
   const pegarRef = useRef<(e: ClipboardEvent) => void>(() => {})
   pegarRef.current = (e: ClipboardEvent) => {
+    if (e.defaultPrevented || hayModalAbierto()) return
     const el = e.target as HTMLElement | null
     if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA'].includes(el.tagName))) return
     const archivos = [...(e.clipboardData?.files ?? [])]
@@ -711,38 +726,80 @@ export function Editor({
     return () => window.removeEventListener('paste', oyente)
   }, [])
 
-  /** Arrastrar el divisor entre el monitor y la línea de tiempo (como entre paneles en Premiere). */
-  function arrastrarDivisor(e: React.PointerEvent<HTMLDivElement>) {
-    if (e.button !== 0) return
-    e.preventDefault()
-    const editor = e.currentTarget.parentElement
-    if (!editor) return
-    const caja = editor.getBoundingClientRect()
-    const tlActual = editor.querySelector('.tl')?.getBoundingClientRect().height ?? 260
-    const y0 = e.clientY
-    let alto = tlActual
-    const mover = (ev: PointerEvent) => {
-      alto = Math.round(Math.min(caja.height - 240, Math.max(150, tlActual - (ev.clientY - y0))))
-      setAltoTL(alto)
-    }
-    const soltar = () => {
-      window.removeEventListener('pointermove', mover)
-      window.removeEventListener('pointerup', soltar)
-      try {
-        localStorage.setItem(CLAVE_ALTO_TL, String(alto))
-      } catch {
-        // Sin almacenamiento, el alto dura lo que dura la sesión.
-      }
-    }
-    window.addEventListener('pointermove', mover)
-    window.addEventListener('pointerup', soltar)
+  const divisor = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const barra = divisor.current
+    const editor = barra?.parentElement
+    const tl = editor?.querySelector<HTMLElement>('.tl')
+    if (!barra || !editor || !tl) return
+    const observador = new ResizeObserver(() => {
+      barra.setAttribute('aria-valuemax', String(maximoTL(editor)))
+      barra.setAttribute('aria-valuenow', String(tl.offsetHeight))
+      barra.setAttribute('aria-valuetext', `${tl.offsetHeight} píxeles de línea de tiempo`)
+    })
+    observador.observe(editor)
+    observador.observe(tl)
+    return () => observador.disconnect()
+  }, [])
+
+  function elegirVista(vista: VistaEditor) {
+    setVistaEditor(vista)
+    try {
+      localStorage.setItem(CLAVE_VISTA, vista)
+    } catch { /* La elección sigue activa durante la sesión. */ }
   }
 
+  function guardarAlto(alto: number | null) {
+    if (alto === null) return elegirVista('normal')
+    setAltoTL(alto)
+    elegirVista('personal')
+    try {
+      localStorage.setItem(CLAVE_ALTO_TL, String(alto))
+    } catch { /* La distribución sigue activa durante la sesión. */ }
+  }
+
+  function ajustarDivisor(e: React.KeyboardEvent<HTMLDivElement>) {
+    const editor = e.currentTarget.parentElement
+    if (!editor) return
+    const actual = editor.querySelector<HTMLElement>('.tl')?.offsetHeight ?? MIN_TL
+    const max = maximoTL(editor)
+    const paso = e.shiftKey ? 60 : 16
+    const destino = { ArrowUp: actual + paso, ArrowDown: actual - paso, Home: max, End: MIN_TL, Enter: null }[e.key]
+    if (destino === undefined) return
+    e.preventDefault()
+    guardarAlto(destino === null ? null : Math.min(max, Math.max(MIN_TL, destino)))
+  }
+
+  function arrastrarDivisor(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return
+    const barra = e.currentTarget
+    const editor = barra.parentElement
+    if (!editor) return
+    e.preventDefault()
+    barra.setPointerCapture(e.pointerId)
+    const inicio = editor.querySelector<HTMLElement>('.tl')?.offsetHeight ?? MIN_TL
+    const y = e.clientY
+    let alto: number | undefined
+    barra.onpointermove = (ev) => {
+      alto = Math.round(Math.min(maximoTL(editor), Math.max(MIN_TL, inicio + y - ev.clientY)))
+      setAltoTL(alto)
+      setVistaEditor('personal')
+    }
+    barra.onlostpointercapture = () => {
+      barra.onpointermove = null
+      barra.onlostpointercapture = null
+      if (alto !== undefined) guardarAlto(alto)
+    }
+  }
+
+  const altoVista = vistaEditor === 'monitor' ? MIN_TL : vistaEditor === 'pistas' ? '100%' :
+    vistaEditor === 'personal' ? altoTL : null
   return (
     <div
       className={`editor ed ${soltando ? 'soltando-archivos' : ''}`}
       data-soltar="Suéltalos en la línea de tiempo, en el monitor o en la biblioteca"
-      style={altoTL ? { gridTemplateRows: `minmax(0, 1fr) auto ${altoTL}px` } : undefined}
+      // La cuadrícula ya descuenta los 16 px de relleno. Al ampliar se recupera el alto elegido.
+      style={altoVista ? { gridTemplateRows: `minmax(0, 1fr) auto clamp(${MIN_TL}px, ${typeof altoVista === 'number' ? altoVista + 'px' : altoVista}, 100% - ${RESERVA_SUPERIOR - 16}px)` } : undefined}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes('Files')) return
         e.preventDefault()
@@ -826,18 +883,15 @@ export function Editor({
       <div
         className="ed-divisor"
         role="separator"
+        ref={divisor}
+        tabIndex={0}
+        aria-valuemin={MIN_TL}
+        onKeyDown={ajustarDivisor}
         aria-orientation="horizontal"
         aria-label="Cambiar el alto de la línea de tiempo"
-        title="Arrastra para agrandar la línea de tiempo o el monitor · doble clic: tamaño normal"
+        title="Arrastra o usa ↑ ↓ para ajustar · doble clic o Enter para restablecer"
         onPointerDown={arrastrarDivisor}
-        onDoubleClick={() => {
-          setAltoTL(null)
-          try {
-            localStorage.removeItem(CLAVE_ALTO_TL)
-          } catch {
-            // Nada que olvidar.
-          }
-        }}
+        onDoubleClick={() => guardarAlto(null)}
       />
       <TimelineEditor
         key={proyecto.id}
@@ -846,6 +900,16 @@ export function Editor({
         vistaPrevia={vistaPrevia}
         fps={proyecto.source.fps > 0 && proyecto.source.fps <= 60 ? proyecto.source.fps : 30}
         paneles={{ biblioteca: panelBiblioteca, inspector: panelInspector, transporte: panelTransporte }}
+        distribucion={
+          <select className="ed-vista" aria-label="Distribución del editor" value={vistaEditor}
+            title="Distribución del editor · Arrastra el divisor para guardar tu vista personal"
+            onChange={e => elegirVista(e.target.value as VistaEditor)}>
+            <option value="normal">Vista normal</option>
+            <option value="monitor">Más monitor</option>
+            <option value="pistas">Más pistas</option>
+            <option value="personal" disabled={!altoTL}>Mi vista</option>
+          </select>
+        }
         miniaturaDe={miniaturaDe}
         urlDe={(archivo) => mediaUrl(proyecto.id, archivo)}
         portadaDe={{ proyectoId: proyecto.id, ancho: proyecto.source.width || 1920, alto: proyecto.source.height || 1080 }}

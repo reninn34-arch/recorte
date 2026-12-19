@@ -27,6 +27,22 @@ interface Cadena {
 }
 
 const grafos = new WeakMap<HTMLMediaElement, Grafo>()
+const pendientes = new WeakMap<HTMLMediaElement, number>()
+
+/** El elemento HTML llega hasta 1. El nodo de salida aporta el resto, también a los medidores. */
+export function volumenMonitor(el: HTMLMediaElement, valor: number) {
+  const v = Math.max(0, valor)
+  const nivel = Math.min(1, v)
+  if (el.volume !== nivel) el.volume = nivel
+  // Durante el arranque del contexto, conservar solo el último valor del deslizador.
+  if (v > 1 && !grafos.has(el)) pendientes.set(el, v)
+  else pendientes.delete(el)
+  const grafo = v > 1 ? grafoDe(el) : grafos.get(el)
+  if (grafo) {
+    const ganancia = Math.max(1, v)
+    if (grafo.salida.gain.value !== ganancia) grafo.salida.gain.value = ganancia
+  }
+}
 
 /**
  * El bus del medidor de sonoridad (LUFS, la norma EBU R128 / ITU-R BS.1770): todo lo que suena entra aquí, pasa por
@@ -78,11 +94,15 @@ export function grafoDe(el: HTMLMediaElement): Grafo | null {
   try {
     contexto ??= new AudioContext()
     if (contexto.state !== 'running') {
-      void contexto.resume()
+      void contexto.resume().then(() => {
+        if (contexto?.state === 'running' && pendientes.has(el)) grafoDe(el)
+      }).catch(() => pendientes.delete(el))
       return null
     }
     const fuente = contexto.createMediaElementSource(el)
     const salida = contexto.createGain()
+    salida.gain.value = pendientes.get(el) ?? 1
+    pendientes.delete(el)
     const analizador = contexto.createAnalyser()
     analizador.fftSize = 1024
     fuente.connect(salida)

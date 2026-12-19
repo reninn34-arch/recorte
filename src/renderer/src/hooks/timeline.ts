@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { duracionTimeline, tramos, tramosDeVoces, tramosMusica, ubicar, vozEnTimeline, type Timeline , velocidadDe, clipEnFuente, velocidadEnFuente, gananciaFundido } from '../../../shared/timeline'
+import { duracionTimeline, tramos, tramosDeVoces, tramosMusica, ubicarEnTramos, vozEnTimeline, type Timeline, velocidadDe, clipEnFuente, velocidadEnFuente, gananciaFundido } from '../../../shared/timeline'
+import { volumenMonitor } from '../audio'
 import type { TranscriptSegment } from '../../../shared/types'
 
 const LIMITE_HISTORIAL = 200
@@ -177,8 +178,9 @@ export function useReproductor(timeline: Timeline, clave: string, fuentes: Fuent
   const [tiempo, setTiempo] = useState(0)
   const [reproduciendo, setReproduciendo] = useState(false)
   const [imagen, setImagen] = useState<string | null>(null)
-  const tlRef = useRef(timeline)
-  tlRef.current = timeline
+  const lista = useMemo(() => tramos(timeline), [timeline.clips])
+  const listaRef = useRef(lista)
+  listaRef.current = lista
   const fuentesRef = useRef(fuentes)
   fuentesRef.current = fuentes
   const tiempoRef = useRef(0)
@@ -202,12 +204,12 @@ export function useReproductor(timeline: Timeline, clave: string, fuentes: Fuent
   const fuenteDe = (f: string) => fuentesRef.current[f] ?? fuentesRef.current.principal
 
   const colocar = useCallback((t: number) => {
-    const tl = tlRef.current
-    const total = duracionTimeline(tl)
+    const cortes = listaRef.current
+    const total = cortes.at(-1)?.fin ?? 0
     const destino = Math.min(Math.max(0, t), total)
     tiempoRef.current = destino
     setTiempo(destino)
-    const u = ubicar(tl, destino)
+    const u = ubicarEnTramos(cortes, destino)
     const video = videoRef.current
     if (!u) return
     indiceRef.current = u.indice
@@ -247,7 +249,7 @@ export function useReproductor(timeline: Timeline, clave: string, fuentes: Fuent
       detener()
       return
     }
-    const total = duracionTimeline(tlRef.current)
+    const total = listaRef.current.at(-1)?.fin ?? 0
     if (total <= 0) return
     jugando.current = true
     setReproduciendo(true)
@@ -347,7 +349,7 @@ export function useReproductor(timeline: Timeline, clave: string, fuentes: Fuent
     const paso = (ahora: number) => {
       const dt = (ahora - antes) / 1000
       antes = ahora
-      const lista = tramos(tlRef.current)
+      const lista = listaRef.current
       const tramo = lista[indiceRef.current]
       if (!tramo) {
         detener()
@@ -427,7 +429,7 @@ export function useMusica(
     () => (musica?.ducking ? [...vozEnTimeline(timeline, transcript), ...tramosDeVoces(timeline)] : []),
     [timeline, transcript, musica?.ducking]
   )
-  const total = duracionTimeline(timeline)
+  const total = useMemo(() => duracionTimeline(timeline), [timeline.clips])
   const { tiempo, reproduciendo } = reproductor
   // El trozo de música que suena en el cabezal (sin cortar, uno de todo el video).
   const trozos = useMemo(() => tramosMusica(timeline), [timeline])
@@ -441,7 +443,7 @@ export function useMusica(
     const sale = musica.sale ?? FUNDIDO_MUSICA
     const entra = musica.entra ?? 0
     const fundido = Math.max(0, Math.min(1, sale > 0.01 ? (total - tiempo) / sale : 1, entra > 0.01 ? tiempo / entra : 1))
-    audio.volume = Math.max(0, Math.min(1, musica.volumen * (hablando ? DUCKING_FACTOR : 1) * fundido))
+    volumenMonitor(audio, musica.volumen * (hablando ? DUCKING_FACTOR : 1) * fundido)
   }, [tiempo, voz, musica, total])
 
   // Arranca, para y se corrige si se desvía del reloj de la timeline. Fuera de sus trozos, calla.
@@ -488,7 +490,7 @@ export function useVoces(timeline: Timeline, reproductor: Reproductor, urlDe: (a
     } else if (Math.abs(audio.currentTime - esperado) > 0.3) {
       audio.currentTime = esperado
     }
-    audio.volume = Math.max(0, Math.min(1, (frase.volumen ?? 1) * gananciaFundido(tiempo - frase.inicio, frase.duracion, frase.entra, frase.sale)))
+    volumenMonitor(audio, (frase.volumen ?? 1) * gananciaFundido(tiempo - frase.inicio, frase.duracion, frase.entra, frase.sale))
     if (reproduciendo) {
       if (audio.paused) void audio.play().catch(() => {})
     } else if (!audio.paused) audio.pause()
@@ -521,7 +523,7 @@ export function useSincronizar(
         // Aún sin metadatos: se ajusta en la siguiente vuelta.
       }
     }
-    el.volume = Math.max(0, Math.min(1, volumen))
+    volumenMonitor(el, volumen)
     if (reproduciendo) {
       if (el.paused) void el.play().catch(() => {})
     } else if (!el.paused) el.pause()

@@ -45,7 +45,7 @@ export interface ClaveTL {
   v: number
   /** Cómo va de esta clave a la siguiente (sin ella, suave: arranca y llega despacio). */
   curva?: CurvaClave
-  /** Una curva libre (cubic-bezier como en CSS: x1, y1, x2, y2): manda sobre `curva`. Solo en las claves de capas y textos. */
+  /** Una curva libre (cubic-bezier como en CSS: x1, y1, x2, y2): manda sobre `curva`. */
   bezier?: Bezier
 }
 
@@ -75,8 +75,6 @@ export function avanceBezier(b: Bezier, k: number): number {
 export function avanceClave(c: Pick<ClaveTL, 'curva' | 'bezier'>, k: number): number {
   return c.bezier ? avanceBezier(c.bezier, k) : avanceCurva(c.curva, k)
 }
-/** Lo que define cómo va una clave (curva o curva libre), para conservarlo al cambiar su valor. */
-const formaDe = (x: Pick<ClaveTL, 'curva' | 'bezier'> | undefined): Pick<ClaveTL, 'curva' | 'bezier'> => (x?.bezier ? { bezier: x.bezier } : x?.curva ? { curva: x.curva } : {})
 
 /** Las curvas de suavizado de un fotograma clave a otro (como en After Effects o HyperFrames). */
 export type CurvaClave = 'lineal' | 'suave' | 'acelera' | 'frena' | 'rebote'
@@ -103,15 +101,13 @@ function exprCurva(curva: CurvaClave | undefined, k: string): string {
   if (curva === 'rebote') return `(1+2.70158*pow(${k}-1,3)+1.70158*pow(${k}-1,2))`
   return `${k}*${k}*(3-2*${k})`
 }
-/** La curva libre como expresión de FFmpeg: 16 tramos rectos de la curva (más que de sobra para verse igual). */
+/**
+ * La curva libre como expresión de FFmpeg, exacta: `root` busca el punto de la curva que cae en la fracción `k` (como
+ * `avanceBezier`) y de ahí sale el avance. Con tramos rectos, las curvas muy empinadas se apartaban hasta un 20 %.
+ */
 function exprBezier(b: Bezier, k: string): string {
-  const N = 16
-  const y = Array.from({ length: N + 1 }, (_, i) => avanceBezier(b, i / N))
-  const r = (v: number) => (Math.round(v * 10000) / 10000).toString()
-  return `(${r(y[0])}${y
-    .slice(1)
-    .map((v, i) => `+${r(v - y[i])}*clip(${k}*${N}-${i},0,1)`)
-    .join('')})`
+  const eje = (s: string, a: number, c: number) => `3*pow(1-${s},2)*${s}*(${a})+3*(1-${s})*pow(${s},2)*(${c})+pow(${s},3)`
+  return `(0*st(9,root(${eje('ld(0)', b[0], b[2])}-${k},1))+${eje('ld(9)', b[1], b[3])})`
 }
 const esCurva = (c: unknown): c is CurvaClave => typeof c === 'string' && c !== 'suave' && CURVAS_CLAVE.some((x) => x.id === c)
 export type ClavesClip = Partial<Record<ParametroClave, ClaveTL[]>>
@@ -182,16 +178,44 @@ function conClaves(c: ClipTL, claves: ClavesClip | undefined): ClipTL {
   return limpias ? { ...resto, claves: limpias } : resto
 }
 
+/** La clave que cae en el segundo `f` (dentro de un cuadro); si hay dos a esa distancia, la más cercana. */
+export function claveCercana(lista: ClaveTL[] | undefined, f: number): ClaveTL | undefined {
+  let cerca: ClaveTL | undefined
+  for (const x of lista ?? []) if (Math.abs(x.f - f) < MISMA_CLAVE && (!cerca || Math.abs(x.f - f) < Math.abs(cerca.f - f))) cerca = x
+  return cerca
+}
+
+/**
+ * La lista con el valor `v` en `f`. Si ya hay una clave en ese cuadro, solo cambia su valor: ni se mueve, ni pierde su
+ * curva, ni se lleva por delante a la de al lado. `null`: ya no caben más.
+ */
+function conValor(lista: ClaveTL[], f: number, v: number): ClaveTL[] | null {
+  const aqui = claveCercana(lista, f)
+  if (aqui) return lista.map((x) => (x === aqui ? { ...x, v } : x))
+  return lista.length >= MAX_CLAVES ? null : [...lista, { f, v }]
+}
+
 /** Pone (o cambia) el fotograma clave de un ajuste en el segundo `f` de la fuente del clip. */
 export function ponerClave(tl: Timeline, id: string, parametro: ParametroClave, f: number, v: number): Timeline {
   return {
     ...tl,
     clips: tl.clips.map((c) => {
       if (c.id !== id) return c
-      const donde = pinza(f, c.entrada, c.salida)
-      const otras = (c.claves?.[parametro] ?? []).filter((x) => Math.abs(x.f - donde) >= MISMA_CLAVE)
-      if (otras.length >= MAX_CLAVES) return c
-      return conClaves(c, { ...(c.claves ?? {}), [parametro]: [...otras, { f: donde, v }] })
+      const lista = conValor(c.claves?.[parametro] ?? [], pinza(f, c.entrada, c.salida), v)
+      return lista ? conClaves(c, { ...(c.claves ?? {}), [parametro]: lista }) : c
+    })
+  }
+}
+
+/** Cambia cómo va un ajuste del clip de su clave en `f` a la siguiente: una curva de siempre o una libre. */
+export function formaClave(tl: Timeline, id: string, parametro: ParametroClave, f: number, forma: CurvaClave | Bezier): Timeline {
+  return {
+    ...tl,
+    clips: tl.clips.map((c) => {
+      const aqui = c.id === id ? claveCercana(c.claves?.[parametro], f) : undefined
+      if (!aqui) return c
+      const nueva: ClaveTL = { f: aqui.f, v: aqui.v, ...(typeof forma === 'string' ? (forma !== 'suave' ? { curva: forma } : {}) : { bezier: forma }) }
+      return conClaves(c, { ...c.claves, [parametro]: c.claves![parametro]!.map((x) => (x === aqui ? nueva : x)) })
     })
   }
 }
@@ -213,7 +237,7 @@ export function quitarClave(tl: Timeline, id: string, parametro: ParametroClave,
 
 /** La clave de un ajuste que cae en el segundo `f` (dentro de un cuadro), si la hay. */
 export function claveEn(clip: ClipTL, parametro: ParametroClave, f: number): ClaveTL | undefined {
-  return clip.claves?.[parametro]?.find((x) => Math.abs(x.f - f) < MISMA_CLAVE)
+  return claveCercana(clip.claves?.[parametro], f)
 }
 
 // ===== Fotogramas clave de las capas =====
@@ -255,16 +279,15 @@ export function ponerClaveCapa(tl: Timeline, id: string, parametro: ParametroCla
   const c = tl.capas?.find((x) => x.id === id)
   if (!c) return tl
   const donde = pinza(dt, 0, c.duracion)
-  const otras = (c.claves?.[parametro] ?? []).filter((x) => Math.abs(x.f - donde) >= MISMA_CLAVE)
-  if (otras.length >= MAX_CLAVES) return tl
-  // Si ya había una ahí, conserva su curva.
-  const forma = formaDe((c.claves?.[parametro] ?? []).find((x) => Math.abs(x.f - donde) < MISMA_CLAVE))
+  const antes = c.claves?.[parametro] ?? []
+  const lista = conValor(antes, donde, v)
+  if (!lista) return tl
   // La primera clave de un ajuste que se movía con `fin`: se deja una clave al empezar y otra al acabar, para no perder el recorrido.
   const recorrido =
-    !otras.length && c.fin && parametro !== 'opacidad' && parametro !== 'desenfoque'
+    !antes.length && c.fin && parametro !== 'opacidad' && parametro !== 'desenfoque'
       ? [{ f: 0, v: valorCapaSinClave(c, parametro, 0) }, { f: c.duracion, v: valorCapaSinClave(c, parametro, c.duracion) }].filter((x) => Math.abs(x.f - donde) >= MISMA_CLAVE)
       : []
-  return cambiarCapa(tl, id, { claves: { ...(c.claves ?? {}), [parametro]: [...recorrido, ...otras, { f: donde, v, ...forma }] } }, medios)
+  return cambiarCapa(tl, id, { claves: { ...(c.claves ?? {}), [parametro]: [...recorrido, ...lista] } }, medios)
 }
 
 /** Cambia la curva con que una capa va de su clave en `dt` a la siguiente (de ese ajuste o, con `todas`, de todos). */
@@ -302,7 +325,7 @@ export function quitarClaveCapa(tl: Timeline, id: string, parametro: ParametroCl
 
 /** La clave de un ajuste de una capa que cae en el segundo `dt` (dentro de un cuadro), si la hay. */
 export function claveCapaEn(c: CapaTL, parametro: ParametroClaveCapa, dt: number): ClaveTL | undefined {
-  return c.claves?.[parametro]?.find((x) => Math.abs(x.f - dt) < MISMA_CLAVE)
+  return claveCercana(c.claves?.[parametro], dt)
 }
 
 /** Lleva la clave que está en `de` hasta `a` dentro de su lista: conserva su valor y su curva; si cae encima de otra, la sustituye. */
@@ -400,12 +423,10 @@ export function ponerClaveTexto(tl: Timeline, id: string, p: ParametroClaveTexto
   const t = tl.textos.find((x) => x.id === id)
   if (!t) return tl
   const donde = pinza(dt, 0, t.duracion)
-  const lista = t.claves?.[p] ?? []
-  const otras = lista.filter((x) => Math.abs(x.f - donde) >= MISMA_CLAVE)
-  if (otras.length >= MAX_CLAVES) return tl
-  const forma = formaDe(lista.find((x) => Math.abs(x.f - donde) < MISMA_CLAVE))
+  const lista = conValor(t.claves?.[p] ?? [], donde, v)
+  if (!lista) return tl
   const sitio = (p === 'x' || p === 'y' || p === 'giro') && typeof t.x !== 'number' ? sitioDeTexto(t) : {}
-  return cambiarTexto(tl, id, { ...sitio, claves: { ...(t.claves ?? {}), [p]: [...otras, { f: donde, v, ...forma }] } })
+  return cambiarTexto(tl, id, { ...sitio, claves: { ...(t.claves ?? {}), [p]: lista } })
 }
 
 /** Quita la clave de un parámetro de un texto en `dt` (o todas, sin `dt`); sin ninguna, se queda fijo en lo que valía. */

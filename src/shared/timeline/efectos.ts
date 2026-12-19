@@ -4,6 +4,7 @@ import { type AjustesClip, FUENTE_PRINCIPAL, MAX_FUNDIDO, type TransicionClip } 
 import type { FiltrosTL, Timeline } from './documento'
 import { ajustarClip } from './editar'
 import { tramos } from './leer'
+import { tramosMusica } from './musica'
 import type { TextoTL } from './textos'
 
 // ===== Efectos de clip: color, sepia, tono, negativo y desenfoque (iguales en el monitor y en el MP4) =====
@@ -189,19 +190,42 @@ export function textosEn(tl: Timeline, t: number): TextoTL[] {
   return tl.textos.filter((x) => t >= x.inicio && t < x.inicio + x.duracion)
 }
 
-/** Bordes a los que se pega lo que se arrastra (imán): cortes y rótulos. */
-export function puntosIman(tl: Timeline, excluirTexto?: string): number[] {
+/** Bordes de todas las pistas, sin los del elemento que se está moviendo. */
+export function puntosIman(tl: Timeline, excluirId?: string): number[] {
   const puntos = new Set<number>([0])
   for (const tr of tramos(tl)) {
     puntos.add(tr.inicio)
     puntos.add(tr.fin)
   }
-  for (const x of tl.textos) {
-    if (x.id === excluirTexto) continue
-    puntos.add(x.inicio)
-    puntos.add(x.inicio + x.duracion)
+  for (const lista of [tl.textos, tl.capas, tl.voces, tl.sonidos, tl.ajustesCapa, tramosMusica(tl)]) {
+    for (const x of lista ?? []) {
+      if (x.id === excluirId) continue
+      puntos.add(x.inicio)
+      puntos.add(x.inicio + x.duracion)
+    }
   }
   return [...puntos]
+}
+
+/** Al desplazar una pieza se compara la distancia de ambos extremos sin alterar su duración. */
+export function encajarBordes(inicio: number, duracion: number, puntos: readonly number[], tolerancia: number) {
+  let distancia = tolerancia
+  let destino = inicio
+  let guia: number | null = null
+  for (const p of puntos) {
+    const principio = Math.abs(p - inicio)
+    if (principio < distancia) {
+      distancia = principio
+      destino = guia = p
+    }
+    const fin = Math.abs(p - (inicio + duracion))
+    if (duracion > 0 && p >= duracion && fin < distancia) {
+      distancia = fin
+      destino = p - duracion
+      guia = p
+    }
+  }
+  return { inicio: destino, guia }
 }
 
 /**

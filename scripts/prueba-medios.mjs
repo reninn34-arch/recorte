@@ -36,7 +36,9 @@ function kit(args) {
 
 const pedidos = []
 const falsos = {
-  confirmar: async () => true,
+  conectado: () => true,
+  // Las imágenes nunca preguntan: elegir el modelo ya es el permiso.
+  confirmar: async (detalle) => { assert.ok(detalle.tope, 'solo los clips piden permiso'); return true },
   flow: async (pedido, carpeta) => {
     pedidos.push(pedido)
     const archivo = join(carpeta, `bajado-${pedidos.length}${pedido.tipo === 'video' ? '.mp4' : '.png'}`)
@@ -135,9 +137,22 @@ try {
   }, () => {})
   const denegado = await kit(['clip', 'una ola'])
   assert.match(denegado.error, /Sin autorización/)
-  assert.notEqual((await kit(['imagen', 'otra ola'])).codigo, 0)
+  assert.notEqual((await kit(['clip', 'otra ola'])).codigo, 0)
   assert.equal(consultas, 1)
   assert.equal(pedidos.length, previosAlRechazo)
+  // Rechazar un clip no frena las imágenes, que salen sin preguntar.
+  assert.equal((await kit(['imagen', 'otra ola'])).codigo, 0)
+  assert.equal(consultas, 1)
+  assert.equal(pedidos.length, previosAlRechazo + 1)
+  parar()
+  // Sin la cuenta conectada no se pide nada ni se pregunta.
+  parar = atenderMedios(dir, { imagenes: true, videos: true }, '9:16', {
+    ...falsos, conectado: () => false, confirmar: async () => { consultas++; return true }
+  }, () => {})
+  assert.match((await kit(['imagen', 'una ola sin cuenta'])).error, /Sin conexión/)
+  assert.match((await kit(['clip', 'una ola sin cuenta'])).error, /Sin conexión/)
+  assert.equal(consultas, 1)
+  assert.equal(pedidos.length, previosAlRechazo + 1)
   parar()
   const lentos = {
     ...falsos,

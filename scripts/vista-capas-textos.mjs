@@ -71,6 +71,7 @@ try {
   await c.enviar('Runtime.enable')
   await c.enviar('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false })
   await esperar(1500)
+  await evaluar('window.recorte.actualizacionEstado().then(e => window.recorte.preferenciasGuardar({guiaVista:true, novedadesVistas:e.version}))')
   const ingesta = await evaluar(`window.recorte.crearProyecto(${JSON.stringify(video)})`)
   const id = ingesta.project.id
   const conLogo = await evaluar(`window.recorte.importarRutas(${JSON.stringify(id)}, [${JSON.stringify(logo)}])`)
@@ -107,11 +108,12 @@ try {
   await c.enviar('Runtime.enable')
   await esperar(1500)
   // Abre el proyecto (su tarjeta en el inicio) si no está abierto.
+  await evaluar("[...document.querySelectorAll('button')].find(b => /^Mis videos/i.test(b.innerText.trim()))?.click()")
   const abierto = await evaluar(`(async () => {
     for (let i = 0; i < 40; i++) {
       const r = document.querySelector('.monitor-cuadro .monitor-rotulo')
       if (r && r.getBoundingClientRect().width > 0) return true
-      const tarjeta = [...document.querySelectorAll('button, [role=button], a, .card, article, li')].reverse().find((el) => /^\s*prueba vista recorte/i.test(el.textContent || '') && el.getBoundingClientRect().width > 0)
+      const tarjeta = [...document.querySelectorAll('button, [role=button], a, .card, article, li')].reverse().find((el) => /^\\s*prueba vista recorte/i.test(el.textContent || '') && el.getBoundingClientRect().width > 0)
       if (tarjeta) tarjeta.click()
       await new Promise((r) => setTimeout(r, 500))
     }
@@ -127,7 +129,7 @@ try {
   // La ventana de novedades tapa el monitor: se cierra.
   await evaluar(`[...document.querySelectorAll('button')].find((b) => /Ahora no/.test(b.textContent || ''))?.click()`)
   await esperar(1500)
-  // El cabezal en 1 s (pausado) y sin nada elegido.
+  // Primer fotograma, en pausa y sin nada elegido.
   const caja = await evaluar(`(() => {
     const r = document.querySelector('.monitor-cuadro').getBoundingClientRect()
     return { x: r.left, y: r.top, w: r.width, h: r.height }
@@ -178,6 +180,33 @@ try {
   const capa = await centro('.monitor-capa')
   await arrastre(capa.x + 5, capa.y, capa.x + 5, capa.y)
   await esperar(400)
+  comprobar(!(await centro('.monitor-ancla')), 'el centro de la capa queda libre para moverla')
+  const alternar = async sel => {
+    await evaluar(`document.querySelector('${sel}').click()`)
+    await esperar(150)
+  }
+  await alternar('.monitor-ancla-boton')
+  const pivote = await centro('.monitor-ancla')
+  comprobar(!!pivote, 'el anclaje se activa por separado')
+  await raton('mousePressed', pivote.x, pivote.y)
+  await raton('mouseMoved', pivote.x + 15, pivote.y + 8)
+  await esperar(150)
+  for (const type of ['keyDown', 'keyUp']) await c.enviar('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+  await raton('mouseReleased', pivote.x + 15, pivote.y + 8)
+  await esperar(200)
+  const restaurado = await centro('.monitor-ancla')
+  comprobar(restaurado && Math.hypot(restaurado.x - pivote.x, restaurado.y - pivote.y) < 1, 'Escape descarta el cambio de anclaje')
+  await alternar('.monitor-ancla-boton')
+  await alternar('.monitor-iman-boton')
+  await raton('mousePressed', capa.x, capa.y)
+  await raton('mouseMoved', capa.x + 17, capa.y + 5, { modifiers: 8 })
+  await esperar(200)
+  const desplazada = await centro('.monitor-capa')
+  comprobar(Math.abs(desplazada.x - capa.x - 17) < 1 && Math.abs(desplazada.y - capa.y) < 1, 'Mayús durante el arrastre restringe el movimiento al eje dominante')
+  comprobar(!(await centro('.monitor-guia')), 'el imán desactivado no muestra guías')
+  for (const type of ['keyDown', 'keyUp']) await c.enviar('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+  await raton('mouseReleased', capa.x + 17, capa.y + 5)
+  await alternar('.monitor-iman-boton')
   const shotCapa = await c.enviar('Page.captureScreenshot', { format: 'png', clip: { x: caja.x - 30, y: caja.y - 30, width: caja.w + 60, height: caja.h + 60, scale: 1 } })
   writeFileSync(join(salida, 'tiradores-capa.png'), Buffer.from(shotCapa.data, 'base64'))
   const antes = await capaDom()
@@ -359,44 +388,47 @@ try {
     const t5 = await centro('.monitor-rotulo[data-texto="t5"]')
     await arrastre(t5.x, t5.y, t5.x, t5.y)
     await esperar(400)
-    const filas = await evaluar(`document.querySelectorAll('.ed-inspector .ed-fila-clave').length`)
+    const filas = await evaluar(`document.querySelectorAll('.ed-inspector .ed-claves .ed-clave').length`)
     comprobar(filas === 4, `el panel del texto muestra sus fotogramas clave (${filas} filas)`)
-    const animados = await evaluar(`document.querySelectorAll('.ed-inspector .ed-fila-clave .ed-clave.is-animado, .ed-inspector .ed-fila-clave .ed-clave.is-on').length`)
+    const animados = await evaluar(`document.querySelectorAll('.ed-inspector .ed-clave:is(.is-animado, .is-on)').length`)
     comprobar(animados === 2, `sitio y tamaño se ven animados (${animados})`)
   }
 
   // ===== Salidas, reproduciendo (solo se ven al reproducir, como las entradas) =====
   // Los textos 2 y 4 se van en sus últimos 2 s (desenfocándose y encogiéndose): cambian despacio, así un cuadro de
   // diferencia entre la captura y el segundo que se lee no importa.
-  const tecla = async (key, code, vk, modifiers = 0) => {
-    await c.enviar('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: vk, modifiers })
-    await c.enviar('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk, modifiers })
-  }
-  await evaluar(`document.activeElement?.blur?.()`)
-  await tecla('Home', 'Home', 36)
-  await tecla('ArrowRight', 'ArrowRight', 39, 8)
-  await tecla('ArrowRight', 'ArrowRight', 39, 8)
-  await esperar(500)
-  await tecla(' ', 'Space', 32)
-  await esperar(1000)
+  await alternar('.monitor-zona-boton')
+  await evaluar('document.activeElement?.blur?.()')
+  await pulsar('Escape', 'Escape', 27)
+  const mitad = await centro('.tl-regla')
+  await arrastre(mitad.x, mitad.y, mitad.x, mitad.y)
+  await esperar(1600)
+  const editada = await evaluar(`window.recorte.abrirProyecto(${JSON.stringify(id)}).then(p => p.timeline)`)
+  const tInicio = await cabezal()
+  await pulsar(' ', 'Space', 32)
+  await esperar(750)
+  const tCaptura = await cabezal()
   const enVivo = await c.enviar('Page.captureScreenshot', { format: 'png', clip: { x: caja.x, y: caja.y, width: caja.w, height: caja.h, scale: 1 } })
-  const tVivo = await evaluar(`(() => { const v = [...document.querySelectorAll('.monitor-video, .monitor-vista video')].find((x) => x.style.visibility !== 'hidden' && !x.paused); return v ? { t: v.currentTime, vista: v.closest('.monitor-vista') !== null } : null })()`)
-  await tecla(' ', 'Space', 32)
+  // El motor WebGL puede dibujar en canvas con el vídeo fuente oculto.
+  const tVivo = await evaluar(`(() => { const v = [...document.querySelectorAll('.monitor-video, .monitor-vista video')].find(x => !x.paused && !x.ended); return v ? { t: v.currentTime, vista: v.closest('.monitor-vista') !== null } : null })()`)
+  const tPantalla = await cabezal()
+  await pulsar(' ', 'Space', 32)
+  comprobar(tPantalla > tInicio, `el cabezal avanza al reproducir (${tInicio} → ${tPantalla})`)
+  comprobar(tCaptura >= 2 && tCaptura < 4, 'se captura dentro de la animación de salida')
   if (!tVivo) comprobar(false, 'el monitor reproduce')
   else {
     const pngVivo = join(salida, 'salida-monitor.png')
     writeFileSync(pngVivo, Buffer.from(enVivo.data, 'base64'))
-    // En la vista previa ya renderizada, su segundo es el del tramo: el de la timeline es el que dice el cabezal.
-    const tTl = await evaluar(`(() => { const t = document.querySelector('.tl-timecode, .tl-tiempo')?.textContent; return t ?? null })()`)
-    const segundo = tVivo.vista ? null : tVivo.t
-    const cuadroSalida = segundo !== null ? await evaluar(`window.recorte.exportarCuadro(${JSON.stringify(id)}, ${JSON.stringify(timeline)}, ${segundo})`) : null
+    // Usar el reloj del montaje y los cambios guardados durante la prueba.
+    const segundo = tCaptura
+    const cuadroSalida = await evaluar(`window.recorte.exportarCuadro(${JSON.stringify(id)}, ${JSON.stringify(editada)}, ${segundo})`)
     if (cuadroSalida?.ok) {
       ff(['-i', cuadroSalida.archivo, '-vf', `scale=${w}:${h}:flags=area`, join(salida, 'salida-mp4.png')])
       ff(['-i', pngVivo, '-i', join(salida, 'salida-mp4.png'), '-filter_complex', `[0]scale=${w}:${h}[a];[a][1]hstack`, join(salida, 'salida-lado-a-lado.png')])
       const r2 = spawnSync('ffmpeg', ['-v', 'error', '-i', pngVivo, '-i', join(salida, 'salida-mp4.png'), '-filter_complex', `[0]scale=${w}:${h},format=gray[a];[1]format=gray[b];[a][b]blend=all_mode=difference,scale=1:1:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'gray', '-'])
       console.log(`saliendo, en ${segundo.toFixed(2)} s: diferencia media monitor/MP4 ${r2.stdout[0]} de 255`)
       rmSync(cuadroSalida.archivo, { force: true })
-    } else console.log(`saliendo: el monitor mostraba la vista previa ya renderizada (${tTl ?? ''}); no hay nada que comparar en vivo`)
+    } else comprobar(false, 'se exporta el fotograma de la animación de salida')
   }
 
   // exportarCuadro lo guarda en la carpeta de videos del usuario: se borra (y su carpeta, si quedó vacía).

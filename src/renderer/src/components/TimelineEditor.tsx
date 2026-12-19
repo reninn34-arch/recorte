@@ -1,4 +1,5 @@
 import { medioArrastrado } from '../arrastreMedio'
+import { hayModalAbierto } from '../modalEditor'
 import React, { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { VistaPrevia } from '../hooks/vistaprevia'
@@ -65,6 +66,7 @@ import {
   conNegroHasta,
   moverClip,
   puntosIman,
+  encajarBordes,
   recortarClip,
   tramos,
   vozEnTimeline,
@@ -156,10 +158,10 @@ import type { Historial } from '../hooks/timeline'
 import { Icon, type IconName } from '../Icons'
 import { Onda } from './Onda'
 import { EditorCurvas } from './EditorCurvas'
-import { Medidor, Mezclador, textoLufs, useNiveles, useSonoridad } from './Mezclador'
+import { ControlMezclador } from './Mezclador'
 import { useMenuContextual, type OpcionMenu } from './MenuContextual'
 import { InspectorVoz, type GenerarVoz, type GrabarVoz } from './InspectorVoz'
-import { EstiloTexto, RomboTexto } from './EstiloTexto'
+import { CarrilesTexto, EstiloTexto, PosicionTextoInspector, RomboTexto } from './EstiloTexto'
 import { alinearPiezas, cajaDePieza, moverPiezas, type Alineacion, type Pieza } from '../grupo'
 import { SinTaparCara, capaSeMueve, textoSeMueve } from './SinTaparCara'
 import type { CajaEspacio } from '../../../shared/espacio'
@@ -170,12 +172,12 @@ import { EstilosCapa } from './EstilosCapa'
 import { BibliotecaVisual } from './BibliotecaVisual'
 import { cuadriculaCapas, insertarPiezas } from '../../../shared/recursos'
 import { cambiarTextoEn, textoEn } from '../../../shared/timeline'
-import { CROMA_INICIAL, LIMITE_BORDE_CAPA, CURVAS_CLAVE, bezierClaveCapa, curvaClaveCapa, type CurvaClave } from '../../../shared/timeline'
+import { CROMA_INICIAL, LIMITE_BORDE_CAPA, bezierClaveCapa, curvaClaveCapa, formaClave } from '../../../shared/timeline'
 import { CurvaLibre } from './CurvaLibre'
 import { conPalabraQueSuena, DURACIONES_ANIMACION, durEntradaCapa, durSalidaCapa, durSalidaTexto, porPalabras, type SalidaCapa } from '../../../shared/timeline'
-import { reanclarTexto, rotuloEnMonitor } from '../rotulos'
+
 import { resumenGrafico } from '../../../shared/grafico'
-import { ValorArrastrable } from './ValorArrastrable'
+import { porcentajeFino, ValorArrastrable } from './ValorArrastrable'
 import { CarrilClaves } from './CarrilClaves'
 import { BarraZoom } from './BarraZoom'
 import { MuestraTransicion } from './MuestraTransicion'
@@ -273,6 +275,23 @@ const HERRAMIENTAS: { id: Herramienta; nombre: string; tecla: string; icono: Ico
   { id: 'mano', nombre: 'Mano', tecla: 'H', icono: 'mano', para: 'arrastrar para recorrer la línea de tiempo' }
 ]
 
+function navegarPestanas(e: React.KeyboardEvent<HTMLDivElement>) {
+  const tabs = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="tab"]'))
+  const i = tabs.findIndex(tab => tab === e.target)
+  if (i < 0) return
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+  const vertical = e.key === 'ArrowDown' || e.key === 'ArrowUp'
+  const paso = vertical ? tabs.findIndex(t => t.offsetTop !== tabs[0].offsetTop) : 0
+  const destino = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1,
+    ArrowDown: paso > 0 && i + paso < tabs.length ? i + paso : i,
+    ArrowUp: paso > 0 && i >= paso ? i - paso : i }[e.key]
+  if (destino == null) return
+  e.preventDefault()
+  const tab = tabs[(destino + tabs.length) % tabs.length]
+  tab.focus()
+  tab.click()
+}
+
 function esCampoDeTexto(objetivo: EventTarget | null): boolean {
   const el = objetivo as HTMLElement | null
   if (!el) return false
@@ -312,6 +331,7 @@ export function TimelineEditor({
   duraciones,
   ponerSonido,
   paneles,
+  distribucion,
   pro = false,
   importarLut,
   panelMedios,
@@ -405,6 +425,7 @@ export function TimelineEditor({
   importarLut?: () => Promise<LutClip | null>
   /** Dónde se dibuja cada parte del editor: la biblioteca (izquierda), el inspector (derecha) y el transporte (bajo el monitor). */
   paneles: { biblioteca: HTMLElement | null; inspector: HTMLElement | null; transporte: HTMLElement | null }
+  distribucion?: ReactNode
   /**
    * «Modo Pro»: las herramientas de Premiere a la vista (marcas, entrada y salida, «Extraer» y borrar a un lado del
    * cabezal). Sin él no salen ni en los botones ni en los menús, y sus teclas no hacen nada.
@@ -521,18 +542,38 @@ export function TimelineEditor({
     a.play().catch(parar)
   }
   const [cieloElegido, setCieloElegido] = useState('atardecer')
-  const coincide = (x: { nombre: string; para?: string }) => {
-    const q = buscarEfecto.trim().toLowerCase()
-    return !q || x.nombre.toLowerCase().includes(q) || Boolean(x.para?.toLowerCase().includes(q))
-  }
+  const { looks, efectos, transiciones, camaras, peliculas, sinResultados } = useMemo(() => {
+    const normalizar = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
+    const palabras = normalizar(buscarEfecto).split(/\s+/).filter(Boolean)
+    const coincide = (grupo: string, x: { nombre: string; para?: string }) => {
+      if (!palabras.length) return true
+      const texto = normalizar(`${grupo} ${x.nombre} ${x.para ?? ''}`)
+      return palabras.every(p => texto.includes(p))
+    }
+    const looks = LOOKS.filter(x => coincide('Looks de color', x))
+    const efectos = EFECTOS_VIDEO.filter(x => coincide('Efectos de video', x))
+    const transiciones = TRANSICIONES.filter(x => coincide('Transiciones ' + x.grupo, x))
+    const camaras = TOMAS_CAMARA.filter(x => coincide('Movimientos de cámara', x))
+    const peliculas = PELICULAS.filter(x => coincide('Película', x))
+    const sinResultados = ![looks, efectos, transiciones, camaras, peliculas].some(lista => lista.length)
+    return { looks, efectos, transiciones, camaras, peliculas, sinResultados }
+  }, [buscarEfecto])
   type Efecto = { tipo: 'look' | 'ajustes'; ajustes: AjustesClip } | { tipo: 'transicion'; id: TransicionClip }
   const TIPO_EFECTO = 'application/x-recorte-efecto'
   function aplicarEfecto(clipId: string | undefined, efecto: Efecto) {
     if (!clipId) return
     if (efecto.tipo === 'transicion') {
       const c = timeline.clips.find((x) => x.id === clipId)
-      if (!c || timeline.clips[0]?.id === clipId) return
-      historial.aplicar(fundirClip(timeline, clipId, Math.max(c.fundido ?? 0, 0.45), efecto.id))
+      if (!c || timeline.clips[0]?.id === clipId) {
+        onAviso?.('Elige el segundo clip o uno posterior para crear una transición desde el anterior.')
+        return
+      }
+      const nueva = fundirClip(timeline, clipId, c.fundido ?? 0.45, efecto.id)
+      if (!nueva.clips.find(x => x.id === clipId)?.fundido) {
+        onAviso?.('Este clip es demasiado corto para una transición. Alárgalo a 0,2 s como mínimo.')
+        return
+      }
+      historial.aplicar(nueva)
     } else historial.aplicar(efecto.tipo === 'look' ? aplicarLook(timeline, clipId, efecto.ajustes) : ajustarClip(timeline, clipId, efecto.ajustes))
     onElegir({ tipo: 'clip', id: clipId })
   }
@@ -566,6 +607,12 @@ export function TimelineEditor({
   })
   // La pestaña abierta de la biblioteca.
   const [pestana, setPestana] = useState('medios')
+  const posiciones = useRef(new Map<string, number>())
+  const cuerpoBiblioteca = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const panel = cuerpoBiblioteca.current
+    if (panel) panel.scrollTop = posiciones.current.get(pestana) ?? 0
+  }, [pestana, paneles.biblioteca])
   // Al irse de la pestaña de audio, el play se queda sin su botón de parar: se corta.
   useEffect(() => {
     if (pestana === 'audio') return
@@ -620,14 +667,17 @@ export function TimelineEditor({
   }, [])
   const [nuevaVoz, setNuevaVoz] = useState(false)
   const [panelExportar, setPanelExportar] = useState(false)
-  const ventanaExportar = useRef<HTMLDivElement>(null)
+  const ventanaExportar = useRef<HTMLDialogElement>(null)
   const botonExportar = useRef<HTMLButtonElement>(null)
   const exportarSeAbrio = useRef(false)
   // Al abrir la ventana de exportar el foco entra en ella (así Esc la cierra); al cerrarla vuelve al botón.
-  useEffect(() => {
-    if (panelExportar) {
+  useLayoutEffect(() => {
+    const ventana = ventanaExportar.current
+    if (panelExportar && ventana) {
       exportarSeAbrio.current = true
-      ventanaExportar.current?.focus()
+      ventana.showModal()
+      ventana.querySelector<HTMLElement>('.exp-ventana')?.focus()
+      return () => ventana.close()
     } else if (exportarSeAbrio.current) {
       exportarSeAbrio.current = false
       botonExportar.current?.focus()
@@ -733,6 +783,8 @@ export function TimelineEditor({
   // La paleta de herramientas, el imán, la entrada/salida (I/O) y la marca elegida.
   const [herramienta, setHerramienta] = useState<Herramienta>('seleccion')
   const [conIman, setConIman] = useState(true)
+  const [guiaIman, setGuiaIman] = useState<number | null>(null)
+  const gestoIman = useRef<{ libre: boolean; guia: number | null } | null>(null)
   // Sin Modo Pro no hay entrada ni salida: al apagarlo, se olvidan (si no, «Repetir» y exportar seguirían usándolas).
   useEffect(() => {
     if (!pro) setRango({})
@@ -740,7 +792,7 @@ export function TimelineEditor({
   const [repetir, setRepetir] = useState(false)
   const [marcaElegida, setMarcaElegida] = useState<string | null>(null)
   const [cortePrevio, setCortePrevio] = useState<number | null>(null)
-  const [mezclador, setMezclador] = useState(false)
+
   const [estiloSubs, setEstiloSubs] = useState('redes')
   /** La zona que se está siguiendo (clip y número) y el aviso del seguimiento. */
   const [siguiendo, setSiguiendo] = useState<{ clip: string; k: number } | null>(null)
@@ -751,8 +803,7 @@ export function TimelineEditor({
   // Pegar una capa a una superficie: cuál se está siguiendo y qué pasó.
   const [capaPegando, setCapaPegando] = useState<string | null>(null)
   const [avisoPegar, setAvisoPegar] = useState<{ id: string; texto: string } | null>(null)
-  const niveles = useNiveles(reproduciendo || mezclador)
-  const [sonoridad, reiniciarSonoridad] = useSonoridad(reproduciendo)
+
   const cuadro = 1 / Math.max(1, Math.round(fps))
   const [, forzar] = useState(0)
   const [anchoVisible, setAnchoVisible] = useState(800)
@@ -802,6 +853,26 @@ export function TimelineEditor({
   const anclaZoom = useRef<{ t: number; x: number } | null>(null)
 
   const tl = borrador ?? timeline
+  const enSolo = PISTAS.filter(p => p.audio && tl.pistas?.[p.id]?.solo)
+  function irAPista(id: PistaId) {
+    const area = scrollRef.current?.parentElement
+    const fila = area?.querySelector<HTMLElement>(`.tl-nombre.p-${id}`)
+    if (!area || !fila) return
+    // No mover el cabezal ni el zoom horizontal al buscar otra pista.
+    const margen = Math.max(0, (area.clientHeight - fila.offsetHeight) / 2)
+    area.scrollTop += fila.getBoundingClientRect().top - area.getBoundingClientRect().top - margen
+  }
+  // Al seleccionar desde el monitor, mostrar la fila sin alterar el zoom ni el cabezal.
+  useLayoutEffect(() => {
+    const area = scrollRef.current?.parentElement
+    const fila = lienzoRef.current?.querySelector<HTMLElement>('.tl-carril > .is-elegido')
+    if (!area || !fila || !elegido || varios.length > 1) return
+    const vista = area.getBoundingClientRect()
+    const caja = fila.getBoundingClientRect()
+    if (caja.bottom <= vista.top || caja.top >= vista.bottom) {
+      area.scrollTop += caja.top - vista.top - (area.clientHeight - caja.height) / 2
+    }
+  }, [elegido?.tipo, elegido?.id, varios.length])
   // «Encima» tiene varias pistas de video: las usadas y una libre arriba (hasta PISTAS_ENCIMA) para subir algo.
   const ALTO_FILA = 30
   const capasArriba = (tl.capas ?? []).filter((c) => !esDebajo(c))
@@ -827,17 +898,13 @@ export function TimelineEditor({
   }
   // Los sonidos también van en varias pistas (las usadas y una libre arriba), para encimar efectos.
   const filasSonidos = Math.min(PISTAS_SONIDOS, Math.max(1, ...(tl.sonidos ?? []).map((s) => s.pista ?? 1)) + (tl.sonidos?.length ? 1 : 0))
-  const sonidosRef = useRef<HTMLDivElement | null>(null)
+
   // Los textos también van en varias pistas (las usadas y una libre arriba), para encimar rótulos.
   // Durante un arrastre de texto las filas se quedan como estaban al empezar: así el carril no crece bajo el puntero.
   const [filasTextoFijas, setFilasTextoFijas] = useState<number | null>(null)
   const filasTexto = filasTextoFijas ?? Math.min(PISTAS_TEXTO, Math.max(1, ...tl.textos.map((x) => x.pista ?? 1)) + (tl.textos.length ? 1 : 0))
   const textoCarrilRef = useRef<HTMLDivElement | null>(null)
-  const pistaSonidoEn = (clientY: number): number => {
-    const caja = sonidosRef.current?.getBoundingClientRect()
-    if (!caja) return 1
-    return Math.min(filasSonidos, Math.max(1, filasSonidos - Math.floor((clientY - caja.top) / ALTO_FILA)))
-  }
+
   /** La pista «Debajo» que hay bajo el puntero: la fila de arriba es la 0 y cada fila más abajo, una menos (−1, −2…). */
   const pistaDebajoEn = (clientY: number): number => {
     const caja = debajoRef.current?.getBoundingClientRect()
@@ -851,21 +918,24 @@ export function TimelineEditor({
     const filas = filasEncimaRef.current
     return Math.min(filas, Math.max(1, filas - Math.floor((clientY - caja.top) / ALTO_FILA)))
   }
-  const total = duracionTimeline(tl)
+  const lista = useMemo(() => tramos(tl), [tl.clips])
+  const total = lista.at(-1)?.fin ?? 0
   // La escala no se encoge sola al recortar: saltaría todo bajo el ratón. Crece si la
   // timeline crece y vuelve a ajustarse con «Ajustar» o al cambiar de proyecto.
-  const escala = useRef(Math.max(1, duracionTimeline(timeline)))
-  escala.current = Math.max(escala.current, duracionTimeline(timeline), 1)
+  const escala = useRef(1)
+  if (!borrador) escala.current = Math.max(escala.current, total)
   const pps = (Math.max(120, anchoVisible - 40) / escala.current) * zoom
   const zoomMax = Math.max(1, escala.current / 2)
   const ancho = Math.max(anchoVisible, total * pps + 32)
 
   function ajustar() {
+    anclaZoom.current = null
+    if (scrollRef.current) scrollRef.current.scrollLeft = 0
     escala.current = Math.max(1, duracionTimeline(timeline))
     setZoom(1)
     forzar((x) => x + 1) // refresca aunque el zoom ya fuera 1
   }
-  const lista = useMemo(() => tramos(tl), [tl])
+
   const voz = useMemo(() => vozEnTimeline(tl, transcript), [tl, transcript])
 
   const clipElegido = elegido?.tipo === 'clip' ? lista.find((t) => t.clip.id === elegido.id) : undefined
@@ -878,6 +948,10 @@ export function TimelineEditor({
     return true
   }) : []
   const pestanaVista: PestanaClip = pestanasClip.some((p) => p.id === pestanaClip) ? pestanaClip : 'basico'
+  const inspector = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (inspector.current) inspector.current.scrollTop = 0
+  }, [elegido?.tipo, elegido?.id, varios.length > 1, pestanaVista, nuevaVoz])
   const textoElegido = elegido?.tipo === 'texto' ? tl.textos.find((x) => x.id === elegido.id) : undefined
   /** El texto elegido como está en el cabezal (con sus fotogramas clave). */
   const textoAhora = textoElegido ? textoEn(textoElegido, Math.min(textoElegido.duracion, Math.max(0, tiempo - textoElegido.inicio))) : undefined
@@ -930,19 +1004,12 @@ export function TimelineEditor({
   }
 
   /** Imán: pega `t` al borde más cercano (o al cabezal) si está a menos de IMAN_PX. */
-  function iman(t: number, puntos: number[]): number {
-    if (!conIman) return t
-    puntos = [...puntos, ...(tl.marcadores ?? []).map((m) => m.t)]
-    let mejor = t
-    let distancia = IMAN_PX / pps
-    for (const p of [...puntos, tiempo]) {
-      const d = Math.abs(p - t)
-      if (d < distancia) {
-        distancia = d
-        mejor = p
-      }
-    }
-    return mejor
+  function iman(t: number, puntos: number[], duracion = 0): number {
+    const gesto = gestoIman.current
+    if (!conIman || gesto?.libre) return t
+    const resultado = encajarBordes(t, duracion, [...puntos, ...tiemposMarcas, tiempo], IMAN_PX / pps)
+    if (gesto) gesto.guia = resultado.guia
+    return resultado.inicio
   }
 
   /**
@@ -963,23 +1030,49 @@ export function TimelineEditor({
     let movido = false
     let ultimo: Timeline | null = null
 
+    const calcular = (ev: PointerEvent) => {
+      gestoIman.current = { libre: ev.altKey, guia: null }
+      ultimo = mover((ev.clientX - x0) / pps, ev)
+      setGuiaIman(ultimo ? gestoIman.current.guia : null)
+      gestoIman.current = null
+    }
     const alMover = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return
       if (!movido && Math.abs(ev.clientX - x0) < 3 && !(conVertical && Math.abs(ev.clientY - y0) >= 6)) return
       movido = true
-      ultimo = mover((ev.clientX - x0) / pps, ev)
+      calcular(ev)
       setBorrador(ultimo)
     }
-    const alSoltar = (ev: PointerEvent) => {
+    const limpiar = () => {
       window.removeEventListener('pointermove', alMover)
       window.removeEventListener('pointerup', alSoltar)
-      if (movido) ultimo = mover((ev.clientX - x0) / pps, ev)
+      window.removeEventListener('pointercancel', limpiar)
+      window.removeEventListener('blur', limpiar)
+      window.removeEventListener('keydown', cancelar, true)
       setBorrador(null)
+      setGuiaIman(null)
       setInsercion(null)
+      setFilasTextoFijas(null)
+      setDestino(null)
+    }
+    const cancelar = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return
+      ev.preventDefault()
+      ev.stopPropagation()
+      limpiar()
+    }
+    const alSoltar = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return
+      if (movido) calcular(ev)
+      limpiar()
       if (movido && ultimo) historial.aplicar(ultimo)
       else if (!movido) alClic?.()
     }
     window.addEventListener('pointermove', alMover)
     window.addEventListener('pointerup', alSoltar)
+    window.addEventListener('pointercancel', limpiar)
+    window.addEventListener('blur', limpiar)
+    window.addEventListener('keydown', cancelar, true)
   }
 
   // ===== Regla y fondo: mover el cabezal =====
@@ -1149,11 +1242,7 @@ export function TimelineEditor({
       e,
       (dx, ev) => {
         if (modo === 'mover') {
-          let inicio = x.inicio + dx
-          const pegadoInicio = iman(inicio, puntos)
-          const pegadoFin = iman(inicio + x.duracion, puntos)
-          if (pegadoInicio !== inicio) inicio = pegadoInicio
-          else if (pegadoFin !== inicio + x.duracion) inicio = pegadoFin - x.duracion
+          const inicio = Math.abs(dx * pps) < 3 ? x.inicio : iman(x.inicio + dx, puntos, x.duracion)
           // Arriba o abajo cambia de pista de texto: filas que baja o sube el puntero desde donde lo tomó. No depende de
           // cuántas filas se ven (la libre de arriba aparece durante el gesto), así que soltar deja la pista que se vio.
           const tope = Math.min(PISTAS_TEXTO, alcanzada + 1)
@@ -1164,7 +1253,6 @@ export function TimelineEditor({
           if (ev.type === 'pointerup') setFilasTextoFijas(null)
           else setFilasTextoFijas(Math.min(PISTAS_TEXTO, alcanzada + 1))
           // Un movimiento casi solo vertical no mueve el rótulo en el tiempo (ni lo pega con el imán).
-          if (Math.abs(dx * pps) < 3) inicio = x.inicio
           return cambiarTexto(base, id, { inicio, pista })
         }
         if (modo === 'inicio') {
@@ -1185,7 +1273,7 @@ export function TimelineEditor({
     const base = timeline
     const v = base.voces?.find((x) => x.id === id)
     if (!v) return
-    const puntos = puntosIman(base)
+    const puntos = puntosIman(base, id)
     if (modo !== 'mover') {
       // Recortar por los bordes, como un sonido: el principio corre `desde` dentro del archivo, y el final se
       // puede volver a alargar hasta donde acaba el archivo.
@@ -1201,7 +1289,7 @@ export function TimelineEditor({
       })
       return
     }
-    arrastrar(e, (dx) => cambiarVoz(base, id, { inicio: iman(v.inicio + dx, puntos) }))
+    arrastrar(e, (dx) => cambiarVoz(base, id, { inicio: iman(v.inicio + dx, puntos, v.duracion) }))
   }
 
   /** Mueve un trozo de música o le recorta un borde (la música se repite: se alarga hasta el final del video). */
@@ -1211,10 +1299,10 @@ export function TimelineEditor({
     const base = timeline
     const m = tramosMusica(base).find((x) => x.id === id)
     if (!m) return
-    const puntos = puntosIman(base)
+    const puntos = puntosIman(base, id)
     const desde0 = m.desde ?? 0
     arrastrar(e, (dx) => {
-      if (modo === 'mover') return cambiarTramoMusica(base, id, { inicio: Math.max(0, iman(m.inicio + dx, puntos)) })
+      if (modo === 'mover') return cambiarTramoMusica(base, id, { inicio: Math.max(0, iman(m.inicio + dx, puntos, m.duracion)) })
       if (modo === 'inicio') {
         const d = Math.max(-desde0, -m.inicio, Math.min(m.duracion - DURACION_MINIMA, iman(m.inicio + dx, puntos) - m.inicio))
         return cambiarTramoMusica(base, id, { inicio: m.inicio + d, duracion: m.duracion - d, desde: desde0 + d })
@@ -1230,7 +1318,7 @@ export function TimelineEditor({
     const base = timeline
     const c = base.capas?.find((x) => x.id === id)
     if (!c || c.bloqueado) return
-    const puntos = puntosIman(base)
+    const puntos = puntosIman(base, id)
     const fin = c.inicio + c.duracion
     // Llevarla más allá del final alarga el video con negro (como en CapCut); si ya lo alargaba y vuelve, el negro
     // se acorta con ella. El negro es un clip más de la pista de video: se ve, se recorta y se borra.
@@ -1285,15 +1373,7 @@ export function TimelineEditor({
         setDestino(abajo && ev.type !== 'pointerup' ? 'debajo' : null)
         // Arriba o abajo cambia de pista (la más alta tapa a las demás).
         const pista = sigueEnSuPista ? pistaDeCapa(c) : abajo ? pistaDebajoEn(ev.clientY) : pistaEn(ev.clientY)
-        let inicio = c.inicio + dx
-        // Un movimiento casi solo vertical no la mueve en el tiempo (ni la pega con el imán).
-        if (Math.abs(dx * pps) >= 3) {
-          const pegadoInicio = iman(inicio, puntos)
-          const pegadoFin = iman(inicio + c.duracion, puntos)
-          if (pegadoInicio !== inicio) inicio = pegadoInicio
-          else if (pegadoFin !== inicio + c.duracion) inicio = pegadoFin - c.duracion
-        } else inicio = c.inicio
-        inicio = Math.max(0, inicio)
+        const inicio = Math.abs(dx * pps) < 3 ? c.inicio : Math.max(0, iman(c.inicio + dx, puntos, c.duracion))
         return cambiarCapa(conNegro(inicio + c.duracion), id, { inicio, pista }, medidas)
       }
       if (modo === 'inicio') {
@@ -1311,10 +1391,10 @@ export function TimelineEditor({
     const base = timeline
     const x = base.ajustesCapa?.find((a) => a.id === id)
     if (!x) return
-    const puntos = puntosIman(base)
+    const puntos = puntosIman(base, id)
     const fin = x.inicio + x.duracion
     arrastrar(e, (dx) => {
-      if (modo === 'mover') return cambiarAjusteCapa(base, id, { inicio: Math.max(0, iman(x.inicio + dx, puntos)) })
+      if (modo === 'mover') return cambiarAjusteCapa(base, id, { inicio: Math.max(0, iman(x.inicio + dx, puntos, x.duracion)) })
       if (modo === 'inicio') {
         const inicio = Math.max(0, Math.min(iman(x.inicio + dx, puntos), fin - DURACION_MINIMA))
         return cambiarAjusteCapa(base, id, { inicio, duracion: fin - inicio })
@@ -1328,7 +1408,7 @@ export function TimelineEditor({
     const base = timeline
     const s = base.sonidos?.find((x) => x.id === id)
     if (!s) return
-    const puntos = puntosIman(base)
+    const puntos = puntosIman(base, id)
     // Recortar por los bordes (para un corte en J o en L): el principio corre `desde` dentro del archivo.
     if (modo !== 'mover') {
       const desde0 = s.desde ?? 0
@@ -1344,8 +1424,12 @@ export function TimelineEditor({
       })
       return
     }
-    // Arriba o abajo, cambia de pista de sonidos.
-    arrastrar(e, (dx, ev) => cambiarSonido(base, id, { inicio: Math.max(0, iman(s.inicio + dx, puntos)), pista: pistaSonidoEn(ev.clientY) }))
+    // Medir desde la fila de origen: al aparecer una nueva fila libre el carril cambia de alto.
+    const y = e.clientY
+    arrastrar(e, (dx, ev) => cambiarSonido(base, id, {
+      inicio: Math.abs(dx * pps) < 3 ? s.inicio : Math.max(0, iman(s.inicio + dx, puntos, s.duracion)),
+      pista: Math.max(1, Math.min(filasSonidos, (s.pista ?? 1) - Math.round((ev.clientY - y) / ALTO_FILA)))
+    }), undefined, true)
   }
 
   /** Cuánto dura el medio que se arrastra (una imagen, lo de siempre). */
@@ -1491,22 +1575,8 @@ export function TimelineEditor({
 
   /** Estira o encoge una transición arrastrando el borde de su bloque en la línea de tiempo. */
   function estirarTransicion(e: React.PointerEvent, id: string, desde: number) {
-    if (e.button !== 0) return
-    e.preventDefault()
-    e.stopPropagation()
-    const x0 = e.clientX
-    empezarAjuste()
     const base = timeline
-    const mover = (ev: PointerEvent) => {
-      const d = Math.max(Math.ceil(0.1 / cuadro) * cuadro, aCuadro(desde + (ev.clientX - x0) / pps))
-      deslizar(fundirClip(base, id, d))
-    }
-    const soltar = () => {
-      window.removeEventListener('pointermove', mover)
-      window.removeEventListener('pointerup', soltar)
-    }
-    window.addEventListener('pointermove', mover)
-    window.addEventListener('pointerup', soltar)
+    arrastrar(e, dx => fundirClip(base, id, Math.max(Math.ceil(0.1 / cuadro) * cuadro, aCuadro(desde + dx))))
   }
 
   /** Deslizadores: el primer movimiento abre un paso de deshacer y los demás lo amplían. */
@@ -1557,10 +1627,10 @@ export function TimelineEditor({
   }
 
   // La curva libre abierta (capa:ajuste:clave): vive aquí porque el rombo se vuelve a crear en cada dibujo.
-  const [curvaLibre, setCurvaLibre] = useState<string | null>(null)
+
 
   /** El rombo de fotograma clave de un ajuste de la capa elegida, con sus flechas a la clave anterior y la siguiente. */
-  function RomboCapa({ clave, nombre, dt, valor }: { clave: ParametroClaveCapa; nombre: string; dt: number; valor: number }) {
+  function romboCapa({ clave, nombre, dt, valor }: { clave: ParametroClaveCapa; nombre: string; dt: number; valor: number }) {
     if (!capaElegida) return null
     const c = capaElegida
     const lista = c.claves?.[clave] ?? []
@@ -1575,6 +1645,7 @@ export function TimelineEditor({
           </button>
         )}
         <button
+          disabled={capaFija}
           className={`ed-clave ${aqui ? 'is-on' : lista.length ? 'is-animado' : ''}`}
           title={aqui ? `Quitar este fotograma clave de ${nombre}` : lista.length ? `Añadir un fotograma clave de ${nombre} en el cabezal` : `Animar ${nombre}: pone un fotograma clave en el cabezal`}
           aria-label={aqui ? `Quitar la clave de ${nombre}` : `Poner una clave de ${nombre}`}
@@ -1588,39 +1659,11 @@ export function TimelineEditor({
             ›
           </button>
         )}
-        {/* En una clave con otra después: cómo va hasta ella (la curva de suavizado). */}
         {aqui && siguiente && (
-          <select
-            className="ed-curva"
-            value={aqui.bezier ? 'libre' : (aqui.curva ?? 'suave')}
-            title={`Cómo va ${nombre.toLowerCase()} de esta clave a la siguiente`}
-            aria-label={`Curva de ${nombre} hasta la clave siguiente`}
-            onClick={(e) => e.stopPropagation()}
-            onChange={(e) => {
-              if (e.target.value === 'libre') setCurvaLibre(`${c.id}:${clave}:${aqui.f}`)
-              else historial.aplicar(curvaClaveCapa(timeline, c.id, clave, aqui.f, e.target.value as CurvaClave, medidas))
-            }}
-          >
-            {CURVAS_CLAVE.map((x) => (
-              <option key={x.id} value={x.id} title={x.para}>
-                {x.nombre}
-              </option>
-            ))}
-            <option value="libre" title="Dibuja la curva con dos tiradores">
-              Libre…
-            </option>
-          </select>
-        )}
-        {aqui && siguiente && curvaLibre === `${c.id}:${clave}:${aqui.f}` && (
-          <CurvaLibre
-            key={`${c.id}:${clave}:${aqui.f}`}
-            bezier={aqui.bezier}
-            curva={aqui.curva}
-            onCambio={(b) => {
-              historial.aplicar(bezierClaveCapa(timeline, c.id, clave, aqui.f, b, medidas))
-              if (!b) setCurvaLibre(null)
-            }}
-          />
+          <CurvaLibre key={`${c.id}:${clave}:${aqui.f}`} nombre={nombre} bezier={aqui.bezier} curva={aqui.curva} bloqueado={capaFija}
+            onCambio={forma => historial.aplicar(typeof forma === 'string'
+              ? curvaClaveCapa(timeline, c.id, clave, aqui.f, forma, medidas)
+              : bezierClaveCapa(timeline, c.id, clave, aqui.f, forma, medidas))} />
         )}
       </span>
     )
@@ -1630,6 +1673,9 @@ export function TimelineEditor({
   const fuenteEnCabezal = clipElegido
     ? Math.min(clipElegido.clip.salida, Math.max(clipElegido.clip.entrada, fuenteEnClip(clipElegido.clip, tiempo - clipElegido.inicio)))
     : 0
+  /** Con la pieza o su pista bloqueadas, sus claves y los valores que las cambian no se tocan. */
+  const clipFijo = Boolean(tl.pistas?.video?.bloqueada)
+  const capaFija = Boolean(capaElegida && (capaElegida.bloqueado || tl.pistas?.[esDebajo(capaElegida) ? 'debajo' : 'encima']?.bloqueada))
   const esClave = (clave: string): clave is ParametroClave => (PARAMETROS_CLAVE as readonly string[]).includes(clave)
 
   function ajustarImagen(cambio: AjustesClip) {
@@ -2048,35 +2094,20 @@ export function TimelineEditor({
     window.addEventListener('pointerdown', oyente, true)
     return () => window.removeEventListener('pointerdown', oyente, true)
   }, [])
-  const ultimoFino = useRef(0)
+  const ultimoFino = useRef<{ tiempo: number; resultado: Timeline; seleccion: string } | null>(null)
   function moverFino(tecla: string, mucho: boolean) {
-    // Una milésima del cuadro: más o menos un píxel de un video de 1080.
     const paso = mucho ? 0.01 : 0.001
     const dx = tecla === 'ArrowLeft' ? -paso : tecla === 'ArrowRight' ? paso : 0
     const dy = tecla === 'ArrowUp' ? -paso : tecla === 'ArrowDown' ? paso : 0
-    let nueva = timeline
-    if (capaElegida) {
-      const c = capaElegida
-      if (c.sigue) nueva = cambiarCapa(timeline, c.id, { sigue: { ...c.sigue, dx: c.sigue.dx + dx, dy: c.sigue.dy + dy } }, medidas)
-      else {
-        const dt = Math.min(c.duracion, Math.max(0, tiempo - c.inicio))
-        const ahora = estadoCapa(c, dt, false)
-        nueva = timeline
-        for (const [p, v] of [['x', ahora.x + dx], ['y', ahora.y + dy]] as const) {
-          if ((p === 'x' ? dx : dy) === 0) continue
-          nueva = c.claves?.[p] ? ponerClaveCapa(nueva, c.id, p, dt, v, medidas) : cambiarCapa(nueva, c.id, { [p]: Math.min(1, Math.max(0, v)) }, medidas)
-        }
-      }
-    } else if (textoElegido) {
-      const dtT = Math.min(textoElegido.duracion, Math.max(0, tiempo - textoElegido.inicio))
-      const base = reanclarTexto(textoEn(textoElegido, dtT), textoElegido.alineacion, rotuloEnMonitor(textoElegido.id))
-      if (!base) return
-      nueva = cambiarTextoEn(timeline, textoElegido.id, { x: base.x + dx, y: base.y + dy }, dtT)
-    }
+    const piezas = (varios.length > 1 ? varios : [elegido]).filter((v): v is Pieza => v?.tipo === 'capa' || v?.tipo === 'texto')
+    const nueva = moverPiezas(timeline, piezas.map(p => ({ ...p, dx, dy })), tiempo, medidas)
     if (nueva === timeline) return
-    const seguido = performance.now() - ultimoFino.current < 700
-    ultimoFino.current = performance.now()
-    if (seguido) historial.reemplazar(nueva)
+    // Una pulsación repetida es un paso, sin absorber otro cambio ni una selección distinta.
+    const seleccion = JSON.stringify(piezas)
+    const anterior = ultimoFino.current
+    const ahora = performance.now()
+    ultimoFino.current = { tiempo: ahora, resultado: nueva, seleccion }
+    if (anterior?.resultado === timeline && anterior.seleccion === seleccion && ahora - anterior.tiempo < 700) historial.reemplazar(nueva)
     else historial.aplicar(nueva)
   }
 
@@ -2084,6 +2115,8 @@ export function TimelineEditor({
   function mueveConFlechas(alt: boolean): boolean {
     const x = capaElegida ?? textoElegido
     if (!x) return false
+    const pista = capaElegida ? (esDebajo(capaElegida) ? 'debajo' : 'encima') : 'texto'
+    if (tl.pistas?.[pista]?.bloqueada) return alt
     // Bloqueada, las flechas solas siguen siendo del cabezal.
     return alt || (!enPistas.current && !x.bloqueado && tiempo >= x.inicio - 0.001 && tiempo <= x.inicio + x.duracion + 0.001)
   }
@@ -2099,9 +2132,7 @@ export function TimelineEditor({
 
   const teclas = useRef<(e: KeyboardEvent) => void>(() => {})
   teclas.current = (e: KeyboardEvent) => {
-    if (esCampoDeTexto(e.target)) return
-    // Con la ventana de Efectos o de cámara abierta, Supr, Espacio y demás no tocan la timeline de detrás.
-    if (document.querySelector('.ef-ventana, dialog[open]')) return
+    if (e.defaultPrevented || esCampoDeTexto(e.target) || hayModalAbierto()) return
     if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyR' && onCambiarArchivo && varios.length < 2 &&
         (elegido?.tipo === 'clip' || elegido?.tipo === 'capa')) {
       e.preventDefault()
@@ -2170,18 +2201,23 @@ export function TimelineEditor({
     }
     else if (e.key === 'ArrowUp') saltar(cortes, false)
     else if (e.key === 'ArrowDown') saltar(cortes, true)
-    else if (e.key === '+' || e.key === '=') setZoom((z) => Math.min(zoomMax, z * 1.25))
-    else if (e.key === '-') setZoom((z) => Math.max(1, z * 0.8))
+    else if (e.key === '+' || e.key === '=') cambiarZoom(1.25)
+    else if (e.key === '-') cambiarZoom(0.8)
     // En el play de un sonido, Espacio lo pulsa a él (no al transporte).
     else if (e.key === ' ' && (e.target as HTMLElement | null)?.closest?.('.ed-oir')) return
     else if (e.key === ' ') {
-      // Si un botón tenía el foco, Espacio también lo pulsaría: se le quita el foco.
-      if ((e.target as HTMLElement | null)?.tagName === 'BUTTON') (e.target as HTMLElement).blur()
+      // Espacio activa el botón al navegar con teclado. Tras un clic sigue controlando el transporte.
+      if (e.target instanceof HTMLButtonElement) {
+        if (e.target.matches(':focus-visible')) return
+        e.target.blur()
+      }
       onAlternar()
     }
     else if (tecla === 's') accionDividir()
     else if (tecla === 't') accionTexto()
-    else if (e.key === 'Delete' || e.key === 'Backspace') accionBorrar()
+    else if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (!e.repeat) accionBorrar()
+    }
     else if (e.key === 'Escape') (herramienta !== 'seleccion' ? setHerramienta('seleccion') : (onElegir(null), setMarcaElegida(null)))
     else if (e.key === 'ArrowLeft') onBuscar(Math.max(0, tiempo - (e.shiftKey ? 1 : cuadro)))
     else if (e.key === 'ArrowRight') onBuscar(Math.min(total, tiempo + (e.shiftKey ? 1 : cuadro)))
@@ -2199,14 +2235,43 @@ export function TimelineEditor({
 
   // ===== Zoom =====
 
-  function rueda(e: React.WheelEvent<HTMLDivElement>) {
-    if (!e.ctrlKey) return
-    e.preventDefault()
+  function cambiarZoom(factor: number, puntero?: number) {
     const el = scrollRef.current
     if (!el) return
-    const x = e.clientX - el.getBoundingClientRect().left
+    const nuevo = Math.min(zoomMax, Math.max(1, zoom * factor))
+    if (nuevo === zoom) return
+    // Con teclado, mantener el cabezal en su sitio. Si está fuera, conservar el centro de la vista.
+    const cursor = tiempo * pps - el.scrollLeft
+    const x = puntero ?? (cursor >= 0 && cursor <= el.clientWidth ? cursor : el.clientWidth / 2)
     anclaZoom.current = { t: (el.scrollLeft + x) / pps, x }
-    setZoom((z) => Math.min(zoomMax, Math.max(1, z * (e.deltaY < 0 ? 1.25 : 0.8))))
+    setZoom(nuevo)
+  }
+
+  function rueda(e: React.WheelEvent<HTMLDivElement>) {
+    if ((!e.ctrlKey && !e.metaKey) || !e.deltaY) return
+    e.preventDefault()
+    cambiarZoom(e.deltaY < 0 ? 1.25 : 0.8, e.clientX - e.currentTarget.getBoundingClientRect().left)
+  }
+
+  function encuadrarSeleccion() {
+    const seleccion = varios.length > 1 ? varios : elegido ? [elegido] : []
+    const rangos = seleccion.flatMap(({ tipo, id }) => {
+      if (tipo === 'clip') {
+        const tramo = lista.find(t => t.clip.id === id)
+        return tramo ? [tramo.inicio, tramo.fin] : []
+      }
+      const elementos = tipo === 'musica' ? tramosMusica(tl) : tipo === 'texto' ? tl.textos :
+        tipo === 'capa' ? tl.capas : tipo === 'voz' ? tl.voces : tipo === 'ajuste' ? tl.ajustesCapa : tl.sonidos
+      const pieza = elementos?.find(p => p.id === id)
+      return pieza ? [pieza.inicio, pieza.inicio + pieza.duracion] : []
+    })
+    if (!rangos.length) return
+    const inicio = Math.min(...rangos)
+    const fin = Math.max(...rangos)
+    const minimo = (scrollRef.current?.clientWidth ?? anchoVisible) / Math.max(120, anchoVisible - 40) * escala.current / zoomMax
+    const largo = Math.max(minimo, (fin - inicio) * 1.12)
+    const desde = Math.max(0, Math.min(total - largo, (inicio + fin - largo) / 2))
+    verTramo(desde, desde + largo)
   }
 
   /** Enseña de `t0` a `t1` (la barra de zoom): el zoom que hace falta y el desplazamiento hasta `t0`. */
@@ -2283,7 +2348,7 @@ export function TimelineEditor({
   return (
     <div className="tl">
       {menuCtx}
-      {mezclador && <Mezclador timeline={timeline} historial={historial} niveles={niveles} sonoridad={sonoridad} onReiniciarSonoridad={reiniciarSonoridad} onCerrar={() => setMezclador(false)} />}
+
       {paneles.transporte &&
         createPortal(
           <>
@@ -2366,7 +2431,7 @@ export function TimelineEditor({
       {paneles.biblioteca &&
         createPortal(
           <div className="ed-bib">
-            <div className="ed-bib-tabs" role="tablist" aria-label="Biblioteca">
+            <div className="ed-bib-tabs" role="tablist" aria-label="Biblioteca" onKeyDown={navegarPestanas}>
               {(
                 [
                   { id: 'medios', nombre: 'Medios', icono: 'film' },
@@ -2380,6 +2445,12 @@ export function TimelineEditor({
                   key={p.id}
                   role="tab"
                   aria-selected={pestana === p.id}
+                  id={`biblioteca-${p.id}`}
+                  aria-label={p.nombre}
+                  title={p.nombre}
+                  aria-controls="biblioteca-panel"
+                  tabIndex={pestana === p.id ? 0 : -1}
+
                   className={`ed-bib-tab ${pestana === p.id ? 'is-on' : ''} ${p.id === 'efectos' && tl.filtros ? 'tiene' : ''}`}
                   onClick={() => setPestana(p.id)}
                 >
@@ -2388,7 +2459,19 @@ export function TimelineEditor({
                 </button>
               ))}
             </div>
-            <div className="ed-bib-cuerpo">
+            {pestana === 'efectos' && (
+              <input className="ed-buscar ed-buscar-efectos" type="search" value={buscarEfecto}
+                placeholder="Buscar efectos y transiciones" aria-label="Buscar un efecto"
+                onChange={e => {
+                  setBuscarEfecto(e.target.value)
+                  cuerpoBiblioteca.current?.scrollTo(0, 0)
+                }} />
+            )}
+            <div className="ed-bib-cuerpo" key={pestana} role="tabpanel" id="biblioteca-panel"
+              data-filtrando={pestana === 'efectos' && buscarEfecto.trim() ? 'si' : undefined}
+              aria-labelledby={`biblioteca-${pestana}`} tabIndex={0}
+              ref={cuerpoBiblioteca}
+              onScroll={(e) => posiciones.current.set(pestana, e.currentTarget.scrollTop)}>
               {pestana === 'medios' && (panelMedios ?? <span className="tl-dim">Este proyecto no tiene más medios.</span>)}
 
               {pestana === 'texto' && (
@@ -2591,25 +2674,18 @@ export function TimelineEditor({
                       onMediosBiblioteca(medios)
                       historial.aplicar(nueva)
                     }} />}
-                  <input
-                    className="ed-buscar"
-                    type="search"
-                    value={buscarEfecto}
-                    onChange={(e) => setBuscarEfecto(e.target.value)}
-                    placeholder="Buscar un efecto"
-                    aria-label="Buscar un efecto"
-                  />
-                  <p className="tl-dim">
-                    {clipElegido ? `Se aplican al clip ${clipElegido.indice + 1}. También puedes arrastrarlos a otro clip.` : 'Elige un clip y toca un efecto, o arrástralo sobre un clip de la línea de tiempo.'}
-                  </p>
+                  {sinResultados ? (
+                    <p className="ed-insp-nota" role="status">Sin coincidencias. Prueba con «cámara» o «fundido».</p>
+                  ) : !buscarEfecto.trim() && (
+                    <p className="tl-dim">{clipElegido ? `Clip ${clipElegido.indice + 1} · Clic para aplicar` : 'Arrastra un efecto a un clip.'}</p>
+                  )}
 
                   {(
                     [
-                      ['Looks de color', LOOKS, 'look'],
-                      ['Efectos de video', EFECTOS_VIDEO, 'ajustes']
+                      ['Looks de color', looks, 'look'],
+                      ['Efectos de video', efectos, 'ajustes']
                     ] as const
-                  ).map(([titulo, lista, tipo]) => {
-                    const visibles = lista.filter(coincide)
+                  ).map(([titulo, visibles, tipo]) => {
                     if (!visibles.length) return null
                     return (
                       <details key={titulo} className="ed-carpeta" open>
@@ -2651,7 +2727,7 @@ export function TimelineEditor({
                   })}
 
                   {GRUPOS_TRANSICION.map((grupo) => {
-                    const visibles = TRANSICIONES.filter((x) => x.grupo === grupo && (coincide(x) || /transici/i.test(buscarEfecto)))
+                    const visibles = transiciones.filter(x => x.grupo === grupo)
                     if (!visibles.length) return null
                     return (
                       <details key={grupo} className="ed-carpeta" open={grupo === 'Disolver' || grupo === 'Deslizar' || Boolean(buscarEfecto)}>
@@ -2683,12 +2759,12 @@ export function TimelineEditor({
                     )
                   })}
 
-                  {TOMAS_CAMARA.some(coincide) && (
+                  {camaras.length > 0 && (
                     <details className="ed-carpeta" open>
                       <summary>
-                        Movimientos de cámara <small>{TOMAS_CAMARA.filter(coincide).length}</small>
+                        Movimientos de cámara <small>{camaras.length}</small>
                       </summary>
-                      {TOMAS_CAMARA.filter(coincide).map((x) => (
+                      {camaras.map((x) => (
                         <button
                           key={x.id}
                           className="ed-fila"
@@ -2706,13 +2782,13 @@ export function TimelineEditor({
                     </details>
                   )}
 
-                  {(PELICULAS.some(coincide) || !buscarEfecto) && (
+                  {peliculas.length > 0 && (
                     <details className="ed-carpeta" open>
                       <summary>
-                        Película (todo el video) <small>{PELICULAS.filter(coincide).length}</small>
+                        Película (todo el video) <small>{peliculas.length}</small>
                       </summary>
                       <div className="ed-rejilla ed-efectos">
-                        {PELICULAS.filter(coincide).map((x) => {
+                        {peliculas.map((x) => {
                           const puesto = FILTROS.every((f) => Math.abs((tl.filtros?.[f.id] ?? 0) - x.filtros[f.id]) < 0.005)
                           return (
                             <button key={x.id} className={`ed-efecto ed-efecto-texto ${puesto ? 'is-on' : ''}`} title={`Para ${x.para}`} onClick={() => historial.aplicar(cambiarFiltros(timeline, x.filtros))}>
@@ -2745,7 +2821,7 @@ export function TimelineEditor({
                     </details>
                   )}
 
-                  {clipElegido && (PELICULAS.some(coincide) || !buscarEfecto) && (
+                  {clipElegido && peliculas.length > 0 && (
                     <details className="ed-carpeta" open>
                       <summary>Película (solo el clip {clipElegido.indice + 1})</summary>
                       <label className="tl-check" title="En el tramo de este clip mandan sus filtros, no los de todo el video">
@@ -2759,7 +2835,7 @@ export function TimelineEditor({
                       {clipElegido.clip.filtros && (
                         <>
                           <div className="ed-rejilla ed-efectos">
-                            {PELICULAS.filter(coincide).map((x) => {
+                            {peliculas.map((x) => {
                               const puesto = FILTROS.every((f) => Math.abs((clipElegido.clip.filtros?.[f.id] ?? 0) - x.filtros[f.id]) < 0.005)
                               return (
                                 <button
@@ -2852,7 +2928,7 @@ export function TimelineEditor({
             className={`tl-herr ${conIman ? 'is-on' : ''}`}
             onClick={() => setConIman((v) => !v)}
             aria-pressed={conIman}
-            title={conIman ? 'Imán activado: los clips se pegan a los bordes, al cabezal y a las marcas' : 'Imán apagado: mueves libre'}
+            title={conIman ? 'Imán activo · Mantén Alt al arrastrar para mover libremente' : 'Imán apagado: mueves libre'}
             aria-label="Imán"
           >
             <Icon name="iman" size={15} />
@@ -2946,26 +3022,13 @@ export function TimelineEditor({
           <Icon name="redo" size={16} />
         </button>
         <span className="tl-flex" />
-        <button
-          className={`tl-boton tl-boton-mezclador ${mezclador ? 'is-activo' : ''}`}
-          onClick={() => setMezclador((v) => !v)}
-          aria-pressed={mezclador}
-          title="Mezclador de audio: el volumen de cada pista y sus medidores"
-        >
-          <Icon name="mezclador" size={15} />
-          <Medidor horizontal nivel={niveles.general} />
-          {/* Siempre ocupa su sitio (vacío si no suena): si apareciera y desapareciera, la barra cambiaría de ancho y
-              saltaría a dos líneas y vuelta mientras se reproduce, moviendo toda la línea de tiempo. */}
-          <span className="tl-lufs" title="Sonoridad de los últimos 3 s (las redes dejan los videos en −14 LUFS)">
-            {reproduciendo && Number.isFinite(sonoridad.corta) && sonoridad.corta > -70 ? `${textoLufs(sonoridad.corta)} LUFS` : ''}
-          </span>
-        </button>
+        <ControlMezclador panel={paneles.inspector} timeline={timeline} historial={historial} reproduciendo={reproduciendo} />
         <button className="tl-boton" onClick={ajustar} title="Ver toda la línea de tiempo (para acercar: la barra de debajo, Ctrl+rueda o + y −)">
           Ajustar
         </button>
       </div>
 
-      <div className="tl-cuerpo">
+      <div className="tl-cuerpo" role="region" aria-label="Pistas de la línea de tiempo" tabIndex={0}>
         <div className="tl-nombres">
           <span className="tl-nombre regla" />
           {PISTAS.map((p) => {
@@ -3061,6 +3124,7 @@ export function TimelineEditor({
         </div>
 
         <div
+          id="pistas-editor"
           className={`tl-scroll herramienta-${herramienta}`}
           ref={scrollRef}
           onWheel={rueda}
@@ -3073,15 +3137,23 @@ export function TimelineEditor({
             if (!el) return
             const x0 = e.clientX
             const s0 = el.scrollLeft
+            const pistas = el.parentElement!
+            const y0 = e.clientY
+            const arriba = pistas.scrollTop
             el.classList.add('is-arrastrando')
-            const mover = (ev: PointerEvent) => (el.scrollLeft = s0 - (ev.clientX - x0))
+            const mover = (ev: PointerEvent) => {
+              el.scrollLeft = s0 - (ev.clientX - x0)
+              pistas.scrollTop = arriba - (ev.clientY - y0)
+            }
             const soltar = () => {
               el.classList.remove('is-arrastrando')
+              window.removeEventListener('pointercancel', soltar)
               window.removeEventListener('pointermove', mover)
               window.removeEventListener('pointerup', soltar)
             }
             window.addEventListener('pointermove', mover)
             window.addEventListener('pointerup', soltar)
+            window.addEventListener('pointercancel', soltar)
           }}
           onPointerMove={(e) => herramienta === 'cuchilla' && setCortePrevio(iman(segundoEn(e.clientX), puntosIman(timeline)))}
           onPointerLeave={() => setCortePrevio(null)}
@@ -3219,15 +3291,37 @@ export function TimelineEditor({
                         className="tl-transicion-bloque"
                         style={{ width: Math.max(6, t.clip.fundido * pps) }}
                         title={`${TRANSICIONES.find((x) => x.id === (t.clip.transicion ?? 'fundido'))?.nombre ?? 'Transición'} · ${t.clip.fundido.toFixed(2)} s. Arrastra su borde para que dure más o menos.`}
-                        onPointerDown={(e) => {
-                          e.stopPropagation()
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Editar transición del clip ${t.indice + 1}, ${t.clip.fundido.toFixed(2)} segundos`}
+                        onPointerDown={e => e.stopPropagation()}
+                        onClick={() => {
                           onElegir({ tipo: 'clip', id: t.clip.id })
+                          setPestanaClip('animacion')
                         }}
-                        onContextMenu={(e) => {
-                          e.preventDefault()
-                          e.stopPropagation()
-                          historial.aplicar(fundirClip(timeline, t.clip.id, 0))
+                        onKeyDown={e => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            e.currentTarget.click()
+                          } else if (e.key === 'Delete' || e.key === 'Backspace') {
+                            e.preventDefault()
+                            if (!e.repeat && !tl.pistas?.video?.bloqueada) historial.aplicar(fundirClip(timeline, t.clip.id, 0))
+                          } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                            e.preventDefault()
+                            if (tl.pistas?.video?.bloqueada) return
+                            const paso = (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1)
+                            historial.aplicar(fundirClip(timeline, t.clip.id, Math.max(0.1, aCuadro(t.clip.fundido! + paso * cuadro))))
+                          }
                         }}
+                        onContextMenu={e => abrirMenu(e, [
+                          { nombre: 'Editar transición', accion: () => {
+                            onElegir({ tipo: 'clip', id: t.clip.id })
+                            setPestanaClip('animacion')
+                          } },
+                          { nombre: 'Ir al inicio', accion: () => onBuscar(t.inicio) },
+                          { nombre: 'Quitar transición', peligro: true, desactivada: tl.pistas?.video?.bloqueada,
+                            accion: () => historial.aplicar(fundirClip(timeline, t.clip.id, 0)) }
+                        ])}
                       >
                         {t.clip.fundido * pps > 44 && <i>{TRANSICIONES.find((x) => x.id === (t.clip.transicion ?? 'fundido'))?.nombre}</i>}
                         <span className="tl-transicion-borde" onPointerDown={(e) => estirarTransicion(e, t.clip.id, t.clip.fundido!)} />
@@ -3373,7 +3467,7 @@ export function TimelineEditor({
             </div>
 
             <div
-              ref={sonidosRef}
+
               className={`tl-carril sonidos ${filasSonidos > 1 ? 'con-filas' : ''} ${clasePista('sonidos')}`}
               style={filasSonidos > 1 ? { height: filasSonidos * ALTO_FILA } : undefined}
               onPointerDown={arrastrarCabezal}
@@ -3447,12 +3541,22 @@ export function TimelineEditor({
               <span key={m.id} className="tl-marca-linea" style={{ left: m.t * pps, ['--marca' as string]: COLORES_MARCADOR[m.color ?? 'verde'] }} />
             ))}
             {herramienta === 'cuchilla' && cortePrevio !== null && <span className="tl-corte-previo" style={{ left: cortePrevio * pps }} />}
+            {guiaIman !== null && <span className="tl-guia-iman" aria-hidden="true" style={{ left: guiaIman * pps }} />}
             <span className="tl-cabezal" style={{ left: Math.min(tiempo, total) * pps }} />
           </div>
         </div>
       </div>
       <div className="tl-barra-zoom-fila">
+        <div className="tl-accesos" role="group" aria-label="Ir a una pista">
+          {PISTAS.filter(p => p.audio).map(({ id, nombre }) => {
+            return <button key={id} title={`Ir a ${nombre}`} aria-label={`Ir a ${nombre}`} onClick={() => irAPista(id)}>{nombre}</button>
+          })}
+        </div>
+        <button className="tl-escala" aria-label="Alejar" title="Alejar (−)" disabled={zoom <= 1} onClick={() => cambiarZoom(0.8)}>−</button>
         <BarraZoom scrollRef={scrollRef} pps={pps} duracion={Math.max(total, 1)} cabezal={tiempo} onVer={verTramo} onAjustar={ajustar} />
+        <button className="tl-escala" aria-label="Acercar" title="Acercar (+)" disabled={zoom >= zoomMax} onClick={() => cambiarZoom(1.25)}>+</button>
+        <button className="tl-encuadrar" title="Ver la selección completa sin mover el cabezal" disabled={!elegido && varios.length < 2} onClick={encuadrarSeleccion}>Ver selección</button>
+        {distribucion}
       </div>
 
       {portadaAbierta && portadaDe && urlDe && (
@@ -3482,7 +3586,7 @@ export function TimelineEditor({
                   : capaElegida
                     ? capaElegida.grafico
                       ? 'Gráfico'
-                      : 'Capa encima'
+                      : esDebajo(capaElegida) ? 'Capa debajo' : 'Capa encima'
                     : ajusteElegido
                       ? 'Capa de color'
                       : sonidoElegido
@@ -3507,15 +3611,13 @@ export function TimelineEditor({
             </div>
             {panelExportar &&
               createPortal(
-                <div className="exp-fondo" onMouseDown={(e) => e.target === e.currentTarget && setPanelExportar(false)}>
+                <dialog className="exp-fondo" ref={ventanaExportar} aria-label="Exportar el video"
+                  onCancel={() => setPanelExportar(false)}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.target === e.currentTarget && setPanelExportar(false)}>
                   <div
                     className="exp-ventana"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label="Exportar el video"
                     tabIndex={-1}
-                    ref={ventanaExportar}
-                    onKeyDown={(e) => e.key === 'Escape' && setPanelExportar(false)}
                   >
                     <div className="exp-cabeza">
                       <h2>Exportar el video</h2>
@@ -3727,10 +3829,17 @@ export function TimelineEditor({
               </div>
               </div>
                   </div>
-                </div>,
+                </dialog>,
                 document.body
               )}
-      <div className="tl-detalle">
+      {enSolo.length > 0 && (
+        <button className="ed-solo" title="Solo afecta a la escucha del monitor. Haz clic para volver a la mezcla de exportación."
+          onClick={() => historial.aplicar(enSolo.reduce((t, p) => cambiarPista(t, p.id, { solo: false }), timeline))}>
+          <span>Solo en monitor · {enSolo.map(p => p.nombre).join(', ')}</span>
+          <b>Quitar</b>
+        </button>
+      )}
+      <div className="tl-detalle" ref={inspector} role="region" aria-label="Propiedades de la selección" tabIndex={0}>
         {varios.length > 1 ? (
           <div className="ed-vacio">
             <p>
@@ -3768,12 +3877,13 @@ export function TimelineEditor({
               {(clipElegido.fin - clipElegido.inicio).toFixed(1)} s
             </span>
             <span className="tl-flex" />
-            <div className="ed-insp-pestanas" role="tablist" aria-label="Ajustes del clip">
+            <div className="ed-insp-pestanas" role="tablist" aria-label="Ajustes del clip" onKeyDown={navegarPestanas}>
               {pestanasClip.map((p) => (
                 <button
                   key={p.id}
                   role="tab"
                   aria-selected={pestanaVista === p.id}
+                  tabIndex={pestanaVista === p.id ? 0 : -1}
                   className={`ed-insp-pestana ${pestanaVista === p.id ? 'is-on' : ''}`}
                   title={p.para}
                   onClick={() => setPestanaClip(p.id)}
@@ -4002,9 +4112,15 @@ export function TimelineEditor({
                               setAvisoSeguir('')
                               try {
                                 const r = await seguirZona(c.fuente, { desde: c.entrada, hasta: c.salida, en: fuenteEnCabezal, x: base.x, y: base.y, ancho: z.ancho, alto: z.alto })
-                                const actual = timeline.clips.find((x) => x.id === c.id)
-                                if (!actual?.zonas?.[k]) return
-                                historial.aplicar(cambiarZonas(timeline, c.id, actual.zonas.map((x, j) => (j === k ? { ...x, recorrido: r.recorrido } : x))))
+                                if (!montadoRef.current || proyectoAbiertoRef.current !== portadaDe?.proyectoId) return
+                                const vigente = timelineVivo.current
+                                const actual = vigente.clips.find(x => x.id === c.id)
+                                if (!actual || actual.fuente !== c.fuente || actual.entrada !== c.entrada ||
+                                    actual.salida !== c.salida || actual.zonas?.[k] !== z) {
+                                  setAvisoSeguir('La zona o el clip cambió durante el seguimiento. Vuelve a iniciarlo para aplicar el recorrido.')
+                                  return
+                                }
+                                historial.aplicar(cambiarZonas(vigente, c.id, actual.zonas.map((x, j) => (j === k ? { ...x, recorrido: r.recorrido } : x))))
                                 setAvisoSeguir(r.perdido > 0.2 ? `La perdí en el ${Math.round(r.perdido * 100)} % del clip: ahí se queda quieta. Revísala.` : 'Listo: la zona sigue lo que tapa.')
                               } catch (error) {
                                 setAvisoSeguir(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error))
@@ -4035,8 +4151,8 @@ export function TimelineEditor({
                               valor={z[clave]}
                               min={min}
                               max={max}
-                              paso={0.005}
-                              formato={(v) => `${Math.round(v * 100)} %`}
+                              paso={0.001}
+                              formato={porcentajeFino}
                               onEmpezar={empezarAjuste}
                               onCambio={(v) => cambiar({ [clave]: v }, true)}
                             />
@@ -4125,6 +4241,7 @@ export function TimelineEditor({
                           hasta={clipElegido.clip.salida}
                           cabezal={fuenteEnCabezal}
                           nombre="Velocidad"
+                          bloqueado={clipFijo}
                           onIr={(f) => onBuscar(clipElegido.inicio + clipEnFuente(clipElegido.clip, f))}
                           onEmpezar={empezarAjuste}
                           onMover={(de, a) => historial.aplicar(moverClaveRampa(timeline, clipElegido.clip.id, de, a))}
@@ -4159,7 +4276,7 @@ export function TimelineEditor({
                   </span>
                   {(
                     [
-                      ['volumen', 'Volumen', 0, 1.5, 0.01, (v: number) => `${Math.round(v * 100)} %`, 'Más de 100 % solo se oye en el video exportado'],
+                      ['volumen', 'Volumen', 0, 1.5, 0.01, (v: number) => `${Math.round(v * 100)} %`, 'Volumen del clip antes de la mezcla de la pista'],
                       ['entra', 'Entra fundiéndose', 0, Math.min(5, clipElegido.fin - clipElegido.inicio), 0.05, (v: number) => (v ? `${v.toFixed(1)} s` : 'no'), 'El sonido sube desde el silencio al empezar el clip'],
                       ['sale', 'Sale fundiéndose', 0, Math.min(5, clipElegido.fin - clipElegido.inicio), 0.05, (v: number) => (v ? `${v.toFixed(1)} s` : 'no'), 'El sonido baja al silencio al acabar el clip'],
                       ['limpio', 'Quitar ruido de fondo', 0, 1, 0.05, (v: number) => (v ? `${Math.round(v * 100)} %` : 'no'), 'Quita el zumbido, el aire o el siseo. Se oye en el video exportado, no en el monitor'],
@@ -4231,6 +4348,7 @@ export function TimelineEditor({
                           hasta={clipElegido.clip.salida}
                           cabezal={fuenteEnCabezal}
                           nombre={nombre}
+                          bloqueado={clipFijo}
                           onIr={(f) => onBuscar(clipElegido.inicio + clipEnFuente(clipElegido.clip, f))}
                           onEmpezar={empezarAjuste}
                           onMover={(de, a) => historial.aplicar(moverClaveVolumen(timeline, clipElegido.clip.id, de, a))}
@@ -4298,8 +4416,8 @@ export function TimelineEditor({
                     'Transformar',
                     [
                       ['escala', 'Escala', 0.1, 1, 0.01, (v: number) => `${Math.round(v * 100)} %`],
-                      ['posx', 'Posición ↔', -1, 1, 0.005, (v: number) => (v ? `${v > 0 ? '→' : '←'} ${Math.round(Math.abs(v) * 100)} %` : 'centro')],
-                      ['posy', 'Posición ↕', -1, 1, 0.005, (v: number) => (v ? `${v > 0 ? '↓' : '↑'} ${Math.round(Math.abs(v) * 100)} %` : 'centro')],
+                      ['posx', 'Posición ↔', -1, 1, 0.001, (v: number) => (v ? `${v > 0 ? '→' : '←'} ${porcentajeFino(Math.abs(v))}` : 'centro')],
+                      ['posy', 'Posición ↕', -1, 1, 0.001, (v: number) => (v ? `${v > 0 ? '↓' : '↑'} ${porcentajeFino(Math.abs(v))}` : 'centro')],
                       ['giro', 'Rotación', -180, 180, 0.5, (v: number) => (v ? `${v > 0 ? '+' : ''}${v.toFixed(1)}°` : '0°')]
                     ]
                   ],
@@ -4316,8 +4434,8 @@ export function TimelineEditor({
                     'Cámara',
                     [
                       ['acercar', 'Acercar / alejar', -0.3, 0.3, 0.01, (v: number) => (v ? `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)} %` : 'no')],
-                      ['panx', 'Paneo ↔', -0.5, 0.5, 0.01, (v: number) => (v ? `${v > 0 ? '→' : '←'} ${Math.round(Math.abs(v) * 100)} %` : 'no')],
-                      ['pany', 'Paneo ↕', -0.5, 0.5, 0.01, (v: number) => (v ? `${v > 0 ? '↓' : '↑'} ${Math.round(Math.abs(v) * 100)} %` : 'no')],
+                      ['panx', 'Paneo ↔', -0.5, 0.5, 0.001, (v: number) => (v ? `${v > 0 ? '→' : '←'} ${porcentajeFino(Math.abs(v))}` : 'no')],
+                      ['pany', 'Paneo ↕', -0.5, 0.5, 0.001, (v: number) => (v ? `${v > 0 ? '↓' : '↑'} ${porcentajeFino(Math.abs(v))}` : 'no')],
                       ['temblor', 'Cámara en mano', 0, 1, 0.05, (v: number) => (v ? `${Math.round(v * 100)} %` : 'no')],
                       ['campo', 'Profundidad de campo', 0, 1, 0.05, (v: number) => (v ? `${Math.round(v * 100)} %` : 'no')],
                       ['foco', 'Foco', 0, 1, 0.05, (v: number) => (v < 0.15 ? 'fondo' : v > 0.85 ? 'muy cerca' : `${Math.round(v * 100)} %`)]
@@ -4363,6 +4481,7 @@ export function TimelineEditor({
                               </button>
                             )}
                             <button
+                              disabled={clipFijo}
                               className={`ed-clave ${aqui ? 'is-on' : lista.length ? 'is-animado' : ''}`}
                               title={
                                 aqui
@@ -4388,6 +4507,10 @@ export function TimelineEditor({
                                 ›
                               </button>
                             )}
+                            {aqui && siguiente && (
+                              <CurvaLibre key={`${clipElegido.clip.id}:${clave}:${aqui.f}`} nombre={nombre} bezier={aqui.bezier} curva={aqui.curva} bloqueado={clipFijo}
+                                onCambio={(forma) => historial.aplicar(formaClave(timeline, clipElegido.clip.id, clave, aqui.f, forma))} />
+                            )}
                           </span>
                         )}
                       </span>
@@ -4400,6 +4523,7 @@ export function TimelineEditor({
                         formato={formato}
                         porDefecto={lista.length ? undefined : LIMITES_AJUSTES[clave as keyof AjustesClip][2]}
                         onEmpezar={empezarAjuste}
+                        desactivado={clipFijo}
                         onCambio={(v) => ajustarImagen({ [clave]: v })}
                       />
                     </span>
@@ -4412,6 +4536,7 @@ export function TimelineEditor({
                       hasta={clipElegido.clip.salida}
                       cabezal={fuenteEnCabezal}
                       nombre={nombre}
+                      bloqueado={clipFijo}
                       onIr={(f) => onBuscar(aTimeline(f))}
                       onEmpezar={empezarAjuste}
                       onMover={(de, a) => historial.aplicar(moverClave(timeline, clipElegido.clip.id, clave, de, a))}
@@ -4557,7 +4682,7 @@ export function TimelineEditor({
                         historial.aplicar(
                           v === 'corte'
                             ? fundirClip(timeline, clipElegido.clip.id, 0)
-                            : fundirClip(timeline, clipElegido.clip.id, Math.max(clipElegido.clip.fundido ?? 0, 0.45), v as TransicionClip)
+                            : fundirClip(timeline, clipElegido.clip.id, clipElegido.clip.fundido ?? 0.45, v as TransicionClip)
                         )
                       }}
                     >
@@ -4618,6 +4743,8 @@ export function TimelineEditor({
                 onClick={() => onCambiarArchivo(capaElegida.id, 'capa')} title="Reemplazar el contenido de esta capa (Alt+R)">Reemplazar</button>
             )}
             {capaElegida.grafico && <p className="tl-dim">Doble clic en el monitor en pausa para corregir el texto de una tarjeta. Más controles en «Gráficos».</p>}
+            <details className="ed-grupo ed-capa-grupo" open>
+              <summary className="ed-seccion">Entrada, salida y mezcla</summary>
             <label className="ed-campo"><span>Entrada</span><select
               value={capaElegida.entrada ?? 'corte'}
               title="Cómo aparece"
@@ -4679,6 +4806,10 @@ export function TimelineEditor({
                 ))}
               </select>
             </label>
+            </details>
+            {(seguirZona || !(capaElegida.persona || capaElegida.borrado || capaElegida.cielo || capaElegida.roto)) && (
+            <details className="ed-grupo ed-capa-grupo" open={Boolean(capaElegida.sigue || capaElegida.esquinas || capaSiguiendo === capaElegida.id || capaPegando === capaElegida.id)}>
+              <summary className="ed-seccion">Seguimiento y perspectiva</summary>
             {seguirZona && (
               <div className="ed-seguir">
                 <span className="ed-seccion">Seguir algo del video</span>
@@ -4860,6 +4991,10 @@ export function TimelineEditor({
               {avisoPegar?.id === capaElegida.id && capaPegando === null && <span className="tl-dim">{avisoPegar.texto}</span>}
             </div>
             )}
+            </details>
+            )}
+            <details className="ed-grupo ed-capa-grupo" open>
+              <summary className="ed-seccion">Transformación y animación</summary>
             <label className="ed-campo"><span>Movimiento</span><select
               value={capaElegida.fin ? (MOVIMIENTOS_CAPA.find((m) => sinCambios(m.fin(capaElegida), capaElegida.fin!))?.id ?? 'propio') : 'quieta'}
               title="Cómo se mueve mientras está (paralaje, cruzar, subir…). Para afinar, arrastra en el monitor su silueta punteada: es dónde termina."
@@ -4885,8 +5020,8 @@ export function TimelineEditor({
             {(
               [
                 ['ancho', 'Tamaño', 0.005, 2, 0.001, (v: number) => `${Math.round(v * 1000) / 10} %`],
-                ['x', 'Sitio ↔', capaElegida.claves?.x ? -0.5 : 0, capaElegida.claves?.x ? 1.5 : 1, 0.01, (v: number) => `${Math.round(v * 100)} %`],
-                ['y', 'Sitio ↕', capaElegida.claves?.y ? -0.5 : 0, capaElegida.claves?.y ? 1.5 : 1, 0.01, (v: number) => `${Math.round(v * 100)} %`],
+                ['x', 'Sitio ↔', capaElegida.claves?.x ? -0.5 : 0, capaElegida.claves?.x ? 1.5 : 1, 0.001, porcentajeFino],
+                ['y', 'Sitio ↕', capaElegida.claves?.y ? -0.5 : 0, capaElegida.claves?.y ? 1.5 : 1, 0.001, porcentajeFino],
                 ['opacidad', 'Opacidad', 0, 1, 0.01, (v: number) => `${Math.round(v * 100)} %`],
                 ['desenfoque', 'Desenfoque', 0, 1, 0.01, (v: number) => (v > 0.005 ? `${Math.round(v * 100)} %` : 'no')]
               ] as const
@@ -4900,7 +5035,7 @@ export function TimelineEditor({
                   <span>
                     <span className="tl-ajuste-nombre">
                       {nombre}
-                      <RomboCapa clave={clave} nombre={nombre} dt={dt} valor={valor} />
+                      {romboCapa({ clave, nombre, dt, valor })}
                     </span>
                     <ValorArrastrable
                       nombre={nombre}
@@ -4910,6 +5045,7 @@ export function TimelineEditor({
                       paso={paso}
                       formato={formato}
                       porDefecto={lista.length ? undefined : clave === 'opacidad' ? 1 : clave === 'desenfoque' ? 0 : undefined}
+                      desactivado={capaFija}
                       onEmpezar={empezarAjuste}
                       onCambio={(v) =>
                         deslizar(
@@ -4929,6 +5065,7 @@ export function TimelineEditor({
                     hasta={capaElegida.duracion}
                     cabezal={dt}
                     nombre={nombre}
+                    bloqueado={capaFija}
                     onIr={(f) => onBuscar(capaElegida.inicio + f)}
                     onEmpezar={empezarAjuste}
                     onMover={(de, a) => historial.aplicar(moverClaveCapa(timeline, capaElegida.id, clave, de, a, medidas))}
@@ -4944,10 +5081,11 @@ export function TimelineEditor({
                 <span>
                   <span className="tl-ajuste-nombre">
                     Giro
-                    <RomboCapa clave="giro" nombre="Giro" dt={Math.min(capaElegida.duracion, Math.max(0, tiempo - capaElegida.inicio))} valor={estadoCapa(capaElegida, Math.max(0, tiempo - capaElegida.inicio), false).giro} />
+                    {romboCapa({ clave: 'giro', nombre: 'Giro', dt: Math.min(capaElegida.duracion, Math.max(0, tiempo - capaElegida.inicio)), valor: estadoCapa(capaElegida, Math.max(0, tiempo - capaElegida.inicio), false).giro })}
                   </span>
                   <ValorArrastrable
                     nombre="Giro"
+                    desactivado={capaFija}
                     valor={estadoCapa(capaElegida, Math.max(0, tiempo - capaElegida.inicio), false).giro}
                     min={-180}
                     max={180}
@@ -4966,6 +5104,7 @@ export function TimelineEditor({
                 hasta={capaElegida.duracion}
                 cabezal={Math.min(capaElegida.duracion, Math.max(0, tiempo - capaElegida.inicio))}
                 nombre="Giro"
+                bloqueado={capaFija}
                 onIr={(f) => onBuscar(capaElegida.inicio + f)}
                 onEmpezar={empezarAjuste}
                 onMover={(de, a) => historial.aplicar(moverClaveCapa(timeline, capaElegida.id, 'giro', de, a, medidas))}
@@ -4983,7 +5122,7 @@ export function TimelineEditor({
                 <span>
                   <span className="tl-ajuste-nombre">
                     {nombre}
-                    {clave === 'giro' && <RomboCapa clave="giro" nombre="Giro" dt={Math.min(capaElegida.duracion, Math.max(0, tiempo - capaElegida.inicio))} valor={valor} />}
+                    {clave === 'giro' && romboCapa({ clave: 'giro', nombre: 'Giro', dt: Math.min(capaElegida.duracion, Math.max(0, tiempo - capaElegida.inicio)), valor })}
                   </span>
                   <ValorArrastrable
                     nombre={nombre}
@@ -5058,7 +5197,9 @@ export function TimelineEditor({
                 </button>
               )}
             </div>
-            <span className="ed-seccion">Esquinas, borde y sombra</span>
+            </details>
+            <details className="ed-grupo ed-capa-grupo" open={Boolean(capaElegida.redondeo || capaElegida.borde || capaElegida.sombraCapa)}>
+              <summary className="ed-seccion">Esquinas, borde y sombra</summary>
             <div className="tl-ajuste aj en-linea" title="0: rectas · 1: redonda del todo (un círculo o una píldora)">
               <span>
                 Esquinas
@@ -5127,6 +5268,9 @@ export function TimelineEditor({
                 onChange={(e) => deslizar(cambiarCapa(timeline, capaElegida.id, { colorSombraCapa: e.target.value, ...(capaElegida.sombraCapa ? {} : { sombraCapa: 0.5 }) }, medidas))}
               />
             </div>
+            </details>
+            <details className="ed-grupo ed-capa-grupo" open>
+              <summary className="ed-seccion">Alineación y orden</summary>
             <PanelAlinear
               onAlinear={(como) => {
                 const caja = cajaDePieza({ tipo: 'capa', id: capaElegida.id })
@@ -5155,7 +5299,10 @@ export function TimelineEditor({
               onCopiarEstilo={copiarEstilo}
               onPegarEstilo={pegarEstilo}
             />
-            <span className="tl-dim">En el monitor: las esquinas cambian el tamaño, el tirador redondo la gira y los de los lados la recortan. Las flechas la mueven un poco (con Mayús, más).</span>
+            <span className="tl-dim">En el monitor, arrastra las esquinas para cambiar el tamaño, el tirador redondo para girar y los lados para recortar.</span>
+            </details>
+            <details className="ed-grupo ed-capa-grupo" open={Boolean(capaElegida.profundidad || capaElegida.animada || capaElegida.bucle)}>
+              <summary className="ed-seccion">Profundidad y bucles</summary>
             <div
               className="tl-ajuste aj en-linea"
               title="Escena 2.5D: la capa sigue a la cámara del clip de debajo (zoom, acercar y paneo). Lejos se mueve con el fondo; cerca, mucho más: así se nota la distancia."
@@ -5217,7 +5364,8 @@ export function TimelineEditor({
                 </span>
               </div>
             )}
-            {/* Chroma key: se elige el color con el gotero (clic en el monitor) y se quita al instante, sin esperar un render. */}
+            </details>
+            {/* Chroma key: se elige el color con el gotero en el monitor. */}
             {onGotero && medios?.find((m) => m.id === capaElegida.fuente) && (
               <>
                 <span className="ed-seccion">Chroma key</span>
@@ -5519,8 +5667,10 @@ export function TimelineEditor({
                 escribiendo.current = true
               }}
             />
-            <span className="ed-seccion">Estilo</span>
-            <EstilosTexto key={textoElegido.id} proyecto={portadaDe?.proyectoId} texto={textoElegido} onPoner={(pinta, movimiento) => void ponerPlantilla(textoElegido.id, pinta, movimiento)} />
+            <details className="ed-grupo ed-estilos-texto">
+              <summary className="ed-seccion">Estilos de texto</summary>
+              <EstilosTexto key={textoElegido.id} proyecto={portadaDe?.proyectoId} texto={textoElegido} onPoner={(pinta, movimiento) => void ponerPlantilla(textoElegido.id, pinta, movimiento)} />
+            </details>
             <label className="ed-campo"><span>Posición</span><select
               value={typeof textoElegido.x === 'number' ? 'libre' : textoElegido.posicion}
               title="Dónde va; arrástralo en el monitor para ponerlo donde quieras"
@@ -5534,6 +5684,8 @@ export function TimelineEditor({
               <option value="centro">Centro</option>
               <option value="abajo">Abajo</option>
             </select></label>
+            <PosicionTextoInspector texto={textoElegido} timeline={timeline} historial={historial}
+              deslizar={deslizar} empezarAjuste={empezarAjuste} tiempo={tiempo} onBuscar={onBuscar} />
             <div className="tl-ajuste aj en-linea con-claves">
               <span>
                 <span className="tl-ajuste-nombre">
@@ -5551,10 +5703,11 @@ export function TimelineEditor({
                 </span>
                 <ValorArrastrable
                   nombre="Tamaño del texto"
+                  desactivado={Boolean(textoElegido.bloqueado || tl.pistas?.texto?.bloqueada)}
                   valor={textoAhora?.tamano ?? 1}
                   min={LIMITES_TAMANO[0]}
                   max={LIMITES_TAMANO[1]}
-                  paso={0.05}
+                  paso={0.01}
                   formato={(v) => `${Math.round(v * 100)} %`}
                   porDefecto={1}
                   onEmpezar={empezarAjuste}
@@ -5562,6 +5715,8 @@ export function TimelineEditor({
                 />
               </span>
             </div>
+            <CarrilesTexto texto={textoElegido} timeline={timeline} historial={historial}
+              tiempo={tiempo} cuadro={cuadro} onBuscar={onBuscar} />
             <div className="ct-fila">
               <div className="ed-campo ct-campo">
                 <span>Letra</span>
@@ -5601,21 +5756,23 @@ export function TimelineEditor({
             ) : (
               <span className="tl-dim">Para resaltar una palabra en color, escríbela entre *asteriscos*.</span>
             )}
-            <span className="ed-seccion">Animación</span>
-            <AnimacionesTexto
-              texto={textoElegido}
-              onCambio={(cambio) => historial.aplicar(cambiarTexto(timeline, textoElegido.id, cambio))}
-              onVer={(que) => verAnimacionTexto(textoElegido, que)}
-              duracionSalida={
-                <DuracionAnimacion
-                  nombre="Dura la salida"
-                  porDefecto={SALIDA_TEXTO_S}
-                  valor={durSalidaTexto(textoElegido)}
-                  onCambio={(v) => deslizar(cambiarTexto(timeline, textoElegido.id, { durSalida: v }))}
-                  empezar={empezarAjuste}
-                />
-              }
-            />
+            <details className="ed-grupo ed-animaciones-texto">
+              <summary className="ed-seccion">Animación del texto</summary>
+              <AnimacionesTexto
+                texto={textoElegido}
+                onCambio={(cambio) => historial.aplicar(cambiarTexto(timeline, textoElegido.id, cambio))}
+                onVer={(que) => verAnimacionTexto(textoElegido, que)}
+                duracionSalida={
+                  <DuracionAnimacion
+                    nombre="Dura la salida"
+                    porDefecto={SALIDA_TEXTO_S}
+                    valor={durSalidaTexto(textoElegido)}
+                    onCambio={(v) => deslizar(cambiarTexto(timeline, textoElegido.id, { durSalida: v }))}
+                    empezar={empezarAjuste}
+                  />
+                }
+              />
+            </details>
             {(conPalabraQueSuena(textoElegido.animacion) || porPalabras(textoElegido.animacion)) && (
               <span className="tl-dim" title="Los subtítulos hechos desde la voz saben cuándo se dice cada palabra">
                 {textoElegido.tiempos ? 'Al ritmo de la voz' : 'Repartidas en lo que dura (hazlo desde la voz para que vaya con ella)'}
@@ -5726,8 +5883,10 @@ export function TimelineEditor({
               <dd>Copiar, cortar y pegar en el cabezal</dd>
               <dt>Ctrl+D</dt>
               <dd>Duplicar el clip</dd>
-              <dt>Flechas</dt>
-              <dd>Mover un poco la capa o el texto elegido (con Mayús, más)</dd>
+              <dt>F2</dt>
+              <dd>Editar el texto seleccionado en el monitor en pausa. Enter confirma y Esc cancela.</dd>
+              <dt>Alt + flechas</dt>
+              <dd>Mover la selección de capas y textos (con Mayús, diez veces más)</dd>
               <dt>Mayús al girar</dt>
               <dd>Girar de 15 en 15° con el tirador redondo</dd>
               <dt>◆</dt>

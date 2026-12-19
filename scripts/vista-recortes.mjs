@@ -29,7 +29,8 @@ delete entorno.ELECTRON_RUN_AS_NODE
 const app = spawn(electronPath, ['.', `--remote-debugging-port=${puerto}`, `--user-data-dir=${datos}`], { cwd: raiz, stdio: 'ignore', env: entorno })
 
 async function pagina() {
-  for (let i = 0; i < 160; i++) {
+  for (let i = 0; i < 300; i++) {
+    if (app.exitCode !== null) throw new Error(`Electron terminó al arrancar (código ${app.exitCode})`)
     try {
       const lista = await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json()
       const p = lista.find((t) => t.type === 'page' && !t.url.startsWith('devtools://'))
@@ -90,11 +91,13 @@ const clic = async (x, y) => {
   await raton('mouseReleased', x, y)
   await esperar(300)
 }
-const tecla = async (key, code, vk) => {
-  await evaluar(`document.activeElement?.blur?.()`)
-  await c.enviar('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: vk })
-  await c.enviar('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk })
+const pulsar = async (key, code, vk, modifiers = 0) => {
+  for (const type of ['keyDown', 'keyUp']) await c.enviar('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: vk, modifiers })
   await esperar(400)
+}
+const tecla = async (...args) => {
+  await evaluar(`document.activeElement?.blur?.()`)
+  await pulsar(...args)
 }
 /** El rectángulo de un elemento de la página. */
 const caja = (sel, i = 0) => evaluar(`(() => { const el = document.querySelectorAll(${JSON.stringify(sel)})[${i}]; if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height } })()`)
@@ -111,6 +114,7 @@ try {
   await c.enviar('Runtime.enable')
   await c.enviar('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false })
   await esperar(1500)
+  await evaluar('window.recorte.actualizacionEstado().then(e => window.recorte.preferenciasGuardar({guiaVista:true, novedadesVistas:e.version}))')
   const ingesta = await evaluar(`window.recorte.crearProyecto(${JSON.stringify(video)})`)
   id = ingesta.project.id
   // La música (3 s, más corta que el video: se repite) y un efecto de sonido de 5 s, dentro del proyecto.
@@ -119,7 +123,7 @@ try {
   ff(['-f', 'lavfi', '-i', 'sine=f=660:r=48000', '-t', '3', '-c:a', 'libmp3lame', join(media, 'musica.mp3')])
   ff(['-f', 'lavfi', '-i', 'sine=f=880:r=48000', '-t', '5', '-c:a', 'libmp3lame', join(media, 'sonido.mp3')])
   ff(['-f', 'lavfi', '-i', 'sine=f=440:r=48000', '-t', '4', '-c:a', 'pcm_s16le', join(media, 'voz-1.wav')])
-  const agregados = await evaluar(`window.recorte.agregarRutasProyecto(${JSON.stringify(id)}, [${JSON.stringify(foto)}])`)
+  const agregados = await evaluar(`window.recorte.importarRutas(${JSON.stringify(id)}, [${JSON.stringify(foto)}])`)
   const imagen = agregados?.agregados?.[0]
   comprobar(Boolean(imagen), 'la foto entró a la biblioteca')
   const timeline = {
@@ -128,7 +132,7 @@ try {
       { id: 'c1', fuente: 'principal', entrada: 0, salida: 8 },
       { id: 'c2', fuente: imagen, entrada: 0, salida: 4 }
     ],
-    textos: [],
+    textos: [{ id: 't1', inicio: 1, duracion: 3, texto: 'Prueba de edición', posicion: 'centro' }],
     capas: [{ id: 'k1', fuente: imagen, inicio: 1, duracion: 2, x: 0.5, y: 0.3, ancho: 0.3 }],
     // Como lo pone «Añadir sonido»: sin `largo`.
     sonidos: [{ id: 's1', inicio: 0, duracion: 5, archivo: 'media/sonido.mp3', nombre: 'Golpe' }],
@@ -142,6 +146,7 @@ try {
   await c.listo
   await c.enviar('Runtime.enable')
   await esperar(1500)
+  await evaluar("[...document.querySelectorAll('button')].find(b => /^Mis videos/i.test(b.innerText.trim()))?.click()")
   const abierto = await evaluar(`(async () => {
     for (let i = 0; i < 40; i++) {
       if (document.querySelector('.tl-carril.video .tl-clip')) return true
@@ -159,6 +164,219 @@ try {
   await evaluar(`[...document.querySelectorAll('button')].find((b) => /Ahora no/.test(b.textContent || ''))?.click()`)
   await esperar(600)
   await captura('inicio.png')
+
+  // Regresiones de teclado y espacio de trabajo con el mismo montaje de recortes.
+  const tamano = async (width, height) => {
+    await c.enviar('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+    await esperar(350)
+  }
+  const tocar = async (sel) => {
+    const b = await caja(sel)
+    await clic(b.x + b.w / 2, b.y + b.h / 2)
+  }
+  await tocar('.tl-carril.video .tl-clip')
+  const antes = await leer()
+  await evaluar("[...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Exportar' && b.offsetWidth).click()")
+  await esperar(500)
+  await pulsar('Delete', 'Delete', 46)
+  await pulsar('Backspace', 'Backspace', 8)
+  await pulsar('Tab', 'Tab', 9, 8)
+  comprobar(await evaluar("!!document.activeElement.closest('.exp-fondo')"), 'Mayús+Tab permanece en Exportar')
+  comprobar(JSON.stringify(antes) === JSON.stringify(await leer()), 'Supr y Retroceso en Exportar dejan intacto el montaje guardado')
+  await pulsar('Escape', 'Escape', 27)
+  comprobar(await evaluar("!document.querySelector('.exp-fondo') && document.activeElement.innerText.trim() === 'Exportar'"), 'Escape devuelve el foco a Exportar')
+
+  await tamano(1366, 768)
+  await tocar('#biblioteca-audio')
+  await evaluar("document.querySelector('.ed-bib-cuerpo').scrollTop = 600")
+  await esperar(250)
+  await pulsar('ArrowLeft', 'ArrowLeft', 37)
+  comprobar(await evaluar("document.querySelector('#biblioteca-texto').ariaSelected === 'true' && document.querySelector('.ed-bib-cuerpo').scrollTop === 0"), 'Texto empieza arriba')
+  await pulsar('ArrowRight', 'ArrowRight', 39)
+  comprobar(await evaluar("document.querySelector('.ed-bib-cuerpo').scrollTop === 600"), 'Audio conserva su propia posición')
+  await tocar('#biblioteca-medios')
+
+  await tamano(1600, 1000)
+  const golpe = await caja('.tl-sonido')
+  await arrastrar(golpe.x + 35, golpe.y + golpe.h / 2, 0, -30)
+  const desplazado = (await leer()).sonidos[0]
+  comprobar(desplazado.pista === 2 && desplazado.inicio === 0, 'subir un sonido sin desplazarlo en el tiempo')
+  await pulsar('z', 'KeyZ', 90, 2)
+
+  // Los bordes del sonido se acercan a los 3 y 8 s. Esc cancela el borrador.
+  const pxSegundo = Number(await evaluar("document.querySelector('.tl-lienzo').dataset.pps"))
+  const ratonX = golpe.x + 35
+  const ratonY = golpe.y + golpe.h / 2
+  await raton('mousePressed', ratonX, ratonY)
+  await raton('mouseMoved', ratonX + 3 * pxSegundo - 4, ratonY)
+  await esperar(300)
+  comprobar(await evaluar("!!document.querySelector('.tl-guia-iman')"), 'la guía muestra el ajuste del sonido')
+  await captura('iman.png')
+  await pulsar('Escape', 'Escape', 27)
+  await raton('mouseReleased', ratonX + 3 * pxSegundo - 4, ratonY)
+  comprobar((await leer()).sonidos[0].inicio === 0 && await evaluar("!document.querySelector('.tl-guia-iman')"), 'Escape cancela el arrastre y limpia la guía')
+  await tocar('.tl-carril.encima .tl-capa')
+  await evaluar("document.querySelector('.tl-detalle').scrollTop = 900")
+  await tocar('.tl-carril.video .tl-clip')
+  comprobar(await evaluar("document.querySelector('.tl-detalle').scrollTop === 0"), 'el inspector vuelve arriba al cambiar de elemento')
+  await tocar('.ed-insp-pestana')
+  await pulsar('ArrowRight', 'ArrowRight', 39)
+  comprobar(await evaluar("document.querySelector('.ed-insp-pestana.is-on').innerText === 'Audio'"), 'flechas entre pestañas del inspector')
+  const antesDeNavegar = (await caja('.tl-cabezal')).x
+  await pulsar('ArrowDown', 'ArrowDown', 40)
+  comprobar(await evaluar("document.activeElement.matches('.ed-insp-pestana.is-on') && document.activeElement.innerText === 'Color'"), 'flecha abajo conserva la columna del inspector')
+  await pulsar('ArrowUp', 'ArrowUp', 38)
+  comprobar(await evaluar("document.activeElement.innerText === 'Audio'") && (await caja('.tl-cabezal')).x === antesDeNavegar, 'recorrer las pestañas no mueve el cabezal')
+  await tocar('#biblioteca-efectos')
+  await tocar('.ed-buscar-efectos')
+  await c.enviar('Input.insertText', { text: 'transicion fundido' })
+  await esperar(350)
+  comprobar(await evaluar(`(() => {
+    const botones = document.querySelectorAll('.ed-efecto')
+    return botones.length === 1 && botones[0].lastElementChild.textContent === 'Fundido' &&
+      botones[0].offsetHeight > 0 && botones[0].getBoundingClientRect().bottom <= document.querySelector('.ed-bib-cuerpo').getBoundingClientRect().bottom
+  })()`), 'la búsqueda combina categoría y nombre sin exigir tildes y deja visible el resultado')
+  await c.enviar('Input.insertText', { text: ' xyz' })
+  await esperar(250)
+  comprobar(await evaluar("!!document.querySelector('.ed-insp-nota[role=status]') && !document.querySelector('.ed-efecto')"), 'la biblioteca indica una búsqueda sin resultados')
+  await tocar('#biblioteca-medios')
+  const regla = await caja('.tl-regla')
+  await clic(regla.x + regla.w / 6, regla.y + 8)
+  const cursor = (await caja('.tl-cabezal')).x
+  await tocar('.tl-escala[aria-label="Acercar"]')
+  comprobar(Math.abs((await caja('.tl-cabezal')).x - cursor) < 2, 'acercar mantiene el cabezal en pantalla')
+  await evaluar("document.querySelector('.tl-barra-zoom-ventana').focus()")
+  await pulsar('End', 'End', 35)
+  comprobar(await evaluar("document.querySelector('.tl-scroll').scrollLeft > 0"), 'Fin desplaza la vista de la línea')
+  await pulsar('Enter', 'Enter', 13)
+  comprobar(await evaluar("document.querySelector('.tl-scroll').scrollLeft === 0"), 'Enter recupera la vista completa')
+  await tocar('.tl-carril.encima .tl-capa')
+  await tocar('.tl-encuadrar')
+  const marco = await caja('.tl-scroll')
+  const pieza = await caja('.tl-carril.encima .tl-capa')
+  comprobar(pieza.x >= marco.x && pieza.x + pieza.w <= marco.x + marco.w + 1 && pieza.w > marco.w * 0.8, 'Ver selección encuadra la capa de dos segundos')
+  await captura('seleccion.png')
+  const tamanoCapa = '.ed-capa-grupo .aj-valor[aria-label="Tamaño"]'
+  await evaluar(`document.querySelector('${tamanoCapa}').scrollIntoView({ block: 'center' })`)
+  await esperar(200)
+  await captura('inspector.png')
+  await tocar('.ed-clave[aria-label="Poner una clave de Tamaño"]')
+  const rombo = '.aj-carril[aria-label="Fotogramas clave de Tamaño"] button'
+  await evaluar(`document.querySelector('${rombo}').focus()`)
+  // El clic inicial puede caer entre dos cuadros. Las flechas saltan al cuadro del proyecto.
+  const claveMs = async () => Number(await evaluar('document.activeElement.dataset.ms'))
+  const cuadroInicial = Math.round(await claveMs() * 30 / 1000)
+  const msEnCuadro = (n) => Math.round(n * 1000 / 30)
+  await pulsar('ArrowRight', 'ArrowRight', 39)
+  comprobar(await claveMs() === msEnCuadro(cuadroInicial + 1), 'la flecha lleva la clave al siguiente cuadro y mantiene el foco')
+  await pulsar('ArrowRight', 'ArrowRight', 39, 8)
+  comprobar(await claveMs() === msEnCuadro(cuadroInicial + 11), 'Mayús desplaza la clave diez cuadros')
+  await pulsar('ArrowLeft', 'ArrowLeft', 37)
+  comprobar(await claveMs() === msEnCuadro(cuadroInicial + 10), 'retroceder un cuadro no acumula desfase')
+  await pulsar('Delete', 'Delete', 46)
+  comprobar(await evaluar(`!document.querySelector('${rombo}') && !!document.querySelector('.tl-carril.encima .tl-capa')`), 'Supr elimina solo la clave y conserva la capa')
+  await evaluar(`document.querySelector('${tamanoCapa}').scrollIntoView({ block: 'center' })`)
+  await esperar(200)
+  await tocar(tamanoCapa)
+  await c.enviar('Input.insertText', { text: '36,5' })
+  await pulsar('Enter', 'Enter', 13)
+  comprobar((await leer()).capas[0].ancho === 0.365, 'el inspector acepta decimales con coma')
+  await pulsar('F2', 'F2', 113)
+  comprobar(await evaluar("document.activeElement.classList.contains('aj-editar')"), 'se puede volver a editar el valor con F2')
+  await c.enviar('Input.insertText', { text: '80' })
+  await pulsar('Escape', 'Escape', 27)
+  comprobar((await leer()).capas[0].ancho === 0.365, 'Escape cancela el cambio')
+  await pulsar('z', 'KeyZ', 90, 2)
+  await evaluar("document.querySelector('.tl-barra-zoom-ventana').focus()")
+  await pulsar('Enter', 'Enter', 13)
+  await tocar('.tl-carril.texto .tl-rotulo')
+  await pulsar('F2', 'F2', 113)
+  comprobar(await evaluar('document.activeElement.isContentEditable'), 'F2 edita en el monitor')
+  await c.enviar('Input.insertText', { text: 'Título con ñ' })
+  await pulsar('Enter', 'Enter', 13)
+  comprobar((await leer()).textos[0].texto === 'Título con ñ', 'Enter guarda el texto')
+  await pulsar('z', 'KeyZ', 90, 2)
+  comprobar((await leer()).textos[0].texto === 'Prueba de edición', 'se puede deshacer el cambio de título')
+  const ejeTexto = '.ed-coordenadas .aj-valor[aria-label="Posición X del texto"]'
+  await evaluar(`document.querySelector('${ejeTexto}').scrollIntoView({ block: 'center' })`)
+  await esperar(200)
+  await tocar(ejeTexto)
+  await c.enviar('Input.insertText', { text: '37,6' })
+  await pulsar('Enter', 'Enter', 13)
+  comprobar((await leer()).textos[0].x === 0.376, 'X del texto admite décimas de porcentaje')
+  await pulsar('z', 'KeyZ', 90, 2)
+  comprobar((await leer()).textos[0].x === undefined, 'deshacer recupera el anclaje original del título')
+  await tocar('.tl-nombre.p-texto button:last-child')
+  await pulsar('F2', 'F2', 113)
+  comprobar(await evaluar("!document.activeElement.isContentEditable && !document.querySelector('.monitor-rotulo .monitor-tirador')"), 'el texto bloqueado no ofrece edición ni tiradores')
+  await tocar('.tl-nombre.p-texto button:last-child')
+  await tamano(1366, 768)
+  const barra = await caja('.ed-divisor')
+  await arrastrar(barra.x + barra.w / 2, barra.y + 5, 0, 320)
+  const area = await caja('.tl-cuerpo')
+  comprobar(area.h < 110, 'el monitor se puede ampliar')
+  const cambiarVista = async (vista) => {
+    await evaluar(`(() => {
+      const el = document.querySelector('.ed-vista')
+      el.value = ${JSON.stringify(vista)}
+      el.dispatchEvent(new Event('change', { bubbles: true }))
+    })()`)
+    await esperar(300)
+  }
+  const altoPersonal = (await caja('.tl')).h
+  await cambiarVista('pistas')
+  comprobar((await caja('.tl')).h > altoPersonal, 'Más pistas amplía la línea')
+  await tocar('.tl-boton-mezclador')
+  comprobar(await evaluar(`(() => {
+    const m = document.querySelector('.mezclador')
+    const r = m.getBoundingClientRect()
+    const monitor = document.querySelector('.ed-centro').getBoundingClientRect()
+    return r.top >= 48 && r.bottom <= document.querySelector('.tl').getBoundingClientRect().top &&
+      r.left >= monitor.right && m.closest('.ed-inspector') !== null &&
+      m.scrollHeight <= m.clientHeight + 1 && m.scrollWidth <= m.clientWidth + 1 &&
+      [...m.querySelectorAll('.mezclador-nombre, .mezclador-acciones')].every(el => el.getBoundingClientRect().bottom <= r.bottom)
+  })()`), 'Más pistas deja visible todo el mezclador, incluidos los botones y nombres')
+  await captura('mezclador.png')
+  const fader = await caja('.mezclador-fader[aria-label="Volumen de la pista Música"]')
+  await arrastrar(fader.x + fader.w / 2, fader.y + fader.h / 2, 0, 20)
+  comprobar((await leer()).pistas?.musica?.volumen < 1, 'el deslizador ajusta la música')
+  await pulsar('z', 'KeyZ', 90, 2)
+  comprobar(((await leer()).pistas?.musica?.volumen ?? 1) === 1, 'un deshacer en el deslizador revierte todo el arrastre')
+  await pulsar('Escape', 'Escape', 27)
+  comprobar(!(await caja('.mezclador')) && await evaluar("document.activeElement.matches('.tl-boton-mezclador')"), 'Escape devuelve el foco al botón del mezclador')
+  await cambiarVista('personal')
+  comprobar((await caja('.tl')).h === altoPersonal, 'Mi vista recupera la distribución tras cambiar de modo')
+  for (const x of [area.x + 40, area.x + 400]) {
+    await evaluar("document.querySelector('.tl-cuerpo').scrollTop = 0")
+    await esperar(120)
+    await c.enviar('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y: area.y + area.h / 2, deltaX: 0, deltaY: 1800 })
+    await esperar(450)
+    const nombre = await caja('.tl-nombre.p-musica')
+    const pista = await caja('.tl-carril.musica')
+    comprobar(Math.abs(nombre.y - pista.y) < 1 && pista.y >= area.y && pista.y + pista.h <= area.y + area.h + 1, 'rueda hasta Música con nombre y carril alineados')
+  }
+  await tocar('.tl-musica')
+  comprobar(await evaluar("!!document.querySelector('.tl-musica.is-elegido')"), 'Música se puede seleccionar')
+  await captura('pistas-compactas.png')
+  await tocar('.p-musica .tl-pista-solo')
+  comprobar(await evaluar("!!document.querySelector('.ed-solo')"), 'Solo se indica en el inspector')
+  await tocar('.ed-solo')
+  comprobar(await evaluar("!document.querySelector('.tl-pista-solo.is-on')"), 'se recupera la mezcla')
+  for (const [id, pista] of ['video', 'voz', 'sonidos', 'musica'].entries()) {
+    await tocar(`.tl-accesos button:nth-child(${id + 1})`)
+    const destino = await caja('.tl-nombre.p-' + pista)
+    comprobar(destino.y >= area.y - 1 && destino.y + destino.h <= area.y + area.h + 1, 'acceso a ' + pista)
+  }
+  await tamano(1920, 1080)
+  await evaluar("document.querySelector('.ed-divisor').focus()")
+  await pulsar('Home', 'Home', 36)
+  comprobar((await caja('.tl')).h > 700, 'Inicio amplía las pistas')
+  await tamano(1080, 700)
+  comprobar((await caja('.ed-arriba')).h >= 200 && (await caja('.tl')).y + (await caja('.tl')).h <= 700, 'al reducir la ventana siguen visibles el monitor y la línea')
+  await pulsar('Enter', 'Enter', 13)
+  await tamano(1600, 1000)
+  await evaluar("document.querySelector('.tl-cuerpo').scrollTop = 0")
+  await tecla('Escape', 'Escape', 27)
 
   // Los píxeles por segundo, del primer clip: se vuelven a medir después de cada cambio (la escala crece con la timeline).
   let pps = 0
@@ -254,6 +472,8 @@ try {
     comprobar(piezas.length === 2 && Math.abs(piezas[0].duracion - 2) < 0.1 && Math.abs((piezas[1].desde ?? 0) - 2) < 0.1, `S dividió la frase (${piezas.map((v) => `${v.inicio.toFixed(2)}+${v.duracion.toFixed(2)} desde ${v.desde ?? 0}`).join(', ')})`)
     comprobar(tl.clips.filter((x) => x.fuente === 'principal').length === 2, 'y no dividió el video')
     const a = await caja('.tl-carril.voz .tl-frase', 0)
+    const borde = (dy) => evaluar(`document.elementFromPoint(${a.x + a.w - 2}, ${a.y + dy})?.className`)
+    comprobar((await borde(4)).includes('tl-manija-fundido') && (await borde(a.h / 2)).includes('tl-asa'), 'el fundido y el recorte de voz tienen zonas distintas')
     await arrastrar(a.x + a.w - 2, a.y + a.h / 2, pps)
     tl = await leer()
     comprobar(Math.abs((tl.voces?.[0]?.duracion ?? 0) - 3) < 0.1, `el primer pedazo se volvió a estirar (${tl.voces?.[0]?.duracion?.toFixed(2)} s)`)
@@ -290,7 +510,7 @@ try {
     comprobar(tl.musica && tl.musica.tramos?.length === 1, `Supr borra solo ese trozo (${tl.musica?.tramos?.length ?? 0} queda)`)
     await captura('musica.png')
     // El MP4 suena solo donde hay música.
-    const r = await evaluar(`window.recorte.exportarTimeline(${JSON.stringify(id)}, ${JSON.stringify(tl)}, { formato: 'original', subtitulos: false, soloAudio: 'wav' }).catch((e) => ({ ok: false, error: String(e) }))`)
+    const r = await evaluar(`window.recorte.exportarTimeline(${JSON.stringify(id)}, ${JSON.stringify(tl)}, { carpeta: ${JSON.stringify(datos)}, formato: 'original', subtitulos: false, soloAudio: 'wav' }).catch((e) => ({ ok: false, error: String(e) }))`)
     if (r?.ok && r.output) {
       const archivo = r.output
       // Cada tono en su tramo, medido en las muestras (Goertzel): un filtro de ffmpeg deja pasar los tonos vecinos.
@@ -351,11 +571,11 @@ try {
     await medir()
     await cabezal(nuevoTotal - 1)
     await esperar(800)
-    const monitor = await evaluar(`(() => { const img = [...document.querySelectorAll('.monitor-imagen')].find((x) => x.src.startsWith('data:image/svg')); return Boolean(img && img.getBoundingClientRect().width > 0) })()`)
+    const monitor = await evaluar(`!!document.querySelector('img.monitor-imagen[src^="data:image/svg"]')?.getBoundingClientRect().width`)
     comprobar(monitor, 'el monitor enseña el negro')
     await captura('negro-monitor.png')
     // El MP4: dura lo nuevo, y en el negro se ve la foto azul sobre negro.
-    const r = await evaluar(`window.recorte.exportarTimeline(${JSON.stringify(id)}, ${JSON.stringify(tl)}, { formato: 'original', subtitulos: false }).catch((e) => ({ ok: false, error: String(e) }))`)
+    const r = await evaluar(`window.recorte.exportarTimeline(${JSON.stringify(id)}, ${JSON.stringify(tl)}, { carpeta: ${JSON.stringify(datos)}, formato: 'original', subtitulos: false }).catch((e) => ({ ok: false, error: String(e) }))`)
     comprobar(r?.ok && r.output, `se exportó el MP4 (${r?.error ?? 'bien'})`)
     if (r?.ok && r.output) {
       const dur = Number(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', r.output], { encoding: 'utf8' }).stdout)

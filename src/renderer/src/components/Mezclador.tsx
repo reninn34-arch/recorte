@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { cambiarPista, MAX_VOLUMEN_PISTA, PISTAS, type PistaId, type Timeline } from '../../../shared/timeline'
 import type { Historial } from '../hooks/timeline'
 import { Icon } from '../Icons'
@@ -43,6 +44,7 @@ export function useNiveles(activo: boolean): Niveles {
   const caida = useRef<Niveles>({})
   useEffect(() => {
     if (!activo) {
+      caida.current = {}
       setNiveles({})
       return
     }
@@ -53,8 +55,9 @@ export function useNiveles(activo: boolean): Niveles {
       const ahora: Niveles = {}
       for (const el of document.querySelectorAll<HTMLMediaElement>('[data-pista-audio]')) {
         const pista = el.dataset.pistaAudio as PistaId
+        if (el.paused || el.muted) continue
         const f = analizadorDe(el)
-        if (!f || el.paused) continue
+        if (!f) continue
         f.getFloatTimeDomainData(buffer)
         let pico = 0
         for (let i = 0; i < buffer.length; i++) pico = Math.max(pico, Math.abs(buffer[i]))
@@ -168,6 +171,41 @@ export function Medidor({ nivel, horizontal = false }: { nivel?: number; horizon
   )
 }
 
+/** Los medidores se actualizan sin volver a dibujar todas las pistas. */
+export function ControlMezclador({ timeline, historial, reproduciendo, panel }: {
+  panel: HTMLElement | null
+  timeline: Timeline
+  historial: Historial
+  reproduciendo: boolean
+}) {
+  const [abierto, abrir] = useState(false)
+  const boton = useRef<HTMLButtonElement>(null)
+  const niveles = useNiveles(reproduciendo)
+  const [sonoridad, reiniciar] = useSonoridad(reproduciendo)
+  const cerrar = () => {
+    abrir(false)
+    boton.current?.focus({ preventScroll: true })
+  }
+  return <>
+    <button
+      ref={boton}
+      className={`tl-boton tl-boton-mezclador ${abierto ? 'is-activo' : ''}`}
+      onClick={() => abrir(!abierto)}
+      aria-expanded={abierto}
+      aria-label="Mezclador de audio"
+      title="Mezclador de audio: el volumen de cada pista y sus medidores"
+    >
+      <Icon name="mezclador" size={15} />
+      <Medidor horizontal nivel={niveles.general} />
+      <span className="tl-lufs" title="Sonoridad de los últimos 3 s">
+        {reproduciendo ? `${textoLufs(sonoridad.corta)} LUFS` : 'Mezclador'}
+      </span>
+    </button>
+    {abierto && panel && createPortal(<Mezclador timeline={timeline} historial={historial} niveles={niveles}
+      sonoridad={sonoridad} onReiniciarSonoridad={reiniciar} onCerrar={cerrar} />, panel)}
+  </>
+}
+
 export function Mezclador({
   timeline,
   historial,
@@ -183,19 +221,46 @@ export function Mezclador({
   onReiniciarSonoridad: () => void
   onCerrar: () => void
 }) {
-  const [borrador, setBorrador] = useState<Partial<Record<PistaId, number>>>({})
+  // Conservar un único paso de deshacer por gesto sin retrasar la escucha hasta soltar.
+  const gesto = useRef<{ pista: PistaId; resultado: Timeline } | null>(null)
+  const terminar = () => { gesto.current = null }
+  function ajustar(pista: PistaId, volumen: number) {
+    if ((timeline.pistas?.[pista]?.volumen ?? 1) === volumen) return
+    const nueva = cambiarPista(timeline, pista, { volumen })
+    if (gesto.current?.pista === pista && gesto.current.resultado === timeline) historial.reemplazar(nueva)
+    else historial.aplicar(nueva)
+    gesto.current = { pista, resultado: nueva }
+  }
   return (
-    <div className="mezclador" role="dialog" aria-label="Mezclador de audio">
+    <div className="mezclador" role="dialog" aria-label="Mezclador de audio"
+      onKeyDown={e => {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          onCerrar()
+        }
+        const tecla = e.key.toLowerCase()
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && (tecla === 'z' || tecla === 'y')) {
+          e.preventDefault()
+          terminar()
+          if (tecla === 'y' || e.shiftKey) historial.rehacer()
+          else historial.deshacer()
+        }
+        e.stopPropagation()
+      }}>
       <div className="mezclador-cabeza">
-        <span>Mezclador de audio</span>
-        <button className="tl-boton" onClick={onCerrar} aria-label="Cerrar el mezclador" title="Cerrar">
+        <span>Mezclador</span>
+        <div className="mezclador-general" title="Pico de la mezcla general">
+          <Medidor horizontal nivel={niveles.general} />
+          <b>{Number.isFinite(aDb(niveles.general ?? 0)) ? Math.round(aDb(niveles.general ?? 0)) : '−∞'} dB</b>
+        </div>
+        <button autoFocus className="tl-boton" onClick={onCerrar} aria-label="Cerrar el mezclador" title="Cerrar">
           <Icon name="x" size={14} />
         </button>
       </div>
       <div className="mezclador-canales">
         {PISTAS_AUDIO.map((p) => {
           const estado = timeline.pistas?.[p.id]
-          const v = borrador[p.id] ?? estado?.volumen ?? 1
+          const v = estado?.volumen ?? 1
           return (
             <div key={p.id} className={`mezclador-canal ${estado?.oculta ? 'is-mudo' : ''}`}>
               <b>{textoDb(estado?.oculta ? 0 : v)}</b>
@@ -209,62 +274,50 @@ export function Mezclador({
                   step={0.01}
                   value={v}
                   aria-label={`Volumen de la pista ${p.nombre}`}
-                  title={`Volumen de toda la pista ${p.nombre} (doble clic: 0 dB). Por encima de 0 dB solo se oye en el video exportado.`}
-                  onChange={(e) => setBorrador((b) => ({ ...b, [p.id]: Number(e.target.value) }))}
-                  onPointerUp={() => {
-                    if (borrador[p.id] === undefined) return
-                    historial.aplicar(cambiarPista(timeline, p.id, { volumen: borrador[p.id] }))
-                    setBorrador((b) => ({ ...b, [p.id]: undefined }))
-                  }}
-                  onKeyUp={() => {
-                    if (borrador[p.id] === undefined) return
-                    historial.aplicar(cambiarPista(timeline, p.id, { volumen: borrador[p.id] }))
-                    setBorrador((b) => ({ ...b, [p.id]: undefined }))
-                  }}
-                  onDoubleClick={() => historial.aplicar(cambiarPista(timeline, p.id, { volumen: 1 }))}
+                  aria-valuetext={`${Math.round(v * 100)} %, ${textoDb(v)} dB`}
+                  title={`Volumen de ${p.nombre} · doble clic para volver a 0 dB`}
+                  onChange={e => ajustar(p.id, e.currentTarget.valueAsNumber)}
+                  onPointerDown={terminar}
+                  onPointerUp={terminar}
+                  onPointerCancel={terminar}
+                  onKeyUp={terminar}
+                  onBlur={terminar}
+                  onDoubleClick={() => { ajustar(p.id, 1); terminar() }}
                 />
               </div>
-              <button
-                className={`tl-pista-boton ${estado?.oculta ? 'is-on' : ''}`}
-                onClick={() => historial.aplicar(cambiarPista(timeline, p.id, { oculta: !estado?.oculta }))}
-                aria-pressed={Boolean(estado?.oculta)}
-                aria-label={`${estado?.oculta ? 'Volver a oír' : 'Silenciar'} la pista ${p.nombre}`}
-                title={`${estado?.oculta ? 'Volver a oír' : 'Silenciar'} la pista ${p.nombre}`}
-              >
-                <Icon name={estado?.oculta ? 'volumen-no' : 'volumen'} size={12} />
-              </button>
+              <div className="mezclador-acciones">
+                <button
+                  className={`tl-pista-boton ${estado?.oculta ? 'is-on' : ''}`}
+                  onClick={() => historial.aplicar(cambiarPista(timeline, p.id, { oculta: !estado?.oculta }))}
+                  aria-pressed={Boolean(estado?.oculta)}
+                  aria-label={`${estado?.oculta ? 'Volver a oír' : 'Silenciar'} la pista ${p.nombre}`}
+                  title={`${estado?.oculta ? 'Volver a oír' : 'Silenciar'} la pista ${p.nombre}`}
+                >
+                  <Icon name={estado?.oculta ? 'volumen-no' : 'volumen'} size={14} />
+                </button>
+                <button
+                  className={`tl-pista-boton tl-pista-solo ${estado?.solo ? 'is-on' : ''}`}
+                  aria-label={`Solo en monitor · ${p.nombre}`}
+                  aria-pressed={Boolean(estado?.solo)}
+                  title="Escuchar solo en el monitor. La exportación conserva la mezcla."
+                  onClick={() => historial.aplicar(cambiarPista(timeline, p.id, { solo: !estado?.solo }))}
+                >S</button>
+              </div>
               <span className="mezclador-nombre">{p.nombre}</span>
             </div>
           )
         })}
-        <div className="mezclador-canal is-general">
-          <b title="El pico de lo que suena ahora">{Number.isFinite(aDb(niveles.general ?? 0)) ? `${Math.round(aDb(niveles.general ?? 0))} dB` : '−∞'}</b>
-          <div className="mezclador-tira">
-            <Medidor nivel={niveles.general} />
-          </div>
-          <span className="mezclador-nombre">General</span>
-        </div>
-        <div className="mezclador-canal mezclador-lufs" title="Sonoridad (LUFS): las redes dejan los videos en −14 y la tele en −23. Si la integrada pasa mucho de −14, la red le bajará el volumen.">
-          <b>{textoLufs(sonoridad.corta)}</b>
-          <div className="mezclador-tira">
-            <span className="lufs-barra">
-              <span className="lufs-relleno" style={{ height: `${Math.max(0, Math.min(1, (sonoridad.corta + 40) / 40)) * 100}%` }} />
-              <span className="lufs-meta" style={{ bottom: `${((-14 + 40) / 40) * 100}%` }} title="−14 LUFS: lo de las redes" />
-            </span>
-            <dl className="lufs-datos">
-              <dt>M</dt>
-              <dd title="Momentánea: los últimos 400 ms">{textoLufs(sonoridad.momentanea)}</dd>
-              <dt>S</dt>
-              <dd title="Corta: los últimos 3 s">{textoLufs(sonoridad.corta)}</dd>
-              <dt>I</dt>
-              <dd title="Integrada: desde que empezó a sonar">{textoLufs(sonoridad.integrada)}</dd>
-            </dl>
-          </div>
-          <button className="lufs-reiniciar" onClick={onReiniciarSonoridad} title="Volver a medir la integrada desde ahora">
-            Reiniciar
-          </button>
-          <span className="mezclador-nombre">LUFS</span>
-        </div>
+      </div>
+      <div className="lufs-barra" title="Sonoridad corta · marca en −14 LUFS"
+        style={{ '--nivel': `${Math.max(0, (sonoridad.corta + 40) * 2.5)}%` } as React.CSSProperties} />
+      <div className="mezclador-lufs">
+        <strong>LUFS</strong>
+        <dl className="lufs-datos">
+          <dt>M</dt><dd title="Momentánea · 400 ms">{textoLufs(sonoridad.momentanea)}</dd>
+          <dt>S</dt><dd title="Corta · 3 s">{textoLufs(sonoridad.corta)}</dd>
+          <dt>I</dt><dd title="Integrada desde el último reinicio">{textoLufs(sonoridad.integrada)}</dd>
+        </dl>
+        <button className="lufs-reiniciar" onClick={onReiniciarSonoridad} title="Volver a medir la integrada desde ahora">Reiniciar</button>
       </div>
     </div>
   )

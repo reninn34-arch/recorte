@@ -42,6 +42,38 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.10',
+    fecha: '2026-12-19',
+    resumen: 'Edita curvas y fotogramas clave con más precisión, con un monitor fiel al MP4 y sin avisos al generar imágenes.',
+    novedades: [
+      {
+        icono: 'check',
+        titulo: 'Curvas y fotogramas clave',
+        texto: 'Ajusta la curva de textos, capas y clips desde su panel. Cambiar un valor ya no mueve ni borra las claves vecinas, y el MP4 sigue exactamente la misma curva que ves en el monitor.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Un editor más cómodo',
+        texto: 'Cambia el reparto entre el monitor y las pistas, usa el mezclador en el panel derecho, busca en la biblioteca y mueve las piezas con un imán que reconoce todas las pistas. También puedes hacer más con el teclado.'
+      },
+      {
+        icono: 'check',
+        titulo: 'El monitor se ve como el MP4',
+        texto: 'Los filtros Grano y Trama ya no ponen un velo gris sobre el video en el monitor.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Imágenes sin preguntar de nuevo',
+        texto: 'Si elegiste un modelo de imágenes, el agente las genera sin pedir permiso cada vez. Los clips de video siguen preguntando, porque gastan créditos.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Voz de Google en español',
+        texto: 'La voz de Google AI Studio se descarga también cuando tu cuenta está en español.'
+      }
+    ]
+  },
+  {
     version: '0.9.9',
     fecha: '2026-12-18',
     resumen: 'Crea tarjetas animadas por capas, títulos con puntos y transiciones de mosaico azul.',

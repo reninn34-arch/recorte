@@ -20,11 +20,22 @@ export function tramos(tl: Timeline): Tramo[] {
 
 /** Qué clip suena en el segundo `t` de la timeline y a qué segundo de la fuente equivale. */
 export function ubicar(tl: Timeline, t: number): (Tramo & { tFuente: number }) | null {
-  const lista = tramos(tl)
+  return ubicarEnTramos(tramos(tl), t)
+}
+
+/** En reproducción los cortes no cambian en cada cuadro. Reutilizar la lista ya calculada. */
+export function ubicarEnTramos(lista: readonly Tramo[], t: number): (Tramo & { tFuente: number }) | null {
   if (lista.length === 0) return null
   const ultimo = lista[lista.length - 1]
   const tiempo = pinza(t, 0, ultimo.fin)
-  const tramo = lista.find((x) => tiempo < x.fin - EPSILON) ?? ultimo
+  let izquierda = 0
+  let derecha = lista.length - 1
+  while (izquierda < derecha) {
+    const mitad = Math.floor((izquierda + derecha) / 2)
+    if (tiempo < lista[mitad].fin - EPSILON) derecha = mitad
+    else izquierda = mitad + 1
+  }
+  const tramo = lista[izquierda]
   return { ...tramo, tFuente: fuenteEnClip(tramo.clip, tiempo - tramo.inicio) }
 }
 

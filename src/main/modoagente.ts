@@ -1048,7 +1048,7 @@ Cuentas disponibles: Google Flow ${k.flow ? 'sí' : 'no'}, ChatGPT Imágenes ${k
 ${linea('Clips generados', m.clips ?? null, k.flow, `Google Flow: ${costos}`)}
 - Su material: ${fotos} ${fotos === 1 ? 'foto' : 'fotos'}, ${videos} ${videos === 1 ? 'video' : 'videos'}${narracion ? ' y su narración grabada' : ''}.
 Si una herramienta falta, recomienda conectarla solo si aporta una mejora concreta. Explica qué conseguiría y ofrece una alternativa viable con lo disponible (montaje, composición por capas, animación con código o material del usuario). Nunca pidas credenciales ni inventes una conexión. Si pidió expresamente esa herramienta, consulta antes de cambiar de proveedor.
-Lo ELEGIDO permite proponer generación. Explica qué recurso, para qué, proveedor, cantidad, coste conocido o incierto y alternativa local. Usa solo el kit y respeta su confirmación por recurso. Ante rechazo o fallo continúa localmente sin reintentar. Lo conectado pero NO elegido todavía no lo puedes usar, pero si
+Lo ELEGIDO permite proponer generación. Explica qué recurso, para qué, proveedor, cantidad, coste conocido o incierto y alternativa local. Usa solo el kit y respeta la confirmación que pide cada clip (las imágenes no la piden: elegir su modelo ya es el permiso). Ante rechazo o fallo continúa localmente sin reintentar. Lo conectado pero NO elegido todavía no lo puedes usar, pero si
 mejoraría el video, PROPÓNSELO: en la charla, en "mensaje" (para qué y cuánto cuesta) y en "sugiere" del plan; el usuario
 lo activa con un botón y vale desde el siguiente turno. Si no hay voz, ni narración, ni material, y la voz está conectada,
 propón narrar. Si estás haciendo el video sin charla («Hazlo directo»), no lo uses: al final del resumen di qué habría

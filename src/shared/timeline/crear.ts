@@ -380,7 +380,9 @@ export function normalizarAjustes(entrada: unknown): AjustesClip | undefined {
     if (typeof v !== 'number' || !Number.isFinite(v)) continue
     const [min, max, neutro] = LIMITES_AJUSTES[clave]
     const valor = Math.round(pinza(v, min, max) * 1000) / 1000
-    if (Math.abs(valor - neutro) > 1e-3) salida[clave] = valor
+    // Un paso de posición o paneo equivale a 0,1 % del cuadro, incluso desde el centro.
+    const coordenada = clave === 'posx' || clave === 'posy' || clave === 'panx' || clave === 'pany'
+    if (coordenada ? valor !== neutro : Math.abs(valor - neutro) > 1e-3) salida[clave] = valor
   }
   return Object.keys(salida).length ? salida : undefined
 }

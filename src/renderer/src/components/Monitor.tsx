@@ -1,4 +1,5 @@
 import { separarTitulos } from '../../../shared/titulos'
+import { hayModalAbierto } from '../modalEditor'
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { faseDespliegue, pintarDespliegue } from '../../../shared/despliegue'
 import type { MedioProyecto, Project } from '../../../shared/types'
@@ -8,7 +9,7 @@ import { colorEnPunto, LienzoCroma } from './LienzoCroma'
 import { LienzoLut } from './LienzoLut'
 import { escenaMotorMonitor, LienzoMotor } from './LienzoMotor'
 import { Medidores } from './Medidores'
-import { aplicarCadena } from '../audio'
+import { aplicarCadena, volumenMonitor } from '../audio'
 import type { VistaPrevia } from '../hooks/vistaprevia'
 import { claveSalida, firmaProyecto, recorteSalida, type TramoVista } from '../../../shared/vistaprevia'
 import { vistaTransicion, type CapaTransicion } from '../../../shared/transiciones'
@@ -42,7 +43,8 @@ import {
   capasEn,
   FUENTES_TEXTO,
   textosEn,
-  ubicar,
+  tramos,
+  ubicarEnTramos,
   VOLUMEN_SONIDO,
   gananciaFundido,
   type CapaTL,
@@ -92,7 +94,7 @@ import type { Elegido } from './TimelineEditor'
 import { centroEnCuadro, estiloMedioCapa } from '../rotulos'
 import { cssLetras, Rotulo, tamLetraRotulo } from './Rotulo'
 import { cajaEnCuadro, imanEje, objetivosIman, ZONA_ACCION, ZONA_TITULO, type Caja, type TipoGuia } from '../guias'
-import { moverPiezas, type Pieza } from '../grupo'
+import { anclaTexto, moverPiezas, type Pieza } from '../grupo'
 import { arrastreEnCapa, cajasDeCapas, capaEnPunto, capaEnRuta, conCapaCambiada, tamanoDibujo, zonasCristal, type Grafico, type RutaCapa } from '../../../shared/grafico'
 import { redibujarGrafico } from '../redibujarGrafico'
 
@@ -134,6 +136,26 @@ function giroConIman(grados: number, mayus: boolean): number {
 
 /** A menos de estos píxeles de una guía (un borde, el centro, un tercio, la zona segura, otra capa), se pega a ella. */
 const IMAN_PX = 6
+
+function useOpcionMonitor(clave: string, inicial = false) {
+  const [activo, cambiar] = useState(() => {
+    try {
+      const valor = localStorage.getItem(clave)
+      return valor === null ? inicial : valor === '1'
+    } catch {
+      return inicial
+    }
+  })
+  function alternar() {
+    cambiar(!activo)
+    try {
+      localStorage.setItem(clave, activo ? '0' : '1')
+    } catch {
+      // Sin almacenamiento, la opción se conserva durante esta sesión.
+    }
+  }
+  return [activo, alternar] as const
+}
 
 /** Las guías que se ven mientras se arrastra algo: verticales (x) y horizontales (y). */
 type Guias = { v: { v: number; tipo: TipoGuia }[]; h: { v: number; tipo: TipoGuia }[] }
@@ -296,21 +318,35 @@ export function Monitor({
   // Con el tramo ya renderizado, lo de encima viene en ese video: no se compone en vivo.
   // Cada texto como está ahora (con sus fotogramas clave: sitio, tamaño, giro, opacidad).
   const rotulos = vistaAhora ? [] : textosEn(vista, reproductor.tiempo).map((r) => textoEn(r, reproductor.tiempo - r.inicio))
+  const tituloSeleccionado = elegido?.tipo === 'texto' ? rotulos.find(r => r.id === elegido.id) : undefined
+  const tituloEditable = !reproductor.reproduciendo && !escritura && varios.length < 2 &&
+    !timeline.pistas?.texto?.bloqueada && !tituloSeleccionado?.bloqueado ? tituloSeleccionado?.id : undefined
+  useEffect(() => {
+    if (!tituloEditable) return
+    const editar = (e: KeyboardEvent) => {
+      if (e.key !== 'F2' || e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey || hayModalAbierto()) return
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('input,textarea,select'))) return
+      e.preventDefault()
+      escribir(tituloEditable)
+    }
+    window.addEventListener('keydown', editar)
+    return () => window.removeEventListener('keydown', editar)
+  }, [tituloEditable])
   const vacia = timeline.clips.length === 0
   const musicaRef = useMusica(vista, reproductor, proyecto.transcript)
   const urlDe = useCallback((archivo: string) => mediaUrl(proyecto.id, archivo), [proyecto.id])
   const vocesRef = useVoces(vista, reproductor, urlDe)
-  const ubicado = ubicar(vista, reproductor.tiempo)
+  const cortes = useMemo(() => tramos(vista), [vista.clips])
+  const ubicado = ubicarEnTramos(cortes, reproductor.tiempo)
   const clipActual = ubicado?.clip
   // Un clip mudo solo aporta imagen: su sonido va en las pistas de voz y música.
   useEffect(() => {
     if (reproductor.videoRef.current) reproductor.videoRef.current.muted = Boolean(clipActual?.mudo || clipActual?.rampa?.length)
   }, [clipActual?.id, clipActual?.mudo, clipActual?.rampa, reproductor.videoRef])
-  // El volumen del clip con sus fundidos (el monitor llega hasta 1; por encima solo se oye en el MP4).
-  const volumenClip = ubicado && clipActual ? Math.min(1, volumenClipEn(clipActual, reproductor.tiempo - ubicado.inicio, ubicado.fin - ubicado.inicio, ubicado.tFuente)) : 1
-  useEffect(() => {
-    if (reproductor.videoRef.current) reproductor.videoRef.current.volume = volumenClip
-  }, [volumenClip, reproductor.videoRef])
+  const volumenClip = ubicado && clipActual ? volumenClipEn(clipActual, reproductor.tiempo - ubicado.inicio, ubicado.fin - ubicado.inicio, ubicado.tFuente) : 1
+  useLayoutEffect(() => {
+    if (reproductor.videoRef.current) volumenMonitor(reproductor.videoRef.current, volumenClip)
+  }, [volumenClip, reproductor.videoRef, reproductor.activo, reproductor.reproduciendo])
   // La cadena de sonido del clip (mejorar voz, ecualizador, compresor) en el video que suena: la misma del MP4. El
   // contexto de audio solo arranca con un clic (al reproducir): si aún no está, se reintenta un momento después.
   const sonidoClip = clipActual ? sonidoDe(clipActual) : null
@@ -410,22 +446,7 @@ export function Monitor({
   const corrido = (id: string): React.CSSProperties => (desplazo?.ids.has(id) ? { translate: `${(desplazo.dx * cw).toFixed(1)}px ${(desplazo.dy * ch).toFixed(1)}px` } : {})
   const enGrupo = (id: string) => varios.length > 1 && varios.some((v) => v.id === id)
   // Los medidores de color (forma de onda, vectorscopio, histograma): se recuerda si estaban abiertos.
-  const [verMedidores, setVerMedidores] = useState(() => {
-    try {
-      return localStorage.getItem('recorte:medidores') === '1'
-    } catch {
-      return false
-    }
-  })
-  const alternarMedidores = () =>
-    setVerMedidores((v) => {
-      try {
-        localStorage.setItem('recorte:medidores', v ? '0' : '1')
-      } catch {
-        // Sin almacenamiento: se olvida al cerrar.
-      }
-      return !v
-    })
+  const [verMedidores, alternarMedidores] = useOpcionMonitor('recorte:medidores')
   // Una zona tapada que se está moviendo o agrandando con el ratón (se aplica al soltar).
   const [zonaMovida, setZonaMovida] = useState<{ k: number; z: ZonaTL } | null>(null)
   /** Mueve (o, desde su esquina, agranda) una zona tapada del clip elegido. */
@@ -513,22 +534,18 @@ export function Monitor({
   }
   const [guia, setGuia] = useState<Guias>(SIN_GUIAS)
   // La zona segura (acción 90 %, títulos 80 %): se recuerda si estaba a la vista.
-  const [verZona, setVerZona] = useState(() => {
-    try {
-      return localStorage.getItem('recorte:zonaSegura') === '1'
-    } catch {
-      return false
-    }
-  })
-  const alternarZona = () =>
-    setVerZona((v) => {
-      try {
-        localStorage.setItem('recorte:zonaSegura', v ? '0' : '1')
-      } catch {
-        // Sin almacenamiento, dura lo que dura la sesión.
-      }
-      return !v
-    })
+  const [verZona, alternarZona] = useOpcionMonitor('recorte:zonaSegura')
+  const [imantar, alternarIman] = useOpcionMonitor('recorte:imanMonitor', true)
+  const [editarAncla, setEditarAncla] = useState<string | null>(null)
+  const [anclaTemporal, setAnclaTemporal] = useState<{ id: string; x: number; y: number } | null>(null)
+  const seleccion = elegido?.tipo === 'capa' ? timeline.capas?.find(c => c.id === elegido.id) : undefined
+  const permiteAncla = seleccion && !reproductor.reproduciendo && !seleccion.bloqueado &&
+    !timeline.pistas?.[esDebajo(seleccion) ? 'debajo' : 'encima']?.bloqueada &&
+    !(seleccion.redondeo || seleccion.borde || seleccion.sombraCapa) &&
+    reproductor.tiempo >= seleccion.inicio && reproductor.tiempo < seleccion.inicio + seleccion.duracion
+  useEffect(() => {
+    if (!permiteAncla || seleccion?.id !== editarAncla) setEditarAncla(null)
+  }, [permiteAncla, seleccion?.id, editarAncla])
   // El monitor con el motor: el clip lo pinta la tarjeta gráfica igual que el MP4, cuando sabe pintarlo todo. Sin
   // WebGL2 que sirva, se ve como siempre.
   const [falloMotor, setFalloMotor] = useState<string | null>(null)
@@ -563,7 +580,7 @@ export function Monitor({
     e.preventDefault()
     e.stopPropagation()
     // Una capa bloqueada no se cambia (el gotero tampoco).
-    if (c.bloqueado) return
+    if (c.bloqueado || timeline.pistas?.[esDebajo(c) ? 'debajo' : 'encima']?.bloqueada) return
     const medio = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('.monitor-capa-medio')
     const el = (e.currentTarget as HTMLElement).querySelector<HTMLVideoElement | HTMLImageElement>('[data-fuente-capa]')
     if (!medio || !el) return
@@ -626,7 +643,9 @@ export function Monitor({
       return
     }
     // Bloqueado: se elige, pero no se mueve ni se cambia.
-    if ((tipo === 'capa' ? timeline.capas?.find((c) => c.id === id) : timeline.textos.find((t) => t.id === id))?.bloqueado) {
+    const capa = tipo === 'capa' ? timeline.capas?.find(c => c.id === id) : undefined
+    const bloqueada = capa ? timeline.pistas?.[esDebajo(capa) ? 'debajo' : 'encima']?.bloqueada : timeline.pistas?.texto?.bloqueada
+    if (bloqueada || (capa ?? timeline.textos.find(t => t.id === id))?.bloqueado) {
       onElegir({ tipo, id })
       return
     }
@@ -636,29 +655,42 @@ export function Monitor({
     let ultimo: Borrador = null
     // El punto sobre el que se agranda y gira (el centro de la capa, el punto de anclaje del texto), en la pantalla.
     const cuadro = monitorRef.current?.querySelector('.monitor-cuadro')?.getBoundingClientRect()
-    const px = (cuadro?.left ?? 0) + inicio.x * cw
-    const py = (cuadro?.top ?? 0) + inicio.y * ch
+    const caja = (e.currentTarget as HTMLElement).closest('.monitor-capa') as HTMLElement | null
+    const pivote = capa && modo === 'giro' ? anclaDe(capa) : undefined
+    const px = (cuadro?.left ?? 0) + inicio.x * cw + ((pivote?.x ?? 0.5) - 0.5) * (caja?.offsetWidth ?? 0)
+    const py = (cuadro?.top ?? 0) + inicio.y * ch + ((pivote?.y ?? 0.5) - 0.5) * (caja?.offsetHeight ?? 0)
     const dist0 = Math.max(4, Math.hypot(x0 - px, y0 - py))
     const angulo0 = Math.atan2(y0 - py, x0 - px)
     // Para recortar: lo que mide la capa sin girar y hacia dónde apunta.
-    const caja = (e.currentTarget as HTMLElement).closest('.monitor-capa') as HTMLElement | null
     const [wCaja, hCaja] = [Math.max(1, caja?.offsetWidth ?? 1), Math.max(1, caja?.offsetHeight ?? 1)]
     const rad = ((inicio.giro ?? 0) * Math.PI) / 180
     // Si es parte de un grupo (Ctrl + clic), se mueven todas las del grupo lo mismo.
     const grupo: Pieza[] | null =
       modo === 'mover' && !fin && varios.length > 1 && varios.some((v) => v.id === id)
-        ? varios.filter((v): v is Pieza => v.tipo === 'capa' || v.tipo === 'texto')
+        ? varios.filter((v): v is Pieza => {
+            if (v.tipo === 'texto') return !timeline.pistas?.texto?.bloqueada && !timeline.textos.find(t => t.id === v.id)?.bloqueado
+            if (v.tipo !== 'capa') return false
+            const c = timeline.capas?.find(c => c.id === v.id)
+            return !!c && !c.bloqueado && !timeline.pistas?.[esDebajo(c) ? 'debajo' : 'encima']?.bloqueada
+          })
         : null
+    const claves = capa ? capa.claves : timeline.textos.find(t => t.id === id)?.claves
+    const piezas = grupo ?? [{ tipo, id }]
+    const bases = piezas.map(p => ({
+      ...p, ancla: p.tipo === 'texto' ? anclaTexto(timeline, p.id, reproductor.tiempo) : undefined
+    }))
     // Para el imán: dónde quedan los bordes de lo que se arrastra respecto a su punto de anclaje, y las demás cajas.
     const propio = (e.currentTarget as HTMLElement).closest('.monitor-capa, .monitor-rotulo') as HTMLElement | null
     const iman = (() => {
-      if (modo !== 'mover' || !propio || !cuadro) return null
+      if (!imantar || modo !== 'mover' || !propio || !cuadro) return null
       const visible = (propio.querySelector(':scope > .monitor-capa-marco') as HTMLElement | null) ?? propio
       const c = cajaEnCuadro(visible.getBoundingClientRect(), cuadro)
       const otras: Caja[] = []
       monitorRef.current?.querySelectorAll('.monitor-cuadro .monitor-capa, .monitor-cuadro .monitor-rotulo').forEach((el) => {
-        if (el === propio || el.closest('.monitor-capa-grupo') === propio.closest('.monitor-capa-grupo') && propio.classList.contains('monitor-capa')) return
-        const r = el.getBoundingClientRect()
+        const contenedor = propio.closest('.monitor-capa-grupo')
+        if (el === propio || (contenedor && el.closest('.monitor-capa-grupo') === contenedor)) return
+        if (grupo?.some(p => p.id === el.getAttribute(p.tipo === 'texto' ? 'data-texto' : 'data-capa'))) return
+        const r = (el.querySelector(':scope > .monitor-capa-marco') ?? el).getBoundingClientRect()
         // Lo que ocupa todo el cuadro (la persona recortada, los subtítulos animados) no sirve de guía.
         if (!r.width || (r.width >= cw * 0.98 && r.height >= ch * 0.98)) return
         otras.push(cajaEnCuadro(r, cuadro))
@@ -695,17 +727,28 @@ export function Monitor({
         return { tipo, id, x: inicio.x, y: inicio.y, ancho: inicio.ancho, recorte: normalizarRecorte(r) ?? { izq: 0, der: 0, arriba: 0, abajo: 0 } }
       }
       // El final de un recorrido puede quedar fuera del cuadro (para salir volando).
-      const [lo, hi] = fin ? [-0.5, 1.5] : [0, 1]
-      let x = Math.max(lo, Math.min(hi, inicio.x + (ev.clientX - x0) / cw))
-      let y = Math.max(lo, Math.min(hi, inicio.y + (ev.clientY - y0) / ch))
-      // El imán (Alt lo suelta, para colocarlo libre).
-      if (iman && !ev.altKey) {
-        const ix = imanEje(x, iman.x, iman.objetivos.x, IMAN_PX / cw)
-        const iy = imanEje(y, iman.y, iman.objetivos.y, IMAN_PX / ch)
-        x = ix.pos
-        y = iy.pos
-        setGuia({ v: ix.guias, h: iy.guias })
-      } else setGuia(SIN_GUIAS)
+      // Mayús después de iniciar el arrastre conserva el otro eje. Mayús + clic sigue agrupando.
+      const dx = ev.clientX - x0
+      const dy = ev.clientY - y0
+      const fijarX = ev.shiftKey && Math.abs(dy) > Math.abs(dx)
+      const fijarY = ev.shiftKey && !fijarX
+
+      const eje = (nombre: 'x' | 'y', fijo: boolean, delta: number, largo: number) => {
+        const origen = inicio[nombre]
+        if (fijo || !delta) return { pos: origen, guias: [] }
+        const margen = fin || claves?.[nombre]?.length ? 0.5 : 0
+        const pos = Math.max(-margen, Math.min(1 + margen, origen + delta / largo))
+        if (iman && !ev.altKey) {
+          const ajuste = imanEje(pos, iman[nombre], iman.objetivos[nombre], IMAN_PX / largo)
+          if (ajuste.pos >= -margen && ajuste.pos <= 1 + margen) return ajuste
+        }
+        return { pos, guias: [] }
+      }
+      const ix = eje('x', fijarX, dx, cw)
+      const iy = eje('y', fijarY, dy, ch)
+      const x = ix.pos
+      const y = iy.pos
+      setGuia({ v: ix.guias, h: iy.guias })
       if (grupo) setDesplazo({ ids: new Set(grupo.map((p) => p.id).filter((g) => g !== id)), dx: x - inicio.x, dy: y - inicio.y })
       return { tipo, id, x, y, ...(inicio.ancho !== undefined ? { ancho: inicio.ancho } : {}), fin }
     }
@@ -715,36 +758,37 @@ export function Monitor({
       ultimo = calcular(ev)
       setBorrador(ultimo)
     }
-    /** Una capa con fotogramas clave: lo que tiene claves se cambia en el cabezal; lo demás, fijo. */
-    const moverConClaves = (capa: CapaTL, b: { x: number; y: number; ancho?: number }) => {
-      const dt = reproductor.tiempo - capa.inicio
-      let tl = timeline
-      const fijos: Partial<CapaTL> = {}
-      for (const [p, v] of [['x', b.x], ['y', b.y], ['ancho', b.ancho]] as const) {
-        if (v === undefined) continue
-        if (capa.claves?.[p]) tl = ponerClaveCapa(tl, capa.id, p, dt, v, medios)
-        else fijos[p] = v
-      }
-      return Object.keys(fijos).length ? cambiarCapa(tl, capa.id, fijos, medios) : tl
-    }
-    const alSoltar = (ev: PointerEvent) => {
+
+    const limpiar = () => {
       window.removeEventListener('pointermove', alMover)
       window.removeEventListener('pointerup', alSoltar)
-      if (movido) ultimo = calcular(ev)
+      window.removeEventListener('pointercancel', limpiar)
+      window.removeEventListener('blur', limpiar)
+      window.removeEventListener('keydown', cancelar, true)
       setBorrador(null)
       setGuia(SIN_GUIAS)
       setDesplazo(null)
+    }
+    const cancelar = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return
+      ev.preventDefault()
+      ev.stopPropagation()
+      limpiar()
+    }
+    const alSoltar = (ev: PointerEvent) => {
+      if (movido) ultimo = calcular(ev)
+      limpiar()
       // Soltar fuera de lo que se arrastró dispara un clic en el monitor (que reproduce): ese clic no cuenta.
       if (movido) {
         const parar = (c: MouseEvent) => c.stopPropagation()
         window.addEventListener('click', parar, { capture: true, once: true })
         setTimeout(() => window.removeEventListener('click', parar, { capture: true }), 0)
       }
-      if (movido && ultimo && grupo) {
-        // El grupo entero, lo mismo que se movió el que se arrastró (lo bloqueado se queda).
+      if (movido && ultimo && modo === 'mover' && !fin && (grupo || tipo === 'texto' || capa?.claves || capa?.sigue)) {
         const dx = ultimo.x - inicio.x
         const dy = ultimo.y - inicio.y
-        historial.aplicar(moverPiezas(timeline, grupo.map((p) => ({ ...p, dx, dy })), reproductor.tiempo, medios))
+        historial.aplicar(moverPiezas(timeline, bases.map(p => ({ ...p, dx, dy })), reproductor.tiempo, medios))
+        if (!grupo) onElegir({ tipo, id })
         return
       }
       if (movido && ultimo) {
@@ -757,7 +801,7 @@ export function Monitor({
         if (modo === 'giro' && b.giro !== undefined) {
           historial.aplicar(
             tipo === 'texto'
-              ? cambiarTextoEn(timeline, id, { x: b.x, y: b.y, giro: b.giro }, dtTexto)
+              ? cambiarTextoEn(timeline, id, { ...(texto?.x === undefined ? { x: b.x, y: b.y } : {}), giro: b.giro }, dtTexto)
               : capa?.claves?.giro
                 ? ponerClaveCapa(timeline, id, 'giro', dt, b.giro, medios)
                 : b.fin && capa?.fin
@@ -775,23 +819,19 @@ export function Monitor({
           )
         } else if (b.tamano !== undefined) historial.aplicar(cambiarTextoEn(timeline, id, { tamano: b.tamano }, dtTexto))
         else if (b.recorte) historial.aplicar(cambiarCapa(timeline, id, { recorte: b.recorte }, medios))
-        else historial.aplicar(
-          tipo === 'capa'
-            ? capa?.sigue && !b.fin
-              ? // Una capa que sigue algo: arrastrarla cambia a qué distancia va de eso (el arrastre parte de su x, y).
-                cambiarCapa(timeline, id, { sigue: { ...capa.sigue, dx: capa.sigue.dx + (b.x - capa.x), dy: capa.sigue.dy + (b.y - capa.y) }, ...(b.ancho !== undefined ? { ancho: b.ancho } : {}) }, medios)
-              : capa?.claves
-              ? moverConClaves(capa, b)
-              : b.fin && capa?.fin
-              ? cambiarCapa(timeline, id, { fin: { ...capa.fin, x: b.x, y: b.y, ...(b.ancho !== undefined ? { ancho: b.ancho } : {}) } }, medios)
-              : cambiarCapa(timeline, id, { x: b.x, y: b.y, ...(b.ancho !== undefined ? { ancho: b.ancho } : {}) }, medios)
-            : cambiarTextoEn(timeline, id, { x: b.x, y: b.y }, dtTexto)
+        else if (tipo === 'capa') historial.aplicar(
+          b.fin && capa?.fin
+            ? cambiarCapa(timeline, id, { fin: { ...capa.fin, x: b.x, y: b.y } }, medios)
+            : cambiarCapa(timeline, id, { x: b.x, y: b.y }, medios)
         )
       }
       onElegir({ tipo, id })
     }
     window.addEventListener('pointermove', alMover)
     window.addEventListener('pointerup', alSoltar)
+    window.addEventListener('pointercancel', limpiar)
+    window.addEventListener('blur', limpiar)
+    window.addEventListener('keydown', cancelar, true)
   }
 
   // Mover una capa de un gráfico con el ratón: el gráfico se vuelve a dibujar con ella en su sitio nuevo (un paso).
@@ -815,12 +855,14 @@ export function Monitor({
             const elegida = elegido?.tipo === 'capa' && elegido.id === c.id
             // Elegida y en pausa, una capa que se mueve se ve en su sitio de INICIO (sólida) y en el
             // de FIN (silueta punteada), las dos para arrastrarlas. Si no, donde va en este momento.
-            const editando = elegida && !reproductor.reproduciendo
+            const editando = elegida && !reproductor.reproduciendo && !c.bloqueado &&
+              !timeline.pistas?.[esDebajo(c) ? 'debajo' : 'encima']?.bloqueada
             const b = borrador?.tipo === 'capa' && borrador.id === c.id ? borrador : null
             const imagenCapa = f.tipo === 'imagen' && c.grafico && c.entrada === 'despliegue'
               ? <ImagenTarjeta src={f.url} fase={editando ? 1 : faseDespliegue(c, reproductor.tiempo - c.inicio)} />
               : <img src={f.url} alt="" draggable={false} crossOrigin="anonymous" data-fuente-capa="" />
-            const e0 = editando && !c.claves ? estadoCapa(c, 0, false) : estadoCapa(c, reproductor.tiempo - c.inicio, !editando)
+            const ancla = anclaTemporal?.id === c.id ? anclaTemporal : anclaDe(c)
+            const e0 = editando && !c.claves && !c.sigue ? estadoCapa(c, 0, false) : estadoCapa(c, reproductor.tiempo - c.inicio, !editando)
             // Escena 2.5D: con profundidad, la capa sigue a la cámara del clip de debajo (más cuanto más cerca).
             const ref = editando ? null : referenciaParalaje(timeline, c)
             const e = ref ? { ...e0, ...aplicarParalaje(ref, c.profundidad ?? 0, c.inicio, reproductor.tiempo, e0) } : e0
@@ -836,7 +878,7 @@ export function Monitor({
             const sombra = c.sombraCapa ? `drop-shadow(${marco.corre.toFixed(2)}px ${marco.corre.toFixed(2)}px ${(marco.sigma * 2).toFixed(2)}px ${conAlfa(c.colorSombraCapa ?? '#000000', SOMBRA_CAPA.opacidad)})` : ''
             const borrosa = desenfoqueCapaEn(timeline, c, reproductor.tiempo - c.inicio)
             // Un gráfico por capas elegido y quieto: con doble clic se elige una capa suya y se mueve con el ratón.
-            const editable = editando && !c.bloqueado && !timeline.pistas?.[esDebajo(c) ? 'debajo' : 'encima']?.bloqueada
+            const editable = editando
             const conCapasGrafico = Boolean(editable && c.grafico?.capas?.length && f.tipo === 'imagen' && onRutaGrafico)
             const elegirInterior = (ruta: RutaCapa | null, bloqueada?: boolean) => {
               onRutaGrafico?.(ruta)
@@ -850,7 +892,7 @@ export function Monitor({
             const matriz = esquinas ? matrizCss(cw, altoPegada, esquinas.map(([px, py]) => [px * cw, py * ch] as [number, number])) : null
             if (esquinas && matriz) {
               // Elegida y en pausa: el contorno de la superficie y sus cuatro esquinas, para arrastrarlas.
-              const ajustable = editando && !c.bloqueado
+              const ajustable = editable
               return (
                 <Fragment key={c.id}>
                 <div
@@ -944,13 +986,13 @@ export function Monitor({
                   width: `${ancho * 100}%`,
                   transform: `translate(-50%, -50%) rotate(${b && !b.fin && b.giro !== undefined ? b.giro : e.giro}deg) scale(${e.escala})`,
                   // El punto de anclaje: la capa gira y crece alrededor de él (sin él, de su centro).
-                  ...(anclaDe(c) ? { transformOrigin: `${anclaDe(c)!.x * 100}% ${anclaDe(c)!.y * 100}%` } : {}),
+                  ...(ancla ? { transformOrigin: `${ancla.x * 100}% ${ancla.y * 100}%` } : {}),
                   opacity: e.opacidad,
                   mixBlendMode: (MODOS_FUSION.find((m) => m.id === c.fusion)?.css ?? undefined) as React.CSSProperties['mixBlendMode'],
                   filter: `${sombra}${borrosa > 0.005 ? ` blur(${(borrosa * DESENFOQUE_MAX * cw).toFixed(2)}px)` : ''}`.trim() || undefined
                 }}
                 onClick={(ev) => ev.stopPropagation()}
-                onPointerDown={(ev) => (gotero === c.id ? elegirColorCroma(ev, c, b && !b.fin && b.giro !== undefined ? b.giro : e.giro, e.escala) : arrastrar(ev, 'capa', c.id, { x: c.x, y: c.y, ancho: c.ancho }))}
+                onPointerDown={(ev) => (gotero === c.id ? elegirColorCroma(ev, c, b && !b.fin && b.giro !== undefined ? b.giro : e.giro, e.escala) : arrastrar(ev, 'capa', c.id, c.claves || c.sigue ? { x, y, ancho } : { x: c.x, y: c.y, ancho: c.ancho }))}
                 onDoubleClick={(ev) => {
                   if (editable && !c.grafico?.capas?.length && c.grafico?.elementos.some(k => k.tipo === 'texto')) {
                     ev.stopPropagation()
@@ -1005,16 +1047,13 @@ export function Monitor({
                   />
                 )}
                 {/* El punto de anclaje (con la capa elegida): arrástralo y la capa gira y crece desde ahí. */}
-                {elegida && !reproductor.reproduciendo && !c.bloqueado && !(c.redondeo || c.borde || c.sombraCapa) && (
+                {editable && permiteAncla && editarAncla === c.id && (
                   <PuntoAncla
-                    ancla={anclaDe(c) ?? { x: 0.5, y: 0.5 }}
-                    giro={b && !b.fin && b.giro !== undefined ? b.giro : e.giro}
+                    ancla={ancla ?? { x: 0.5, y: 0.5 }}
+                    giro={e.giro}
                     escala={e.escala}
-                    onCambio={(a, primero) => {
-                      const nueva = cambiarCapa(timeline, c.id, { ancla: a }, medios)
-                      if (primero) historial.aplicar(nueva)
-                      else historial.reemplazar(nueva)
-                    }}
+                    previsualizar={a => setAnclaTemporal(a ? { ...a, id: c.id } : null)}
+                    confirmar={a => historial.aplicar(cambiarCapa(timeline, c.id, { ancla: a }, medios))}
                   />
                 )}
                 {/* El marco de lo que se ve de la capa (sirve al imán aunque no esté elegida); con ella elegida, sus tiradores. */}
@@ -1022,7 +1061,7 @@ export function Monitor({
                   <TiradoresCapa
                     recorte={b?.recorte ?? c.recorte}
                     elegida={elegida}
-                    editable={elegida && !reproductor.reproduciendo && !c.bloqueado}
+                    editable={editable}
                     giro={b && !b.fin ? b.giro : undefined}
                     onArrastrar={(ev, modo) =>
                       arrastrar(ev, 'capa', c.id, modo === 'mover' ? { x: c.x, y: c.y, ancho: c.ancho } : { x, y, ancho, giro: e.giro, recorte: c.recorte }, modo)
@@ -1138,7 +1177,7 @@ export function Monitor({
                   // Si sigue algo, su sitio es el de este momento de su recorrido.
                   const z = zonaMovida?.k === k ? zonaMovida.z : ubicado ? zonaEn(z0, ubicado.tFuente) : z0
                   // Con el clip elegido, la zona se mueve arrastrándola y se agranda desde su esquina.
-                  const editable = elegido?.tipo === 'clip' && elegido.id === clipActual.id
+                  const editable = elegido?.tipo === 'clip' && elegido.id === clipActual.id && !timeline.pistas?.video?.bloqueada
                   const r = zonaEnPixeles(z, proyecto.source.width || 1920, proyecto.source.height || 1080)
                   const anchoFuente = proyecto.source.width || 1920
                   const alto = proyecto.source.height || 1080
@@ -1308,7 +1347,7 @@ export function Monitor({
                 clase={elegida || enGrupo(r.id) ? 'is-elegida' : ''}
                 estiloAntes={corrido(r.id)}
                 onClick={(e) => e.stopPropagation()}
-                title="Doble clic para editar el texto en pausa"
+                title={r.bloqueado || timeline.pistas?.texto?.bloqueada ? 'Texto bloqueado' : 'Doble clic o F2 con el texto seleccionado para editar en pausa'}
                 onDoubleClick={ev => {
                   ev.stopPropagation()
                   if (!reproductor.reproduciendo && !r.bloqueado && !timeline.pistas?.texto?.bloqueada) escribir(r.id)
@@ -1321,7 +1360,7 @@ export function Monitor({
                 }} /> : undefined}
                 onPointerDown={(e) => arrastrar(e, 'texto', r.id, libre ?? centroEnCuadro(e.currentTarget))}
               >
-                {elegida && !editandoTexto && !reproductor.reproduciendo && !r.bloqueado && (
+                {elegida && !editandoTexto && !reproductor.reproduciendo && !r.bloqueado && !timeline.pistas?.texto?.bloqueada && (
                   <>
                     <span
                       className="monitor-tirador esquina se"
@@ -1394,6 +1433,25 @@ export function Monitor({
           }}
         >
           <Icon name="zonaSegura" size={14} />
+        </button>
+      )}
+      {src && !vacia && (
+        <button
+          className={`monitor-medidores-boton monitor-iman-boton ${imantar ? 'is-on' : ''}`}
+          aria-label="Imán del monitor"
+          aria-pressed={imantar}
+          title="Imán del monitor · Alt para mover libremente · Mayús durante el arrastre para fijar un eje"
+          onClick={e => { e.stopPropagation(); alternarIman() }}
+        >
+          <Icon name="iman" size={14} />
+        </button>
+      )}
+      {permiteAncla && seleccion && (
+        <button className={`monitor-medidores-boton monitor-ancla-boton ${editarAncla ? 'is-on' : ''}`}
+          aria-label="Editar punto de anclaje" aria-pressed={Boolean(editarAncla)}
+          title="Editar punto de anclaje · Arrastra el punto para cambiar el centro de giro"
+          onClick={e => { e.stopPropagation(); setEditarAncla(editarAncla ? null : seleccion.id) }}>
+          <Icon name="ancla" size={14} />
         </button>
       )}
       {verMedidores && src && !vacia && (
@@ -1473,7 +1531,7 @@ function CapasDelGrafico({
   useEffect(() => setCorrida(null), [grafico])
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onElegir(null)
+      if (e.key === 'Escape' && !hayModalAbierto()) onElegir(null)
     }
     window.addEventListener('keydown', tecla)
     return () => window.removeEventListener('keydown', tecla)
@@ -1621,8 +1679,44 @@ function SonidoVista({ sonido, url, tiempo, reproduciendo }: { sonido: SonidoTL;
   return <audio ref={ref} data-pista-audio="sonidos" crossOrigin="anonymous" src={url} preload="auto" />
 }
 
+/** La viñeta del MP4 (el «vignette» de ffmpeg: cos⁴ del ángulo, en círculo hasta la esquina) como degradado de CSS. */
+function fondoVineta(fuerza: number): string {
+  const k = Math.tan(0.2 + 0.6 * fuerza)
+  const paradas = Array.from({ length: 11 }, (_, i) => `rgba(0,0,0,${(1 - 1 / (1 + (k * i / 10) ** 2) ** 2).toFixed(4)}) ${i * 10}%`)
+  return `radial-gradient(circle farthest-corner at center, ${paradas.join(', ')})`
+}
+
 /**
- * Los filtros del video en el monitor, como en el MP4: la viñeta y la trama son degradados; el
+ * La trama del MP4 (una rejilla de ondas en «overlay») como dos máscaras: dónde aclara y dónde oscurece, y cuánto.
+ * Un «overlay» de CSS no llega al video, porque el cuadro está aislado de él, y dejaba un velo gris.
+ */
+function mascarasTrama(fuerza: number, ancho: number, alto: number): [string, string] {
+  const dpr = window.devicePixelRatio || 1
+  const w = Math.max(1, Math.round(ancho * dpr))
+  const h = Math.max(1, Math.round(alto * dpr))
+  const k = (2 * Math.PI) / (w / 180)
+  const lienzo = document.createElement('canvas')
+  lienzo.width = w
+  lienzo.height = h
+  const ctx = lienzo.getContext('2d')
+  if (!ctx) return ['none', 'none']
+  const mascara = (signo: 1 | -1) => {
+    const img = ctx.createImageData(w, h)
+    for (let y = 0, i = 3; y < h; y++) {
+      const sy = signo * Math.sin(y * k) * 255 * 0.45 * fuerza
+      for (let x = 0; x < w; x++, i += 4) img.data[i] = Math.max(0, Math.sin(x * k) * sy)
+    }
+    ctx.putImageData(img, 0, 0)
+    return `url(${lienzo.toDataURL()})`
+  }
+  return [mascara(1), mascara(-1)]
+}
+
+/** «Overlay» con blanco y con negro sobre lo que hay detrás: min(1, 2v) y max(0, 2v − 1). */
+const SOBRE_TRAMA = ['brightness(2)', 'invert(1) brightness(2) invert(1)']
+
+/**
+ * Los filtros del video en el monitor, como en el MP4: la viñeta es un degradado; la trama, una rejilla fija; el
  * grano y el polvo, un lienzo que cambia en cada cuadro al reproducir; el parpadeo, un velo que tiembla.
  */
 function FiltrosVista({ filtros, tiempo, reproduciendo, ancho, alto }: { filtros: FiltrosTL; tiempo: number; reproduciendo: boolean; ancho: number; alto: number }) {
@@ -1643,17 +1737,17 @@ function FiltrosVista({ filtros, tiempo, reproduciendo, ancho, alto }: { filtros
       const img = ctx.createImageData(w, h)
       const d = img.data
       for (let i = 0; i < d.length; i += 4) {
-        // Grano: gris al azar alrededor del medio (se mezcla en «overlay»); polvo: alguna mota blanca.
-        const g = 128 + (Math.random() - 0.5) * 255 * grano
+        // Grano: aclara u oscurece un poco al azar, tanto como el «noise» del MP4; polvo: alguna mota blanca. La fuerza va
+        // en la transparencia y no en un «overlay»: el cuadro está aislado del video y la mezcla dejaba un velo gris.
         const mota = polvo && Math.random() > 1 - 0.0016 * polvo
-        const v = mota ? 255 : g
-        d[i] = d[i + 1] = d[i + 2] = v
-        d[i + 3] = mota ? 255 : grano ? 255 : 0
+        const g = (Math.random() * 2 - 1) * 60 * grano
+        d[i] = d[i + 1] = d[i + 2] = mota || g > 0 ? 255 : 0
+        d[i + 3] = mota ? 255 * 0.7 * polvo : grano ? Math.abs(g) + Math.random() : 0
       }
       ctx.putImageData(img, 0, 0)
       // La raya vertical que salta de sitio, como en el MP4.
       if (polvo && cuadro % 7 > 4) {
-        ctx.fillStyle = 'rgba(255,255,255,0.65)'
+        ctx.fillStyle = `rgba(255,255,255,${0.47 * polvo})`
         ctx.fillRect((cuadro * 97) % w, 0, 1, h)
       }
       cuadro++
@@ -1667,23 +1761,15 @@ function FiltrosVista({ filtros, tiempo, reproduciendo, ancho, alto }: { filtros
     }
   }, [grano, polvo, reproduciendo, ancho, alto])
   const brillo = parpadeo ? 0.045 * parpadeo * Math.sin(tiempo * 31) * Math.sin(tiempo * 7.3) : 0
-  const punto = Math.max(2, ancho / 180)
+  const tramas = useMemo(() => (trama > 0 ? mascarasTrama(trama, ancho, alto) : []), [trama, ancho, alto])
   return (
     <div className="monitor-filtros" aria-hidden>
-      {trama > 0 && (
-        <div
-          className="monitor-filtro"
-          style={{
-            backgroundImage: 'radial-gradient(circle, rgba(0,0,0,0.85) 30%, rgba(255,255,255,0.6) 62%)',
-            backgroundSize: `${punto}px ${punto}px`,
-            mixBlendMode: 'overlay',
-            opacity: 0.45 * trama
-          }}
-        />
-      )}
-      {(grano > 0 || polvo > 0) && <canvas ref={lienzo} className="monitor-filtro" style={{ mixBlendMode: grano ? 'overlay' : 'screen', opacity: Math.min(1, 0.35 + 0.5 * Math.max(grano, polvo)) }} />}
+      {tramas.map((mascara, i) => (
+        <div key={i} className="monitor-filtro" style={{ backdropFilter: SOBRE_TRAMA[i], maskImage: mascara, maskSize: '100% 100%' }} />
+      ))}
+      {(grano > 0 || polvo > 0) && <canvas ref={lienzo} className="monitor-filtro" />}
       {vineta > 0 && (
-        <div className="monitor-filtro" style={{ background: `radial-gradient(ellipse at center, rgba(0,0,0,0) ${Math.round(70 - 30 * vineta)}%, rgba(0,0,0,${(0.9 * vineta).toFixed(2)}) 100%)` }} />
+        <div className="monitor-filtro" style={{ background: fondoVineta(vineta) }} />
       )}
       {brillo !== 0 && <div className="monitor-filtro" style={{ background: brillo > 0 ? '#fff' : '#000', opacity: Math.abs(brillo) }} />}
     </div>
@@ -1694,19 +1780,15 @@ function FiltrosVista({ filtros, tiempo, reproduciendo, ancho, alto }: { filtros
  * Los tiradores de la capa elegida: las cuatro esquinas cambian su tamaño (sobre su centro), el de arriba la gira y
  * los de los lados la recortan (como en Canva). Van sobre lo que se ve de ella (lo recortado no cuenta).
  */
-function PuntoAncla({
-  ancla,
-  giro,
-  escala,
-  onCambio
-}: {
+function PuntoAncla({ ancla, giro, escala, previsualizar, confirmar }: {
   ancla: { x: number; y: number }
   giro: number
   escala: number
-  /** `primero`: el primer movimiento abre un paso de deshacer; los demás lo amplían. */
-  onCambio: (a: { x: number; y: number }, primero: boolean) => void
+  previsualizar: (a: { x: number; y: number } | null) => void
+  confirmar: (a: { x: number; y: number }) => void
 }) {
   function empezar(e: React.PointerEvent<HTMLSpanElement>) {
+    if (e.button !== 0) return
     e.stopPropagation()
     e.preventDefault()
     const caja = e.currentTarget.closest('.monitor-capa') as HTMLElement | null
@@ -1714,7 +1796,7 @@ function PuntoAncla({
     const [w, h] = [Math.max(1, caja.offsetWidth), Math.max(1, caja.offsetHeight)]
     const [x0, y0] = [e.clientX, e.clientY]
     const rad = (giro * Math.PI) / 180
-    let primero = true
+    let ultimo: { x: number; y: number } | null = null
     const mover = (ev: PointerEvent) => {
       // El movimiento en la pantalla, deshecho el giro y la escala de la capa, es el que hay sobre la capa misma.
       const dx = ev.clientX - x0
@@ -1722,15 +1804,32 @@ function PuntoAncla({
       const lx = (dx * Math.cos(rad) + dy * Math.sin(rad)) / Math.max(0.05, escala)
       const ly = (-dx * Math.sin(rad) + dy * Math.cos(rad)) / Math.max(0.05, escala)
       const a = { x: Math.min(1, Math.max(0, ancla.x + lx / w)), y: Math.min(1, Math.max(0, ancla.y + ly / h)) }
-      onCambio({ x: Math.round(a.x * 1000) / 1000, y: Math.round(a.y * 1000) / 1000 }, primero)
-      primero = false
+      ultimo = { x: Math.round(a.x * 1000) / 1000, y: Math.round(a.y * 1000) / 1000 }
+      previsualizar(ultimo)
     }
-    const soltar = () => {
+    const cancelar = () => {
       window.removeEventListener('pointermove', mover)
       window.removeEventListener('pointerup', soltar)
+      window.removeEventListener('pointercancel', cancelar)
+      window.removeEventListener('blur', cancelar)
+      window.removeEventListener('keydown', tecla, true)
+      previsualizar(null)
+    }
+    const tecla = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return
+      ev.preventDefault()
+      ev.stopPropagation()
+      cancelar()
+    }
+    const soltar = () => {
+      cancelar()
+      if (ultimo && (ultimo.x !== ancla.x || ultimo.y !== ancla.y)) confirmar(ultimo)
     }
     window.addEventListener('pointermove', mover)
     window.addEventListener('pointerup', soltar)
+    window.addEventListener('pointercancel', cancelar)
+    window.addEventListener('blur', cancelar)
+    window.addEventListener('keydown', tecla, true)
   }
   return (
     <span

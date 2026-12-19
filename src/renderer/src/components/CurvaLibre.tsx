@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { avanceBezier, normalizarBezier, type Bezier, type CurvaClave } from '../../../shared/timeline'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { avanceClave, CURVAS_CLAVE, normalizarBezier, type Bezier, type CurvaClave } from '../../../shared/timeline'
 
 const PERFILES: Record<string, Bezier> = {
   'Deslizamiento': [0.22, 1, 0.36, 1],
@@ -21,40 +22,75 @@ const DE_CURVA: Record<CurvaClave, Bezier> = {
 const ANCHO = 132
 const ALTO = 132
 const MARGEN = 12
-/** y se ve de -0,5 a 1,5 (la curva puede pasarse); fuera de eso se queda en el borde. */
-const Y_MIN = -0.5
-const Y_MAX = 1.5
+// Todo el recorrido admitido por el proyecto, incluidos anticipación y rebote.
+const Y_MIN = -1
+const Y_MAX = 2
 const px = (x: number) => MARGEN + x * (ANCHO - 2 * MARGEN)
 const py = (y: number) => MARGEN + (1 - (y - Y_MIN) / (Y_MAX - Y_MIN)) * (ALTO - 2 * MARGEN)
 const deX = (p: number) => (p - MARGEN) / (ANCHO - 2 * MARGEN)
 const deY = (p: number) => Y_MIN + (1 - (p - MARGEN) / (ALTO - 2 * MARGEN)) * (Y_MAX - Y_MIN)
 
-/**
- * El editor de una curva libre (cubic-bezier, como en CSS o After Effects): dos tiradores que se arrastran. La curva sale
- * igual en el monitor y en el MP4. Al soltar un tirador se guarda; «Quitar» vuelve a una curva de la lista.
- */
-export function CurvaLibre({ bezier, curva, onCambio }: { bezier?: Bezier; curva?: CurvaClave; onCambio: (b: Bezier | null) => void }) {
-  const [borrador, setLocal] = useState<Bezier | null>(null)
-  const local = borrador ?? bezier ?? DE_CURVA[curva ?? 'suave']
-  const [arrastrando, setArrastrando] = useState<0 | 1 | null>(null)
-  const [x1, y1, x2, y2] = local
+type Forma = CurvaClave | Bezier
 
-  function mover(e: React.PointerEvent<SVGSVGElement>) {
-    if (arrastrando === null) return
-    const r = e.currentTarget.getBoundingClientRect()
-    const x = Math.min(1, Math.max(0, deX(((e.clientX - r.left) / r.width) * ANCHO)))
-    const y = Math.min(2, Math.max(-1, deY(((e.clientY - r.top) / r.height) * ALTO)))
-    const redondo = (v: number) => Math.round(v * 100) / 100
-    setLocal(arrastrando === 0 ? [redondo(x), redondo(y), x2, y2] : [x1, y1, redondo(x), redondo(y)])
-  }
-  function soltar() {
-    if (arrastrando === null) return
-    setArrastrando(null)
-    onCambio(local)
+/** La curva se edita en un borrador y se guarda en un solo paso de deshacer. */
+export function CurvaLibre({ nombre, bezier, curva, bloqueado, onCambio }: {
+  nombre: string
+  bezier?: Bezier
+  curva?: CurvaClave
+  bloqueado?: boolean
+  onCambio: (forma: Forma) => void
+}) {
+  const [abierto, abrir] = useState(false)
+  const etiqueta = bezier ? 'Libre' : CURVAS_CLAVE.find(c => c.id === (curva ?? 'suave'))?.nombre
+  return <>
+    <button type="button" className="ed-curva-editar" disabled={bloqueado} aria-haspopup="dialog"
+      aria-label={`Editar curva de ${nombre}`} title={`${etiqueta} · Editar curva de ${nombre} hasta la clave siguiente`}
+      onClick={() => abrir(true)}>
+      <svg width="18" height="15" viewBox="0 0 18 15" aria-hidden="true">
+        <polyline fill="none" stroke="currentColor" strokeWidth="1.6" points={Array.from({ length: 17 }, (_, i) =>
+          `${1 + i},${12 - 9 * avanceClave({ bezier, curva }, i / 16)}`).join(' ')} />
+      </svg>
+    </button>
+    {abierto && createPortal(<EditorMovimiento nombre={nombre} inicial={bezier ?? curva ?? 'suave'}
+      cerrar={() => abrir(false)} aplicar={onCambio} />, document.body)}
+  </>
+}
+
+function EditorMovimiento({ nombre, inicial, cerrar, aplicar }: {
+  nombre: string; inicial: Forma; cerrar: () => void; aplicar: (forma: Forma) => void
+}) {
+  const dialogo = useRef<HTMLDialogElement>(null)
+  const [forma, cambiar] = useState<Forma>(inicial)
+  const [borrador, setLocal] = useState<Bezier | null>(null)
+  const local = borrador ?? (typeof forma === 'string' ? DE_CURVA[forma] : forma)
+  const arrastrando = useRef<{ i: 0 | 1; id: number } | null>(null)
+  const [x1, y1, x2, y2] = local
+  useLayoutEffect(() => {
+    const d = dialogo.current!
+    d.showModal()
+    return () => d.close()
+  }, [])
+  function cancelarGesto() {
+    arrastrando.current = null
     setLocal(null)
   }
 
-  const puntos = Array.from({ length: 41 }, (_, i) => `${px(i / 40).toFixed(1)},${py(avanceBezier(local, i / 40)).toFixed(1)}`).join(' ')
+  function mover(e: React.PointerEvent<SVGSVGElement>) {
+    const gesto = arrastrando.current
+    if (!gesto || gesto.id !== e.pointerId) return
+    const r = e.currentTarget.getBoundingClientRect()
+    const x = Math.min(1, Math.max(0, deX(((e.clientX - r.left) / r.width) * ANCHO)))
+    const y = Math.min(2, Math.max(-1, deY(((e.clientY - r.top) / r.height) * ALTO)))
+    setLocal(normalizarBezier(gesto.i === 0 ? [x, y, x2, y2] : [x1, y1, x, y]) ?? null)
+  }
+  function soltar(e: React.PointerEvent<SVGSVGElement>) {
+    if (arrastrando.current?.id !== e.pointerId) return
+    if (borrador) cambiar(borrador)
+    cancelarGesto()
+  }
+
+  const curvaActual = !borrador && typeof forma === 'string' ? { curva: forma } : { bezier: local }
+  const puntos = Array.from({ length: 81 }, (_, i) => `${px(i / 80).toFixed(1)},${py(avanceClave(curvaActual, i / 80)).toFixed(1)}`).join(' ')
   const tirador = (i: 0 | 1, cx: number, cy: number) => (
     <circle
       key={i}
@@ -64,17 +100,26 @@ export function CurvaLibre({ bezier, curva, onCambio }: { bezier?: Bezier; curva
       className="ed-curvas-punto"
       fill="var(--accent, #7aa2ff)"
       onPointerDown={(e) => {
-        e.stopPropagation()
-        ;(e.currentTarget.ownerSVGElement as SVGSVGElement).setPointerCapture(e.pointerId)
-        setArrastrando(i)
+        if (e.button !== 0 || arrastrando.current) return
+        e.preventDefault()
+        e.currentTarget.ownerSVGElement!.setPointerCapture(e.pointerId)
+        arrastrando.current = { i, id: e.pointerId }
       }}
     />
   )
   return (
-    <div className="ed-curva-libre" onClick={(e) => e.stopPropagation()}>
-      <select aria-label="Perfil de movimiento" value={Object.keys(PERFILES).find(k => PERFILES[k].every((v, i) => v === local[i])) ?? ''}
-        onChange={e => { const b = PERFILES[e.target.value]; if (b) onCambio([...b]) }}>
-        <option value="" disabled>Curva personalizada</option>
+    <dialog className="ed-curva-libre" ref={dialogo} aria-label={`Curva de ${nombre}`}
+      onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}
+      onCancel={e => { e.preventDefault(); if (arrastrando.current) cancelarGesto(); else cerrar() }}>
+      <h2>Curva de {nombre.toLowerCase()}</h2>
+      <p>Desde esta clave hasta la siguiente</p>
+      <select aria-label="Perfil de movimiento" value={typeof forma === 'string' ? forma : Object.keys(PERFILES).find(k => PERFILES[k].every((v, i) => v === local[i])) ?? ''}
+        onChange={e => {
+          const id = e.target.value
+          cambiar(PERFILES[id] ?? (id ? id as CurvaClave : local))
+        }}>
+        {CURVAS_CLAVE.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+        <option value="">Curva personalizada</option>
         {Object.keys(PERFILES).map(k => <option key={k}>{k}</option>)}
       </select>
       <svg
@@ -82,10 +127,11 @@ export function CurvaLibre({ bezier, curva, onCambio }: { bezier?: Bezier; curva
         height={ALTO}
         viewBox={`0 0 ${ANCHO} ${ALTO}`}
         className="ed-curvas-lienzo"
-        style={{ width: ANCHO, height: ALTO, cursor: 'default' }}
+        style={{ cursor: 'default' }}
         onPointerMove={mover}
         onPointerUp={soltar}
-        onPointerCancel={() => { setLocal(null); setArrastrando(null) }}
+        onPointerCancel={cancelarGesto}
+        onLostPointerCapture={cancelarGesto}
         role="img"
         aria-label="Curva libre: dos tiradores"
       >
@@ -111,16 +157,18 @@ export function CurvaLibre({ bezier, curva, onCambio }: { bezier?: Bezier; curva
               onBlur={e => {
                 const b = normalizarBezier(local.map((x, n) => n === i ? e.currentTarget.valueAsNumber : x))
                 e.currentTarget.value = String(b?.[i] ?? v)
-                if (b && b[i] !== v) onCambio(b)
+                if (b && b[i] !== v) cambiar(b)
               }} />
           </label>
         ))}
       </div>
       <div className="ed-curvas-pie">
-        <button className="chip" onClick={() => onCambio(null)} title="Vuelve a una de las curvas de la lista">
-          Quitar
-        </button>
+        <button type="button" className="btn ghost" onClick={cerrar}>Cancelar</button>
+        <button type="button" className="btn primary" onClick={() => {
+          if (JSON.stringify(forma) !== JSON.stringify(inicial)) aplicar(forma)
+          cerrar()
+        }}>Aplicar</button>
       </div>
-    </div>
+    </dialog>
   )
 }

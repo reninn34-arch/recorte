@@ -1,6 +1,7 @@
 import {
   Crop,
   Scan,
+  Crosshair,
   ArrowUp,
   Eye,
   EyeOff,
@@ -141,6 +142,7 @@ const ICONOS = {
   extraer: ScissorsLineDashed,
   pantalla: Maximize,
   zonaSegura: Scan,
+  ancla: Crosshair,
   achicar: Minimize,
   rodar: ArrowLeftRight,
   deslizar: MoveHorizontal,

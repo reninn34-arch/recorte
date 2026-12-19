@@ -29,7 +29,10 @@ export interface RespuestaMedio {
 
 /** Lo que hace falta para generar (lo pone index.ts; en las pruebas, uno falso). */
 export interface Generadores {
-  confirmar: (detalle: { proveedor: string; prompt: string; archivos: string[]; tope?: number; tipo: 'clip' | 'imagen' }) => Promise<boolean>
+  /** Si la cuenta de ese proveedor sigue conectada. */
+  conectado: (proveedor: string) => boolean
+  /** Solo los clips, que gastan créditos. Las imágenes no preguntan: elegir su modelo en la caja ya es el permiso. */
+  confirmar: (detalle: { proveedor: string; prompt: string; archivos: string[]; tope?: number }) => Promise<boolean>
   flow: (pedido: PedidoFlow, carpeta: string) => Promise<ResultadoFlow>
   chatgpt: (pedido: { prompt: string; formato: string }, carpeta: string, nombre: string) => Promise<string>
 }
@@ -77,7 +80,7 @@ export function atenderMedios(
   let parado = false
   let local = false
   let turno = Promise.resolve()
-  // Una decisión visible por vez, incluso si el kit manda una tanda en paralelo.
+  // Una decisión visible por vez (solo clips), incluso si el kit manda una tanda en paralelo.
   function autorizar(detalle: Parameters<Generadores['confirmar']>[0]) {
     const permiso = turno.then(async () => {
       if (parado || local) return false
@@ -152,8 +155,12 @@ export function atenderMedios(
       return responder(id, { ok: false, tipo, error: 'Este pedido parte de una imagen de origen y no hay ninguna válida (la ruta no existe o no es una imagen). No se generó nada: usa una imagen de entrada/ o medios/ que exista.' })
     }
     const permitir = async (proveedor: string, archivos: string[], tope?: number) => {
-      if (!await autorizar({ tipo, proveedor, archivos, prompt, tope }))
-        throw new Error('Sin autorización para generar en esta ronda. No reintentes. Continúa con material local, capas o código y explica la alternativa.')
+      if (!generar.conectado(proveedor)) {
+        onLinea(`Sin conexión a ${proveedor}. Se usará una alternativa local.`)
+        throw new Error(`Sin conexión a ${proveedor}. No reintentes. Continúa con material local, capas o código y explica la alternativa.`)
+      }
+      if (tipo === 'clip' && !await autorizar({ proveedor, archivos, prompt, tope }))
+        throw new Error('Sin autorización para generar clips en esta ronda. No reintentes. Continúa con imágenes, material local, capas o código y explica la alternativa.')
     }
     const n = tipo === 'imagen' ? imagenes : clips
     onLinea(`${tipo === 'imagen' ? `Imagen ${n}` : `Clip ${n}`} (${tipo === 'imagen' ? disponible.imagenes : disponible.clips}): ${prompt.slice(0, 80)}`)

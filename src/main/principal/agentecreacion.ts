@@ -146,23 +146,19 @@ const atenderPedidos = (c: Creacion, senal: AbortSignal): (() => void) => {
     c.flow,
     c.formato === 'horizontal' ? '16:9' : '9:16',
     {
-      confirmar: async ({ tipo, proveedor, archivos, prompt, tope }) => {
+      conectado: (proveedor) => proveedor.startsWith('Google Flow') ? estadoFlow().cuentas.length > 0 : estadoChatGPT().conectado,
+      confirmar: async ({ proveedor, archivos, prompt, tope }) => {
         if (senal.aborted) return false
-        const conectado = proveedor.startsWith('Google Flow') ? estadoFlow().cuentas.length : estadoChatGPT().conectado
-        if (!conectado) {
-          avisarAgente(c, `Sin conexión a ${proveedor}. Se usará una alternativa local.`, 0.5)
-          return false
-        }
         const { response } = await dialog.showMessageBox({
           type: 'question', title: 'Obsicut · Generación externa', signal: senal,
-          message: `¿Generar ${tipo === 'clip' ? 'un clip' : 'una imagen'} con ${proveedor}?`,
+          message: `¿Generar un clip con ${proveedor}?`,
           detail: [
             tope ? `Tope de este pedido: ${tope} créditos.` : 'Coste sin confirmar. Puede consumir cuota de tu cuenta.',
             archivos.length ? 'Se enviará material de tu proyecto: ' + archivos.join(', ') : '',
-            'Si eliges edición local se omiten también los siguientes pedidos de imágenes y clips de este turno.',
+            'Si eliges edición local se omiten también los siguientes clips de este turno. Las imágenes se siguen generando con el modelo que elegiste.',
             'Descripción que se enviará:\n' + prompt
           ].filter(Boolean).join('\n\n'),
-          buttons: ['Seguir con edición local', 'Generar solo este recurso'], defaultId: 0, cancelId: 0
+          buttons: ['Seguir con edición local', 'Generar este clip'], defaultId: 0, cancelId: 0
         })
         return !senal.aborted && response === 1
       },

@@ -13,8 +13,13 @@ import {
   dividirMusica,
   dividirSonido,
   dividirVoz,
+  encajarBordes,
+  puntosIman,
   extraerRango,
   normalizarTimeline,
+  normalizarAjustes,
+  cambiarTextoEn,
+  ponerClaveTexto,
   soloTramo,
   subtitulosDesdeVoz,
   tramosMusica
@@ -39,6 +44,42 @@ const base = normalizarTimeline(
   10,
   {}
 )
+
+caso('el primer paso de posición y paneo sobrevive al guardado a ambos lados del centro', () => {
+  const ajustes = { posx: -0.001, posy: 0.001, panx: 0.001, pany: -0.001 }
+  const tl = normalizarTimeline({ ...base, clips: [{ ...base.clips[0], ajustes }] }, 10, {})
+  assert.deepEqual(tl.clips[0].ajustes, ajustes)
+  assert.equal(normalizarAjustes({ posx: 0, pany: 0 }), undefined)
+})
+
+caso('editar X en una clave de texto conserva Y, el estilo y las demás claves', () => {
+  const texto = { id: 't', texto: 'Año', inicio: 1, duracion: 3, posicion: 'centro', x: 0.5, y: 0.624, color: '#ff0000' }
+  const tl = ponerClaveTexto({ ...base, textos: [texto] }, 't', 'x', 0, 0.5)
+  const editado = cambiarTextoEn(tl, 't', { x: 0.376 }, 1).textos[0]
+  assert.deepEqual(editado.claves.x.map(c => [c.f, c.v]), [[0, 0.5], [1, 0.376]])
+  assert.equal(editado.y, texto.y)
+  assert.equal(editado.color, texto.color)
+})
+
+caso('el imán usa los extremos de audio, capas, textos y ajustes, sin atraer el propio elemento', () => {
+  const tl = {
+    ...base,
+    textos: [{ id: 't', inicio: 0.5, duracion: 0.25 }],
+    capas: [{ id: 'c', inicio: 3, duracion: 1 }],
+    ajustesCapa: [{ id: 'a', inicio: 6, duracion: 1 }],
+    sonidos: [{ id: 's', inicio: 2, duracion: 0.5 }],
+    musica: { ...base.musica, tramos: [{id: 'm', inicio: 8, duracion: 1, desde: 0}] }
+  }
+  assert.deepEqual(puntosIman(tl).sort((a,b) => a-b), [0, 0.5, 0.75, 1, 2, 2.5, 3, 4, 5, 6, 7, 8, 9, 10])
+  assert.ok(!puntosIman(tl, 's').some(t => t === 2 || t === 2.5))
+})
+
+caso('el extremo más cercano gana, sin desplazar antes de cero ni atraer fuera del margen', () => {
+  assert.deepEqual(encajarBordes(2.01, 3, [2.05, 5], 0.08), { inicio: 2, guia: 5 })
+  assert.deepEqual(encajarBordes(2, 3, [2.05, 5], 0.08), { inicio: 2, guia: 5 })
+  assert.deepEqual(encajarBordes(0.01, 3, [2.99], 0.08), { inicio: 0.01, guia: null })
+  assert.deepEqual(encajarBordes(2, 3, [2.09], 0.08), { inicio: 2, guia: null })
+})
 
 caso('dividir una frase de voz: dos pedazos que suenan igual y recuerdan su archivo', () => {
   const r = dividirVoz(base, 'v1', 3)
