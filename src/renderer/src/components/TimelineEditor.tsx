@@ -186,7 +186,7 @@ import { AnimacionesTexto } from './AnimacionesTexto'
 import { EstilosTexto } from './EstilosTexto'
 import { ColorBoton, coloresDelProyecto, LetraBoton } from './ControlesTexto'
 import { moverClave, moverClaveCapa, moverClaveRampa, moverClaveVolumen } from '../../../shared/timeline'
-import { borrarHastaCabezal, SALIDA_TEXTO_S, durEntradaTexto, FUNDIDO_SALIDA_MUSICA, esIdLetra, type LetraTL, pintaDeTexto, ponerPlantillaTexto, ponerPortada, type MovimientoTexto, type PintaTexto } from '../../../shared/timeline'
+import { borrarHastaCabezal, SALIDA_TEXTO_S, durEntradaTexto, FUNDIDO_SALIDA_MUSICA, musicaNueva, VOLUMEN_MUSICA, esIdLetra, type LetraTL, pintaDeTexto, ponerPlantillaTexto, ponerPortada, type MovimientoTexto, type PintaTexto } from '../../../shared/timeline'
 
 /**
  * La timeline editable: regla, pista de video magnética, pista de textos y la voz
@@ -1567,9 +1567,7 @@ export function TimelineEditor({
   async function accionMusica() {
     const musica = await importarMusica()
     if (!musica) return
-    // Si ya había música, se conservan su volumen y su ducking.
-    const previa = timeline.musica
-    historial.aplicar(ponerMusica(timeline, previa ? { ...musica, volumen: previa.volumen, ducking: previa.ducking } : musica))
+    historial.aplicar(ponerMusica(timeline, musicaNueva(musica.archivo, musica.nombre, timeline.musica)))
     onElegir({ tipo: 'musica', id: 'musica' })
   }
 
@@ -5581,7 +5579,7 @@ export function TimelineEditor({
                 <ValorArrastrable
                   nombre="Volumen de la música"
                   valor={musicaElegida.volumen}
-                  porDefecto={0.35}
+                  porDefecto={VOLUMEN_MUSICA}
                   min={0}
                   max={1}
                   paso={0.01}

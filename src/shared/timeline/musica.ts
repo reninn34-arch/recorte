@@ -23,6 +23,20 @@ export interface MusicaTL {
   tramos?: TramoMusica[]
 }
 
+/** El volumen con el que entra la música que añade el usuario: de fondo, pero que se oiga. */
+export const VOLUMEN_MUSICA = 0.6
+/** Cuánto baja la música mientras hay voz, en el monitor y en el MP4: a la mitad (unos 6 dB). */
+export const DUCKING_FACTOR = 0.5
+
+/**
+ * La música que el usuario añade. Si cambia una canción por otra se conservan su volumen y su bajada, salvo que con voz
+ * quedara casi inaudible (pasa con la que deja el agente, al 12 %): entonces entra como una nueva.
+ */
+export function musicaNueva(archivo: string, nombre: string, previa?: MusicaTL): MusicaTL {
+  const seOye = previa && previa.volumen * (previa.ducking ? DUCKING_FACTOR : 1) >= VOLUMEN_MUSICA * DUCKING_FACTOR - 1e-6
+  return { archivo, nombre, volumen: seOye ? previa.volumen : VOLUMEN_MUSICA, ducking: seOye ? previa.ducking : true }
+}
+
 /** Lo que tarda la música en bajar al final del video si no se elige. */
 export const FUNDIDO_SALIDA_MUSICA = 1.5
 

@@ -102,6 +102,7 @@ import {
   MODOS_FUSION,
   curvasDeClip,
   tramosMusica,
+  DUCKING_FACTOR,
   FUNDIDO_SALIDA_MUSICA,
   type TramoMusica
 } from '../shared/timeline'
@@ -123,8 +124,6 @@ function negroDe(carpeta: string, ancho: number, alto: number): string | null {
 }
 import type { Project } from '../shared/types'
 
-/** Igual que en el monitor (`DUCKING_FACTOR` de la interfaz): la música baja a un cuarto con voz. */
-const DUCKING_FACTOR = 0.25
 import { A_BT709, argsH264, argsH265, codificadorH264, codificadorH265, ETIQUETAS_BT709, haySetparamsUbicacionColor, hayTransicionXfade, probeVideo, rutaFfmpeg } from './ffmpeg'
 import { borrarTrabajo, hayExportadorRapido, juntar, videoRapido } from './motor/exportadorRapido'
 import { hayPintorMotor, pintarVideoMotor, type FuenteMotor, type PedidoVideoMotor } from './motor/videoMotor'
@@ -1537,9 +1536,9 @@ async function exportarTimelineAhora(
       partes.push(`[vozcat]${formato}[voz]`)
       partes.push('[voz][musbaja]amix=inputs=2:duration=first:normalize=0[aout]')
     } else if (musica.ducking) {
-      // Sin transcripción: la voz comprime a la música mientras suena.
+      // Sin transcripción: la voz comprime a la música mientras suena (unos 6 dB, como DUCKING_FACTOR; más la deja muda).
       partes.push(`[vozcat]${formato},asplit=2[voz][llave]`)
-      partes.push('[mus][llave]sidechaincompress=threshold=0.02:ratio=12:attack=15:release=350[musbaja]')
+      partes.push('[mus][llave]sidechaincompress=threshold=0.05:ratio=2:attack=15:release=350[musbaja]')
       partes.push('[voz][musbaja]amix=inputs=2:duration=first:normalize=0[aout]')
     } else {
       partes.push(`[vozcat]${formato}[voz]`)

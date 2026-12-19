@@ -42,6 +42,23 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.11',
+    fecha: '2026-12-19',
+    resumen: 'La música que añades ahora se oye bajo la voz, en el editor y en el video exportado.',
+    novedades: [
+      {
+        icono: 'music',
+        titulo: 'La música se oye',
+        texto: 'La canción que añades entra al 60 % y baja a la mitad mientras hay voz. Antes quedaba casi muda. Si cambias una canción que estaba muy baja, la nueva entra con el volumen normal.'
+      },
+      {
+        icono: 'check',
+        titulo: 'También en los videos con la voz incluida',
+        texto: 'Al exportar un video de una sola pieza, con la voz ya dentro, la música ya no se apaga. En los proyectos que ya tenían música puedes subirla desde la línea de tiempo.'
+      }
+    ]
+  },
+  {
     version: '0.9.10',
     fecha: '2026-12-19',
     resumen: 'Edita curvas y fotogramas clave con más precisión, con un monitor fiel al MP4 y sin avisos al generar imágenes.',

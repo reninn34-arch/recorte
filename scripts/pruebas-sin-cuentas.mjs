@@ -60,6 +60,7 @@ const PRUEBAS = [
   'motor',
   // Audio.
   'audio',
+  'musica',
   'niveles',
   'subtitulos-audio',
   // El agente, el MCP y los estilos.

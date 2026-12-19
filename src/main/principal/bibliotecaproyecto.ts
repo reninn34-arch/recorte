@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { leerCube as leerCubeLut } from '../../shared/lut'
+import { musicaNueva } from '../../shared/timeline'
 import type { Project } from '../../shared/types'
 import { crearMiniatura, duracionMedio, probeVideo } from '../ffmpeg'
 import { prepararProxysDeMedios } from '../proxysmedios'
@@ -196,7 +197,7 @@ export function registrarBibliotecaProyecto(): void {
       copyFileSync(origen, join(carpetaMedia, nombreArchivo))
       return {
         ok: true,
-        musica: { archivo: `media/${nombreArchivo}`, nombre: basename(origen), volumen: 0.35, ducking: true }
+        musica: musicaNueva(`media/${nombreArchivo}`, basename(origen))
       }
     } catch (error) {
       return { ok: false, error: `No pude copiar la música: ${error instanceof Error ? error.message : String(error)}` }

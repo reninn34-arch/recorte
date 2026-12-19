@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { duracionTimeline, tramos, tramosDeVoces, tramosMusica, ubicarEnTramos, vozEnTimeline, type Timeline, velocidadDe, clipEnFuente, velocidadEnFuente, gananciaFundido } from '../../../shared/timeline'
+import { DUCKING_FACTOR, duracionTimeline, tramos, tramosDeVoces, tramosMusica, ubicarEnTramos, vozEnTimeline, type Timeline, velocidadDe, clipEnFuente, velocidadEnFuente, gananciaFundido } from '../../../shared/timeline'
 import { volumenMonitor } from '../audio'
 import type { TranscriptSegment } from '../../../shared/types'
 
@@ -408,8 +408,6 @@ export function useReproductor(timeline: Timeline, clave: string, fuentes: Fuent
   }
 }
 
-/** Cuánto baja la música mientras hay voz (lo mismo que hace el render). */
-export const DUCKING_FACTOR = 0.25
 /** Fundido de salida de la música al final de la edición, en segundos. */
 export const FUNDIDO_MUSICA = 1.5
 

@@ -1,6 +1,6 @@
 {
   "name": "recorte",
-  "version": "0.9.10",
+  "version": "0.9.11",
   "private": true,
   "description": "El editor de video que maneja tu agente de IA.",
   "author": "reninn34-arch",
@@ -48,6 +48,7 @@
     "vistas:basicos": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/vistas-basicos.mjs",
     "muestras:piezas": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/muestras-piezas.mjs",
     "prueba:audio": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-audio.mjs",
+    "prueba:musica": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-musica.mjs",
     "prueba:catalogo": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-catalogo.mjs",
     "prueba:receta-texto": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-receta-texto.mjs",
     "prueba:armar-editor": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-armar-editor.mjs",

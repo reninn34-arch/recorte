@@ -28,7 +28,7 @@ import { mediaUrl } from '../media'
 import { describirDonde } from '../donde'
 import type { ModoFondo } from '../../../shared/vistaprevia'
 import { useVistaPrevia } from '../hooks/vistaprevia'
-import { tramos, ajustarClip, anadirCapa, borrarCapa, duracionesDeMedios, ponerMusica, anadirSonido, sobrescribirClip, separarAudio, audioDeCapa, sonidoUnicoMulticam, inicioEscenaMulticam, anidarClips, clipsSeguidos, cambiarATramo, ubicar, capaNueva, cambiarCapa, cambiarFuente, capaReemplazable, esDebajo, largo, escalaAnimada, type TipoAnimar, BUCLES_CAPA, type BucleCapa, anclaDe, duracionTimeline, DURACION_IMAGEN, insertarClip, MAX_IMAGEN, FUENTE_NEGRO, quitarFuente, timelineInicial, timelineVacia, timelineActiva, type Timeline } from '../../../shared/timeline'
+import { tramos, ajustarClip, anadirCapa, borrarCapa, duracionesDeMedios, musicaNueva, ponerMusica, anadirSonido, sobrescribirClip, separarAudio, audioDeCapa, sonidoUnicoMulticam, inicioEscenaMulticam, anidarClips, clipsSeguidos, cambiarATramo, ubicar, capaNueva, cambiarCapa, cambiarFuente, capaReemplazable, esDebajo, largo, escalaAnimada, type TipoAnimar, BUCLES_CAPA, type BucleCapa, anclaDe, duracionTimeline, DURACION_IMAGEN, insertarClip, MAX_IMAGEN, FUENTE_NEGRO, quitarFuente, timelineInicial, timelineVacia, timelineActiva, type Timeline } from '../../../shared/timeline'
 import { useHistorial, useReproductor, type FuentesVista } from '../hooks/timeline'
 import { Monitor } from './Monitor'
 import { MediosPanel } from './MediosPanel'
@@ -696,7 +696,7 @@ export function Editor({
         }
       }
       for (const a of r.audios) {
-        if (carril?.classList.contains('musica')) tl = ponerMusica(tl, { archivo: a.archivo, nombre: a.nombre, volumen: 0.3, ducking: true })
+        if (carril?.classList.contains('musica')) tl = ponerMusica(tl, musicaNueva(a.archivo, a.nombre, tl.musica))
         else tl = anadirSonido(tl, { inicio: carril?.classList.contains('sonidos') ? enLinea : reproductor.tiempo, duracion: a.duracion, largo: a.duracion, archivo: a.archivo, nombre: a.nombre, volumen: 1 }).timeline
       }
       if (tl !== timeline) historial.aplicar(tl)

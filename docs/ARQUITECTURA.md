@@ -214,7 +214,7 @@ El agente edita la misma timeline que el usuario, conversando (`ChatAgente.tsx`)
 - `Timeline.musica` es una pista bajo toda la edición. El archivo se copia a `media/` del proyecto
   (`proyecto:importar-musica`) y `normalizarMusica` solo acepta rutas `media/<archivo>`. Se repite si
   es corta y se funde al final.
-- **Ducking**: la música baja a un cuarto (−12 dB) en los tramos con voz de la transcripción, con
+- **Ducking**: la música baja a la mitad (−6 dB) en los tramos con voz de la transcripción, con
   rampas de 0,15 s; el monitor (`useMusica`) y el export (`envolventeDucking`) usan los mismos tramos.
   Sin transcripción, el export cae a `sidechaincompress`.
 - El grafo de filtros del export va en `filtro-timeline.txt` (`-/filter_complex`), así no choca con el
