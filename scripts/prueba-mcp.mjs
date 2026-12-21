@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { ServidorMcp } from '../src/main/mcp.ts'
 import { herramientasRecorte } from '../src/main/mcprecorte.ts'
 import { Proyectos } from '../src/main/proyectos.ts'
+import { timelineInicial } from '../src/shared/timeline/crear.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'recorte-prueba-mcp-'))
 process.env.RECORTE_USERDATA = dir
@@ -341,6 +342,29 @@ try {
   assert.ok((await llamar('animar_con_camara', { proyecto: id, medio: 'principal' })).isError, 'solo una imagen de la biblioteca')
   const efectos = await llamar('ver_efectos', {})
   assert.match(efectos.content[0].text, /explosion · Explosión \(Drama\)/)
+
+  // Editar un video por tramos: el tramo que sigue a otro ya editado lleva su último cuadro de referencia (si no, cada tramo
+  // sale distinto: otra luz, otro collar), y siempre se pide que no ponga textos ni marcas de agua.
+  const largo = join(dir, 'largo.mp4')
+  spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=gray:s=320x180:d=8:r=30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', largo])
+  mkdirSync(proyectos.carpeta('p-omni'), { recursive: true })
+  proyectos.create({
+    id: 'p-omni', name: 'Por tramos', source: { path: largo, name: 'largo.mp4', duration: 8, width: 320, height: 180, fps: 30 },
+    brand: { name: 'x', primary: '#ffffff', secondary: '#000000', font: 'Inter' }, createdAt: 1, updatedAt: 1, transcription: 'pendiente',
+    medios: [{ id: 'm-tramo1', ruta: largo, nombre: 'tramo1.mp4', tipo: 'video', duracion: 8 }],
+    timeline: { ...timelineInicial(8), capas: [{ id: 'capa-t1', fuente: 'm-tramo1', inicio: 0, duracion: 4, x: 0.5, y: 0.5, ancho: 1, pista: 1 }] }
+  })
+  const omni = { proyecto: 'p-omni', clip: 1, desde: 4, hasta: 8, cambio: 'el perro por un gato' }
+  const codigoOmni = (await llamar('editar_video_con_flow', omni)).content[0].text.match(/"confirmacion": "([0-9A-F]+)"/)?.[1]
+  assert.ok(codigoOmni, 'editar video gasta: primero el costo')
+  const tOmni = (await llamar('editar_video_con_flow', { ...omni, confirmacion: codigoOmni })).content[0].text.match(/trabajo (t-[0-9a-f]+)/)?.[1]
+  const rOmni = await llamar('ver_trabajo', { proyecto: 'p-omni', trabajo: tOmni, esperar: 30 })
+  assert.match(rOmni.content[0].text, /LISTO[\s\S]*último cuadro del tramo anterior/, rOmni.content[0].text)
+  const pOmni = pedidosFlow.at(-1)
+  assert.equal(pOmni.referencias?.length, 1, 'el último cuadro del tramo anterior va de referencia')
+  assert.match(pOmni.referencias[0], /tramo-anterior\.png$/)
+  assert.match(pOmni.prompt, /last frame of the previous shot/)
+  assert.match(pOmni.prompt, /watermarks/)
 
   // Crear: con voz pide permiso; con el código empieza la charla del plan y vuelve al momento.
   for (const n of ['crear_video', 'ver_creacion', 'hablar_con_agente', 'hacer_video', 'parar_agente', 'pasar_al_editor', 'ver_voces', 'probar_voz', 'generar_con_flow']) {

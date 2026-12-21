@@ -3,13 +3,14 @@
 // con «/») y, si se cierra el navegador a medias, lo vuelve a abrir y trae lo que Flow terminó. Corre en la Mac de GitHub.
 // npm run prueba:flow-simulado
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { flowSimulado } from './flow-simulado.mjs'
 
-const { edgePerfil, navegadorGoogle } = await import('../src/main/edgeperfil.ts')
-const { abrirPagina, idsHechas, PestanaFlow, recuperarEnPestana, seCerro } = await import('../src/main/flowpagina.ts')
+const { edgePerfil, navegadorGoogle, procesosConPerfil } = await import('../src/main/edgeperfil.ts')
+const { abrirPagina, cerrarPaneles, idsHechas, motivoDeError, PestanaFlow, recuperarEnPestana, seCerro, tarjetasConError } = await import('../src/main/flowpagina.ts')
 
 const dir = mkdtempSync(join(tmpdir(), 'recorte-flow-simulado-'))
 // Con «/» a propósito: en Windows el navegador cancelaba la descarga con una ruta así.
@@ -37,6 +38,21 @@ try {
   flow.generar('imagen', 'Una imagen de antes')
   flow.generar('imagen', 'recorte-subida.png', 0, true)
   flow.generar('video', 'Un clip de antes')
+
+  // 0. Un navegador que quedó abierto con el perfil (de una vez anterior de Obsicut, sin el puerto que conoce): antes el
+  // nuevo no arrancaba («Edge no abrió»); ahora se reconoce, se cierra y se abre bien.
+  mkdirSync(join(dir, 'perfil'), { recursive: true })
+  const huerfano = spawn(navegadorGoogle().exe, [`--user-data-dir=${join(dir, 'perfil')}`, '--headless=new', '--no-first-run', 'about:blank'], { stdio: 'ignore', detached: true })
+  huerfano.unref()
+  let suyos = []
+  for (let i = 0; i < 40 && !suyos.length; i++) {
+    await new Promise((r) => setTimeout(r, 500))
+    suyos = procesosConPerfil(join(dir, 'perfil'))
+  }
+  // En Windows el ejecutable puede pasarle el trabajo a otro proceso: basta con que haya uno con ese perfil.
+  assert.ok(suyos.length > 0, 'reconoce el navegador que tiene el perfil')
+  assert.equal(procesosConPerfil(join(dir, 'perf')).length, 0, 'no confunde otro perfil que empieza igual')
+  console.log(s(), 'navegador que quedó abierto con el perfil → reconocido ✓')
 
   // 1. Un clip que se está generando: espera a que termine y baja el suyo (no el de antes).
   const vistos = await perfil.enEdge(async (b) => {
@@ -93,6 +109,38 @@ try {
   assert.ok(r3.archivo.endsWith('.png'))
   igual(r3.archivo, img)
   console.log(s(), 'imagen bajada; la referencia subida no se confunde con lo generado ✓')
+
+  // 4. Flow bloquea un resultado (sale una persona famosa): se reconoce su tarjeta de error y se explica por qué.
+  const bloqueado = flow.generar('video', 'Gato imitando a un actor', 60)
+  await perfil.enEdge(async (b) => {
+    const { page } = await pestana(b)
+    const antes = (await tarjetasConError(page)).length
+    flow.bloquear(bloqueado)
+    let errores = []
+    for (let i = 0; i < 20 && errores.length <= antes; i++) {
+      await page.waitForTimeout(500)
+      errores = await tarjetasConError(page)
+    }
+    assert.equal(errores.length, antes + 1, 'la tarjeta de bloqueado cuenta como error')
+    assert.match(motivoDeError(errores[0]), /persona famosa/)
+    assert.match(motivoDeError(errores[0]), /devuelve los puntos/)
+    assert.match(motivoDeError('warning Error This result was blocked because it may include harmful content.'), /dañino/)
+    // 5. Lo que Flow deja abierto y tapa el compositor: la hoja de abajo de su vista estrecha (Escape no la cierra,
+    // un clic en su fondo sí) y el fondo transparente de un menú.
+    await page.evaluate(() => {
+      const hoja = document.createElement('flow-mobile-long-press-menu')
+      hoja.innerHTML = '<div class="backdrop" style="position:fixed;inset:0;background:#0008"></div>'
+      hoja.querySelector('.backdrop').addEventListener('click', () => hoja.remove())
+      const fondo = document.createElement('div')
+      fondo.className = 'cdk-overlay-backdrop cdk-overlay-backdrop-showing'
+      fondo.style.cssText = 'position:fixed;inset:0'
+      fondo.addEventListener('click', () => fondo.remove())
+      document.body.append(fondo, hoja)
+    })
+    await cerrarPaneles(page)
+    assert.equal(await page.locator('flow-mobile-long-press-menu, .cdk-overlay-backdrop-showing').count(), 0, 'no queda nada tapando')
+  })
+  console.log(s(), 'resultado bloqueado por Flow → reconocido y explicado; menús que tapan → cerrados ✓')
   console.log('prueba flow-simulado: ok')
 } finally {
   await perfil.cerrar().catch(() => {})

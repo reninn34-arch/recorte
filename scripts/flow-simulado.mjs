@@ -19,6 +19,8 @@ flow-tile-container img{width:100%;height:120px;display:block}
 let antes = '', elegida = null
 const menu = document.getElementById('menu')
 function tarjeta(t) {
+  // Como Flow cuando bloquea un resultado: la tarjeta pasa a decir «Error», el motivo y que devolverá el importe.
+  if (t.bloqueada) return '<flow-tile-container data-id="' + t.id + '"><mat-icon>warning</mat-icon><div>Error</div><div>This result was blocked because it may include a prominent person. Send feedback if you think this may be an error.</div><div>Se te reembolsará el importe de esta generación.</div></flow-tile-container>'
   const iconos = ['favorite', ...(t.subida ? [] : ['redo']), 'download', ...(t.tipo === 'video' ? ['play_circle'] : [])]
   const cuerpo = t.pct < 100 ? '<span>' + t.pct + ' %</span>' : '<img src="/portada/' + t.id + '.png"' + (t.tipo === 'imagen' ? ' data-media-id="' + t.id + '"' : '') + '>'
   return '<flow-tile-container data-id="' + t.id + '">' + cuerpo + iconos.map((i) => '<mat-icon>' + i + '</mat-icon>').join('') + '<div>' + t.titulo + '</div></flow-tile-container>'
@@ -52,7 +54,7 @@ export async function flowSimulado() {
   const tarjetas = []
   const archivos = new Map()
   const estado = () =>
-    tarjetas.map((t) => ({ id: t.id, tipo: t.tipo, subida: t.subida, titulo: t.titulo, pct: Math.min(100, Math.floor(((Date.now() - t.desde) / (t.listoEn - t.desde)) * 100)) }))
+    tarjetas.map((t) => ({ id: t.id, tipo: t.tipo, subida: t.subida, bloqueada: t.bloqueada, titulo: t.titulo, pct: Math.min(100, Math.floor(((Date.now() - t.desde) / (t.listoEn - t.desde)) * 100)) }))
   const servidor = createServer((req, res) => {
     const url = new URL(req.url, 'http://x')
     if (url.pathname.startsWith('/project/')) return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(PAGINA)
@@ -79,6 +81,8 @@ export async function flowSimulado() {
   return {
     url: `http://127.0.0.1:${servidor.address().port}/project/obsicut-prueba`,
     generar,
+    /** Flow cambia la tarjeta por la de «bloqueado» (persona famosa). */
+    bloquear: (id) => { const t = tarjetas.find((x) => x.id === id); if (t) t.bloqueada = true },
     archivo: (id) => archivos.get(id),
     cerrar: () => new Promise((r) => servidor.close(r))
   }

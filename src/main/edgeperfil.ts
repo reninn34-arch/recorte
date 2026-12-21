@@ -196,6 +196,42 @@ export interface EdgePerfil {
   enDescarga<T>(fn: () => Promise<T>): Promise<T>
 }
 
+/**
+ * Los navegadores que tienen abierto este perfil (solo su proceso principal) y su puerto de depuración. Sirve para
+ * encontrar uno que quedó de una vez anterior de Obsicut: mientras viva, otro con el mismo perfil no arranca.
+ */
+export function procesosConPerfil(perfil: string): { pid: number; puerto: number }[] {
+  const norma = (t: string) => t.replace(/\\/g, '/').replace(/"/g, '').toLowerCase()
+  let salida = ''
+  try {
+    salida =
+      process.platform === 'win32'
+        ? spawnSync(
+            'powershell.exe',
+            [
+              '-NoProfile',
+              '-NonInteractive',
+              '-Command',
+              "Get-CimInstance Win32_Process -Filter \"name='msedge.exe' or name='chrome.exe' or name='brave.exe' or name='vivaldi.exe' or name='opera.exe' or name='chromium.exe'\" | ForEach-Object { [string]$_.ProcessId + ' ' + $_.CommandLine }"
+            ],
+            { encoding: 'utf8', windowsHide: true, timeout: 20_000 }
+          ).stdout ?? ''
+        : (spawnSync('ps', ['-ax', '-o', 'pid=,command='], { encoding: 'utf8', timeout: 20_000 }).stdout ?? '')
+  } catch {
+    return []
+  }
+  const buscado = `--user-data-dir=${norma(perfil)}`
+  return salida.split(/\r?\n/).flatMap((l) => {
+    const m = l.trim().match(/^(\d+)\s+(.*)$/)
+    if (!m || m[2].includes('--type=')) return []
+    const linea = norma(m[2])
+    const i = linea.indexOf(buscado)
+    // Que sea este perfil y no otro que empiece igual («…/perfil-2»).
+    if (i < 0 || /[^\s]/.test(linea.charAt(i + buscado.length))) return []
+    return [{ pid: Number(m[1]), puerto: Number(m[2].match(/--remote-debugging-port=(\d+)/)?.[1] ?? 0) }]
+  })
+}
+
 const abiertos = new Set<() => Promise<void>>()
 /** Al salir de Obsicut: cierra los Edge sin ventana que abrió (si no, quedarían abiertos). */
 export async function cerrarEdgesOciosos(): Promise<void> {
@@ -266,7 +302,7 @@ export function edgePerfil(perfil: string, puertoFijo?: number): EdgePerfil {
     }
   }
 
-  async function lanzar(ventana: boolean, url = 'about:blank') {
+  async function lanzar(ventana: boolean, url = 'about:blank', reintento = false): Promise<void> {
     if (await responde()) {
       if (!ventana) return
       await cerrar()
@@ -285,7 +321,28 @@ export function edgePerfil(perfil: string, puertoFijo?: number): EdgePerfil {
     ]
     spawn(exe, args, { detached: true, stdio: 'ignore', windowsHide: !ventana }).unref()
     for (let i = 0; i < 40 && !(await responde()); i++) await espera(500)
-    if (!(await responde())) throw new Error(`${navegadorGoogle()?.nombre ?? 'El navegador'} no abrió.`)
+    if (await responde()) return
+    // Si otro navegador tiene el perfil (uno que quedó abierto de antes, o colgado), el nuevo le pasa la orden y se va:
+    // se cierra ese y se prueba una vez más.
+    const viejos = reintento ? [] : procesosConPerfil(perfil)
+    if (!viejos.length) throw new Error(`${navegadorGoogle()?.nombre ?? 'El navegador'} no abrió.`)
+    for (const v of viejos) {
+      try {
+        process.kill(v.pid)
+      } catch {}
+    }
+    const vivos = () =>
+      viejos.some((v) => {
+        try {
+          process.kill(v.pid, 0)
+          return true
+        } catch {
+          return false
+        }
+      })
+    for (let i = 0; i < 40 && vivos(); i++) await espera(250)
+    await espera(500)
+    return lanzar(ventana, url, true)
   }
 
   let turno: Promise<unknown> = Promise.resolve()
@@ -351,9 +408,9 @@ export function edgePerfil(perfil: string, puertoFijo?: number): EdgePerfil {
     s.soltar()
   }
   abiertos.add(async () => {
-    const habia = sesion
     soltarOciosa()
-    if (habia) await cerrar()
+    // Aunque en esta vez no se haya usado: si su navegador sigue abierto (de antes), se cierra igual.
+    await cerrar()
   })
   const enEdge = async <T>(fn: (b: Browser) => Promise<T>): Promise<T> => {
     const s = (sesion ??= abrirSesion())

@@ -22,6 +22,9 @@ const EMPIEZA_MS = 45_000
 const TERMINA_MS = 10 * 60_000
 
 /** Flow no empezó a generar, así que no gastó: el pedido puede ir a otra cuenta. */
+/** Flow empezó el pedido pero lo cambió por una tarjeta de error (lo bloqueó): no se reintenta, saldría igual. */
+export class BloqueadoEnFlow extends Error {}
+
 export class NoEmpezo extends Error {
   readonly aviso: string
   readonly sinSesion: boolean
@@ -154,6 +157,7 @@ async function elegirFormato(page: Page, formato: string) {
 }
 
 async function elegir(page: Page, p: PedidoFlow): Promise<number> {
+  await cerrarPaneles(page).catch(() => {})
   await page.locator('.base-prompt-box button:has(mat-icon:text-matches("^crop_"))').first().click({ timeout: 15_000 })
   const opcion = (icono: string) => page.locator(`[role=radio]:has(mat-icon:text-is("${icono}"))`)
   await opcion(p.tipo === 'video' ? 'videocam' : 'image').click({ timeout: 10_000 })
@@ -291,6 +295,7 @@ async function subirReferencia(page: Page, ruta: string): Promise<void> {
 
 /** El costo con lo que ya está puesto en el compositor (un video a editar cambia lo que dura y lo que cuesta). */
 async function costoAhora(page: Page): Promise<number> {
+  await cerrarPaneles(page).catch(() => {})
   await page.locator('.base-prompt-box button:has(mat-icon:text-matches("^crop_"))').first().click({ timeout: 15_000 })
   await page.waitForTimeout(800)
   return costoEnPanel(page)
@@ -315,12 +320,23 @@ async function ponerReferencias(page: Page, rutas: string[]) {
 
 /** Cierra lo que quedó abierto en Flow (el panel de referencias, un menú): si no, tapa el compositor al siguiente pedido. */
 export async function cerrarPaneles(page: Page): Promise<void> {
-  for (let i = 0; i < 3 && (await page.locator('.cdk-overlay-pane').count().catch(() => 0)) > 0; i++) {
+  // Un menú abierto, el fondo transparente que deja al cerrarse a medias, o la hoja de abajo que Flow abre en su vista
+  // estrecha al pulsar una tarjeta («Eliminar»): cualquiera tapa el compositor y el siguiente pedido falla.
+  const abierto = page.locator('.cdk-overlay-pane, .cdk-overlay-backdrop-showing, flow-mobile-long-press-menu .backdrop')
+  for (let i = 0; i < 3 && (await abierto.count().catch(() => 0)) > 0; i++) {
     await page.keyboard.press('Escape').catch(() => {})
     await page.waitForTimeout(400)
   }
   const cerrar = page.locator('.cdk-overlay-pane button:has(mat-icon:text-is("close"))').first()
   if (await cerrar.count().catch(() => 0)) await cerrar.click({ timeout: 3000 }).catch(() => {})
+  // Si Escape no los cerró, un clic en su fondo sí (es lo que hace la persona).
+  for (const fondo of ['flow-mobile-long-press-menu .backdrop', '.cdk-overlay-backdrop-showing']) {
+    const f = page.locator(fondo).first()
+    if (await f.count().catch(() => 0)) {
+      await f.click({ timeout: 3000, force: true, position: { x: 5, y: 5 } }).catch(() => {})
+      await page.waitForTimeout(300)
+    }
+  }
 }
 
 /** Flow avisa en el compositor cuando no hay puntos para lo elegido. */
@@ -437,16 +453,51 @@ async function esperarQueEmpiece(pest: PestanaFlow, prompt: string, ancla: Ancla
 }
 
 /** Espera a que la tarjeta termine (sin % y con imagen o reproducir). La tarjeta se busca cada vez: Flow la cambia al acabar. */
-async function esperarQueTermine(page: Page, tarjeta: () => Locator, tipo: PedidoFlow['tipo']) {
+/**
+ * Las tarjetas de error del proyecto (Flow cambia la del pedido por una que dice «Error» y que devolverá el importe):
+ * su texto, para contar las nuevas. Una así no tiene nada que bajar.
+ */
+export async function tarjetasConError(page: Page): Promise<string[]> {
+  return page
+    .locator('flow-tile-container')
+    .evaluateAll((ds) =>
+      ds
+        .map((d) => (d as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
+        .filter((t) => /^(warning\s*)?Error\b/i.test(t) || /reembols|refund/i.test(t))
+    )
+    .catch(() => [])
+}
+
+/** Lo que se le dice al usuario de una tarjeta de error de Flow. */
+export function motivoDeError(texto: string): string {
+  const persona = /prominent person|persona (conocida|famosa|reconocible)|public figure/i.test(texto)
+  const daniño = /harmful|dañin|perjudicial/i.test(texto)
+  const motivo = persona
+    ? 'Flow bloqueó el resultado porque puede salir una persona famosa o reconocible (no deja usar a gente conocida, aunque el resultado sea otro personaje). Usa un video donde no salga nadie conocido'
+    : daniño
+      ? 'Flow bloqueó el resultado porque le pareció contenido dañino (por ejemplo, un animal comiendo algo que le hace daño, o violencia). Pídelo de otra forma'
+      : `Flow no lo generó: ${texto.replace(/^(warning\s*)?Error\s*/i, '').slice(0, 200)}`
+  return `${motivo}. Flow devuelve los puntos de un resultado bloqueado (puede tardar unos minutos).`
+}
+
+async function esperarQueTermine(page: Page, tarjeta: () => Locator, tipo: PedidoFlow['tipo'], erroresAntes = -1) {
   const fin = Date.now() + TERMINA_MS
   let ultimoAvance = Date.now()
   while (Date.now() < fin) {
+    // Si apareció una tarjeta de error nueva, es la del pedido: no hay nada que esperar ni que bajar.
+    if (erroresAntes >= 0) {
+      const errores = await tarjetasConError(page)
+      if (errores.length > erroresAntes) throw new BloqueadoEnFlow(motivoDeError(errores[0]))
+    }
     const e = await tarjeta()
       .evaluate((d, esVideo) => {
         const texto = (d as HTMLElement).innerText
         const img = d.querySelector('img')
         const avanza = /\d+\s*%/.test(texto)
-        return { avanza, lista: !avanza && (esVideo ? /play_(arrow|circle)/.test(texto) : !!img?.complete && img.naturalWidth > 0), texto }
+        // Solo una tarjeta generada (con «redo») puede ser el resultado: una subida (el video o la foto de referencia)
+        // también tiene «play», y bajarla en su lugar fallaba o traía lo que se subió.
+        const generada = [...d.querySelectorAll('mat-icon, i')].some((i) => i.textContent?.trim() === 'redo')
+        return { avanza, lista: !avanza && generada && (esVideo ? /play_(arrow|circle)/.test(texto) : !!img?.complete && img.naturalWidth > 0), texto }
       }, tipo === 'video')
       .catch(() => ({ avanza: true, lista: false, texto: '' }))
     if (e.lista) return
@@ -702,7 +753,7 @@ export async function generarEnPestana(
   alEmpezar?: (vistos: string[], creditos: number) => void
 ): Promise<{ creditos: number; archivo: string; id?: string }> {
   const { page } = pest
-  const { creditos, suya } = await pest.aSolas(async () => {
+  const { creditos, suya, erroresAntes } = await pest.aSolas(async () => {
     // Todo lo que salga arriba desde aquí (referencias subidas y la tarjeta del pedido) se cuenta con esta marca,
     // también si algo falla: de eso depende encontrar las tarjetas de los demás pedidos de la pestaña.
     const marca = await pest.ancla()
@@ -732,13 +783,14 @@ export async function generarEnPestana(
       await page.keyboard.insertText(p.prompt.split(/\s+/).join(' '))
       await page.waitForTimeout(400)
       const ancla = await pest.ancla()
+      const erroresAntes = (await tarjetasConError(page)).length
       await boton(page, 'arrow_forward').last().click({ timeout: 10_000 })
       await esperarQueEmpiece(pest, p.prompt, ancla)
       // Flow ya lo empezó (y cobró): lo que ya había en el proyecto, para encontrar lo suyo si algo se corta.
       if (alEmpezar) alEmpezar(await idsHechas(page).catch(() => []), creditos)
       // Las referencias y la del pedido (arriba del todo); si no había marca (proyecto vacío), la del pedido.
       pest.puestas += Math.max(1, await pest.nuevasDesde(marca))
-      return { creditos, suya: pest.puestas }
+      return { creditos, suya: pest.puestas, erroresAntes }
     } catch (e) {
       pest.puestas += await pest.nuevasDesde(marca).catch(() => 0)
       pest.olvidarEleccion()
@@ -749,13 +801,18 @@ export async function generarEnPestana(
   })
   pest.enMarcha++
   try {
-    await esperarQueTermine(page, () => pest.tarjeta(suya), p.tipo)
+    await esperarQueTermine(page, () => pest.tarjeta(suya), p.tipo, erroresAntes)
     const id = await idDe(pest.tarjeta(suya))
     const archivo = await pest.aSolas(() => enDescarga(() => bajar(page, b, pest.tarjeta(suya), carpeta, p.tipo)))
     return { creditos, archivo, ...(id ? { id } : {}) }
   } catch (e) {
     // Flow ya lo empezó (y cobró): si se cerró el navegador o la pestaña, lo hecho sigue en el proyecto de Flow.
     if (seCerro(page, b, e)) throw new CortadoEnFlow(cerradoAMedias(p, creditos, pest.proyecto))
+    // Si falló al bajarlo, puede que no hubiera nada que bajar: Flow cambió su tarjeta por una de error (bloqueado).
+    if (!(e instanceof BloqueadoEnFlow)) {
+      const errores = await tarjetasConError(page)
+      if (erroresAntes >= 0 && errores.length > erroresAntes) throw new BloqueadoEnFlow(motivoDeError(errores[0]))
+    }
     throw e
   } finally {
     pest.enMarcha--

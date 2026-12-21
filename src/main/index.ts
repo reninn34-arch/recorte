@@ -105,7 +105,7 @@ app.on('before-quit', (e) => {
   cerrandoEdges = true
   e.preventDefault()
   cerrarAntigravity()
-  void Promise.race([Promise.all([cerrarEdgesOciosos(), cerrarNavegador3d()]), new Promise((r) => setTimeout(r, 4000))]).finally(() => app.quit())
+  void Promise.race([Promise.all([cerrarEdgesOciosos(), cerrarNavegador3d()]), new Promise((r) => setTimeout(r, 9000))]).finally(() => app.quit())
 })
 
 app.on('window-all-closed', () => {

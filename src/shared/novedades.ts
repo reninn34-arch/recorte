@@ -42,6 +42,28 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.15',
+    fecha: '2026-12-21',
+    resumen: 'Al cambiar un personaje en un video con Omni, sale igual al de tu foto y sigue igual de un tramo a otro.',
+    novedades: [
+      {
+        icono: 'image',
+        titulo: 'Tu personaje, tal cual',
+        texto: 'Al editar un video con Omni puedes darle una foto del personaje u objeto, y sale igual: la misma cara, los mismos colores y lo que lleve en la mano. Si editas el video por tramos, cada tramo sigue el último cuadro del anterior, así no cambian la luz ni los detalles de uno a otro. Y Omni ya no deja textos ni marcas de agua.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Flow te dice por qué no salió',
+        texto: 'Si Flow bloquea un resultado (por ejemplo, porque sale una persona famosa), Obsicut te dice el motivo y que Flow devuelve los puntos, en vez de un error sin explicación. Además ya no se confunde con el video o la foto que subiste al bajar el resultado.'
+      },
+      {
+        icono: 'check',
+        titulo: 'El navegador de Flow se cierra contigo',
+        texto: 'Al cerrar Obsicut se cierran también los navegadores de Flow y de la voz. Y si quedó uno abierto de antes, Obsicut lo cierra y abre el suyo, en vez de decir que no abrió.'
+      }
+    ]
+  },
+  {
     version: '0.9.14',
     fecha: '2026-12-21',
     resumen: 'Cada video del agente tiene un solo proyecto en el editor, aunque lo abras mientras se hace o se rehace.',

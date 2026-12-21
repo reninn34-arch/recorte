@@ -2568,14 +2568,16 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           if (!lista.includes(modelo)) return fallo(`Modelo desconocido. Para ${tipo}: ${lista.join(', ')}.`)
           const formato = typeof args.formato === 'string' && ['9:16', '16:9', '1:1'].includes(args.formato) ? args.formato : p.source.height > p.source.width ? '9:16' : '16:9'
           const costo = tipo === 'video' ? (COSTO_CLIP[modelo] ?? 20) : 0
+          // Lo que no se puede hacer se dice antes de pedir permiso para gastar: si no, el usuario acepta un costo para nada.
+          const refs = rutasDeReferencias(p, args.referencias)
+          if ('error' in refs) return fallo(refs.error)
+          if (refs.rutas.length && tipo === 'video')
+            return fallo('Las referencias son para imágenes. Para animar una imagen usa animar_con_camara; para que el personaje de una foto copie los movimientos de un video, editar_video_con_flow con «referencias».')
+          if (refs.rutas.length && !ctx.flow.derechos()) return fallo('Para mandarle imágenes a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
           if (costo > 0) {
             const clave = `flow:${p.id}:${modelo}:${formato}:${prompt}`
             if (!confirmado(clave, args)) return pedirPermiso(clave, `un clip de ${modelo} en Google Flow: unos ${costo} créditos de tus cuentas.`)
           }
-          const refs = rutasDeReferencias(p, args.referencias)
-          if ('error' in refs) return fallo(refs.error)
-          if (refs.rutas.length && tipo === 'video') return fallo('Las referencias son para imágenes. Para animar una imagen usa animar_con_camara.')
-          if (refs.rutas.length && !ctx.flow.derechos()) return fallo('Para mandarle imágenes a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
           // Transparencia nativa solo con Nano Banana 3; con otro modelo se pide sobre verde y se recorta, como siempre.
           const nativa = args.fondo_transparente === true && tipo === 'imagen' && esNanoBanana3(modelo)
           const recortar = args.para_recortar === true || (args.fondo_transparente === true && !nativa)
@@ -2897,7 +2899,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           'de la biblioteca («medio», y «desde»/«hasta» en segundos de ese video). Gasta puntos de Flow (unos ' +
           `${PUNTOS_POR_SEGUNDO_OMNI} por segundo): la primera llamada devuelve el costo y un código; repítela con "confirmacion" solo si el ` +
           'usuario acepta. Lo editado queda en la biblioteca y, si salió de un clip, encima de ese tramo como capa (el sonido sigue siendo ' +
-          'el del clip; se quita con Ctrl+Z). No cambia la voz. Omni puede negarse con personas reales reconocibles. Para más de ' +
+          'el del clip; se quita con Ctrl+Z). No cambia la voz. Flow lo bloquea (y devuelve los puntos) si sale una persona famosa. Para más de ' +
           `${MAX_EDITAR_VIDEO_S} s, llámala por tramos. Va de fondo (ver_trabajo).`,
         esquema: {
           type: 'object',
@@ -2911,6 +2913,12 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             efecto: { type: 'string', description: 'El id de un efecto de ver_efectos (listo o propio): pone su «cambio» y su «conservar». Con «cambio» además, se suman.' },
             clip_id: { type: 'string', description: 'El id interno del clip de la timeline (lo usa la ventana de Obsicut); en su lugar, «clip» con su número.' },
             conservar: { type: 'string', description: 'Qué no tocar (opcional): «la cara del paciente, los movimientos de las manos».' },
+            referencias: {
+              type: 'array',
+              items: { type: 'string' },
+              description:
+                'Fotos de la biblioteca (ids) del personaje u objeto que debe salir tal cual. Si el usuario da una foto, úsala (solo con palabras sale parecido, no igual), la misma en todos los tramos.'
+            },
             confirmacion: confirmacionArg,
             segundo_plano: segundoPlanoArg
           },
@@ -2972,7 +2980,21 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           if (dura > MAX_EDITAR_VIDEO_S + 0.01) return fallo(`Omni edita ${MAX_EDITAR_VIDEO_S} s como mucho de una vez: pide un trozo más corto (o varios).`)
           const estimado = Math.ceil(dura * PUNTOS_POR_SEGUNDO_OMNI)
           const conservar = texto(args.conservar).trim().slice(0, 600) || efecto?.conservar || ''
-          const clave = `omni:${p.id}:${ruta}:${tFuente.toFixed(2)}:${dura.toFixed(2)}:${cambio}:${conservar}`
+          const refs = rutasDeReferencias(p, args.referencias)
+          if ('error' in refs) return fallo(refs.error)
+          // El video ya ocupa uno de los «ingredientes» que admite Flow.
+          if (refs.rutas.length > MAX_REFERENCIAS_IMAGEN - 1) return fallo(`Con el video caben ${MAX_REFERENCIAS_IMAGEN - 1} fotos de referencia como mucho.`)
+          // Si este tramo sigue a otro ya editado (una capa de video a todo el cuadro que termina donde empieza este), su último
+          // cuadro va de referencia: si no, cada tramo sale por su lado (otra luz, otro collar, el objeto en la otra mano).
+          let anterior: { ruta: string; t: number } | null = null
+          if (enTimeline !== null && enTimeline > 0.05 && refs.rutas.length < MAX_REFERENCIAS_IMAGEN - 1) {
+            const previa = (tl.capas ?? [])
+              .filter((c) => !c.oculto && c.ancho >= 0.99 && Math.abs(c.inicio + c.duracion - enTimeline!) < 0.25)
+              .map((c) => ({ c, m: p.medios?.find((m) => m.id === c.fuente && m.tipo === 'video') }))
+              .find((x) => x.m && existsSync(x.m.ruta))
+            if (previa?.m) anterior = { ruta: previa.m.ruta, t: Math.max(0, (previa.c.desde ?? 0) + previa.c.duracion - 0.1) }
+          }
+          const clave = `omni:${p.id}:${ruta}:${tFuente.toFixed(2)}:${dura.toFixed(2)}:${cambio}:${conservar}:${refs.rutas.join('|')}:${anterior?.ruta ?? ''}`
           if (!confirmado(clave, args))
             return pedirPermiso(clave, `editar ${dura.toFixed(1).replace('.', ',')} s de video con ${MODELO_EDITAR_VIDEO} en Google Flow: unos ${estimado} puntos de tus cuentas.`)
           const firmaEfecto = efecto ? firmaDe(efecto.id) : null
@@ -2984,18 +3006,33 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
               { encoding: 'utf8', windowsHide: true, timeout: 180_000 }
             )
             if (r0.status !== 0 || !existsSync(tramoArchivo)) return fallo(`No pude cortar el trozo: ${(r0.stderr || '').slice(0, 300)}`)
+            // El último cuadro del tramo anterior (si no sale, se sigue sin él).
+            const cuadroPrevio = join(tmp, 'tramo-anterior.png')
+            const conPrevio =
+              !!anterior &&
+              (await ffmpegAsync(['-v', 'error', '-y', '-ss', anterior.t.toFixed(3), '-i', anterior.ruta, '-frames:v', '1', cuadroPrevio], { encoding: 'utf8', windowsHide: true, timeout: 60_000 })).status === 0 &&
+              existsSync(cuadroPrevio)
+            const referencias = [...refs.rutas, ...(conPrevio ? [cuadroPrevio] : [])]
             // El pedido como lo entiende mejor Omni: qué cambiar, qué conservar y que no toque lo demás.
-            const pedido = pedidoDeEfecto(cambio, conservar)
+            const pedido =
+              pedidoDeEfecto(cambio, conservar) +
+              (refs.rutas.length
+                ? ' The new character or object must look exactly like the one in the reference image: the same face, colors, markings, accessories and anything it is holding.'
+                : '') +
+              (conPrevio
+                ? ' The last reference image is the last frame of the previous shot: this shot continues it seamlessly, with exactly the same character, accessories, objects held in the same hand, lighting, colors and sharpness.'
+                : '') +
+              ' Do not add any text, subtitles, captions, logos or watermarks, and remove any that the original video has.'
             const formato = p.source.height > p.source.width ? '9:16' : '16:9'
             // El video editado queda en la carpeta del proyecto (la biblioteca apunta a ese archivo); `tmp` es solo para el tramo.
             const salida = join(ctx.proyectos.carpeta(p.id), 'flow')
             mkdirSync(salida, { recursive: true })
-            const r = await ctx.flow.generar({ tipo: 'video', prompt: pedido, formato, modelo: MODELO_EDITAR_VIDEO, video: tramoArchivo, tope: estimado + 6 }, salida)
+            const r = await ctx.flow.generar({ tipo: 'video', prompt: pedido, formato, modelo: MODELO_EDITAR_VIDEO, video: tramoArchivo, tope: estimado + 6, ...(referencias.length ? { referencias } : {}) }, salida)
             const agregado = await ctx.agregarRutas(p.id, [r.archivo])
             ctx.avisarCambio(agregado.project, sesion.cliente)
             const medio = (agregado.project.medios ?? []).find((m) => agregado.agregados.includes(m.id))
             if (!medio) return fallo(`Flow lo editó pero no pude agregarlo: ${agregado.fallos.join(', ') || 'archivo inválido'}.`)
-            const gasto = r.creditos ? ` Gastó ${r.creditos} puntos de ${r.correo}.` : ''
+            const gasto = (r.creditos ? ` Gastó ${r.creditos} puntos de ${r.correo}.` : '') + (conPrevio ? ' Siguió el último cuadro del tramo anterior, para que no cambie de uno a otro.' : '')
             // El primer resultado real de un efecto sin vista previa pasa a ser su vista (un video corto, en el equipo del usuario),
             // solo si se aplicó tal cual: con un «cambio» o «conservar» extra ya no es lo que el efecto hace.
             // Es un extra: si no se puede guardar, el efecto igual se aplica (Flow ya gastó los puntos).
