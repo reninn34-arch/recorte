@@ -64,8 +64,11 @@ jobs:
 
       # Flow sin cuenta, contra una página que imita la suya: el navegador oculto, la descarga a su carpeta y, si se
       # cierra el navegador a medias, volver a abrirlo y traer lo que Flow terminó.
-      - name: Probar Flow con un Flow simulado
-        run: npm run prueba:flow-simulado
+      - name: Probar Flow con un Flow simulado, en Edge y en Chrome
+        run: |
+          RECORTE_NAVEGADOR_PRUEBA=edge npm run prueba:flow-simulado
+          RECORTE_NAVEGADOR_PRUEBA=chrome npm run prueba:flow-simulado
+          RECORTE_NAVEGADOR_PRUEBA=chrome npm run prueba:navegador
 
       - run: node scripts/licencia-instalador.mjs
       - name: Compilar los .dmg

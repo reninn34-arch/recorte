@@ -121,6 +121,15 @@ let recordado: { cuando: number; nav: Navegador | null } | null = null
 export function navegadorGoogle(): Navegador | null {
   if (recordado && Date.now() - recordado.cuando < 30_000) return recordado.nav
   let nav: Navegador | null = null
+  // RECORTE_NAVEGADOR_PRUEBA (edge o chrome): para las pruebas, usar ese aunque haya otro (la Mac de GitHub trae los dos).
+  const forzado = process.env.RECORTE_NAVEGADOR_PRUEBA
+  if (forzado) {
+    const c = candidatosNavegador().find((x) => x.id === forzado && existsSync(x.exe))
+    if (!c) throw new Error(`No encuentro ${forzado} en este equipo.`)
+    nav = { ...c, predeterminado: false }
+    recordado = { cuando: Date.now(), nav }
+    return nav
+  }
   const suyo = predeterminado()
   const compatible = suyo && CHROMIUM.find((c) => c.progId.test(suyo.marca) || c.bundle === suyo.marca.toLowerCase() || (suyo.exe ? c.exe.test(suyo.exe) : false))
   if (suyo?.exe && compatible) nav = { exe: suyo.exe, nombre: compatible.nombre, id: compatible.id, predeterminado: true }
