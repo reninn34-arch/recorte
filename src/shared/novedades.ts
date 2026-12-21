@@ -42,6 +42,18 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.14',
+    fecha: '2026-12-21',
+    resumen: 'Cada video del agente tiene un solo proyecto en el editor, aunque lo abras mientras se hace o se rehace.',
+    novedades: [
+      {
+        icono: 'check',
+        titulo: 'Sin proyectos duplicados',
+        texto: 'Si abrías un video en el editor mientras el agente lo hacía o lo rehacía, al terminar se perdía cuál era su proyecto y la siguiente vez se creaba otro, con la versión vieja. Ahora cada video sigue en su mismo proyecto y la versión nueva entra ahí.'
+      }
+    ]
+  },
+  {
     version: '0.9.13',
     fecha: '2026-12-21',
     resumen: 'Los clips de Flow se generan sin pedirte permiso en cada uno, y el navegador de Google vuelve a abrir aunque se haya quedado colgado.',

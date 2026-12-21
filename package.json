@@ -1,6 +1,6 @@
 {
   "name": "recorte",
-  "version": "0.9.13",
+  "version": "0.9.14",
   "private": true,
   "description": "El editor de video que maneja tu agente de IA.",
   "author": "reninn34-arch",
@@ -87,6 +87,7 @@
     "prueba:mcp-puerto": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-mcp-puerto.mjs",
     "prueba:ancla": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-ancla.mjs",
     "prueba:agente-ops": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-agente-ops.mjs",
+    "prueba:creacion-un-proyecto": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-creacion-un-proyecto.mjs",
     "prueba:trabajos": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-trabajos.mjs",
     "prueba:mcp-ahorro": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-mcp-ahorro.mjs",
     "prueba:agente-creador": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-agente-creador.mjs",

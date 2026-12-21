@@ -67,7 +67,7 @@ const PRUEBAS = [
   'mcp',
   'agente-ops',
   'mcp-ahorro',
-  'trabajos',
+  'trabajos', 'creacion-un-proyecto',
   'agente-creador',
   'personajes',
   'blender',

@@ -25,6 +25,9 @@ export interface ConfigAgente {
 /** Lo que se puede elegir al adjuntar: fotos (también HEIC del iPhone), videos y .zip. */
 export const EXTENSIONES_ADJUNTOS = EXTENSIONES_SUBIBLES
 
+/** El proyecto del editor que tenía cada creación al leerla, para no pisar uno que se le dio después. */
+const leidos = new WeakMap<Creacion, { proyectoEditor?: string; editorSalida?: string }>()
+
 export class Creaciones {
   readonly raiz: string
 
@@ -40,7 +43,9 @@ export class Creaciones {
 
   get(id: string): Creacion | null {
     try {
-      return JSON.parse(readFileSync(join(this.carpeta(id), 'creacion.json'), 'utf8')) as Creacion
+      const c = JSON.parse(readFileSync(join(this.carpeta(id), 'creacion.json'), 'utf8')) as Creacion
+      leidos.set(c, { proyectoEditor: c.proyectoEditor, editorSalida: c.editorSalida })
+      return c
     } catch {
       return null
     }
@@ -57,6 +62,17 @@ export class Creaciones {
   }
 
   guardar(c: Creacion): Creacion {
+    // Quien la leyó hace rato (el agente trabaja minutos) no pisa el proyecto del editor que se le dio mientras tanto:
+    // si no lo cambió él, vale el que está guardado (si no, cada vez que se abre se crea un proyecto más).
+    const leido = leidos.get(c)
+    if (leido && leido.proyectoEditor === c.proyectoEditor && leido.editorSalida === c.editorSalida) {
+      const disco = this.get(c.id)
+      if (disco?.proyectoEditor && disco.proyectoEditor !== c.proyectoEditor) {
+        c.proyectoEditor = disco.proyectoEditor
+        c.editorSalida = disco.editorSalida
+      }
+    }
+    leidos.set(c, { proyectoEditor: c.proyectoEditor, editorSalida: c.editorSalida })
     c.updatedAt = Date.now()
     guardar(join(this.carpeta(c.id), 'creacion.json'), JSON.stringify(c, null, 2))
     return c
