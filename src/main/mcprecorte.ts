@@ -3,8 +3,10 @@ import { randomBytes } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, extname, join } from 'node:path'
-import { aplicarOperaciones, describirTimelineParaAgente, SECCIONES_TIMELINE, usaVozNueva, validarOperaciones, type OperacionTL, type SeccionTimeline } from '../shared/chat'
+import { aplicarOperaciones, describirTimelineParaAgente, datosIgnorados, SECCIONES_TIMELINE, usaVozNueva, validarOperaciones, type OperacionTL, type SeccionTimeline } from '../shared/chat'
 import { estiloDelProyecto } from '../shared/timeline/subtitulosEstilo'
+import { guardarEstiloDeVideo } from './estiloscatalogo'
+import { ESTILOS_SUBTITULO, subtitulosDesdeVoz, type PalabraVoz } from '../shared/timeline/subtitulos'
 import { indiceTemas, temaDeOp, textoTema, TEMAS_VALIDOS } from '../shared/manualops'
 import type { EstadoUso, OpcionesExport, RenderResultado, TranscripcionResultado } from '../shared/api'
 import { COLORES_ZONA, limpiarZonas, type Zona } from '../shared/editarimagen'
@@ -13,11 +15,18 @@ import { pedidoDeToma, planosDe } from '../shared/tomasimagen'
 import { MAX_DURACION_S, TOPE_PETICION, capitulosDe, duracionPedida, esLargo, maxClipsDe } from '../shared/modoagente'
 import { COSTO_CLIP, ID_SEGURO, MAX_CLIPS_VEO, textoMuestra, VOCES_GEMINI, type AjustesCreacion, type Creacion, type PeticionCreacion } from '../shared/creacion'
 import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, esNanoBanana3, MAX_REFERENCIAS_IMAGEN, MODELO_EDITAR_VIDEO, modeloImagenPrecision, modelosImagenActuales, modelosVideoVigentes, PARA_TRANSPARENTE, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
-import { DURACION_MINIMA, anadirSonido, cambiarTramoMusica, cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, anclaDe, BUCLES_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, pedidoSuperficie, pegarConEsquinas, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, esIdLetra, LETRAS_LIBRES, movimientoDeTexto, pintaDeTexto, ponerPlantillaTexto, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
+import { frasesSubtitulos, subtitulosAlDia, VOLUMEN_MUSICA, VOLUMEN_SONIDO, DURACION_MINIMA, anadirSonido, cambiarTramoMusica, cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, anclaDe, BUCLES_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, pedidoSuperficie, pegarConEsquinas, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, esIdLetra, LETRAS_LIBRES, movimientoDeTexto, pintaDeTexto, ponerPlantillaTexto, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
 import type { Project } from '../shared/types'
 import { prepararGraficos, type Grafico } from '../shared/grafico'
-import { ESTILOS } from '../shared/estilos'
-import { textoBusquedaPaquete } from './paquetesonidos'
+import { ESTILOS, estiloPorId } from '../shared/estilos'
+import { textoBuscarSonidos } from './buscarsonidos'
+import { aplicarAudio, leerPiezaAudio, MAX_AUDIOS, prepararAudios, type PiezaAudio } from './poneraudio'
+import { guiaEscena, hacerEscena, type QueHacer } from './escena3d'
+import { pedirABlender, SIN_PERMISO_BLENDER, slugBlender } from './pedirblender'
+import { crear3d, leerPedido3d, slug3d } from './crear3d'
+import { idAnimacion, listarModelos3d, textoPersonajes, traerEscenario, traerPersonaje } from './personajes3d'
+import { traerModelo3d } from './taller3d'
+import { textoTrabajo, trabajos, type AvisarProgreso } from './trabajos'
 import { buscarSonidosIA, crearSonidoIA, estadoActualIA, oirSonidoIA, textoSonidosDisponibles } from './sonidosia'
 
 /** Lo que se añade a un pedido de imagen o clip «para recortar» (lo mismo que PARA_RECORTAR del kit). */
@@ -77,7 +86,7 @@ import { buscarRecursos, cuadriculaCapas, estiloEnCapas, estilosCapaIncluidos, i
 import { plantillaDeCapa } from '../shared/timeline'
 import { EFECTOS_TEXTO } from '../shared/timeline'
 import { separarFlujos } from './audioseparado'
-import { duracionMedio, ffmpegAsync, rutaFfmpeg } from './ffmpeg'
+import { crearMiniatura, crearProxy, duracionMedio, ffmpegAsync, probeVideo, rutaFfmpeg } from './ffmpeg'
 import { rutaScriptPython } from './transcribir'
 import { arreglarVoz, revisarAudio } from './revisaraudio'
 import { NOMBRE_PROBLEMA } from '../shared/audio'
@@ -95,11 +104,13 @@ export interface ContextoMcp {
   proyectos: Proyectos
   /** Cuánto le queda a cada agente y servicio con cuota (lo que ya se sabe, sin gastar). */
   uso?: () => Promise<EstadoUso>
+  /** El usuario dejó que los agentes corran scripts en su Blender (Ajustes). Sin esto, no. */
+  blenderPermitido?: () => Promise<boolean>
   listarCreaciones: () => Creacion[]
   ingerir: (ruta: string) => Promise<{ project: Project }>
   agregarRutas: (id: string, rutas: string[]) => Promise<{ project: Project; agregados: string[]; fallos: string[] }>
   transcribir: (id: string) => Promise<TranscripcionResultado>
-  exportar: (id: string, timeline: Timeline, opciones: OpcionesExport) => Promise<RenderResultado>
+  exportar: (id: string, timeline: Timeline, opciones: OpcionesExport, avisar?: AvisarProgreso) => Promise<RenderResultado>
   /** Copia un efecto de sonido incluido al proyecto. */
   copiarSonido: (id: string, sonido: string) => Promise<{ archivo: string; duracion: number; nombre: string } | null>
   /** El proyecto cambió por fuera: la interfaz lo recoge (si está abierto, como un paso de deshacer). */
@@ -129,6 +140,8 @@ export interface ContextoMcp {
   quitarFondo: (id: string, medio: string) => Promise<{ project: Project; medio: string }>
   /** Las piezas animadas (HyperFrames) y animar una con sus datos: devuelve su medio para ponerla como capa. */
   /** Separa del fondo a la persona de un clip (tal como se ve): el medio del recorte y lo que dura. */
+  /** Las palabras de cada audio de voz con su segundo (se escucha la primera vez). */
+  palabrasDeVoces?: (id: string, archivos: string[]) => Promise<Record<string, PalabraVoz[]>>
   persona?: (id: string, tl: Timeline, clip: string) => Promise<{ medio: string; duracion: number }>
   /** Recorta un objeto de un clip (rotoscopia por clic): el medio del recorte y lo que dura. */
   recortarObjeto?: (id: string, tl: Timeline, clip: string, zona: { x: number; y: number; ancho: number; alto: number }) => Promise<{ medio: string; duracion: number }>
@@ -137,7 +150,7 @@ export interface ContextoMcp {
   /** Borra un objeto de un clip (tal como se ve): el medio del clip sin él y lo que dura. */
   borrarObjeto?: (id: string, tl: Timeline, clip: string, zona: { x: number; y: number; ancho: number; alto: number }, hasta?: { x: number; y: number; ancho: number; alto: number }) => Promise<{ medio: string; duracion: number }>
   /** Si los subtítulos animados quedaron atrás, los vuelve a animar (y guarda la timeline al día). */
-  subtitulos?: (id: string, tl: Timeline) => Promise<Timeline>
+  subtitulos?: (id: string, tl: Timeline, avisar?: AvisarProgreso) => Promise<Timeline>
   piezas?: {
     listar: () => PiezaAnimada[]
     animar: (id: string, pieza: string, valores: ValoresPieza, duracion: number) => Promise<{ project: Project; medio: string; duracion: number }>
@@ -182,6 +195,9 @@ export interface ContextoMcp {
     conectado: () => boolean
     derechos: () => boolean
     generar: (pedido: PedidoFlow, carpeta: string) => Promise<ResultadoFlow>
+    /** Lo que Flow empezó y se cortó (se cerró el navegador o la app), de una carpeta. */
+    pendientes?: (carpeta: string) => { id: string; tipo: 'imagen' | 'video'; prompt: string; desde: number }[]
+    recuperar?: (id: string) => Promise<ResultadoFlow>
   }
 }
 
@@ -201,7 +217,10 @@ Para un video nuevo hecho por el agente de Obsicut: crear_video, luego ver_creac
 trabajar (tarda minutos; espera entre consultas), contesta lo que pregunte con hablar_con_agente y,
 cuando el plan esté bien, hacer_video. Al terminar, pasar_al_editor da el proyecto para retocarlo.
 Lo que gasta créditos o cuota (voz nueva, clips de Flow) devuelve primero cuánto cuesta y un código:
-díselo al usuario con el costo y, solo si acepta, repite la llamada con ese "confirmacion".`
+díselo al usuario con el costo y, solo si acepta, repite la llamada con ese "confirmacion".
+Los clips y videos de Flow (generar_con_flow con video, animar_con_camara, editar_video_con_flow) tardan minutos:
+vuelven enseguida con un número de trabajo; consulta ver_trabajo (con "esperar") hasta que diga listo y te dé
+el id. No los pidas otra vez (gastaría de nuevo) ni cierres Obsicut; si se cortó, recuperar_de_flow (sin preguntar).`
 
 /** La entrega pendiente sólo pasa a ser editable cuando el usuario la acepta. */
 function timelineDe(p: Project): Timeline {
@@ -231,7 +250,25 @@ function imagenLiviana(ruta: string, ancho: number): string {
   }
 }
 
+/** ¿Tiene subtítulos animados que van atrás de lo que dice el editor? */
+const subtitulosPorDibujar = (tl: Timeline, p: Project): boolean =>
+  Boolean(tl.subtitulosHF) && !subtitulosAlDia(tl, p.brand) && frasesSubtitulos(tl).frases.length > 0
+
 const ok = (texto: string): ResultadoHerramienta => ({ texto })
+/** Lo que se le pide a Flow tarda minutos y hay agentes que cortan la llamada antes: un video va de fondo (vuelve
+ * enseguida con el número de trabajo, `ver_trabajo` dice cómo va y qué dejó). `segundo_plano: false` lo espera. */
+const segundoPlanoArg = { type: 'boolean', description: 'De fondo (ver_trabajo). Con video, por defecto sí.' }
+const SI_SE_CORTA_FLOW = 'Si Flow ya lo había empezado, tráelo con recuperar_de_flow sin preguntarle al usuario. No lo pidas otra vez: gastaría de nuevo.'
+async function quizaDeFondo(fondo: boolean, proyecto: string, nombre: string, hacer: () => Promise<ResultadoHerramienta>): Promise<ResultadoHerramienta> {
+  if (!fondo) return hacer()
+  const t = trabajos.empezar(proyecto, nombre, async () => {
+    const r = await hacer()
+    if (r.error) throw new Error(r.texto)
+    return r.texto
+  }, { siSeCorta: SI_SE_CORTA_FLOW })
+  return ok(`Pedido a Google Flow: sigue de fondo (trabajo ${t.id}) y tarda unos minutos; el resultado queda en la biblioteca del proyecto. ` +
+    `Mira cómo va con ver_trabajo ("trabajo": "${t.id}", "esperar": 50) hasta que diga listo o fallo. No lo pidas otra vez (gastaría de nuevo) ni cierres Obsicut ni su Chrome mientras tanto.`)
+}
 const fallo = (texto: string): ResultadoHerramienta => ({ texto, error: true })
 
 /** El uso de cada cosa con cuota, en texto para un agente. */
@@ -286,19 +323,19 @@ export function herramientasDelTurno(herramientas: HerramientaMcp[], opciones: A
   if (!voz) omitir.add('probar_voz').add('ver_voces')
   if (!imagen) omitir.add('editar_imagen_con_flow').add('separar_en_capas').add('tomas_cinematograficas')
   if (!video) omitir.add('editar_video_con_flow').add('animar_con_camara').add('ver_efectos')
-  if (!imagen && !video) omitir.add('generar_con_flow')
+  if (!imagen && !video) omitir.add('generar_con_flow').add('recuperar_de_flow')
   return herramientas.filter(h => !omitir.has(h.nombre)).map(h => {
     if (h.nombre === 'editar_timeline' && !voz) {
-      return { ...h, correr: async (args, sesion) => {
+      return { ...h, correr: async (args, sesion, avisar) => {
         if (validarOperaciones(args.operaciones).some(usaVozNueva)) return fallo('La generación de voz está desactivada en este chat. No apliqué el lote.')
-        return h.correr(args, sesion)
+        return h.correr(args, sesion, avisar)
       } }
     }
     if (h.nombre === 'generar_con_flow' && imagen !== video) {
       const tipo = imagen ? 'imagen' : 'video'
       const propiedades = h.esquema.properties as Record<string, unknown>
       return { ...h, esquema: { ...h.esquema, properties: { ...propiedades, tipo: { type: 'string', enum: [tipo] } } },
-        correr: async (args, sesion) => args.tipo === tipo ? h.correr(args, sesion) : fallo(`Sólo está habilitada la generación de ${tipo} en este turno.`) }
+        correr: async (args, sesion, avisar) => args.tipo === tipo ? h.correr(args, sesion, avisar) : fallo(`Sólo está habilitada la generación de ${tipo} en este turno.`) }
     }
     return h
   })
@@ -321,6 +358,19 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     throw new Error(`No hay ningún proyecto «${q}». Míralos con listar_proyectos.`)
   }
 
+  /** Con qué voz se narró cada proyecto: así una serie o una marca sigue con la misma sin buscarla. */
+  const vocesDeProyectos = (): string[] => {
+    const usos = new Map<string, string[]>()
+    for (const p of ctx.proyectos.list().slice(0, 80)) {
+      const cuenta = new Map<string, number>()
+      for (const v of timelineDe(p).voces ?? []) if (v.voz) cuenta.set(v.voz, (cuenta.get(v.voz) ?? 0) + 1)
+      const voz = [...cuenta].sort((a, b) => b[1] - a[1])[0]?.[0]
+      if (voz) usos.set(voz, [...(usos.get(voz) ?? []), p.name])
+    }
+    if (!usos.size) return []
+    return ['Ya usadas en tus proyectos (la de una serie o marca, sigue con ella):', ...[...usos].map(([v, ps]) => `- ${v}: ${ps.slice(0, 8).map((n) => `«${n}»`).join(', ')}${ps.length > 8 ? ` y ${ps.length - 8} más` : ''}`)]
+  }
+
   const vistas = new WeakMap<SesionMcp, Map<string, number>>()
   const recordar = (sesion: SesionMcp, p: Project) => {
     const mapa = vistas.get(sesion) ?? new Map<string, number>()
@@ -335,12 +385,49 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
   }
   const guardarEdicion = (actual: Project, p: Project, sesion: SesionMcp) => {
     comprobar(sesion, p)
+    // Si los subtítulos animados terminaron de dibujarse mientras tanto, este cambio no los deja atrás otra vez.
+    const tl = actual.timeline
+    const enDisco = ctx.proyectos.get(p.id)?.timeline?.subtitulosHF
+    if (tl?.subtitulosHF && enDisco && !subtitulosAlDia(tl, p.brand) && subtitulosAlDia({ ...tl, subtitulosHF: enDisco }, p.brand)) {
+      actual.timeline = { ...tl, subtitulosHF: enDisco }
+    }
     ctx.proyectos.guardarCambioAgente(actual, p)
     recordar(sesion, actual)
     ctx.avisarCambio(actual, sesion.cliente, true)
   }
 
   const proyectoArg = { type: 'string', description: 'ID o nombre.' }
+  /** Las escenas 3D que se están haciendo (su carpeta): de una en una. */
+  const enEscena = new Set<string>()
+  /** Los datos de un audio en poner_audio (uno suelto o cada uno de "piezas"). */
+  const AUDIO_ARGS = {
+    tipo: { type: 'string', enum: ['musica', 'voz', 'sonido'], description: 'musica: la base; voz: narración; sonido: efectos, ambientes y otras pistas.' },
+    ruta: { type: 'string', description: 'Ruta completa del audio.' },
+    sonido: { type: 'string', description: 'En vez de ruta: id de la biblioteca (buscar_sonidos).' },
+    pista: { type: 'string', description: 'En vez de ruta: música de la biblioteca.' },
+    inicio: { type: 'number', description: 'Segundo donde empieza (0).' },
+    volumen: { type: 'number', description: `Música 0–1 (${VOLUMEN_MUSICA}). Voz y sonido 0–1.5 (1 y ${VOLUMEN_SONIDO}).` },
+    texto: { type: 'string', description: 'Voz: lo que dice.' },
+    limpiar: { type: 'boolean', description: 'Voz: sin ruido y nivelada (true).' },
+    ducking: { type: 'boolean', description: 'Música: baja sola con voz (true).' },
+    reemplazar: { type: 'boolean', description: 'Música: cambia la que hay, con permiso del usuario.' },
+    desde: { type: 'number', description: 'Sonido: segundo del archivo donde empieza.' },
+    duracion: { type: 'number', description: 'Sonido: segundos que suena.' },
+    repetir: { type: 'boolean', description: 'Sonido: se repite hasta llenar "duracion".' },
+    entra: { type: 'number', description: 'Sonido: segundos que tarda en subir (0–5).' },
+    sale: { type: 'number', description: 'Sonido: segundos que tarda en apagarse (0–5).' }
+  }
+  /**
+   * Los subtítulos animados se vuelven a dibujar solos cuando el agente para de editar: esperar el render en cada cambio
+   * hacía que una corrección de un segundo tardara minutos.
+   */
+  const animarDeFondo = (id: string) => {
+    if (!ctx.subtitulos) return
+    trabajos.subtitulos(id, async (aviso) => {
+      const p = ctx.proyectos.abrir(id)
+      if (p?.timeline) await ctx.subtitulos!(id, timelineDe(p), aviso)
+    })
+  }
 
   /**
    * Los temas del manual de editar_timeline que cada agente ya leyó. Se recuerdan por cliente durante una hora (un agente que
@@ -561,12 +648,14 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         const t = typeof args.segundo === 'number' ? Math.max(0, Math.min(args.segundo, total - 0.05)) : 0
         const tmp = mkdtempSync(join(tmpdir(), 'recorte-cuadro-'))
         try {
+          // Si los subtítulos animados van atrás y en este segundo hay uno, se ve como texto simple: se dice, para que no lo corrija.
+          const atras = subtitulosPorDibujar(tl, p) && tl.textos.some((x) => x.subtitulo && !x.oculto && t >= x.inicio - 0.05 && t <= x.inicio + x.duracion)
           const ventana = ventanaTimeline(conSubtitulosAnimados(tl), t, Math.min(total, t + 0.4))
           const r = await exportarTimeline(p, ventana, ctx.proyectos.carpeta(p.id), { formato: 'original', subtitulos: false, vista: 'fotograma-chat' }, () => {}, tmp)
           if (!r.ok || !r.output) return fallo(r.error ?? 'No pude sacar el cuadro.')
           const jpg = r.output
           if (!existsSync(jpg)) return fallo('No pude sacar el cuadro.')
-          return { texto: `Cuadro del segundo ${t.toFixed(2)} de ${total.toFixed(1)}.`, imagen: { datos: readFileSync(jpg).toString('base64'), tipo: 'image/jpeg' } }
+          return { texto: `Cuadro del segundo ${t.toFixed(2)} de ${total.toFixed(1)}.${atras ? ' El subtítulo sale aquí como texto simple porque su animación está por volver a dibujarse (ver_trabajo); en el MP4 sale animado.' : ''}`, imagen: { datos: readFileSync(jpg).toString('base64'), tipo: 'image/jpeg' } }
         } finally {
           rmSync(tmp, { recursive: true, force: true })
         }
@@ -749,7 +838,11 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         comprobar(sesion, p)
         // Sin haber leído el tema de una operación no se aplica nada: se le da el tema (así no adivina los campos).
         const faltan = temasSinLeer(sesion, args.operaciones)
-        if (faltan.length) {
+        // Si todo lo que mandó se entiende sin dejar nada fuera, se aplica igual a la primera (y se le dice qué leer después).
+        const bienEscrito = Array.isArray(args.operaciones) && args.operaciones.length > 0 && validarOperaciones(args.operaciones).length === args.operaciones.length && !datosIgnorados(args.operaciones).length
+        const notaTemas = faltan.length && bienEscrito ? `(Lo apliqué, pero lee ${faltan.map((t) => `«${t}»`).join(' y ')} en ayuda_operaciones: hay campos que no usaste.)` : ''
+        if (faltan.length && bienEscrito) marcarLeidos(sesion, faltan)
+        else if (faltan.length) {
           marcarLeidos(sesion, faltan)
           return ok(
             `No cambié nada: aún no leíste ${faltan.length === 1 ? 'el tema' : 'los temas'} ${faltan.map((t) => `«${t}»`).join(' y ')} de las operaciones que mandaste. ` +
@@ -757,7 +850,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           )
         }
         const ops = validarOperaciones(args.operaciones)
-        if (!ops.length) return fallo('No entendí ninguna operación. Revisa el formato (mira la descripción de esta herramienta).')
+        if (!ops.length) return fallo(`No entendí ninguna operación. Revisa el formato en ayuda_operaciones.${datosIgnorados(args.operaciones).map((x) => `\n- ${x}`).join('')}`)
         const conVoz = ops.filter(usaVozNueva)
         let fallosVoz: string[] = []
         if (conVoz.length) {
@@ -890,23 +983,22 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           guardarEdicion(actual, p, sesion)
         }
         let notaSubs = ''
-        if (r.timeline.subtitulosHF && ctx.subtitulos && r.cambios.length) {
-          try {
-            const listo = await ctx.subtitulos(p.id, r.timeline)
-            if (listo !== r.timeline) notaSubs = 'Los subtítulos animados quedaron al día (HyperFrames los volvió a dibujar).'
-          } catch (e) {
-            notaSubs = `No pude animar los subtítulos (se animan al exportar): ${e instanceof Error ? e.message : String(e)}`
-          }
+        if (ctx.subtitulos && r.cambios.length && subtitulosPorDibujar(r.timeline, p)) {
+          animarDeFondo(p.id)
+          notaSubs = 'Los subtítulos animados se vuelven a dibujar solos de fondo: sigue editando, no hace falta esperar (cómo van: ver_trabajo). Al exportar salen al día.'
         }
+        // Lo que se descartó del pedido: sin decirlo, un «Hecho» parece que se aplicó entero.
+        const ignorados = datosIgnorados(args.operaciones)
         const partes = [
           r.cambios.length ? `Hecho: ${r.cambios.join('; ')}.` : 'No cambió nada.',
           notaSubs,
           r.fallos.length ? `No se pudo: ${r.fallos.join(' ')}${falloPersona ? ` (${falloPersona})` : ''}` : '',
           falloFuente,
+          ignorados.length ? `OJO, esto de tu pedido no se aplicó: ${ignorados.join('; ')}. Revisa los nombres en ayuda_operaciones.` : '',
           fallosVoz.length ? `Voz que no salió: ${fallosVoz.join(' ')}` : '',
           `La timeline dura ahora ${duracionTimeline(r.timeline).toFixed(1)} s.`
         ]
-        return { texto: partes.filter(Boolean).join('\n'), ...(r.cambios.length === 0 && r.fallos.length ? { error: true } : {}) }
+        return { texto: [...partes, notaTemas].filter(Boolean).join('\n'), ...(r.cambios.length === 0 && r.fallos.length ? { error: true } : {}) }
       }
     },
     {
@@ -955,24 +1047,18 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     {
       nombre: 'poner_audio',
       descripcion:
-        'Inserta un archivo por pieza editable. tipo musica sin ruta ni pista lista la biblioteca. La limpieza de voz quita ruido y silencios extremos. Para conservar sincronía usa limpiar:false.',
+        'Pone audios editables. Si son varios, mándalos juntos en "piezas": entran de una vez y, si uno está mal, no entra ninguno. ' +
+        'tipo musica sin ruta ni pista lista la biblioteca. Un ambiente es un sonido con "repetir", "duracion", "entra" y "sale". Limpiar la voz quita silencios de los extremos: para conservar sincronía usa limpiar:false.',
       esquema: {
         type: 'object',
         properties: {
           proyecto: proyectoArg,
-          tipo: { type: 'string', enum: ['musica', 'voz', 'sonido'], description: 'Un archivo por pieza. musica para la base, voz para narración y sonido para efectos, ambientes y pistas adicionales.' },
-          ruta: { type: 'string', description: 'Ruta completa del audio (mp3, wav, m4a, aac, ogg, opus, flac).' },
-          pista: { type: 'string', description: 'Solo música: el nombre de una pista de la biblioteca de Obsicut (sin «.mp3»).' },
-          inicio: { type: 'number', description: 'Segundo de la timeline donde empieza (por defecto 0).' },
-          reemplazar: { type: 'boolean', description: 'Solo música. Con permiso del usuario, reemplaza la base que ya existe.' },
-          texto: { type: 'string', description: 'Solo voz: lo que dice (para verlo en la pista).' },
-          limpiar: { type: 'boolean', description: 'Solo voz: quitar ruido, aclarar y nivelar (por defecto true).' },
-          volumen: { type: 'number', description: 'Música 0–1 (por defecto 0.35; bajo una voz, 0.2–0.4). Voz y sonido 0–1.5 (por defecto 1 y 0.6).' },
-          ducking: { type: 'boolean', description: 'Solo música: que baje sola mientras hay voz (por defecto true).' }
+          ...AUDIO_ARGS,
+          piezas: { type: 'array', items: { type: 'object' }, description: `Hasta ${MAX_AUDIOS} audios, cada uno con esos datos: [{"tipo":"sonido","sonido":"pop","inicio":1.2}].` }
         },
-        required: ['proyecto', 'tipo']
+        required: ['proyecto']
       },
-      correr: async (args, sesion) => {
+      correr: async (args, sesion, avisar) => {
         const p = buscar(args.proyecto)
         const carpetaMusica = rutaScriptPython('musica')
         const biblioteca = (): { archivo: string; titulo?: string; animo?: string; estilo?: string; duracion?: number }[] => {
@@ -983,88 +1069,52 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             return []
           }
         }
-        const tipo = args.tipo
-        if (tipo !== 'voz' && tipo !== 'musica' && tipo !== 'sonido') return fallo('Indica el tipo de audio: voz, musica o sonido.')
-        let origen = typeof args.ruta === 'string' ? args.ruta.trim() : ''
-        if (tipo === 'musica' && !origen) {
-          const nombre = texto(args.pista).replace(/\.mp3$/i, '')
+        const varias = Array.isArray(args.piezas)
+        if (!varias && args.tipo === 'musica' && !texto(args.ruta) && !texto(args.pista)) {
           const lista = biblioteca()
-          if (!nombre)
-            return ok(
-              lista.length
-                ? `Música libre de Obsicut (usa "pista" con el nombre):\n${lista.map((x) => `- ${x.archivo.replace(/\.mp3$/, '')}: ${x.titulo ?? ''} (${x.animo ?? ''}, ${x.estilo ?? ''}, ${Math.round(x.duracion ?? 0)} s)`).join('\n')}`
-                : 'No encuentro la biblioteca de música de Obsicut.'
-            )
-          const x = lista.find((m) => m.archivo.replace(/\.mp3$/, '') === nombre)
-          if (!x) return fallo(`No hay una pista «${nombre}». Llama sin "pista" para ver la lista.`)
-          origen = join(carpetaMusica, x.archivo)
+          return ok(
+            lista.length
+              ? `Música libre de Obsicut (usa "pista" con el nombre):\n${lista.map((x) => `- ${x.archivo.replace(/\.mp3$/, '')}: ${x.titulo ?? ''} (${x.animo ?? ''}, ${x.estilo ?? ''}, ${Math.round(x.duracion ?? 0)} s)`).join('\n')}`
+              : 'No encuentro la biblioteca de música de Obsicut.'
+          )
         }
-        if (!origen || !existsSync(origen) || !/\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i.test(origen)) return fallo('No encuentro ese audio (mp3, wav, m4a, aac, ogg, opus o flac).')
+        const pedidas = (varias ? (args.piezas as unknown[]) : [args]) as Record<string, unknown>[]
+        if (!pedidas.length) return fallo('"piezas" está vacío.')
+        if (pedidas.length > MAX_AUDIOS) return fallo(`Caben ${MAX_AUDIOS} audios por llamada y mandaste ${pedidas.length}. No puse ninguno.`)
         comprobar(sesion, p)
         const antes = timelineDe(p)
-        if (antes.pistas?.[tipo === 'sonido' ? 'sonidos' : tipo]?.bloqueada) return fallo('La pista de audio está bloqueada.')
-        if (tipo === 'musica' && antes.musica && args.reemplazar !== true) {
-          return fallo('Ya hay música. Para otro archivo independiente usa tipo «sonido». Para sustituir la base con permiso del usuario, indica reemplazar: true.')
+        const pista = (nombre: string) => {
+          const x = biblioteca().find((m) => m.archivo.replace(/\.mp3$/, '') === nombre)
+          return x ? join(carpetaMusica, x.archivo) : null
         }
-        const inicio = args.inicio ?? 0
-        if (typeof inicio !== 'number' || !Number.isFinite(inicio) || inicio < 0 || inicio > duracionTimeline(antes) - DURACION_MINIMA) {
-          return fallo('El inicio del audio debe estar dentro del video.')
+        const piezas: PiezaAudio[] = []
+        const mal: string[] = []
+        pedidas.forEach((x, i) => {
+          try {
+            if (!x || typeof x !== 'object') throw new Error('No es un audio.')
+            piezas.push(leerPiezaAudio(x, antes, pista))
+          } catch (e) {
+            mal.push(`${varias ? `Pieza ${i + 1}: ` : ''}${e instanceof Error ? e.message : String(e)}`)
+          }
+        })
+        if (piezas.filter((x) => x.tipo === 'musica').length > 1) mal.push('Solo puede ir una música por llamada; las demás, como tipo «sonido».')
+        if (mal.length) return fallo(`${mal.slice(0, 12).join('\n')}${mal.length > 12 ? `\n… y ${mal.length - 12} más.` : ''}${varias ? '\nNo puse ninguno.' : ''}`)
+        const { listos, deshacer } = await prepararAudios(ctx.proyectos.carpeta(p.id), piezas, varias ? avisar : undefined)
+        let tl = antes
+        const hechos: string[] = []
+        try {
+          for (const a of listos) {
+            const r = aplicarAudio(tl, a)
+            tl = r.timeline
+            hechos.push(r.hecho)
+          }
+          const actual = ctx.proyectos.get(p.id)!
+          guardarEdicion({ ...actual, timeline: tl, updatedAt: Date.now() }, p, sesion)
+        } catch (e) {
+          deshacer()
+          throw e
         }
-        const media = join(ctx.proyectos.carpeta(p.id), 'media')
-        mkdirSync(media, { recursive: true })
-        const base =
-          basename(origen, extname(origen))
-            .normalize('NFD')
-            .replace(/[̀-ͯ]/g, '')
-            .replace(/[^\w-]+/g, '-')
-            .replace(/^-+|-+$/g, '')
-            .slice(0, 40) || tipo
-        const limpiar = tipo === 'voz' && args.limpiar !== false
-        const nombreArchivo = `${tipo}-${base}-${randomBytes(8).toString('hex')}${limpiar ? '.wav' : extname(origen).toLowerCase()}`
-        const destino = join(media, nombreArchivo)
-        if (limpiar) {
-          // Ruido fuera antes de comprimir (si no, la compresión lo sube), voz clara sin cambiar su timbre, nivel de redes
-          // y sin los silencios de los extremos.
-          const filtro = [
-            'aformat=channel_layouts=mono',
-            'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.08',
-            'areverse',
-            'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.25',
-            'areverse',
-            'highpass=f=85',
-            'afftdn=nr=20:nf=-45:tn=1',
-            'equalizer=f=220:t=q:w=1.2:g=-2',
-            'equalizer=f=3000:t=q:w=1:g=2',
-            'deesser=i=0.25',
-            'acompressor=threshold=-20dB:ratio=2:attack=15:release=200:makeup=1',
-            'loudnorm=I=-16:TP=-1.5:LRA=9:linear=true'
-          ].join(',')
-          const r = await ffmpegAsync(['-v', 'error', '-y', '-i', origen, '-af', filtro, '-ar', '48000', destino], { timeout: 120_000 })
-          if (r.status !== 0 || !existsSync(destino)) return fallo(`No pude limpiar la voz: ${String(r.stderr ?? '').slice(0, 300)}`)
-        } else copyFileSync(origen, destino)
-        const duracion = await duracionMedio(destino)
-        if (!(duracion > 0)) return fallo('No pude leer ese audio.')
-        let tl: Timeline
-        let hecho: string
-        if (tipo === 'musica') {
-          const volumen = typeof args.volumen === 'number' ? Math.max(0, Math.min(1, args.volumen)) : 0.35
-          tl = ponerMusica(antes, { archivo: `media/${nombreArchivo}`, nombre: basename(origen), volumen, ducking: args.ducking !== false })
-          if (inicio > 0) tl = cambiarTramoMusica(tl, 'musica', { inicio })
-          hecho = `Puse la música «${basename(origen)}» (volumen ${Math.round(volumen * 100)} %${args.ducking !== false ? ', baja cuando hay voz' : ''}).`
-        } else if (tipo === 'sonido') {
-          const volumen = typeof args.volumen === 'number' ? Math.max(0, Math.min(1.5, args.volumen)) : 0.6
-          const pieza = anadirSonido(antes, { archivo: `media/${nombreArchivo}`, nombre: basename(origen), inicio, duracion, largo: duracion, volumen })
-          tl = pieza.timeline
-          hecho = `Puse el sonido «${basename(origen)}» en ${inicio.toFixed(2)} s, pista ${tl.sonidos?.find(s => s.id === pieza.id)?.pista ?? 1}.`
-        } else {
-          const volumen = typeof args.volumen === 'number' ? Math.max(0, Math.min(1.5, args.volumen)) : 1
-          tl = anadirVoz(antes, { inicio, duracion: Math.round(duracion * 1000) / 1000, archivo: `media/${nombreArchivo}`, texto: texto(args.texto).slice(0, 2000), volumen }).timeline
-          hecho = `Puse la voz grabada en ${inicio.toFixed(2)}–${(inicio + duracion).toFixed(2)} s${limpiar ? ' (limpia: sin ruido, clara y nivelada, sin silencios en los extremos)' : ''}.`
-        }
-        if (tl === antes) return fallo('El audio no cabe en el video.')
-        const actual = ctx.proyectos.get(p.id)!
-        guardarEdicion({ ...actual, timeline: tl, updatedAt: Date.now() }, p, sesion)
-        return ok(`${hecho}\nLa timeline dura ${duracionTimeline(tl).toFixed(1)} s.`)
+        return ok(`${varias ? `Puse ${hechos.length} audios:\n` : ''}${hechos.join('\n')}\nLa timeline dura ${duracionTimeline(tl).toFixed(1)} s.`)
       }
     },
     {
@@ -1223,9 +1273,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     {
       nombre: 'buscar_sonidos',
       descripcion:
-        'Busca en el Paquete de sonidos de Obsicut (miles de efectos: botones, notificaciones, pitidos, golpes, puertas, whooshes, animales, vehículos, ' +
-        'gráficos animados…). Por palabras en español o inglés ("explosión", "door") y/o por una categoría de las que dice ver_sonidos. Devuelve ids ' +
-        'para editar_timeline (anadir_sonido). Antes de crear un sonido nuevo con IA, mira si aquí hay uno que sirva.',
+        'Busca en todos los efectos de sonido por palabras (español o inglés) y/o categoría de ver_sonidos. Da ids para anadir_sonido y poner_audio; si ninguno sirve, dice cómo crearlo con IA.',
       esquema: {
         type: 'object',
         properties: {
@@ -1234,7 +1282,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         }
       },
       soloLee: true,
-      correr: async (args) => ok(textoBusquedaPaquete(typeof args.consulta === 'string' ? args.consulta.slice(0, 80) : '', typeof args.categoria === 'string' ? args.categoria.slice(0, 80) : ''))
+      correr: async (args) => ok(await textoBuscarSonidos(typeof args.consulta === 'string' ? args.consulta.slice(0, 80) : '', typeof args.categoria === 'string' ? args.categoria.slice(0, 80) : ''))
     },
     {
       nombre: 'buscar_sonidos_ia',
@@ -1378,6 +1426,93 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       }
     },
     {
+      nombre: 'subtitulos_de_voz',
+      descripcion:
+        'Hace los subtítulos de lo que se dice: escucha cada frase de la pista de voz (y la transcripción de los clips) y pone cada palabra en su segundo exacto, ' +
+        'en frases cortas y con un estilo. Reemplaza los subtítulos de antes. Después puedes animarlos con subtitulos_animados o retocarlos con cambiar_texto.',
+      esquema: {
+        type: 'object',
+        properties: {
+          proyecto: proyectoArg,
+          estilo: { type: 'string', enum: ESTILOS_SUBTITULO.map((e) => e.id), description: ESTILOS_SUBTITULO.map((e) => `${e.id}: ${e.para}`).join('; ') },
+          palabras: { type: 'integer', minimum: 1, maximum: 12, description: 'Palabras como máximo por subtítulo (6 si no lo dices).' }
+        },
+        required: ['proyecto']
+      },
+      correr: async (args, sesion) => {
+        const p = buscar(args.proyecto)
+        comprobar(sesion, p)
+        const tl = timelineDe(p)
+        if (!tl.voces?.length && !p.transcript?.length) return fallo('No hay qué subtitular: pon la voz o transcribe el video primero.')
+        const palabras = tl.voces?.length && ctx.palabrasDeVoces ? await ctx.palabrasDeVoces(p.id, [...new Set(tl.voces.map((v) => v.archivo))]) : undefined
+        const estilo = ESTILOS_SUBTITULO.find((e) => e.id === texto(args.estilo)) ?? ESTILOS_SUBTITULO[0]
+        const nueva = subtitulosDesdeVoz(tl, p.transcript, estilo.estilo, typeof args.palabras === 'number' ? Math.max(1, Math.min(12, Math.round(args.palabras))) : 6, palabras)
+        const n = nueva.textos.filter((x) => x.subtitulo).length
+        if (!n) return fallo('No salió ningún subtítulo: no encontré palabras en la voz ni en la transcripción.')
+        guardarEdicion({ ...p, timeline: nueva }, p, sesion)
+        const sinTiempos = (tl.voces ?? []).filter((v) => !palabras?.[v.archivo]?.length).length
+        return ok(`Puse ${n} subtítulos con el estilo «${estilo.nombre}»${palabras ? ', cada palabra en su segundo' : ''}.${sinTiempos ? ` ${sinTiempos} frase(s) de voz no se pudieron escuchar: sus palabras van repartidas en lo que dura.` : ''}`)
+      }
+    },
+    {
+      nombre: 'guardar_estilo',
+      descripcion:
+        'Guarda como tarjeta de estilo (sección «Estilos», sale debajo de la caja de crear) un estilo que le gustó al usuario, para repetirlo en otros videos. ' +
+        '"receta": todo lo que hace que se vea y se sienta así (look, materiales, luz, colores, personajes y su escala, cámara, ritmo, forma de la historia, ' +
+        'textos, música). Con "proyecto", copia el código de crear_3d de ese proyecto como referencia y la voz que usó. Después: crear_video con estilo "cat-<id>".',
+      esquema: {
+        type: 'object',
+        properties: {
+          nombre: { type: 'string', description: 'Cómo se llama la tarjeta (p. ej. «Es urgente»).' },
+          receta: { type: 'string', description: 'La guía para el agente: cómo se hace este estilo, en detalle.' },
+          proyecto: proyectoArg,
+          grupo: { type: 'string', enum: ['3d', 'vender', 'ensenar', 'contar', 'inspirar'] }
+        },
+        required: ['nombre', 'receta']
+      },
+      correr: async (args) => {
+        const p = args.proyecto !== undefined ? buscar(args.proyecto) : undefined
+        const codigo = p ? join(ctx.proyectos.carpeta(p.id), 'crear-3d', 'codigo') : undefined
+        const voces = p ? (timelineDe(p).voces ?? []).map((v) => v.voz).filter((v): v is string => Boolean(v)) : []
+        const r = guardarEstiloDeVideo({ nombre: texto(args.nombre), receta: texto(args.receta), grupo: typeof args.grupo === 'string' ? args.grupo : undefined, codigo: codigo && existsSync(codigo) ? codigo : undefined, voz: voces[0] })
+        if (!r.id) return fallo(r.error ?? 'No pude guardarlo.')
+        return ok(`Guardé la tarjeta «${texto(args.nombre)}» (id cat-${r.id}) y ya sale debajo de la caja.${codigo && existsSync(codigo) ? ' Lleva el código 3D del proyecto como referencia.' : ''}${voces[0] ? ` Voz: ${voces[0]}.` : ''} Para otro video así: crear_video con "estilo": "cat-${r.id}".`)
+      }
+    },
+    {
+      nombre: 'reemplazar_video',
+      descripcion:
+        'Cambia el video principal de un proyecto por otro (p. ej. el mismo video vuelto a renderizar) y conserva la edición: cortes, textos, voz, música. ' +
+        'Rehace el proxy y la miniatura. Los cortes siguen en los mismos segundos, así que úsalo con una versión del mismo video; si dura distinto, te lo digo.',
+      esquema: { type: 'object', properties: { proyecto: proyectoArg, ruta: { type: 'string', description: 'Ruta completa del video nuevo.' } }, required: ['proyecto', 'ruta'] },
+      correr: async (args, sesion) => {
+        const p = buscar(args.proyecto)
+        comprobar(sesion, p)
+        const ruta = texto(args.ruta)
+        if (!ruta || !existsSync(ruta) || !/\.(mp4|mov|mkv|webm|m4v)$/i.test(ruta)) return fallo(`No encuentro ese video: «${ruta}».`)
+        const info = await probeVideo(ruta)
+        const antes = p.source, carpeta = ctx.proyectos.carpeta(p.id)
+        let proxy: string | undefined
+        if (info.height > 720 && info.duration > 30) {
+          const temporal = join(carpeta, `proxy-${Date.now()}.mp4`)
+          await crearProxy(ruta, temporal, info.duration, () => {})
+          renameSync(temporal, join(carpeta, 'proxy.mp4'))
+          proxy = 'proxy.mp4'
+        }
+        try { await crearMiniatura(ruta, join(carpeta, 'miniatura.jpg'), Math.min(2, Math.max(0, info.duration / 2))) } catch { /* se queda la de antes */ }
+        const actual: Project = { ...p, source: { path: ruta, name: basename(ruta), duration: info.duration, width: info.width, height: info.height, fps: info.fps }, proxy, updatedAt: Date.now() }
+        guardarEdicion(actual, p, sesion)
+        const dif = info.duration - antes.duration
+        return ok(
+          [
+            `Listo: el proyecto usa ahora «${basename(ruta)}» (${info.width}×${info.height}, ${info.duration.toFixed(1)} s). El de antes era ${antes.path}.`,
+            Math.abs(dif) > 0.1 ? `Ojo: dura ${Math.abs(dif).toFixed(1)} s ${dif > 0 ? 'más' : 'menos'} que el anterior; revisa los cortes con ver_proyecto.` : '',
+            antes.path !== ruta && p.transcription === 'lista' ? 'Si cambió lo que se dice, vuelve a transcribir.' : ''
+          ].filter(Boolean).join('\n')
+        )
+      }
+    },
+    {
       nombre: 'crear_proyecto',
       descripcion: 'Crea un proyecto nuevo en el editor a partir de un video del equipo (su ruta completa). Separa el audio en pistas editables por flujo. Para conservar el audio ligado al clip durante el montaje, indica separar_audio: false.',
       esquema: { type: 'object', properties: { ruta: { type: 'string', description: 'Ruta completa del video.' }, separar_audio: { type: 'boolean', default: true } }, required: ['ruta'] },
@@ -1433,11 +1568,12 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           normalizar: { type: 'boolean', description: 'Deja el volumen a la medida de las redes (−14 LUFS).' },
           desde: { type: 'number', description: 'Exportar solo un tramo: segundo de la timeline donde empieza (con "hasta").' },
           hasta: { type: 'number', description: 'Segundo de la timeline donde termina el tramo.' },
-          solo_audio: { type: 'string', enum: ['wav', 'mp3'], description: 'Solo el sonido de la mezcla final (WAV sin pérdida o MP3 liviano), sin video.' }
+          solo_audio: { type: 'string', enum: ['wav', 'mp3'], description: 'Solo el sonido de la mezcla final (WAV sin pérdida o MP3 liviano), sin video.' },
+          segundo_plano: { type: 'boolean', description: 'Vuelve enseguida y sigue solo (ver_trabajo). Úsalo si tus llamadas se cortan al par de minutos.' }
         },
         required: ['proyecto']
       },
-      correr: async (args, sesion) => {
+      correr: async (args, sesion, avisar) => {
         const p = buscar(args.proyecto)
         const nums = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
         const desde = nums(args.desde) === undefined ? undefined : Math.max(0, nums(args.desde)!)
@@ -1454,10 +1590,245 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           ...(args.normalizar === true ? { normalizar: true } : {}),
           ...(args.solo_audio === 'wav' || args.solo_audio === 'mp3' ? { soloAudio: args.solo_audio } : {})
         }
-        const r = await ctx.exportar(p.id, timelineDe(p), opcionesExport)
-        if (!r.ok || !r.output) return fallo(r.error ?? 'No pude exportarlo.')
-        if (r.project) ctx.avisarCambio(r.project, sesion.cliente)
-        return ok(`Listo: ${r.output}`)
+        const exportar = async (aviso?: AvisarProgreso): Promise<string> => {
+          const r = await ctx.exportar(p.id, timelineDe(p), opcionesExport, aviso)
+          if (!r.ok || !r.output) throw new Error(r.error ?? 'No pude exportarlo.')
+          if (r.project) ctx.avisarCambio(r.project, sesion.cliente)
+          return `Listo: ${r.output}`
+        }
+        if (args.segundo_plano === true) {
+          const t = trabajos.empezar(p.id, 'Exportación', exportar)
+          return ok(`Exportando de fondo (trabajo ${t.id}) la edición como está ahora. Mira cómo va con ver_trabajo.`)
+        }
+        return ok(await exportar(avisar))
+      }
+    },
+    {
+      nombre: 'personajes_3d',
+      descripcion:
+        'Los personajes, objetos y escenarios 3D propios del usuario, para escena_3d. Sin ruta, los lista. Con "ruta" (un .glb de Blender, Mixamo, Meshy…; con Blender instalado, también .blend, .fbx u .obj) trae uno y devuelve una imagen: mírala y di si algo salió mal.',
+      esquema: {
+        type: 'object',
+        properties: {
+          ruta: { type: 'string', description: 'Ruta completa del archivo.' },
+          nombre: { type: 'string', description: 'Cómo se llama.' },
+          tipo: { type: 'string', enum: ['personaje', 'escenario'], description: 'Un escenario es un lugar entero. Por defecto, personaje (u objeto).' },
+          descripcion: { type: 'string', description: 'Cómo es, en una frase.' },
+          animaciones: { type: 'array', items: { type: 'string' }, description: 'Más .glb del mismo esqueleto, uno por animación; el nombre del archivo es el de la acción.' },
+          frente: { type: 'number', description: 'Grados para girarlo si no mira a la cámara.' },
+          escala: { type: 'number', description: 'Escenario: cuánto se agranda (un personaje mide 1.4).' },
+          sube: { type: 'number', description: 'Escenario: cuánto sube para que el suelo quede en 0.' },
+          reemplazar: { type: 'boolean', description: 'Cambia el que ya hay con ese nombre (si el usuario quiere).' }
+        }
+      },
+      correr: async (args, _sesion, avisar) => {
+        if (!texto(args.ruta)) {
+          const lista = listarModelos3d()
+          return ok(lista.length ? `Modelos propios (en escena_3d, "modelo": "<id>"; los escenarios, "ambiente": "<id>"):\n${textoPersonajes(lista)}` : 'Todavía no hay modelos 3D propios. Trae uno con "ruta" (un .glb) y "nombre", o créalo con crear_3d.')
+        }
+        if (!texto(args.nombre)) return fallo('Ponle un "nombre".')
+        const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+        const r = await traerModelo3d({
+          ruta: texto(args.ruta),
+          nombre: texto(args.nombre),
+          tipo: args.tipo === 'escenario' ? 'escenario' : 'personaje',
+          descripcion: texto(args.descripcion),
+          animaciones: Array.isArray(args.animaciones) ? args.animaciones.map((x) => texto(x)).filter(Boolean) : [],
+          frente: num(args.frente),
+          escala: num(args.escala),
+          sube: num(args.sube),
+          reemplazar: args.reemplazar === true
+        }, avisar)
+        try {
+          const m = r.modelo
+          const listo = `«${m.nombre}» está en la biblioteca.\n${textoPersonajes([m])}`
+          if (!r.hoja) return ok(`${listo}\nNo pude dibujarlo para enseñártelo: ${r.sinDibujo}`)
+          const que = m.tipo === 'escenario'
+            ? 'En la imagen, con alguien de 1.4 de alto en el centro. Si queda grande, chico, girado o hundido, tráelo otra vez con "escala", "frente" o "sube" y reemplazar: true.'
+            : `En la imagen, en orden: ${Object.keys(m.acciones).slice(0, 10).join(', ') || 'quieto'}. Si está de espaldas o de lado, tráelo otra vez con "frente" y reemplazar: true.`
+          return { texto: `${listo}\n${que}`, imagen: { datos: readFileSync(r.hoja).toString('base64'), tipo: 'image/jpeg' } }
+        } finally {
+          r.limpiar()
+        }
+      }
+    },
+    {
+      nombre: 'crear_3d',
+      descripcion:
+        'Crea cualquier cosa en 3D desde cero programando con Three.js, sin instalar nada: personajes con animaciones, lugares, objetos (quedan en la biblioteca 3D) y videos enteros, en cualquier estilo. Sin "codigo" ni "nombre", devuelve la guía: léela antes. Devuelve una imagen: mírala y corrige con "cambios".',
+      esquema: {
+        type: 'object',
+        properties: {
+          proyecto: proyectoArg,
+          codigo: { type: 'string', description: 'JavaScript.' },
+          cambios: { type: 'array', items: { type: 'object', properties: { antes: { type: 'string' }, despues: { type: 'string' } }, required: ['antes', 'despues'] }, description: 'Retoques al código ya guardado con ese "nombre".' },
+          nombre: { type: 'string', description: 'Cómo se llama; el código se guarda con él.' },
+          hacer: { type: 'string', enum: ['modelo', 'previa', 'movimiento', 'video', 'pieza', 'codigo'], description: '"previa" y "video": del video. "movimiento": revisa TODOS los cuadros (o "desde"/"hasta") y avisa de latigazos, piezas que se mezclan, partes que nunca se mueven, golpes de imagen y salidas de cuadro, con papel cebolla y gráficas de cada articulación: úsalo antes del video, porque una foto no muestra el movimiento. "pieza": guarda código para importarlo desde otro. "codigo": te lo devuelve. Por defecto, modelo.' },
+          tipo: { type: 'string', enum: ['personaje', 'escenario', 'objeto'], description: 'Del modelo.' },
+          guardar: { type: 'boolean', description: 'Lleva el modelo a la biblioteca 3D.' },
+          descripcion: { type: 'string', description: 'Al guardar: cómo es.' },
+          reemplazar: { type: 'boolean', description: 'Al guardar: cambia el que ya hay.' },
+          archivos: { type: 'array', items: { type: 'string' }, description: 'Rutas de imágenes, letras, .glb… que usa el código.' },
+          formato: { type: 'string', enum: ['9:16', '16:9', '1:1', '4:5'], description: 'Por defecto, 9:16. O "ancho" y "alto".' },
+          ancho: { type: 'number' },
+          alto: { type: 'number' },
+          fps: { type: 'number', description: 'Por defecto, 30.' },
+          duracion: { type: 'number', description: 'Segundos, si el código no lo dice.' },
+          momentos: { type: 'array', items: { type: 'number' }, description: 'Previa: qué segundos.' },
+          desde: { type: 'number', description: 'Video: solo un trozo, hasta "hasta".' },
+          hasta: { type: 'number' },
+          transparente: { type: 'boolean', description: 'Video sin fondo, para ponerlo encima de otro.' },
+          segundo_plano: { type: 'boolean', description: 'Con video: vuelve enseguida (ver_trabajo).' }
+        },
+        required: ['proyecto']
+      },
+      correr: async (args, _sesion, avisar) => {
+        const p = buscar(args.proyecto)
+        const raiz = join(ctx.proyectos.carpeta(p.id), 'crear-3d')
+        const pedido = leerPedido3d(args)
+        const video = async (aviso?: AvisarProgreso): Promise<string> => {
+          const r = await crear3d(pedido, raiz, aviso)
+          const hecho = await ctx.agregarRutas(p.id, [r.video!])
+          if (!hecho.agregados.length) throw new Error(hecho.fallos[0] ?? 'No pude agregar el video a la biblioteca.')
+          ctx.avisarCambio(hecho.project, _sesion.cliente)
+          return `El video está en la biblioteca con el id ${hecho.agregados[0]}: ponlo con editar_timeline. ${r.texto}`
+        }
+        if (pedido.hacer === 'video' && (pedido.codigo || pedido.nombre)) {
+          if (args.segundo_plano !== true) return ok(await video(avisar))
+          const t = trabajos.empezar(p.id, `Video 3D «${pedido.nombre || slug3d(pedido.nombre)}»`, video)
+          return ok(`Dibujándolo de fondo (trabajo ${t.id}). Mira cómo va con ver_trabajo.`)
+        }
+        const r = await crear3d(pedido, raiz, avisar)
+        return { texto: r.texto, ...(r.hoja ? { imagen: { datos: readFileSync(r.hoja).toString('base64'), tipo: 'image/jpeg' as const } } : {}) }
+      }
+    },
+    {
+      nombre: 'blender',
+      descripcion:
+        'Como crear_3d, con el Blender del equipo (si el usuario lo permitió): para lo que pida Blender o un archivo .blend. Para darle ANIMACIONES NUEVAS a un personaje de la biblioteca (con sus caras): "importa": "<id>" y en el código animar(...) y cara(...); al guardar sin nombre se le suman. Sin "codigo", devuelve la guía: léela antes. Con "codigo" (Python, con un taller que ya trae muñecos, huesos, animaciones y paisajes) devuelve una imagen; mírala, corrige con "continuar" y, cuando esté bien, "guardar" lo deja listo para escena_3d.',
+      esquema: {
+        type: 'object',
+        properties: {
+          proyecto: proyectoArg,
+          codigo: { type: 'string', description: 'El script de Python.' },
+          tipo: { type: 'string', enum: ['personaje', 'escenario', 'objeto'], description: 'Qué estás haciendo. Por defecto, personaje.' },
+          nombre: { type: 'string', description: 'Cómo se llama.' },
+          descripcion: { type: 'string', description: 'Al guardar: cómo es, en una frase.' },
+          guardar: { type: 'boolean', description: 'Lo lleva a la biblioteca 3D.' },
+          reemplazar: { type: 'boolean', description: 'Al guardar: cambia el que ya hay con ese nombre.' },
+          continuar: { type: 'boolean', description: 'Sigue con la escena de la última vez (mismo "nombre").' },
+          importa: { type: 'string', description: 'Un archivo 3D del que partir, o el id de uno de la biblioteca.' },
+          threejs: { type: 'string', description: 'Un módulo de Three.js que exporta crear(THREE): llega convertido a la escena.' },
+          hacer: { type: 'string', enum: ['modelo', 'previa', 'video'], description: '"video" lo renderiza con Blender y lo agrega a la biblioteca del proyecto; "previa" enseña cuatro cuadros. Por defecto, modelo.' },
+          formato: { type: 'string', enum: ['9:16', '16:9', '1:1'], description: 'Del video. Por defecto, 9:16.' },
+          segundo_plano: { type: 'boolean', description: 'Con video: vuelve enseguida (ver_trabajo).' }
+        },
+        required: ['proyecto']
+      },
+      correr: async (args, _sesion, avisar) => {
+        const p = buscar(args.proyecto)
+        if (!(await ctx.blenderPermitido?.())) return fallo(SIN_PERMISO_BLENDER)
+        const raiz = join(ctx.proyectos.carpeta(p.id), 'blender')
+        const pedido = {
+          codigo: typeof args.codigo === 'string' ? args.codigo : '',
+          tipo: texto(args.tipo), nombre: texto(args.nombre), descripcion: texto(args.descripcion), importa: texto(args.importa), threejs: texto(args.threejs), hacer: texto(args.hacer), formato: texto(args.formato),
+          guardar: args.guardar === true, reemplazar: args.reemplazar === true, continuar: args.continuar === true
+        }
+        const video = async (aviso?: AvisarProgreso): Promise<string> => {
+          const r = await pedirABlender(pedido, raiz, aviso)
+          if (!r.video) return r.texto
+          const hecho = await ctx.agregarRutas(p.id, [r.video])
+          if (!hecho.agregados.length) throw new Error(hecho.fallos[0] ?? 'No pude agregar el video a la biblioteca.')
+          ctx.avisarCambio(hecho.project, _sesion.cliente)
+          return `El video está en la biblioteca con el id ${hecho.agregados[0]}: ponlo con editar_timeline.`
+        }
+        if (pedido.hacer === 'video' && args.segundo_plano === true) {
+          const t = trabajos.empezar(p.id, `Video de Blender «${pedido.nombre || slugBlender(pedido.nombre)}»`, video)
+          return ok(`Blender lo está renderizando de fondo (trabajo ${t.id}). Mira cómo va con ver_trabajo.`)
+        }
+        if (pedido.hacer === 'video') return ok(await video(avisar))
+        const r = await pedirABlender(pedido, raiz, avisar)
+        return { texto: r.texto, ...(r.hoja ? { imagen: { datos: readFileSync(r.hoja).toString('base64'), tipo: 'image/jpeg' as const } } : {}) }
+      }
+    },
+    {
+      nombre: 'escena_3d',
+      descripcion:
+        'Anima una escena 3D (personajes propios o del kit, animales, objetos, ambientes, cámara y luz) sin programar: describes qué pasa en "escena". Sin "escena", devuelve la guía y lo que ya está hecho: léela antes. ' +
+        'Con ella: "revisar" dice todo lo que falla, "previa" da una imagen por momento (mírala y corrige) y "video" la renderiza y la agrega a la biblioteca del proyecto.',
+      esquema: {
+        type: 'object',
+        properties: {
+          proyecto: proyectoArg,
+          escena: { type: 'object', description: 'El escena.json de la guía: estilo, formato, objetos y momentos.' },
+          hacer: { type: 'string', enum: ['revisar', 'previa', 'video'], description: 'Por defecto, previa.' },
+          nombre: { type: 'string', description: 'De la escena, si el proyecto lleva varias.' },
+          segundo_plano: { type: 'boolean', description: 'Con video: vuelve enseguida (ver_trabajo). Tarda de 1 a 2 minutos por cada 10 s.' }
+        },
+        required: ['proyecto']
+      },
+      correr: async (args, _sesion, avisar) => {
+        const p = buscar(args.proyecto)
+        if (!args.escena || typeof args.escena !== 'object' || Array.isArray(args.escena)) return ok(await guiaEscena())
+        const que: QueHacer = args.hacer === 'revisar' || args.hacer === 'video' ? args.hacer : 'previa'
+        const nombre = (texto(args.nombre) || 'escena').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'escena'
+        const carpeta = join(ctx.proyectos.carpeta(p.id), 'escenas-3d', nombre)
+        if (enEscena.has(carpeta)) return fallo(`La escena «${nombre}» se está haciendo ahora mismo. Espera (ver_trabajo) o usa otro "nombre".`)
+        const escena = args.escena as Record<string, unknown>
+        const hacer = async (modo: QueHacer, aviso?: AvisarProgreso) => {
+          enEscena.add(carpeta)
+          try {
+            return await hacerEscena(carpeta, escena, modo, aviso)
+          } finally {
+            enEscena.delete(carpeta)
+          }
+        }
+        const video = async (aviso?: AvisarProgreso): Promise<string> => {
+          const r = await hacer('video', aviso)
+          if (!r.ok || !r.video) throw new Error(r.texto)
+          const hecho = await ctx.agregarRutas(p.id, [r.video])
+          if (!hecho.agregados.length) throw new Error(hecho.fallos[0] ?? 'No pude agregar la escena a la biblioteca.')
+          ctx.avisarCambio(hecho.project, _sesion.cliente)
+          return `La escena está en la biblioteca con el id ${hecho.agregados[0]}: ponla con editar_timeline.${r.texto ? `\n${r.texto}` : ''}`
+        }
+        if (que !== 'video') {
+          const r = await hacer(que, avisar)
+          if (!r.ok) return fallo(r.texto)
+          return { texto: r.texto, ...(r.hoja ? { imagen: { datos: readFileSync(r.hoja).toString('base64'), tipo: r.hoja.endsWith('.png') ? ('image/png' as const) : ('image/jpeg' as const) } } : {}) }
+        }
+        if (args.segundo_plano === true) {
+          const mal = await hacer('revisar')
+          if (!mal.ok) return fallo(mal.texto)
+          const t = trabajos.empezar(p.id, `Escena 3D «${nombre}»`, video)
+          return ok(`Haciendo la escena de fondo (trabajo ${t.id}). Mira cómo va con ver_trabajo.`)
+        }
+        return ok(await video(avisar))
+      }
+    },
+    {
+      nombre: 'ver_trabajo',
+      descripcion: 'Cómo va lo que sigue de fondo en un proyecto (exportar, subtítulos animados, clips de Flow): porcentaje y resultado.',
+      esquema: {
+        type: 'object',
+        properties: {
+          proyecto: proyectoArg,
+          trabajo: { type: 'string', description: 'Su id (sin él, los últimos).' },
+          esperar: { type: 'number', description: 'Segundos que espera a que termine (0–50).' }
+        },
+        required: ['proyecto']
+      },
+      soloLee: true,
+      correr: async (args) => {
+        const p = buscar(args.proyecto)
+        const id = texto(args.trabajo)
+        const elegidos = () => trabajos.de(p.id).filter((t) => !id || t.id === id)
+        const espera = typeof args.esperar === 'number' && Number.isFinite(args.esperar) ? Math.max(0, Math.min(50, args.esperar)) * 1000 : 0
+        const fin = Date.now() + espera
+        for (const t of elegidos()) if (t.estado === 'trabajando') await trabajos.esperar(t.id, fin - Date.now())
+        const lista = elegidos().slice(0, 6)
+        if (id && !lista.length) return fallo(`No hay un trabajo «${id}» en este proyecto.`)
+        const enCola = !id && trabajos.subtitulosPendientes(p.id) && !lista.some((t) => t.estado === 'trabajando' && t.nombre === 'Subtítulos animados')
+        return ok([...(enCola ? ['Los subtítulos animados se van a volver a dibujar en unos segundos.'] : []), ...lista.map(textoTrabajo)].join('\n') || 'No hay nada trabajando de fondo en este proyecto.')
       }
     },
     {
@@ -1913,18 +2284,18 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
   // Lista explícita. Las nuevas herramientas globales no se heredan en el chat.
   const delEditor = new Set([
     'ver_proyecto', 'ver_cuadro', 'revisar_video', 'analizar_video', 'ayuda_operaciones', 'editar_timeline',
-    'agregar_medios', 'separar_audio', 'poner_audio', 'anadir_pieza', 'crear_animacion', 'revisar_audio', 'ver_sonidos',
+    'agregar_medios', 'reemplazar_video', 'subtitulos_de_voz', 'guardar_estilo', 'separar_audio', 'poner_audio', 'anadir_pieza', 'crear_animacion', 'revisar_audio', 'ver_sonidos',
     'buscar_sonidos', 'buscar_sonidos_ia', 'crear_sonido', 'oir_sonido', 'quitar_fondo', 'animar_capa',
-    'transcribir', 'exportar', 'congelar_cuadro', 'estabilizar_clip', 'seguir_zona', 'pegar_a_superficie',
+    'transcribir', 'exportar', 'ver_trabajo', 'escena_3d', 'personajes_3d', 'crear_3d', 'blender', 'congelar_cuadro', 'estabilizar_clip', 'seguir_zona', 'pegar_a_superficie',
     'buscar_letra', 'traer_letra', 'plantilla_texto', 'biblioteca_visual', 'cargar_lut', 'ver_voces', 'probar_voz',
     'generar_con_flow', 'editar_imagen_con_flow', 'separar_en_capas', 'tomas_cinematograficas',
-    'editar_video_con_flow', 'ver_efectos', 'animar_con_camara'
+    'editar_video_con_flow', 'ver_efectos', 'animar_con_camara', 'recuperar_de_flow'
   ])
   return herramientas.filter(h => delEditor.has(h.nombre)).map(h => ({
-    ...h, correr: async (args, sesion) => {
+    ...h, correr: async (args, sesion, avisar) => {
       if (args.proyecto !== undefined && args.proyecto !== opciones.proyecto) return fallo('Sólo puedes acceder al proyecto de este turno.')
       if (h.nombre === 'analizar_video' && args.archivo) return fallo('Usa un medio del proyecto para analizarlo.')
-      return h.correr(args, sesion)
+      return h.correr(args, sesion, avisar)
     }
   }))
 
@@ -1933,7 +2304,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     return [
       {
         nombre: 'ver_voces',
-        descripcion: 'Las voces de Gemini para narrar (id y cómo suena), la que usa el usuario por defecto, si tiene la voz conectada y qué muestras ya hay para oír.',
+        descripcion: 'Las voces de Gemini para narrar (id y cómo suena), la que usa el usuario por defecto, con qué voz se narró cada proyecto (para seguir con la de una serie o marca), si tiene la voz conectada y qué muestras ya hay para oír.',
         esquema: { type: 'object', properties: {} },
         soloLee: true,
         correr: async () => {
@@ -1941,6 +2312,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const lineas = [
             (await ctx.voz.conectada()) ? 'La voz está conectada.' : 'La voz NO está conectada (Ajustes → Voz en Obsicut): no se puede generar narración.',
             `Por defecto: ${await ctx.voz.porDefecto()}.`,
+            ...vocesDeProyectos(),
             '',
             ...VOCES_GEMINI.map((v) => {
               const m = muestras.find((n) => n === `${v.id}.wav`)
@@ -2000,7 +2372,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             clips: { type: 'boolean', description: 'Que el agente pueda generar clips de video con Google Flow (gastan créditos).' },
             modelo_clips: { type: 'string', description: `Modelo de los clips: ${modelosVideoVigentes().join(', ')}.` },
             directo: { type: 'boolean', description: 'Empezar el video sin esperar el «Hazlo» (el agente decide lo que dude).' },
-            estilo: { type: 'string', description: `La tarjeta de estilo, como en la caja de crear (por defecto, libre): ${ESTILOS.map((e) => e.id).join(', ')}.` },
+            estilo: { type: 'string', description: `La tarjeta de estilo, como en la caja de crear (por defecto, libre): ${ESTILOS.map((e) => e.id).join(', ')}, o una propia del usuario: cat-<id> (las de guardar_estilo y la sección Estilos).` },
             agente: { type: 'string', enum: ['claude', 'codex', 'gemini', 'kimi', 'opencode', 'antigravity'], description: 'Qué agente conectado hace el video (por defecto, el activo de la app). Ej.: "claude".' },
             modelo: { type: 'string', description: 'El modelo de ese agente, como lo nombra él (Claude: "opus", "sonnet", "haiku"; Codex: su slug). Sin él, el suyo de siempre.' },
             esfuerzo: { type: 'string', description: 'Cuánto piensa el modelo, si lo admite: low, medium, high, xhigh o max. Ej.: "medium".' },
@@ -2038,8 +2410,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           if (!agente && (args.modelo !== undefined || args.esfuerzo !== undefined)) return fallo('Para elegir modelo o esfuerzo di también "agente".')
           const eleccion = agente ? { agente, ...(seguro(args.modelo) ? { modelo: seguro(args.modelo) } : {}), ...(seguro(args.esfuerzo) ? { esfuerzo: seguro(args.esfuerzo) } : {}) } : undefined
           // La tarjeta de estilo, como en la caja de crear (libre si no la dice).
-          const estilo = args.estilo === undefined ? 'libre' : ESTILOS.find((e) => e.id === args.estilo)?.id
-          if (!estilo) return fallo(`No conozco la tarjeta «${String(args.estilo)}». Usa una de: ${ESTILOS.map((e) => e.id).join(', ')}.`)
+          const estilo = args.estilo === undefined ? 'libre' : typeof args.estilo === 'string' && estiloPorId(args.estilo).id === args.estilo ? args.estilo : undefined
+          if (!estilo) return fallo(`No conozco la tarjeta «${String(args.estilo)}». Usa una de: ${ESTILOS.map((e) => e.id).join(', ')} o una propia (cat-<id>, las de guardar_estilo).`)
           const c = await ctx.creaciones.nueva({
             peticion,
             estilo,
@@ -2155,7 +2527,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         nombre: 'generar_con_flow',
         descripcion:
           'Genera una imagen (Nano Banana, no gasta créditos) o un clip de video de 8 s (Veo, gasta créditos) con las cuentas de Google Flow ' +
-          'del usuario y lo agrega a la biblioteca de un proyecto; devuelve su id para usarlo con editar_timeline. Tarda de uno a varios minutos.',
+          'del usuario y lo agrega a la biblioteca de un proyecto; devuelve su id para usarlo con editar_timeline (un clip, de fondo: ver_trabajo).',
         esquema: {
           type: 'object',
           properties: {
@@ -2179,7 +2551,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
                 'La pide sobre verde croma y le quita el fondo, para usarla como capa: una imagen sale como PNG con transparencia; un clip ' +
                 '(un personaje que camina o gesticula), como WebM con transparencia que se repite si la capa dura más. Devuelve también el id del recorte.'
             },
-            confirmacion: confirmacionArg
+            confirmacion: confirmacionArg,
+            segundo_plano: segundoPlanoArg
           },
           required: ['proyecto', 'tipo', 'prompt']
         },
@@ -2208,7 +2581,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           // El resultado queda en la carpeta del proyecto: la biblioteca apunta a ese archivo, no a una carpeta temporal.
           const tmp = join(ctx.proyectos.carpeta(p.id), 'flow')
           mkdirSync(tmp, { recursive: true })
-          try {
+          return quizaDeFondo(args.segundo_plano === true || (tipo === 'video' && args.segundo_plano !== false), p.id, tipo === 'video' ? `Clip de Flow (${modelo})` : 'Imagen de Flow', async () => { try {
             const pedido = nativa ? `${prompt}${PARA_TRANSPARENTE}` : recortar ? `${prompt}${PARA_RECORTAR}` : prompt
             // Una imagen para recortar va cuadrada (la pieza entera, con margen); un clip, en el formato del video (Veo no hace 1:1).
             const r = await ctx.flow.generar({ tipo, prompt: pedido, formato: (recortar || nativa) && tipo === 'imagen' ? '1:1' : formato, modelo, ...(costo ? { tope: costo } : {}), ...(refs.rutas.length ? { referencias: refs.rutas } : {}) }, tmp)
@@ -2232,7 +2605,35 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             return ok(`Listo: ${medio.id} = ${medio.tipo} «${medio.nombre}»${r.creditos ? ` (gastó ${r.creditos} créditos de ${r.correo})` : ''}.${recorte} Úsalo con editar_timeline.`)
           } catch (e) {
             return fallo(`Flow no pudo: ${e instanceof Error ? e.message : String(e)}`)
+          } })
+        }
+      },
+      {
+        nombre: 'recuperar_de_flow',
+        descripcion: 'Trae lo que Flow ya hizo (y cobró) de un pedido que se cortó. Sin pedido, los lista.',
+        esquema: { type: 'object', properties: { proyecto: proyectoArg, pedido: { type: 'string' } }, required: ['proyecto'] },
+        correr: async (args, sesion) => {
+          const p = buscar(args.proyecto)
+          if (!ctx.flow.pendientes || !ctx.flow.recuperar) return fallo('Esta versión de Obsicut no recupera pedidos de Flow.')
+          const lista = ctx.flow.pendientes(join(ctx.proyectos.carpeta(p.id), 'flow')).sort((a, b) => a.desde - b.desde)
+          const id = texto(args.pedido)
+          if (!id) {
+            if (!lista.length) return ok('No hay pedidos de Flow cortados en este proyecto.')
+            return ok(lista.map((x) => `${x.id} · ${x.tipo} «${x.prompt}»`).join('\n') + '\nTráelos de uno en uno, el primero antes (recuperar_de_flow con "pedido").')
           }
+          if (!lista.some((x) => x.id === id)) return fallo(`No hay un pedido cortado «${id}» en este proyecto.`)
+          return quizaDeFondo(true, p.id, 'Recuperar de Flow', async () => {
+            try {
+              const r = await ctx.flow.recuperar!(id)
+              const agregado = await ctx.agregarRutas(p.id, [r.archivo])
+              ctx.avisarCambio(agregado.project, sesion.cliente)
+              const medio = (agregado.project.medios ?? []).find((m) => agregado.agregados.includes(m.id))
+              if (!medio) return fallo(`Se bajó pero no pude agregarlo: ${agregado.fallos.join(', ') || 'archivo inválido'}.`)
+              return ok(`Listo: ${medio.id} = ${medio.tipo} «${medio.nombre}», recuperado de Flow sin gastar de nuevo. Úsalo con editar_timeline.`)
+            } catch (e) {
+              return fallo(`No pude traerlo de Flow: ${e instanceof Error ? e.message : String(e)} Vuelve a probar en unos minutos.`)
+            }
+          })
         }
       },
       {
@@ -2496,7 +2897,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           `${PUNTOS_POR_SEGUNDO_OMNI} por segundo): la primera llamada devuelve el costo y un código; repítela con "confirmacion" solo si el ` +
           'usuario acepta. Lo editado queda en la biblioteca y, si salió de un clip, encima de ese tramo como capa (el sonido sigue siendo ' +
           'el del clip; se quita con Ctrl+Z). No cambia la voz. Omni puede negarse con personas reales reconocibles. Para más de ' +
-          `${MAX_EDITAR_VIDEO_S} s, llámala por tramos. Tarda unos minutos.`,
+          `${MAX_EDITAR_VIDEO_S} s, llámala por tramos. Va de fondo (ver_trabajo).`,
         esquema: {
           type: 'object',
           properties: {
@@ -2509,7 +2910,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             efecto: { type: 'string', description: 'El id de un efecto de ver_efectos (listo o propio): pone su «cambio» y su «conservar». Con «cambio» además, se suman.' },
             clip_id: { type: 'string', description: 'El id interno del clip de la timeline (lo usa la ventana de Obsicut); en su lugar, «clip» con su número.' },
             conservar: { type: 'string', description: 'Qué no tocar (opcional): «la cara del paciente, los movimientos de las manos».' },
-            confirmacion: confirmacionArg
+            confirmacion: confirmacionArg,
+            segundo_plano: segundoPlanoArg
           },
           required: ['proyecto']
         },
@@ -2574,7 +2976,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             return pedirPermiso(clave, `editar ${dura.toFixed(1).replace('.', ',')} s de video con ${MODELO_EDITAR_VIDEO} en Google Flow: unos ${estimado} puntos de tus cuentas.`)
           const firmaEfecto = efecto ? firmaDe(efecto.id) : null
           const tmp = mkdtempSync(join(tmpdir(), 'recorte-omni-'))
-          try {
+          return quizaDeFondo(args.segundo_plano !== false, p.id, `Video editado con ${MODELO_EDITAR_VIDEO}`, async () => { try {
             // El trozo, sin sonido y a 1280 px como mucho (lo que Flow edita a 720p), en H.264.
             const tramoArchivo = join(tmp, 'tramo.mp4')
             const r0 = await ffmpegAsync(['-v', 'error', '-y', '-ss', tFuente.toFixed(3), '-i', ruta, '-t', dura.toFixed(3), '-an', '-vf', "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))'", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', tramoArchivo],
@@ -2620,7 +3022,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             return fallo(`Flow no pudo editarlo: ${e instanceof Error ? e.message : String(e)}`)
           } finally {
             rmSync(tmp, { recursive: true, force: true })
-          }
+          } })
         }
       },
       {
@@ -2678,7 +3080,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         nombre: 'animar_con_camara',
         descripcion:
           'Convierte una imagen de la biblioteca en un clip de 8 s con Veo (Google Flow) con el movimiento de cámara que se pida (acercar, alejar, paneo, subir, bajar, órbita, dron, fija). ' +
-          'Gasta créditos: la primera llamada devuelve el costo y un código; repítela con "confirmacion" solo si el usuario acepta. El clip queda en la biblioteca.',
+          'Gasta créditos: la primera llamada devuelve el costo y un código; repítela con "confirmacion" solo si el usuario acepta. El clip queda en la biblioteca (de fondo: ver_trabajo).',
         esquema: {
           type: 'object',
           properties: {
@@ -2688,7 +3090,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             velocidad: { type: 'string', enum: VELOCIDADES_CAMARA.map((v) => v.id), description: 'Por defecto, normal.' },
             escena: { type: 'string', description: 'Qué pasa en la escena (opcional): «la doctora sonríe y ajusta sus guantes».' },
             modelo: { type: 'string', description: `Un modelo de video de Flow: ${modelosVideoVigentes().join(', ')}. Por defecto, el primero.` },
-            confirmacion: confirmacionArg
+            confirmacion: confirmacionArg,
+            segundo_plano: segundoPlanoArg
           },
           required: ['proyecto', 'medio']
         },
@@ -2711,7 +3114,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const clave = `camara:${p.id}:${m.id}:${movimiento}:${velocidad}:${modelo}:${escena}`
           if (!confirmado(clave, args)) return pedirPermiso(clave, `un clip de ${modelo} en Google Flow (cámara «${movimiento}»): unos ${costo} créditos de tus cuentas.`)
           const formato = p.source.height > p.source.width ? '9:16' : '16:9'
-          try {
+          return quizaDeFondo(args.segundo_plano !== false, p.id, `Clip de Flow con cámara «${movimiento}»`, async () => { try {
             // El clip queda en la carpeta del proyecto: la biblioteca apunta a ese archivo, no se puede borrar después.
             const salida = join(ctx.proyectos.carpeta(p.id), 'flow')
             mkdirSync(salida, { recursive: true })
@@ -2723,7 +3126,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             return ok(`Listo: ${medio.id} = clip «${medio.nombre}»${r.creditos ? ` (gastó ${r.creditos} créditos de ${r.correo})` : ''}. Úsalo con editar_timeline.`)
           } catch (e) {
             return fallo(`Flow no pudo: ${e instanceof Error ? e.message : String(e)}`)
-          }
+          } })
         }
       }
     ]

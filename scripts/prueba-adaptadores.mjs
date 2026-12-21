@@ -7,22 +7,24 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ADAPTADORES, mcpDeClaude, ordenCodexConRecorte, ordenConRecorte, permitidasClaude, recordarMcpClaude, usarArchivoMcp } from '../src/main/adaptadoresagente.ts'
 
-// El chat del editor: Claude Code con el MCP de Recorte (por su archivo) y permitido; el modo agente lo deja fuera.
+// El chat del editor: Claude Code con el MCP de Obsicut (por su archivo) y permitido; el modo agente lo deja fuera.
 {
   const chat = ordenConRecorte(ADAPTADORES.claude.orden('claude -p', 'C:\\t', 'abc'), 'C:\\datos\\recorte-mcp.json')
-  assert.match(chat, /--mcp-config "C:\\datos\\recorte-mcp\.json" --allowedTools "mcp__recorte Bash /)
+  assert.match(chat, /--mcp-config "C:\\datos\\recorte-mcp\.json" --allowedTools "mcp__obsicut Bash /)
   assert.doesNotMatch(chat, /--disallowedTools/)
   assert.match(chat, /--resume abc$/)
   assert.match(ADAPTADORES.claude.orden('claude -p', 'C:\\t'), /--disallowedTools "mcp__recorte"/)
-  console.log('chat del editor: Claude Code con el MCP de Recorte; el modo agente, sin él ✓')
+  // Una receta guardada con el nombre de antes también deja pasar el MCP en el chat del editor.
+  assert.doesNotMatch(ordenConRecorte('claude -p --allowedTools "Bash" --disallowedTools "mcp__recorte" --verbose', 'C:\\m.json'), /--disallowedTools/)
+  console.log('chat del editor: Claude Code con el MCP de Obsicut; el modo agente, sin él ✓')
   // Codex: el MCP por configuración, la contraseña por variable de entorno (no en la orden), nuevo y retomando.
   const url = 'http://127.0.0.1:47116/mcp'
-  const mcp = `-c mcp_servers.recorte.url=${url} -c mcp_servers.recorte.bearer_token_env_var=RECORTE_MCP_TOKEN`
+  const mcp = `-c mcp_servers.obsicut.url=${url} -c mcp_servers.obsicut.bearer_token_env_var=RECORTE_MCP_TOKEN`
   assert.ok(ordenCodexConRecorte(ADAPTADORES.codex.orden('codex exec -m gpt-5', 'C:\\t'), url).startsWith(`codex exec ${mcp} -m gpt-5 `))
   assert.ok(ordenCodexConRecorte(ADAPTADORES.codex.orden('codex exec', 'C:\\t', 'abc'), url).startsWith(`codex exec resume ${mcp} `))
   // Y sus llamadas a un MCP salen como pasos que el chat entiende (grabado de Codex 0.167).
-  const paso = ADAPTADORES.codex.leer('{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"recorte","tool":"ver_cuadro","arguments":{"segundo":0.8},"status":"in_progress"}}')
-  assert.equal(paso.find((e) => e.t === 'linea').texto, 'mcp__recorte__ver_cuadro: ')
+  const paso = ADAPTADORES.codex.leer('{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"obsicut","tool":"ver_cuadro","arguments":{"segundo":0.8},"status":"in_progress"}}')
+  assert.equal(paso.find((e) => e.t === 'linea').texto, 'mcp__obsicut__ver_cuadro: ')
   console.log('chat del editor con Codex: su MCP en la orden y sus pasos ✓')
 }
 
@@ -58,20 +60,20 @@ const de = (evs, t) => evs.filter((e) => e.t === t)
     rmSync(dir, { recursive: true, force: true })
   }
   // Los de sus plugins se ven al arrancar: se apuntan y desde la vez siguiente también se permiten.
-  const init = leer('claude', [JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1', mcp_servers: [{ name: 'plugin:marketing:canva', status: 'connected' }, { name: 'recorte', status: 'connected' }, { name: 'claude.ai Google Drive', status: 'needs-auth' }] })])
+  const init = leer('claude', [JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1', mcp_servers: [{ name: 'plugin:marketing:canva', status: 'connected' }, { name: 'recorte', status: 'connected' }, { name: 'obsicut', status: 'connected' }, { name: 'claude.ai Google Drive', status: 'needs-auth' }] })])
   const vistos = de(init, 'mcp')[0].servidores
   // La versión de Claude Code, para saber cómo cuenta el costo al retomar.
   const conVersion = leer('claude', [JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1', claude_code_version: '2.1.250' })])
   assert.equal(de(conVersion, 'version')[0].version, '2.1.250')
   assert.equal(de(init, 'version').length, 0, 'sin versión, nada')
-  assert.deepEqual(vistos, ['plugin:marketing:canva', 'recorte', 'claude.ai Google Drive'])
+  assert.deepEqual(vistos, ['plugin:marketing:canva', 'recorte', 'obsicut', 'claude.ai Google Drive'])
   const dir2 = mkdtempSync(join(tmpdir(), 'recorte-mcp-'))
   try {
     usarArchivoMcp(join(dir2, 'mcp-claude.json'))
     recordarMcpClaude(vistos)
     const todas = permitidasClaude()
     assert.ok(todas.includes('mcp__plugin_marketing_canva') && todas.includes('mcp__claude_ai_Google_Drive'), todas.join(' '))
-    assert.ok(!todas.some((t) => /recorte/i.test(t)), 'el MCP de Recorte no se permite')
+    assert.ok(!todas.some((t) => /recorte|obsicut/i.test(t)), 'el MCP de Obsicut (ni con su nombre viejo) no se permite')
     usarArchivoMcp(join(dir2, 'mcp-claude.json'))
     assert.ok(permitidasClaude().includes('mcp__plugin_marketing_canva'), 'se recuerdan al volver a abrir Recorte')
     assert.match(ADAPTADORES.claude.orden('claude -p', 'C:\\t'), /--allowedTools "[^"]*mcp__plugin_marketing_canva[^"]*" --disallowedTools "mcp__recorte"/)

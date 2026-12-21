@@ -92,6 +92,8 @@ export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
           proyecto,
           clip_id: clip,
           efecto,
+          // la ventana espera aquí el resultado (un agente lo recibe de fondo)
+          segundo_plano: false,
           ...(typeof x.desde === "number" ? { desde: x.desde } : {}),
           ...(typeof x.hasta === "number" ? { hasta: x.hasta } : {}),
         });
@@ -231,6 +233,7 @@ export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
         return await correr("animar_con_camara", {
           proyecto,
           medio,
+          segundo_plano: false,
           ...(movimiento ? { movimiento } : {}),
           ...(velocidad ? { velocidad } : {}),
           escena: texto(a.escena),

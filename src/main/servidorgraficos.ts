@@ -2,6 +2,8 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { realpathSync, statSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { SIN_PERMISO_BLENDER, type PedidoABlender } from './pedirblender'
+import { leerPedido3d, type PedidoCrear3d } from './crear3d'
 import { ANCHO_DISENO, conMargen, grupoNuevo, normalizarGrafico, parteDeGrafico, partesDeGrafico, zonasCristal, type Grafico, type ZonaCristal } from '../shared/grafico'
 
 /**
@@ -16,6 +18,10 @@ let datos: { url: string; token: string } | null = null
 let conLetra = false
 /** Si este Obsicut trae la biblioteca de estilos al kit (`POST /estilos`). */
 let conEstilos = false
+/** Blender para el kit (`POST /blender`), si el usuario lo permite. */
+let conBlender: BlenderKit | null = null
+/** Crear en 3D con Three.js para el kit (`POST /crear3d`). */
+let conCrear3d = false
 let servidor: Server | null = null
 
 /** Dónde pedir un dibujo (para `rutas.json` del kit), o null si no está andando. */
@@ -39,6 +45,14 @@ export interface EstilosKit {
   ver: () => unknown
   poner: (pedido: { estilo: string; textos?: string[]; marca?: string[]; logo?: string }) => unknown
   guardar: (pedido: { grafico: Grafico; nombre: string; para?: string; marca?: string[]; logo?: string; base: string }) => Promise<unknown>
+}
+
+/** Crear en 3D con Three.js (`kit.py crear3d`). */
+type Crear3dKit = (pedido: PedidoCrear3d, trabajo: string, onProgreso: (pct: number, texto?: string) => void) => Promise<unknown>
+/** Crear en 3D con el Blender del equipo (`kit.py blender`). Solo si el usuario lo permitió en Ajustes. */
+export interface BlenderKit {
+  listo: () => Promise<boolean>
+  pedir: (pedido: PedidoABlender, trabajo: string, onProgreso: (pct: number, texto?: string) => void) => Promise<unknown>
 }
 
 /** El secreto con que se firma la contraseña de `/letra` de cada creación (cambia en cada arranque). */
@@ -73,6 +87,17 @@ export function datosServidorEstilos(): { url: string; token: string } | null {
 export function datosServidorArmar(): { url: string; token: string } | null {
   return datos ? { url: datos.url.replace(/\/grafico$/, '/armar'), token: datos.token } : null
 }
+
+/** Dónde pedir algo a Blender (para `rutas.json` del kit), o null si no está andando. El permiso se mira en cada pedido. */
+export function datosServidorBlender(): { url: string; token: string } | null {
+  return datos && conBlender ? { url: datos.url.replace(/\/grafico$/, '/blender'), token: datos.token } : null
+}
+/** Dónde crear en 3D con Three.js (para `rutas.json` del kit), o null si no está andando. */
+export function datosServidorCrear3d(): { url: string; token: string } | null {
+  return datos && conCrear3d ? { url: datos.url.replace(/\/grafico$/, '/crear3d'), token: datos.token } : null
+}
+/** Si el agente que crea videos puede usar Blender ahora (está instalado y el usuario lo permitió). */
+export const blenderEnElKit = async (): Promise<boolean> => Boolean(datos && (await conBlender?.listo().catch(() => false)))
 
 const dentroDe = (raiz: string, ruta: string): boolean => {
   const r = resolve(raiz)
@@ -120,10 +145,12 @@ function leer(req: IncomingMessage, max = 1_000_000, plazoMs = 0): Promise<strin
   })
 }
 
-export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, letra?: Letra, estilos?: EstilosKit): Promise<void> {
+export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, letra?: Letra, estilos?: EstilosKit, blender?: BlenderKit, crear3d?: Crear3dKit): Promise<void> {
   if (servidor) return Promise.resolve()
   conLetra = Boolean(letra)
   conEstilos = Boolean(estilos)
+  conBlender = blender ?? null
+  conCrear3d = Boolean(crear3d)
   // Un armado cada vez: dos a la vez se quitarían el equipo el uno al otro.
   let cola: Promise<unknown> = Promise.resolve()
   const token = randomBytes(24).toString('hex')
@@ -136,8 +163,8 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
       const host = (req.headers.host ?? '').replace(/:\d+$/, '')
       if (!['127.0.0.1', 'localhost'].includes(host) || req.headers.origin) return responder(res, 403, { error: 'No permitido' })
       const ruta = (req.url ?? '').split('?')[0]
-      if (req.method !== 'POST' || (ruta !== '/grafico' && !(ruta === '/armar' && armar) && !(ruta === '/letra' && letra) && !(ruta === '/estilos' && estilos)))
-        return responder(res, 404, { error: 'Usa POST /grafico, /armar, /letra o /estilos' })
+      if (req.method !== 'POST' || (ruta !== '/grafico' && !(ruta === '/armar' && armar) && !(ruta === '/letra' && letra) && !(ruta === '/estilos' && estilos) && !(ruta === '/blender' && blender) && !(ruta === '/crear3d' && crear3d)))
+        return responder(res, 404, { error: 'Usa POST /grafico, /armar, /letra, /estilos, /crear3d o /blender' })
       const dado = Buffer.from(/^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1]?.trim() ?? '')
       const igual = (esperado: Buffer) => dado.length === esperado.length && timingSafeEqual(dado, esperado)
       // `/letra` tiene su propia contraseña por creación (se mira abajo, con la carpeta del pedido).
@@ -167,6 +194,47 @@ export function servirGraficos(raiz: string, dibujar: Dibujar, armar?: Armar, le
         )
         cola = turno.catch(() => {})
         const fin = await turno.catch((e) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }))
+        linea({ fin })
+        res.end()
+        return
+      }
+      if (ruta === '/crear3d' && crear3d) {
+        const pedido = JSON.parse(await leer(req)) as Record<string, unknown>
+        const base = typeof pedido.base === 'string' && isAbsolute(pedido.base) ? pedido.base : ''
+        if (!base || !dentroReal(raiz, base)) return responder(res, 400, { error: 'Pídelo desde la carpeta de trabajo de la creación.' })
+        res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8' })
+        const linea = (x: unknown) => {
+          if (!res.writableEnded) res.write(`${JSON.stringify(x)}\n`)
+        }
+        const fin = await crear3d(leerPedido3d(pedido), base, (pct, texto) => linea({ progreso: Math.round(pct * 1000) / 1000, ...(texto ? { texto } : {}) })).then(
+          (r) => ({ ok: true, ...(r as object) }),
+          (e) => ({ ok: false, error: e instanceof Error ? e.message : String(e) })
+        )
+        linea({ fin })
+        res.end()
+        return
+      }
+      if (ruta === '/blender' && blender) {
+        const pedido = JSON.parse(await leer(req)) as Record<string, unknown>
+        const base = typeof pedido.base === 'string' && isAbsolute(pedido.base) ? pedido.base : ''
+        if (!base || !dentroReal(raiz, base)) return responder(res, 400, { error: 'Pídelo desde la carpeta de trabajo de la creación.' })
+        if (!(await blender.listo())) return responder(res, 403, { error: SIN_PERMISO_BLENDER })
+        const t = (k: string, max = 400) => (typeof pedido[k] === 'string' && (pedido[k] as string).trim() ? (pedido[k] as string).trim().slice(0, max) : undefined)
+        res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8' })
+        const linea = (x: unknown) => {
+          if (!res.writableEnded) res.write(`${JSON.stringify(x)}\n`)
+        }
+        const fin = await blender
+          .pedir(
+            {
+              codigo: typeof pedido.codigo === 'string' ? pedido.codigo : '', threejs: t('threejs', 500_000),
+              tipo: t('tipo'), nombre: t('nombre', 80), descripcion: t('descripcion'), importa: t('importa', 1000), hacer: t('hacer'), formato: t('formato'),
+              guardar: pedido.guardar === true, reemplazar: pedido.reemplazar === true, continuar: pedido.continuar === true
+            },
+            base,
+            (pct, texto) => linea({ progreso: Math.round(pct * 1000) / 1000, ...(texto ? { texto } : {}) })
+          )
+          .then((r) => ({ ok: true, ...(r as object) }), (e) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }))
         linea({ fin })
         res.end()
         return

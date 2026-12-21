@@ -324,6 +324,8 @@ function armar(p, linea, { ancho, alto, muestras, carpeta, sinTexto = false }) {
     if (!c.modelo) continue
     const r = carpetasModelos(p.base).map((d) => join(d, c.modelo, 'modelo.js')).find(existsSync)
     if (r) copyFileSync(r, join(carpeta, `modelo-${c.modelo}.js`))
+    // un personaje propio trae sus .glb al lado
+    if (r) for (const f of readdirSync(dirname(r))) if (/^modelo(\.\d+)?\.glb$/.test(f)) copyFileSync(join(dirname(r), f), join(carpeta, f.replace(/^modelo/, `modelo-${c.modelo}`)))
   }
   // los clips: su primer cuadro en img/ (la escena lo dibuja en su lugar; el video en movimiento va encima después)
   const clips = p.base ? clipsDe(p.datos, p.base, linea, ancho, alto).clips : []
@@ -367,7 +369,7 @@ function armar(p, linea, { ancho, alto, muestras, carpeta, sinTexto = false }) {
 <style>* { margin: 0; padding: 0; } html, body { width: ${ancho}px; height: ${alto}px; overflow: hidden; background: #000; } #lienzo { width: 100%; height: 100%; display: block; }</style>
 <script type="importmap">{ "imports": { "three": "${THREE}/build/three.module.js", "three/addons/": "${THREE}/examples/jsm/" } }</script>
 </head><body>
-<div id="root" data-composition-id="main" data-no-timeline data-start="0" data-duration="${linea.duracion}" data-width="${ancho}" data-height="${alto}">
+<div id="root" data-composition-id="main" data-start="0" data-duration="${linea.duracion}" data-width="${ancho}" data-height="${alto}">
   <canvas id="lienzo" width="${ancho}" height="${alto}"></canvas>
 </div>
 <script type="module">

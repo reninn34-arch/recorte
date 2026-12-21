@@ -114,7 +114,7 @@ E.alActualizar((t) => P.animar(t, ACCIONES)) // en stop-motion, pásale el tiemp
 <style>* { margin: 0; padding: 0; } html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; } #lienzo { width: 100%; height: 100%; display: block; }</style>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.181.2/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.181.2/examples/jsm/" } }</script>
 </head><body>
-<div id="root" data-composition-id="main" data-no-timeline data-start="0" data-duration="DURACION" data-width="1080" data-height="1920">
+<div id="root" data-composition-id="main" data-start="0" data-duration="DURACION" data-width="1080" data-height="1920">
   <canvas id="lienzo" width="1080" height="1920"></canvas>
 </div>
 <script type="module">
@@ -127,7 +127,8 @@ conectarHyperFrames(E)
 </body></html>
 ```
 
-`data-duration` es la DURACION del guion. `muestras: 32` es la calidad de entrega; para probar rápido usa 4-8.
+`data-duration` es la DURACION del guion. No pongas `data-no-timeline` en el HTML: lo pone `conectarHyperFrames` cuando la
+escena terminó de cargar, y así no se graba antes de tiempo (cuadros en negro). `muestras: 32` es la calidad de entrega; para probar rápido usa 4-8.
 
 ## Lo que da el motor
 

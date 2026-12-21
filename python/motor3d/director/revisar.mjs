@@ -1,7 +1,7 @@
 // El revisor de escena.json: en un segundo y sin dibujar nada, dice TODO lo que falla de una vez (cada error suelto le
 // cuesta al agente una vuelta). Lo usa hacer.mjs antes de armar la escena; también se puede correr solo:
 //   node motor3d/director/revisar.mjs escena.json
-import { VOCAB, accionesDe, normal, parecida, resolver, textosDe } from './linea.js'
+import { VOCAB, accionesDe, clipDe, normal, parecida, resolver, textosDe } from './linea.js'
 
 const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i
 const ID = /^[a-z0-9][a-z0-9_-]{0,40}$/i
@@ -42,7 +42,7 @@ export function revisar(datos, ctx = {}) {
     enLista(`${donde}.tipo`, l.tipo, VOCAB.luces)
     if (l.desde != null && !Array.isArray(l.desde)) enLista(`${donde}.desde`, l.desde, VOCAB.desdeLuz)
     color(`${donde}.color`, l.color)
-    for (const k of ['fuerza', 'dureza', 'relleno', 'alto']) if (l[k] != null && (!esNum(l[k]) || l[k] < 0 || l[k] > 3)) E.push(`${donde}.${k}: un número (0-1, la fuerza hasta 3)`)
+    for (const k of ['fuerza', 'dureza', 'relleno', 'alto']) if (l[k] != null) { if (!esNum(l[k]) || l[k] < 0) E.push(`${donde}.${k}: un número (lo normal, de 0 a 1; la fuerza, hasta 3)`); else if (l[k] > 3) A.push(`${donde}.${k}: ${l[k]} es mucha luz; mira que no se queme`) }
   }
 
   const ambiente = datos.ambiente ?? d?.ambiente
@@ -84,12 +84,12 @@ export function revisar(datos, ctx = {}) {
       for (const k2 of ['radio', 'alto', 'largo', 'grosor', 'ancho']) {
         const v = p[k2]
         if (v == null) continue
-        for (const n of lista(v)) if (!esNum(n) || n <= 0 || n > 8) E.push(`${dp}.${k2}: un número mayor que 0 (en unidades: 1 = el alto de una maceta)`)
+        for (const n of lista(v)) if (!esNum(n) || n <= 0) E.push(`${dp}.${k2}: un número mayor que 0 (en unidades: 1 = el alto de una maceta)`)
       }
       if (p.forma === 'tubo' && lista(p.puntos).length < 2) E.push(`${dp}: un tubo necesita "puntos" (al menos dos [x, y, z])`)
       for (const k2 of ['en', 'giro']) if (p[k2] != null && !(Array.isArray(p[k2]) && p[k2].length === 3 && p[k2].every(esNum))) E.push(`${dp}.${k2}: [x, y, z]`)
     })
-    if (o.tam != null && (!esNum(o.tam) || o.tam <= 0 || o.tam > 10)) E.push(`${donde}.tam: un número mayor que 0 (1 = como viene)`)
+    if (o.tam != null && (!esNum(o.tam) || o.tam <= 0)) E.push(`${donde}.tam: un número mayor que 0 (1 = como viene)`)
   })
   defs.forEach((o, i) => {
     if (!o || !o.id) return
@@ -115,7 +115,7 @@ export function revisar(datos, ctx = {}) {
   momentos.forEach((m, i) => {
     const dm = `momento ${i + 1}`
     if (!m || typeof m !== 'object') return E.push(`${dm}: es un objeto { "palabra" o "t", "hace", "texto", "camara" }`)
-    if (m.palabra != null && normal(m.palabra).split(' ').length > 3) E.push(`${dm}: ancla a una, dos o tres palabras seguidas, no a una frase (${comillas(m.palabra)})`)
+    if (m.palabra != null && normal(m.palabra).split(' ').length > 3) A.push(`${dm}: ancla a una, dos o tres palabras seguidas, no a una frase (${comillas(m.palabra)})`)
     if (m.t != null && (!esNum(m.t) || m.t < 0)) E.push(`${dm}.t: segundos desde el principio`)
     if (m.hace == null && m.texto == null && m.camara == null && m.luz == null && m.fondo == null) A.push(`${dm}: no pasa nada (sin "hace", "texto", "camara", "luz" ni "fondo")`)
     accionesDe(m).forEach((a, k) => {
@@ -123,9 +123,9 @@ export function revisar(datos, ctx = {}) {
       if (!a || typeof a !== 'object') return
       if (!objetos.has(a.quien)) return E.push(`${da}: "quien" ${comillas(a.quien)} no es un objeto${ids.length ? sug(a.quien, ids) : ''}`)
       usados.add(a.quien)
-      const o = objetos.get(a.quien), esP = o.personaje != null
-      const validas = esP ? VOCAB.accionesPersonaje : VOCAB.acciones
-      if (!validas.includes(a.accion)) return E.push(`${da}: ${a.quien} no sabe ${comillas(a.accion)}${sug(a.accion, validas)}`)
+      const o = objetos.get(a.quien), esP = o.personaje != null, propio = o.modelo != null ? ctx.personajes?.[o.modelo] : null
+      const validas = propio ? [...new Set([...VOCAB.accionesPropio, ...Object.keys(propio.acciones)])] : esP ? VOCAB.accionesPersonaje : VOCAB.acciones
+      if (!validas.includes(a.accion) && !(propio && clipDe(propio.acciones, a.accion))) return E.push(`${da}: ${a.quien} no sabe ${comillas(a.accion)}${sug(a.accion, validas)}${propio ? `. Sus animaciones: ${Object.keys(propio.acciones).join(', ') || 'ninguna'}` : ''}`)
       if (a.accion === 'aparece') { enLista(`${da}.como`, a.como, VOCAB.comoAparece); enLista(`${da}.desde`, a.desde, VOCAB.lados) }
       if (a.accion === 'sale') { enLista(`${da}.como`, a.como, VOCAB.comoSale); enLista(`${da}.hacia`, a.hacia, VOCAB.lados) }
       const destino = (q, campo) => {
@@ -135,7 +135,9 @@ export function revisar(datos, ctx = {}) {
         return true
       }
       if (a.accion === 'ataca') { if (a.a == null) E.push(`${da}: "ataca" necesita "a" (a quién)`); else destino(a.a, 'a') }
-      if (a.accion === 'va' || a.accion === 'camina' || a.accion === 'nada') {
+      if (a.veces != null && (!esNum(a.veces) || a.veces < 1)) E.push(`${da}.veces: cuántas veces (1 o más)`)
+      if (propio && ['camina', 'corre', 'va'].includes(a.accion) && !clipDe(propio.acciones, a.accion === 'corre' ? 'corre' : 'camina')) A.push(`${da}: ${a.quien} no tiene animación de ${a.accion === 'corre' ? 'correr' : 'caminar'}: se desliza sin mover las piernas`)
+      if (a.accion === 'va' || a.accion === 'camina' || a.accion === 'corre' || a.accion === 'nada') {
         const hay = destino(a.a ?? a.hasta, 'a') || (Array.isArray(a.camino) && a.camino.length > 0)
         if (Array.isArray(a.camino)) a.camino.forEach((q, j) => destino(q, `camino[${j}]`))
         if (!hay) E.push(`${da}: "${a.accion}" necesita "a" (un objeto, un lugar o [x, y, z]) o "camino"`)
@@ -144,14 +146,14 @@ export function revisar(datos, ctx = {}) {
       if (['senala', 'mira'].includes(a.accion)) destino(a.a ?? a.hacia, 'a')
       if (a.accion === 'color') { if (!a.a && !a.color) E.push(`${da}: "color" necesita "a": "#hex"`); color(`${da}.a`, a.a ?? a.color) }
       if (a.accion === 'cara') enLista(`${da}.como`, a.como, VOCAB.caras)
-      if (a.dura != null && (!esNum(a.dura) || a.dura <= 0 || a.dura > 30)) E.push(`${da}.dura: segundos (mayor que 0)`)
+      if (a.dura != null && (!esNum(a.dura) || a.dura <= 0)) E.push(`${da}.dura: segundos (mayor que 0)`)
       if (a.despues != null && (!esNum(a.despues) || a.despues < 0)) E.push(`${da}.despues: segundos después de que empieza el momento`)
     })
     if (m.texto != null) {
       const tx = typeof m.texto === 'string' ? { dice: m.texto } : m.texto
       const dice = String(tx.dice ?? '').trim()
       if (!dice) E.push(`${dm}.texto: le falta "dice"`)
-      else if (dice.split(/\s+/).length > 3 || dice.length > 18) E.push(`${dm}.texto: ${comillas(dice)} es largo para el celular; una a tres palabras clave (la frase ya la dice la voz)`)
+      else if (dice.split(/\s+/).length > 3 || dice.length > 18) A.push(`${dm}.texto: ${comillas(dice)} es largo para el celular; suelen bastar una a tres palabras clave (la frase ya la dice la voz)`)
       enLista(`${dm}.texto.donde`, tx.donde, VOCAB.dondeTexto)
       color(`${dm}.texto.color`, tx.color)
     }

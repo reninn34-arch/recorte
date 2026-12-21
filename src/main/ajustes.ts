@@ -51,6 +51,8 @@ export interface Preferencias {
   modoEquipo?: boolean
   preferirSonnet?: boolean
   evitarReintentos?: boolean
+  /** Los agentes pueden crear en 3D con el Blender del equipo. Corre sus scripts: apagado hasta que el usuario lo encienda. */
+  blender?: boolean
   /** Equipo lento: el monitor usa copias de 720p de todo lo que pase de ese tamaño (el MP4 sale del original). */
   equipoLento?: boolean
   /** Atajos de teclado cambiados: la tecla de siempre de una acción → la nueva. */
@@ -259,6 +261,7 @@ export class Ajustes {
     if (typeof cambio.preferirSonnet === 'boolean') limpio.preferirSonnet = cambio.preferirSonnet
     if (typeof cambio.modoEquipo === 'boolean') limpio.modoEquipo = cambio.modoEquipo
     if (typeof cambio.equipoLento === 'boolean') limpio.equipoLento = cambio.equipoLento
+    if (typeof cambio.blender === 'boolean') limpio.blender = cambio.blender
     if (typeof cambio.guiaVista === 'boolean') limpio.guiaVista = cambio.guiaVista
     if (cambio.atajos !== undefined) limpio.atajos = normalizarAtajos(cambio.atajos)
     const aBorrar = (cambio as { marca?: unknown }).marca === null

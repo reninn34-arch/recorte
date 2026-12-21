@@ -24,8 +24,11 @@ export interface HerramientaMcp {
   esquema: Record<string, unknown>
   /** No cambia nada (para que el cliente lo sepa). */
   soloLee?: boolean
-  correr: (args: Record<string, unknown>, sesion: SesionMcp) => Promise<ResultadoHerramienta>
+  correr: (args: Record<string, unknown>, sesion: SesionMcp, avisar?: AvisarProgreso) => Promise<ResultadoHerramienta>
 }
+
+/** Cuánto va (0 a 1) y en qué anda una herramienta que tarda. */
+export type AvisarProgreso = (pct: number, texto?: string) => void
 
 export interface SesionMcp {
   id: string
@@ -35,6 +38,8 @@ export interface SesionMcp {
 
 const VERSIONES = ['2025-06-18', '2025-03-26', '2024-11-05']
 const MAX_CUERPO = 4 * 1024 * 1024
+/** Cada cuánto se le dice a quien espera una herramienta que sigue trabajando (si no, algunos agentes la dan por colgada). */
+const LATIDO_MS = 10_000
 
 interface AccesoMcp {
   herramientas: HerramientaMcp[]
@@ -136,7 +141,7 @@ export class ServidorMcp {
       if (typeof sid === 'string') acceso.sesiones.delete(sid)
       return responder(res, 200, {})
     }
-    // Sin flujo de eventos (SSE): el servidor responde cada llamada en JSON.
+    // El servidor responde cada llamada en JSON; solo una herramienta que tarda contesta con eventos (SSE), para decir cómo va.
     if (req.method !== 'POST') return responder(res, 405, { error: 'Solo POST' })
 
     let cuerpo: unknown
@@ -196,11 +201,40 @@ export class ServidorMcp {
           respuestas.push(rpcError(id, -32602, `No existe la herramienta «${String(params.name)}».`))
           continue
         }
+        // El avance, si quien llama lo pidió (`progressToken`) y acepta eventos. La respuesta se vuelve SSE con el primer aviso.
+        const ficha = (params._meta as { progressToken?: unknown } | undefined)?.progressToken
+        const quiereAvance = !lote && (typeof ficha === 'string' || typeof ficha === 'number') && /text\/event-stream/i.test(req.headers.accept ?? '')
+        const empezo = Date.now()
+        let ultimo = -1
+        let dicho = ''
+        const mandar = (valor: number, message?: string) => {
+          if (res.destroyed) return
+          if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', ...cabeceras })
+          // El protocolo pide que el avance siempre suba, aunque solo sea un latido.
+          ultimo = Math.max(valor, ultimo + 0.001)
+          evento(res, { jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: ficha, progress: Math.round(ultimo * 1000) / 1000, total: 100, ...(message ? { message } : {}) } })
+        }
+        const avisar = quiereAvance
+          ? (pct: number, texto?: string) => {
+              const valor = Number.isFinite(pct) ? Math.max(0, Math.min(99, Math.round(pct * 100))) : 0
+              if (texto) dicho = texto
+              if (valor >= Math.floor(ultimo) + 1) mandar(valor, dicho || undefined)
+            }
+          : undefined
+        const latido = quiereAvance ? setInterval(() => mandar(Math.max(0, ultimo), `${dicho || 'Trabajando'} (${Math.round((Date.now() - empezo) / 1000)} s)`), LATIDO_MS) : undefined
         let r: ResultadoHerramienta
         try {
-          r = await h.correr((params.arguments ?? {}) as Record<string, unknown>, sesion)
+          r = await h.correr((params.arguments ?? {}) as Record<string, unknown>, sesion, avisar)
         } catch (error) {
           r = { texto: error instanceof Error ? error.message : String(error), error: true }
+        } finally {
+          clearInterval(latido)
+        }
+        // Un dato que la herramienta no conoce se ignora: se dice, para que no parezca que se usó.
+        const conocidos = (h.esquema as { properties?: Record<string, unknown> }).properties ?? {}
+        const sobran = Object.keys((params.arguments ?? {}) as object).filter((x) => !(x in conocidos))
+        if (sobran.length && !r.error) {
+          r = { ...r, texto: `${r.texto}\n\nOJO: ${h.nombre} no tiene ${sobran.slice(0, 8).map((x) => `"${x.slice(0, 40)}"`).join(', ')}, así que no lo usé. Sus datos son: ${Object.keys(conocidos).join(', ') || 'ninguno'}.` }
         }
         respuestas.push(
           rpcOk(id, {
@@ -212,6 +246,11 @@ export class ServidorMcp {
           })
         )
       } else respuestas.push(rpcError(id, -32601, `Método no disponible: ${m.method}`))
+    }
+    if (res.headersSent) {
+      evento(res, respuestas[0])
+      res.end()
+      return
     }
     if (respuestas.length === 0) return responder(res, 202, null, cabeceras)
     responder(res, 200, lote ? respuestas : respuestas[0], cabeceras)
@@ -234,6 +273,11 @@ function rpcError(id: unknown, code: number, message: string) {
 function responder(res: ServerResponse, estado: number, cuerpo: unknown, cabeceras: Record<string, string> = {}): void {
   res.writeHead(estado, { ...(cuerpo === null ? {} : { 'Content-Type': 'application/json' }), ...cabeceras })
   res.end(cuerpo === null ? undefined : JSON.stringify(cuerpo))
+}
+
+/** Un mensaje por el flujo de eventos. */
+function evento(res: ServerResponse, cuerpo: unknown): void {
+  res.write(`event: message\ndata: ${JSON.stringify(cuerpo)}\n\n`)
 }
 
 function leer(req: IncomingMessage): Promise<string> {

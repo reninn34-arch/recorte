@@ -27,8 +27,10 @@ import {
   leerCreditos,
   leerModelosDeProyecto,
   modelosVistos,
+  CortadoEnFlow,
   NoEmpezo,
   ponerAyudarAMejorar,
+  recuperarEnPestana,
   URL_FLOW,
   type PestanaFlow
 } from './flowpagina'
@@ -65,6 +67,24 @@ interface Archivo {
   derechos?: string
   /** Modelos de imagen que Flow enseñó la última vez (ver `ponerModelosImagen`). */
   modelosImagen?: string[]
+  /** Lo que Flow ya empezó (y cobró) y aún no se bajó: si se corta, se recupera de su proyecto (`recuperarFlow`). */
+  pendientes?: PendienteFlow[]
+  /** Por cuenta, lo último que se bajó de su proyecto: para no recuperarlo dos veces. */
+  bajados?: Record<string, string[]>
+}
+export interface PendienteFlow {
+  id: string
+  correo: string
+  tipo: PedidoFlow['tipo']
+  /** El principio del prompt, para decir qué era. */
+  prompt: string
+  carpeta: string
+  creditos: number
+  desde: number
+  /** Las tarjetas que ya había en el proyecto cuando Flow lo empezó. */
+  vistos: string[]
+  /** true: se está generando ahora mismo en esta sesión (no hace falta recuperarlo). */
+  enCurso?: boolean
 }
 
 interface Cuenta {
@@ -97,6 +117,10 @@ try {
   // Aún no se usó Flow.
 }
 ponerModelosImagen(datos.modelosImagen)
+// Lo que seguía generándose cuando se cerró Obsicut la vez anterior quedó cortado: se puede recuperar.
+// Flow guarda lo hecho en su proyecto; pasada una semana ya no se busca.
+datos.pendientes = (datos.pendientes ?? []).filter((x) => Date.now() - x.desde < 7 * 86_400_000)
+for (const x of datos.pendientes) x.enCurso = false
 const guardarDatos = () => {
   mkdirSync(carpeta(), { recursive: true })
   guardar(rutaArchivo(), JSON.stringify(datos, null, 1))
@@ -203,14 +227,41 @@ async function pestanaDe(c: Cuenta, b: Browser): Promise<PestanaFlow> {
   return p
 }
 
+const quitarPendiente = (id: string) => {
+  datos.pendientes = (datos.pendientes ?? []).filter((x) => x.id !== id)
+  guardarDatos()
+}
+const apuntarBajado = (correo: string, id: string | undefined) => {
+  if (!id) return
+  const b = (datos.bajados ??= {})
+  b[correo] = [id, ...(b[correo] ?? []).filter((x) => x !== id)].slice(0, 200)
+}
+
 async function generarCon(t: Trabajo, c: Cuenta) {
   contar(c.correo, t.pedido.tipo, 1)
   ultimoUso.set(c.correo, Date.now())
   t.probadas.add(c.correo)
+  let pendiente: PendienteFlow | null = null
   try {
     const r = await c.edge.enEdge(async (b) => {
       const pest = await pestanaDe(c, b)
-      const hecho = await generarEnPestana(b, pest, t.pedido, t.pedido.tope ?? TOPE_POR_DEFECTO, t.carpeta, c.edge.enDescarga)
+      const alEmpezar = (vistos: string[], creditos: number) => {
+        pendiente = {
+          id: randomBytes(4).toString('hex'),
+          correo: c.correo,
+          tipo: t.pedido.tipo,
+          prompt: t.pedido.prompt.replace(/\s+/g, ' ').slice(0, 80),
+          carpeta: t.carpeta,
+          creditos,
+          desde: Date.now(),
+          vistos,
+          enCurso: true
+        }
+        datos.pendientes = [...(datos.pendientes ?? []), pendiente]
+        guardarDatos()
+      }
+      const hecho = await generarEnPestana(b, pest, t.pedido, t.pedido.tope ?? TOPE_POR_DEFECTO, t.carpeta, c.edge.enDescarga, alEmpezar)
+      apuntarBajado(c.correo, hecho.id)
       // El saldo, cuando la pestaña queda sin nada en marcha (abre el menú de la cuenta).
       if (pest.enMarcha === 0) {
         const saldo = await pest.aSolas(() => leerCreditos(pest.page, false)).catch(() => null)
@@ -220,8 +271,27 @@ async function generarCon(t: Trabajo, c: Cuenta) {
     })
     if (t.pedido.tipo === 'video' || r.creditos > 0) apuntarUso(c.correo, r.creditos)
     else guardarDatos()
+    if (pendiente) quitarPendiente((pendiente as PendienteFlow).id)
     t.ok({ archivo: r.archivo, creditos: r.creditos, correo: c.correo })
   } catch (e) {
+    // Cortado con lo pagado aún en Flow: queda pendiente para recuperarlo. Cualquier otro fallo: no hay nada que traer.
+    if (pendiente) {
+      const pe = pendiente as PendienteFlow
+      if (e instanceof CortadoEnFlow) {
+        pe.enCurso = false
+        guardarDatos()
+        // Sin que nadie lo pida: se vuelve a abrir el navegador y se trae de la web de Flow lo que ya se pagó.
+        try {
+          const r = await recuperarFlow(pe.id)
+          if (t.pedido.tipo === 'video' || r.creditos > 0) apuntarUso(c.correo, r.creditos)
+          t.ok({ archivo: r.archivo, creditos: r.creditos, correo: r.correo })
+        } catch (e2) {
+          t.mal(new Error(`${e.message} (Lo intenté traer solo y no pude: ${e2 instanceof Error ? e2.message : String(e2)})`))
+        }
+        return
+      }
+      quitarPendiente(pe.id)
+    }
     if (e instanceof NoEmpezo && !/tope es/.test(e.message)) {
       // No gastó: la cuenta descansa y el pedido prueba otra.
       const motivo: Motivo = e.sinSesion ? 'sesion' : motivoDe(e.aviso, t.pedido.tipo)
@@ -288,6 +358,46 @@ export function pedirFlow(pedido: PedidoFlow, carpetaSalida: string, senal?: Abo
     )
     repartir()
   })
+}
+
+/** Lo que Flow empezó y no se llegó a bajar (se cerró el navegador o Obsicut). De una carpeta, si se da. */
+export function pendientesFlow(carpeta?: string): PendienteFlow[] {
+  return (datos.pendientes ?? []).filter((x) => !x.enCurso && (!carpeta || x.carpeta === carpeta))
+}
+
+/**
+ * Trae de la web de Flow lo que un pedido cortado dejó hecho (o espera a que termine) y lo baja a su carpeta. El más
+ * antiguo de su cuenta primero: así cada uno reconoce el suyo (los posteriores están encima).
+ */
+export async function recuperarFlow(id: string): Promise<ResultadoFlow & { prompt: string }> {
+  const pe = pendientesFlow().find((x) => x.id === id)
+  if (!pe) throw new Error('Ese pedido de Flow ya no está pendiente.')
+  const c = cuentas().find((x) => x.correo === pe.correo)
+  if (!c) throw new Error(`La cuenta de Flow ${pe.correo} ya no está conectada en Obsicut.`)
+  if (!datos.proyectos[c.correo]) throw new Error('No sé cuál era el proyecto de Flow de esa cuenta.')
+  // Justo tras cerrarse el navegador, Obsicut aún puede tenerlo por abierto: si falla por eso, se espera a que se dé
+  // cuenta (abre otro) y se vuelve a probar.
+  let r: { archivo: string; id: string } | null = null
+  for (let intento = 0; !r; intento++) {
+    try {
+      r = await c.edge.enEdge(async (b) => {
+        if (!b.isConnected()) throw new Error('Target browser has been closed')
+        const pest = await pestanaDe(c, b)
+        return recuperarEnPestana(b, pest, { tipo: pe.tipo, vistos: pe.vistos, yaBajados: datos.bajados?.[c.correo] ?? [] }, pe.carpeta, c.edge.enDescarga)
+      })
+    } catch (e) {
+      if (intento >= 4 || !/has been closed|disconnected|Target closed/i.test(e instanceof Error ? e.message : String(e))) throw e
+      await espera(3000)
+    }
+  }
+  apuntarBajado(c.correo, r.id)
+  quitarPendiente(pe.id)
+  return { archivo: r.archivo, creditos: pe.creditos, correo: c.correo, prompt: pe.prompt }
+}
+
+/** Olvida un pendiente (el usuario ya lo bajó a mano, o no lo quiere). */
+export function olvidarPendienteFlow(id: string): void {
+  quitarPendiente(id)
 }
 
 export function hayFlow(): boolean {

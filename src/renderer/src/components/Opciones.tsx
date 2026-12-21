@@ -832,6 +832,10 @@ export function Opciones({
           </>
         )}
 
+        {ver('equipo', 'blender 3d personajes escenarios modelos agentes permitir') && (
+          <SeccionBlender permitido={prefs?.blender === true} onPermitir={(v) => void prefsCambio({ blender: v })} />
+        )}
+
         {ver('agentes', 'api propia llave avanzado') && (
           <>
         <ApiPropia agentes={agentes} onAviso={onAviso} />
@@ -839,6 +843,35 @@ export function Opciones({
         )}
       </div>
     </div>
+  )
+}
+
+/** Si los agentes pueden crear en 3D con el Blender de este equipo. Lo decide el usuario: corren scripts. */
+function SeccionBlender({ permitido, onPermitir }: { permitido: boolean; onPermitir: (v: boolean) => void }) {
+  const [blender, setBlender] = useState<{ version: string } | null | undefined>(undefined)
+  useEffect(() => {
+    void window.recorte.modelos3dEstado().then((e) => setBlender(e.blender)).catch(() => setBlender(null))
+  }, [])
+  return (
+    <Seccion id="op-blender" titulo="Blender (opcional)" nota="Tus agentes ya crean en 3D sin él. Enciéndelo si trabajas con Blender o quieres que lo usen; corre por detrás, sin abrir su ventana.">
+      <div className="op-fila">
+        <span className="op-icono"><Icon name="cubo" size={17} /></span>
+        <div className="op-fila-texto">
+          <strong>Dejar que los agentes usen Blender</strong>
+          <span>
+            Crean personajes con animaciones, escenarios y objetos. Para hacerlo corren sus propios scripts en tu equipo, con tus mismos permisos: enciéndelo
+            solo si confías en los agentes que conectas.
+          </span>
+        </div>
+        <div className="op-fila-lado">
+          <span className="ag-estado">
+            <span className={`agente-punto ${blender ? 'ok' : ''}`} />
+            {blender === undefined ? 'Buscando…' : blender ? blender.version || 'Instalado' : 'No está'}
+          </span>
+          <Interruptor etiqueta="Permitir Blender" activo={permitido} onCambiar={onPermitir} />
+        </div>
+      </div>
+    </Seccion>
   )
 }
 

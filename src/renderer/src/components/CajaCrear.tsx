@@ -216,6 +216,14 @@ export function CajaCrear({
 }) {
   const c0 = chat?.creacion
   const [peticion, setPeticion] = useState('')
+  // Un panel del editor (3D) deja un pedido escrito en el chat.
+  const enEditor = chat?.enEditor === true
+  useEffect(() => {
+    if (!enEditor) return
+    const alPedir = (e: Event) => setPeticion((e as CustomEvent<{ texto: string }>).detail.texto)
+    window.addEventListener('recorte:pedir-chat', alPedir)
+    return () => window.removeEventListener('recorte:pedir-chat', alPedir)
+  }, [enEditor])
   const [formato, setFormato] = useState<FormatoCreacion>('vertical')
   const [duracion, setDuracion] = useState(30)
   const [adjuntos, setAdjuntos] = useState<string[]>([])

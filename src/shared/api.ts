@@ -28,6 +28,7 @@ export interface LetraBibliotecaVista {
 import type { Grafico } from './grafico'
 import type { ProblemaAudio } from './audio'
 import type { PiezaAnimada, ValoresPieza } from './piezas'
+import type { EstadoModelos3d, Modelo3dVista } from './modelos3d'
 import type { AjustesCreacion, Creacion, EstiloPropio, MensajeCreacion, ModeloAgente, PeticionCreacion, EleccionTarea } from './creacion'
 import type { EstadoFlow, PedidoFlow, ResultadoFlow } from './flow'
 import type { Efecto, EfectoPropio } from './efectos'
@@ -145,6 +146,8 @@ export interface Preferencias {
   modoEquipo?: boolean
   preferirSonnet?: boolean
   evitarReintentos?: boolean
+  /** Los agentes pueden crear en 3D con el Blender del equipo. Corre sus scripts: apagado hasta que el usuario lo encienda. */
+  blender?: boolean
   /** Equipo lento: el monitor usa copias de 720p de todo lo que pase de ese tamaño (el MP4 sale del original). */
   equipoLento?: boolean
   /** Atajos de teclado cambiados: la tecla de siempre de una acción → la nueva (ver shared/atajos.ts). */
@@ -645,6 +648,10 @@ export interface RecorteApi {
   onSesionCaida: (cb: (id: EstadoAgente['id']) => void) => () => void
   /** Las palabras de cada audio de voz con sus segundos (lo transcribe la primera vez). */
   palabrasDeVoces: (id: string, archivos: string[]) => Promise<Record<string, { texto: string; inicio: number; fin: number }[]>>
+  /** Los personajes y escenarios 3D propios, y si los agentes pueden usar Blender. */
+  modelos3dEstado: () => Promise<EstadoModelos3d>
+  modelos3dTraer: (pedido: { ruta: string; nombre: string; tipo: 'personaje' | 'escenario'; frente?: number; reemplazar?: boolean }) => Promise<Modelo3dVista>
+  modelos3dBorrar: (id: string) => Promise<boolean>
   /** Las piezas animadas (títulos, rótulos, cierres…) que se pueden poner. */
   listarPiezas: () => Promise<PiezaAnimada[]>
   /** Crea (o cambia, con `base`) una animación con el agente conectado; tarda minutos. Queda en «Mis animaciones». */

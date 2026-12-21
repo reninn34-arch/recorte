@@ -96,7 +96,7 @@ import {
   PARAMETROS_CLAVE_CAPA,
   ponerClaveCapa,
   quitarClaveCapa,
-  type ParametroClaveCapa, anadirCapa, huellaSubtitulos, subtitulosAlDia, type SubtitulosHF,
+  type ParametroClaveCapa, anadirCapa, huellaSubtitulos, sitioDeTexto, subtitulosAlDia, type SubtitulosHF,
   MODOS_FUSION,
   type ModoFusion,
   CANALES_CURVA,
@@ -194,7 +194,7 @@ export type OperacionTL =
   | { op: 'borrar_clip'; clip: number }
   | { op: 'mover_clip'; clip: number; a: number }
   | { op: 'recortar_clip'; clip: number; entrada?: number; salida?: number }
-  | (AdornosPedido & { animacion?: AnimacionTexto; caja?: string; op: 'anadir_texto'; inicio: number; duracion?: number; texto: string; posicion?: PosicionTexto; subtitulo?: boolean; detras?: boolean })
+  | (AdornosPedido & { animacion?: AnimacionTexto; caja?: string; op: 'anadir_texto'; inicio: number; duracion?: number; texto: string; posicion?: PosicionTexto; subtitulo?: boolean; detras?: boolean; /** Lo demás que sabe cambiar_texto (color, tamano, fuente, x, y, contorno…), ya en el mismo pedido. */ estilo?: Record<string, unknown> })
   | (AdornosPedido & {
       op: 'cambiar_texto'
       texto_n: number
@@ -507,6 +507,43 @@ function camposCapa(x: Record<string, unknown>): CamposCapa {
   }
 }
 
+/**
+ * Lo que se pidió y no se va a aplicar, en palabras: operaciones que no se entienden y campos que no existen o traen un valor
+ * que no vale. Sin esto un «Hecho» escondería que una parte del pedido se descartó.
+ */
+export function datosIgnorados(crudo: unknown): string[] {
+  if (!Array.isArray(crudo)) return []
+  const avisos = new Map<string, number[]>()
+  const anotar = (aviso: string, n: number) => avisos.set(aviso, [...(avisos.get(aviso) ?? []), n])
+  crudo.slice(0, 200).forEach((o, i) => {
+    if (!o || typeof o !== 'object') return anotar('no es una operación', i + 1)
+    const x = o as Record<string, unknown>
+    const leida = validarOperaciones([x])[0] as unknown as Record<string, unknown> | undefined
+    if (!leida) return anotar(`«${String(x.op ?? 'sin op').slice(0, 40)}» no se entendió: le falta un dato o trae uno que no vale`, i + 1)
+    const texto = JSON.stringify(leida)
+    for (const [k, v] of Object.entries(x)) {
+      if (k === 'op' || v === undefined || v === null || k in leida) continue
+      // Un campo que se guarda con otro nombre sí cambia el resultado: solo se avisa del que no cambia nada.
+      const { [k]: _sin, ...resto } = x
+      const igual = validarOperaciones([resto])[0]
+      if (igual && JSON.stringify(igual) === texto) anotar(`"${k.slice(0, 40)}" de «${String(x.op)}»`, i + 1)
+    }
+  })
+  if (crudo.length > 200) avisos.set(`caben 200 operaciones por lote y mandaste ${crudo.length}: las demás`, [])
+  return [...avisos].map(([a, ns]) => (ns.length ? `${a} (${ns.length === 1 ? 'operación' : 'operaciones'} ${ns.slice(0, 12).join(', ')}${ns.length > 12 ? '…' : ''})` : a))
+}
+
+/** Los campos de estilo de un anadir_texto (los mismos que cambiar_texto), para no tener que mandar un cambiar_texto después. */
+function estiloDeTextoNuevo(x: Record<string, unknown>): { estilo?: Record<string, unknown> } {
+  const { op: _o, inicio: _i, duracion: _d, texto: _t, posicion: _p, subtitulo: _s, detras: _de, animacion: _a, caja: _c, ...resto } = x
+  if (!Object.keys(resto).length) return {}
+  const leida = validarOperaciones([{ ...resto, op: 'cambiar_texto', texto_n: 1 }])[0] as unknown as Record<string, unknown> | undefined
+  if (!leida) return {}
+  const { op: _o2, texto_n: _n, ...estilo } = leida
+  for (const k of Object.keys(estilo)) if (estilo[k] === undefined) delete estilo[k]
+  return Object.keys(estilo).length ? { estilo } : {}
+}
+
 /** Valida la forma de lo que devolvió el agente. Lo que no encaja se descarta. */
 
 export function validarOperaciones(crudo: unknown): OperacionTL[] {
@@ -551,7 +588,8 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
           ops.push({ op: 'anadir_texto', ...leerAdornos(x),
             ...(ANIMACIONES_TEXTO.some(a => a.id === x.animacion) ? { animacion: x.animacion as AnimacionTexto } : {}),
             ...(typeof x.caja === 'string' && /^#[0-9a-f]{6}$/i.test(x.caja) ? { caja: x.caja } : {}),
-            inicio: i, duracion: num(x.duracion) ?? undefined, texto: x.texto.slice(0, 200), posicion: pos(x.posicion), ...(typeof x.subtitulo === 'boolean' ? { subtitulo: x.subtitulo } : {}), ...(typeof x.detras === 'boolean' ? { detras: x.detras } : {}) })
+            inicio: i, duracion: num(x.duracion) ?? undefined, texto: x.texto.slice(0, 200), posicion: pos(x.posicion), ...(typeof x.subtitulo === 'boolean' ? { subtitulo: x.subtitulo } : {}), ...(typeof x.detras === 'boolean' ? { detras: x.detras } : {}),
+            ...estiloDeTextoNuevo(x) })
         }
         break
       }
@@ -573,7 +611,8 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
             animacion: x.animacion === 'golpe' || ANIMACIONES_TEXTO.some((a) => a.id === x.animacion) ? (x.animacion as AnimacionTexto | 'golpe') : undefined,
             pintado: typeof x.pintado === 'string' && /^#[0-9a-f]{6}$/i.test(x.pintado) ? x.pintado : undefined,
             tiempos: Array.isArray(x.tiempos) && x.tiempos.every((y) => typeof y === 'number' && Number.isFinite(y)) ? (x.tiempos as number[]).slice(0, 200) : undefined,
-            ...(num(x.x) !== null && num(x.y) !== null ? { x: num(x.x)!, y: num(x.y)! } : {}),
+            ...(num(x.x) !== null ? { x: num(x.x)! } : {}),
+            ...(num(x.y) !== null ? { y: num(x.y)! } : {}),
             ...(typeof x.subtitulo === 'boolean' ? { subtitulo: x.subtitulo } : {}),
             ...(typeof x.detras === 'boolean' ? { detras: x.detras } : {}),
             ...(x.contorno === null ? { contorno: null } : num(x.contorno) !== null ? { contorno: num(x.contorno)! } : {}),
@@ -1068,6 +1107,12 @@ export function aplicarOperaciones(
           tl = conEstiloActivo(tl, r.id)
           if (o.posicion !== undefined) tl = cambiarTexto(tl, r.id, { posicion: o.posicion })
         }
+        if (o.estilo) {
+          const n = tl.textos.findIndex((x) => x.id === r.id) + 1
+          const sub = aplicarOperaciones(tl, [{ ...o.estilo, op: 'cambiar_texto', texto_n: n } as OperacionTL], contexto)
+          tl = sub.timeline
+          fallos.push(...sub.fallos)
+        }
         cambios.push(`Añadí el texto «${o.texto}» en ${mmss(o.inicio)}`)
         break
       }
@@ -1092,9 +1137,11 @@ export function aplicarOperaciones(
         if (o.tiempos !== undefined) cambio.tiempos = o.tiempos
         if (o.subtitulo !== undefined) cambio.subtitulo = o.subtitulo
         if (o.detras !== undefined) cambio.detras = o.detras
-        if (o.x !== undefined && o.y !== undefined && o.posicion === undefined) {
-          cambio.x = o.x
-          cambio.y = o.y
+        if ((o.x !== undefined || o.y !== undefined) && o.posicion === undefined) {
+          // Con uno solo se mueve en esa dirección y la otra queda donde estaba.
+          const sitio = sitioDeTexto(t)
+          cambio.x = o.x ?? sitio.x
+          cambio.y = o.y ?? sitio.y
         }
         if (o.contorno !== undefined) cambio.contorno = o.contorno ?? undefined
         if (o.color_contorno !== undefined) cambio.colorContorno = o.color_contorno
@@ -2175,7 +2222,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
 - {"op":"borrar_clip","clip":N}  borra el clip N (numerados desde 1).
 - {"op":"mover_clip","clip":N,"a":M}  lleva el clip N a la posición M.
 - {"op":"recortar_clip","clip":N,"entrada":F,"salida":F}  cambia los bordes del clip N en tiempo de FUENTE (uno o ambos).
-- {"op":"anadir_texto","inicio":T,"duracion":S,"texto":"…","posicion":"arriba|centro|abajo"}  añade un rótulo en tiempo de timeline.
+- {"op":"anadir_texto","inicio":T,"duracion":S,"texto":"…","posicion":"arriba|centro|abajo"}  añade un rótulo en tiempo de timeline. Acepta en el mismo pedido todo lo de cambiar_texto (color, tamano, fuente, x, y, contorno, sombra, mayusculas…): no hace falta un cambiar_texto después.
 - En anadir_texto y cambiar_texto puedes combinar "animacion":"cascada" (letras con rebote), "caja":"#ed549a", "placa":{"color2":"#ab1561","radio":0.28,"opacidad":0.66}, "confeti":19 (1–64 partículas con trayectoria), "dur_confeti":0.92, "barrido":0.42 (intensidad 0–1), "inicio_barrido":0.64 y "dur_barrido":0.47 (segundos desde el inicio del título). Cero quita el confeti o el barrido. Usa solo los efectos que encajen en el encargo.
 - En anadir_texto o cambiar_texto usa "animacion":"ola" para letras que se curvan y enfocan. "dur_entrada":1.2 (0.1–2 s), "altura_ola":0.65 (−2 a 2 em), "desenfoque_ola":0.16 (0–0.5 em). Dentro de "texto":"Un *detalle*" destaca lo marcado con "fuente_clave":"gruesa" (fuente integrada) y "color_clave":"#46bcff". Para tarjetas usa "placa":{"halo":0.55,"colorBorde":"#437aff"} con "caja":"#080d1b".
 - Para una trama de puntos redondos que se convierte en letras sólidas, usa cambiar_texto con "sin_caja":true, "animacion":"trama", "texto":"este\\ntexto", "fuente":"coiny", "fuente_clave":"normal", "color_clave":"#32b5ff", "densidad_puntos":15 (7–26), "dur_entrada":0.9 y "salida":"fundido". La primera línea es pequeña y la última es el titular. Para el cambio de escena usa transicion "mosaico-azul" de 0.43 s.
@@ -2211,7 +2258,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
 - {"op":"cambiar_voz","voz_n":N,"texto":"…","voz":"Kore","inicio":T,"volumen":V}  cambia la frase de narración N. Con "texto" o "voz", Obsicut vuelve a generar SOLO esa frase (con la voz que ya tenía si no das otra). "inicio" la mueve, "volumen" 0–1.5.
 - {"op":"anadir_voz","inicio":T,"texto":"…","voz":"Kore"}  añade una frase de narración nueva en el segundo T (sin "voz", la de las demás frases).
 - {"op":"borrar_voz","voz_n":N}
-- {"op":"cambiar_texto","texto_n":N,"x":0.5,"y":0.3}  pone el rótulo donde quieras: x, y son su centro en fracción del cuadro (0 izquierda/arriba, 1 derecha/abajo). Para volver a arriba, centro o abajo, usa "posicion".
+- {"op":"cambiar_texto","texto_n":N,"x":0.5,"y":0.3}  pone el rótulo donde quieras: x, y son su centro en fracción del cuadro (0 izquierda/arriba, 1 derecha/abajo); con uno solo se mueve en esa dirección. Para volver a arriba, centro o abajo, usa "posicion".
 - {"op":"cambiar_texto","texto_n":N,"sin_caja":true,"contorno":0.08,"color_contorno":"#000000","sombra":0.05,"color_sombra":"#000000","alineacion":"izquierda","espaciado":0.05,"mayusculas":true,"opacidad":0.9,"giro":-8}  más estilo: sin caja, "contorno" (grosor 0–0.25 del tamaño de la letra; 0 sin contorno) y "sombra" (lo que se separa, 0–0.25) con sus colores, en vez del halo oscuro de siempre (null vuelve al halo). "alineacion" izquierda, derecha o centro: con x, y, x es el borde de ese lado. "espaciado" entre letras (−0.1 a 0.5), "interlineado" entre líneas (0.7 a 2.5; normal 1.2), "mayusculas", "opacidad" 0–1 y "giro" en grados a favor del reloj (−180 a 180; gira sobre su punto x, y). "brillo" 0–0.5 (sin caja: un resplandor alrededor de la letra; 0 lo quita) con "color_brillo", y "bucle":"latido|respirar|balanceo|temblor" (se mueve mientras está; "ninguno" lo quita). "salida":"fundido|encoger|desenfoque|golpe" es cómo se va al terminar y "dur_salida" lo que tarda (0.1–2 s). Más entradas en "animacion": "desenfoque" (de borroso a nítido) y "palabras-desenfoque" (palabra a palabra, cada una de borrosa a nítida, al ritmo de "tiempos").
 - {"op":"anadir_capa","medio":"ID","inicio":T,"duracion":S,"x":0.5,"y":0.5,"ancho":0.25,"giro":0,"entrada":"pop|fundido|izquierda|derecha|arriba|abajo|corte"}  pone encima del video un medio de la biblioteca (un logo, un ícono, una foto, una toma de apoyo), por su id. x, y = su centro y ancho = su ancho, en fracción del cuadro; giro en grados. "pop" (por defecto) entra rebotando; úsalo para logos e íconos que aparecen cuando se nombran. "izquierda/derecha/arriba/abajo" entra deslizándose desde fuera. No tapes caras ni manos que importan.
   Para que SE MUEVA mientras está, di dónde termina: "fin_x","fin_y","fin_ancho","fin_giro" (lo que no pongas, igual que al empezar; se puede terminar fuera del cuadro, de -0.5 a 1.5). Va suave de un sitio al otro durante toda su duración. Ejemplos: un avión que cruza ("x":-0.2 → "fin_x":1.2), paralaje (un fondo que se desliza 0.04 y crece 1.05), una foto que se acerca ("fin_ancho" 1.3 veces el ancho), algo que gira ("fin_giro":15). Con "quieta":true deja de moverse.

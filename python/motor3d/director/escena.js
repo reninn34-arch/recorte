@@ -12,7 +12,7 @@ import { personaje } from './personaje.js'
 import { crearKit } from './kit.js'
 import CONF from './estilo-director.js'
 import DATOS from './datos.js'
-import { resolver, textosDe } from './linea.js'
+import { clipDe, resolver, textosDe } from './linea.js'
 import { esculpir } from './esculpir.js'
 
 const L = resolver(DATOS, DATOS.__palabras || [])
@@ -155,6 +155,15 @@ export async function construir(E) {
   const set = kit.set(D.fondo || '#e7ad3f')
   scene.add(set.malla)
   const PARED = set.pared
+  // un escenario propio (el .glb de todo el lugar) va en vez de la cartulina, con su cielo y un sol que lo alumbra entero
+  let solPropio = null
+  if (AMB?.propio) {
+    const M = await import(`./modelo-${AMB.propio}.js`)
+    scene.add(M.crear(THREE))
+    set.malla.visible = false
+    scene.background = new THREE.Color(D.fondo || '#cfe4f5')
+    solPropio = E.sol({ cubre: 14, mapa: 4096, lejos: 90, suave: 1.6 })
+  }
   const ANCHO = FORMATO === '16:9' ? 2.1 : FORMATO === '1:1' ? 1.5 : 1.1
   const LUGAR = {
     centro: [0, 0, 0], izquierda: [-ANCHO, 0, 0], derecha: [ANCHO, 0, 0], fondo: [0, 0, -0.9], frente: [0, 0, 0.9],
@@ -191,7 +200,9 @@ export async function construir(E) {
     } else if (def.modelo) {
       const M = await import(`./modelo-${def.modelo}.js`)
       const m = M.crear(THREE, def.opciones || {})
-      m.traverse((h) => {
+      // un personaje propio (con esqueleto) conserva sus colores y su cara; "vestir": true le pone el material del estilo
+      const propio = Boolean(m.userData.personaje)
+      if (!propio || def.vestir) m.traverse((h) => {
         if (!h.isMesh) return
         const c = h.material?.color ? '#' + h.material.color.getHexString() : otroColor()
         h.material = kit.material(c)
@@ -199,7 +210,8 @@ export async function construir(E) {
       })
       cuerpo.add(m)
       o.modelo = { M, m }
-      o.tipo = 'modelo'
+      o.tipo = propio ? 'propio' : 'modelo'
+      if (propio) o.clips = m.userData.acciones
     } else if (def.libre) {
       const M = await import(`./libre-${def.id}.js`)
       const m = await M.crear({ THREE, U, kit, E })
@@ -239,7 +251,11 @@ export async function construir(E) {
     }
     if (o.vida === undefined) { o.vida = def.vida; o.altura = def.altura }
     // la base en el suelo y centrado: así aparece, se aplasta y se coloca desde abajo
-    if (o.tipo !== 'personaje') {
+    if (o.tipo === 'propio') {
+      // ya viene de pie, centrado y con el alto en 1: `tam` es su alto
+      o.escReal = Number(def.tam ?? 1.4)
+      cuerpo.scale.setScalar(o.escReal)
+    } else if (o.tipo !== 'personaje') {
       const caja = new THREE.Box3().setFromObject(cuerpo), c = caja.getCenter(new THREE.Vector3())
       for (const h of cuerpo.children) h.position.sub(new THREE.Vector3(c.x, caja.min.y, c.z))
       let esc = 1
@@ -255,7 +271,7 @@ export async function construir(E) {
     }
     cuerpo.traverse((h) => { if (h.isMesh && h.material?.color) o.mallas.push({ m: h, color: h.material.color.clone() }) })
     const caja = new THREE.Box3().setFromObject(cuerpo)
-    o.tam = caja.getSize(new THREE.Vector3())
+    o.tam = o.tipo === 'propio' ? o.modelo.m.userData.tam.clone().multiplyScalar(o.escReal) : caja.getSize(new THREE.Vector3())
     o.giroBase = rad(def.giro ?? 0)
     scene.add(grupo)
     objetos.set(def.id, o)
@@ -442,6 +458,7 @@ export async function construir(E) {
           vis = true
           let como = a.como || (o.vida === 'nada' ? 'nada' : CONF.aparece || 'pop')
           if (como === 'desliza' && o.vida === 'nada') como = 'nada'
+          if (como === 'arma' && o.tipo === 'propio') como = 'pop' // un cuerpo con esqueleto no se arma por piezas
           const dir = LADO[a.desde] || (como === 'cae' ? LADO.arriba : LADO.izquierda)
           if (como === 'nada') {
             // entra nadando desde su lado: mira hacia donde va, se pasa un poco y se acomoda
@@ -482,12 +499,15 @@ export async function construir(E) {
           const alcance = Math.min(dist * 0.75, Number(a.alcance ?? dist * 0.75))
           const f = k < 0.3 ? -0.25 * U.curva.entraSale(k / 0.3) : k < 0.5 ? U.mezcla(-0.25, alcance, U.curva.saleFuerte((k - 0.3) / 0.2)) : U.mezcla(alcance, 0, U.curva.entraSale((k - 0.5) / 0.5))
           pos = [pos[0] + (dx / dist) * f, pos[1] + (dy / dist) * f, pos[2] + (dz / dist) * f]
-          if (o.tipo !== 'personaje') gy = Math.atan2(-dz, dx)
+          if (o.tipo === 'propio') gy = Math.atan2(dx, dz)
+          else if (o.tipo !== 'personaje') gy = Math.atan2(-dz, dx)
           if (k > 0.3 && k < 0.55) { sx *= 1.14; sy *= 0.9 } else if (k < 0.3) { sx *= 0.94; sy *= 1.05 }
           if (k < 1) nadando = Math.max(nadando, k > 0.25 && k < 0.6 ? 1.6 : 0.8)
           break
         }
         case 'nada':
+        case 'camina':
+        case 'corre':
         case 'va': {
           const pts = (a.camino ? lista(a.camino) : [a.a]).map((q) => {
             const p = punto(q)
@@ -496,17 +516,28 @@ export async function construir(E) {
           }).filter(Boolean)
           if (!pts.length) break
           if (a.a && objetos.has(a.a) && (a.sobre ?? Boolean(a.arco))) { const b = objetos.get(a.a); pts[pts.length - 1][1] += b.tam.y * 0.95 }
+          // un personaje que va hacia algo se para al lado, no dentro
+          if (o.tipo === 'propio' && objetos.has(a.a) && !a.sobre && !a.arco) {
+            const fin = pts[pts.length - 1], antes = pts[pts.length - 2] || pos, dx = fin[0] - antes[0], dz = fin[2] - antes[2], d = Math.hypot(dx, dz)
+            const libre = Math.min(d, (objetos.get(a.a).tam.x + Math.min(o.tam.x, o.tam.y * 0.6)) / 2 + 0.1)
+            if (d > 1e-3) { fin[0] -= (dx / d) * libre; fin[2] -= (dz / d) * libre }
+          }
           const camino = [pos, ...pts], tramos = camino.length - 1
           const arco = Number(a.arco || 0), nadador = o.vida === 'nada' || a.accion === 'nada'
           // lo que no nada ni salta toma impulso (un pasito atrás), se lanza y llega pasándose un poco
-          const conImpulso = !nadador && !arco && o.tipo !== 'personaje'
+          const conImpulso = !nadador && !arco && o.tipo !== 'personaje' && o.tipo !== 'propio'
           const kk = conImpulso ? (k < 0.18 ? -0.05 * Math.sin((k / 0.18) * Math.PI) : U.curva.saleAtras((k - 0.18) / 0.82, 0.8)) : U.curva.entraSale(k)
           const f = U.limitar(kk, -0.1, 1.2) * tramos, i = Math.max(0, Math.min(tramos - 1, Math.floor(f))), u = f - i
           const p0 = camino[i], p1 = camino[i + 1]
           if (conImpulso && k < 1) { if (k < 0.18) { sx *= 1.07; sy *= 0.93 } else if (k < 0.6) { sx *= 0.94; sy *= 1.07 } }
           if (conImpulso && k >= 1) golpe = a.t1
           pos = [U.mezcla(p0[0], p1[0], u), U.mezcla(p0[1], p1[1], u) + arco * 4 * kk * (1 - kk), U.mezcla(p0[2], p1[2], u)]
-          if ((a.orienta ?? nadador) && k < 1) {
+          if (o.tipo === 'propio') {
+            // mira hacia donde camina y, al llegar, vuelve a mirar como estaba (salvo con "orienta": true)
+            const dx = p1[0] - p0[0], dz = p1[2] - p0[2]
+            const f = Math.min(U.suave(a.t0, a.t0 + 0.25, t), a.orienta ? 1 : 1 - U.suave(a.t1, a.t1 + 0.35, t))
+            if (a.orienta !== false && Math.hypot(dx, dz) > 1e-3) { const d = Math.atan2(dx, dz) - gy; gy += Math.atan2(Math.sin(d), Math.cos(d)) * f }
+          } else if ((a.orienta ?? nadador) && k < 1) {
             // las cosas miran hacia +x: giran para mirar hacia donde van, y el nadador sube o baja la nariz
             const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2]
             if (Math.hypot(dx, dz) > 1e-3) gy = Math.atan2(-dz, dx) + rad(a.giro ?? 0)
@@ -526,6 +557,7 @@ export async function construir(E) {
         }
         case 'escala': escBase = U.mezcla(escBase, Number(a.a ?? 1), U.curva.saleAtras(k)); break
         case 'salta': {
+          if (a.clip) break // salta con su propia animación
           const veces = Math.max(1, Number(a.veces) || 1), f = k * veces, u = f - Math.floor(f)
           if (k < 1) { pos[1] += Number(a.alto ?? 0.6) * 4 * u * (1 - u) / (1 + Math.floor(f) * 0.6) } else golpe = a.t1
           break
@@ -534,7 +566,19 @@ export async function construir(E) {
         case 'color': color = { de: color?.a ?? null, a: a.a || a.color, k: U.curva.entraSale(k) }; break
         case 'flota': { const s = t - a.t0, alto = Number(a.alto ?? 0.15); pos[1] += alto * (0.5 + 0.5 * Math.sin(s * 2.4)); gz += Math.sin(s * 1.7) * 0.06; break }
         case 'late': esc *= 1 + Number(a.cuanto ?? 0.05) * Math.sin((t - a.t0) * Math.PI * 2 * Number(a.ritmo ?? 1.2)); break
-        case 'mira': { const p = punto(a.a); if (p) gy = U.mezcla(gy, Math.atan2(p[0] - pos[0], p[2] - pos[2]), U.curva.entraSale(k)); break }
+        case 'mira': {
+          const p = punto(a.a)
+          if (!p) break
+          let f = U.curva.entraSale(k)
+          const hacia = Math.atan2(p[0] - pos[0], p[2] - pos[2])
+          if (o.tipo !== 'propio') { gy = U.mezcla(gy, hacia, f); break }
+          // un personaje propio vuelve a dar la cara cuando hace lo siguiente (con "orienta": true se queda mirando), y gira por el lado corto
+          const sig = a.orienta ? null : o.acciones.find((b) => b.clip && b.t0 > a.t0)
+          if (sig) f *= 1 - U.suave(sig.t0, sig.t0 + 0.35, t)
+          const d = hacia - gy
+          gy += Math.atan2(Math.sin(d), Math.cos(d)) * f
+          break
+        }
       }
     }
     // el aplastado del último golpe, y lo que vive solo: respira y tiembla un poco en cada pose (está hecho a mano)
@@ -551,6 +595,85 @@ export async function construir(E) {
     if (vis && CONF.respira) esc *= 1 + CONF.respira * Math.sin(t * 5.1 + o.semilla)
     if (vis && CONF.temblor && POSES) gz += (U.hash(o.semilla, Math.round(t * POSES)) - 0.5) * CONF.temblor
     return { pos, vis, esc, sx, sy, sz, gx, gy, gz, color, nadando, arma }
+  }
+
+  /** Lo que se ve raro y tiene arreglo en escena.json (lo dice el director de arte). */
+  const avisos = []
+  // ---- los personajes propios: qué animación toca en cada segundo
+  for (const o of objetos.values()) {
+    if (o.tipo !== 'propio') continue
+    const ids = Object.keys(o.clips)
+    const camina = clipDe(o.clips, 'camina'), corre = clipDe(o.clips, 'corre')
+    // sin animación de estar quieto, la primera pose de una que arranque de pie
+    const quieto = clipDe(o.clips, 'quieto'), depie = clipDe(o.clips, 'saluda') || clipDe(o.clips, 'festeja') || ids.find((id) => id !== camina && id !== corre) || ids[0]
+    const tramos = o.acciones.filter((a) => a.clip || a.accion === 'quieto' || ['va', 'camina', 'corre'].includes(a.accion))
+    /** Cuánto ha caminado desde t0, en altos suyos: así el pie que pisa no patina. */
+    const andado = (t0, t) => {
+      let d = 0, antes = estado(o, t0).pos
+      const N = Math.max(1, Math.ceil((t - t0) * 12))
+      for (let i = 1; i <= N; i++) { const p = estado(o, t0 + ((t - t0) * i) / N).pos; d += Math.hypot(p[0] - antes[0], p[2] - antes[2]); antes = p }
+      return d / Math.max(0.05, o.tam.y)
+    }
+    const parado = (t, desde) => (quieto ? { accion: quieto, t: t % o.clips[quieto].duracion, desde } : { accion: depie, t: 0, desde })
+    /** Lo que avanza por segundo una animación de andar a su ritmo, en altos suyos. */
+    const velocidad = (id) => o.clips[id].avance / Math.max(0.05, o.clips[id].duracion)
+    const toca = (t) => {
+      let a = null
+      for (const b of tramos) if (b.t0 <= t) a = b
+      if (!a || a.accion === 'quieto') return parado(t, a ? a.t0 : -1)
+      if (t >= a.t1 && !(a.sigue && !o.repite[a.clip])) return parado(t, a.t1)
+      if (a.clip) {
+        const c = o.clips[a.clip], s = (t - a.t0) * Math.max(0.1, Number(a.velocidad) || 1)
+        return { accion: a.clip, t: o.repite[a.clip] || a.veces != null || a.dura != null ? s % c.duracion : Math.min(s, c.duracion), desde: a.t0 }
+      }
+      const medio = andado(a.t0, a.t1) / Math.max(0.05, a.t1 - a.t0)
+      const paso = a.accion === 'corre' || (a.accion === 'va' && corre && camina && medio > velocidad(camina) * 2.2) ? corre || camina : camina || corre
+      if (!paso || a.arco) return parado(t, a.t0)
+      const c = o.clips[paso]
+      return { accion: paso, t: ((andado(a.t0, t) / c.avance) % 1) * c.duracion, desde: a.t0 }
+    }
+    o.repite = Object.fromEntries(ids.map((id) => [id, DATOS.__personajes?.[o.def.modelo]?.acciones?.[id]?.repite !== false]))
+    // lo que ocupa cada animación que se usa (brazos arriba, acostado…), para que la cámara la encuadre entera
+    const huesos = []
+    o.modelo.m.traverse((h) => { if (h.isBone) huesos.push(h) })
+    const v = new THREE.Vector3(), inv = new THREE.Matrix4()
+    const ocupa = (id, n) => {
+      const caja = new THREE.Box3()
+      for (let i = 0; i < n; i++) {
+        o.modelo.M.animar(o.modelo.m, 0, { capas: [{ accion: id, t: (o.clips[id].duracion * i) / n, peso: 1 }] })
+        o.grupo.updateMatrixWorld(true)
+        inv.copy(o.grupo.matrixWorld).invert()
+        for (const h of huesos) caja.expandByPoint(v.setFromMatrixPosition(h.matrixWorld).applyMatrix4(inv))
+      }
+      return caja
+    }
+    o.ocupa = {}
+    if (huesos.length && depie) {
+      const base = ocupa(quieto || depie, 1), s = base.getSize(new THREE.Vector3())
+      const aire = [Math.max(0, o.tam.x - s.x) / 2, Math.max(0, o.tam.y - base.max.y), Math.max(0, o.tam.z - s.z) / 2]
+      for (const a of tramos) {
+        const id = a.clip || null
+        if (!id || o.ocupa[id]) continue
+        const c = ocupa(id, 8)
+        o.ocupa[id] = { x0: c.min.x - aire[0], x1: c.max.x + aire[0], y1: c.max.y + aire[1], z0: c.min.z - aire[2], z1: c.max.z + aire[2] }
+      }
+    }
+    // andar mucho más rápido que su paso se ve como un dibujo acelerado: se avisa, con lo que lo arregla
+    for (const a of tramos) {
+      if (a.clip || a.arco || !['camina', 'corre', 'va'].includes(a.accion)) continue
+      const { accion: id } = toca((a.t0 + a.t1) / 2), altos = andado(a.t0, a.t1)
+      if (id !== camina && id !== corre) continue
+      const veces = altos / Math.max(0.05, a.t1 - a.t0) / velocidad(id)
+      if (veces > 2) avisos.push(`momento ${a.momento ?? '?'}: ${o.id} mueve las piernas ${veces.toFixed(1)} veces más rápido de lo normal. Dale "dura": ${(altos / velocidad(id) / 1.4).toFixed(1)}${id === camina && corre ? ', usa "corre"' : ''} o menos distancia`)
+    }
+    const PASA = 0.22
+    o.cajaEn = (t) => o.ocupa[toca(t).accion] ?? null
+    o.capas = (t) => {
+      const ahora = toca(t), k = ahora.desde > 0 ? U.suave(0, PASA, t - ahora.desde) : 1
+      if (k >= 1 || !ahora.accion) return [{ ...ahora, peso: 1 }]
+      const antes = toca(ahora.desde - 1e-3)
+      return antes.accion === ahora.accion ? [{ ...ahora, peso: 1 }] : [{ ...antes, peso: 1 - k }, { ...ahora, peso: k }]
+    }
   }
 
   // ---- el personaje: sus acciones en el formato de personaje.js
@@ -588,7 +711,15 @@ export async function construir(E) {
       if (!o) continue
       const s = estado(o, t)
       if (!s.vis && !o.acciones.some((a) => a.accion === 'aparece' && a.t0 > t && a.t0 <= t + 0.8)) continue
-      const p = s.pos, e = s.esc
+      const p = s.pos, e = s.esc, c = o.cajaEn?.(t)
+      if (c) {
+        // girado, lo ancho y lo hondo se cambian: se toma lo mayor de los dos
+        const cos = Math.abs(Math.cos(s.gy)), sen = Math.abs(Math.sin(s.gy)), rx = Math.max(-c.x0, c.x1), rz = Math.max(-c.z0, c.z1)
+        const frente = cos > 0.95, ax = frente ? null : rx * cos + rz * sen, az = rx * sen + rz * cos
+        caja.expandByPoint(new THREE.Vector3(p[0] + (frente ? c.x0 : -ax) * e, p[1], p[2] - az * e))
+        caja.expandByPoint(new THREE.Vector3(p[0] + (frente ? c.x1 : ax) * e, p[1] + c.y1 * e, p[2] + az * e))
+        continue
+      }
       caja.expandByPoint(new THREE.Vector3(p[0] - (o.tam.x * e) / 2, p[1], p[2] - (o.tam.z * e) / 2))
       caja.expandByPoint(new THREE.Vector3(p[0] + (o.tam.x * e) / 2, p[1] + o.tam.y * e, p[2] + (o.tam.z * e) / 2))
     }
@@ -767,12 +898,14 @@ export async function construir(E) {
 
   // para revisar a mano en el navegador: window.__director
   globalThis.__director = {
-    L, claves, camPos, camMira, objetos,
+    L, claves, camPos, camMira, objetos, avisos,
     /** El director de arte: cuánto del cuadro ocupa cada cosa que se ve y cuánto queda fuera (en el cuadro dibujado). */
     medir() {
       const r = []
       for (const o of objetos.values()) {
         if (!o.grupo.visible) continue
+        // la caja de una malla con huesos se queda en la pose en que se midió
+        if (o.tipo === 'propio') o.grupo.traverse((h) => { if (h.isSkinnedMesh) h.computeBoundingBox() })
         const b = new THREE.Box3().setFromObject(o.grupo)
         if (b.isEmpty()) continue
         let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
@@ -809,7 +942,8 @@ export async function construir(E) {
       }
       if (s.color) for (const mm of o.mallas) mm.m.material.color.copy(s.color.de ? color.set(s.color.de) : mm.color).lerp(new THREE.Color(s.color.a), s.color.k)
       if (o.tipo === 'personaje') { o.grupo.position.set(0, s.pos[1] - o.base[1], 0); o.P.animar(tp, o.accP) }
-      if (o.modelo?.M.animar) o.modelo.M.animar(o.modelo.m, tp, o.def.estado || {})
+      if (o.capas) o.modelo.M.animar(o.modelo.m, tp, { capas: o.capas(tp) })
+      else if (o.modelo?.M.animar) o.modelo.M.animar(o.modelo.m, tp, o.def.estado || {})
       if (o.libre?.M.animar) o.libre.M.animar(o.libre.m, tp, t)
     }
     for (const x of textos) {
@@ -831,7 +965,16 @@ export async function construir(E) {
     hemi.groundColor.setRGB(...l.suelo)
     hemi.intensity = l.relleno * 1.1
     cielo.intensity = 0.25 + l.relleno * 0.8
-    if (pintarSet) pintarSet(color.setRGB(...fondoEn(tp)))
+    if (solPropio) {
+      // lo mismo que daría el foco en la acción, pero parejo hasta el fondo
+      const largo = Math.hypot(...l.d)
+      solPropio.position.copy(lampara.position).sub(centro).setLength(40).add(centro)
+      solPropio.target.position.copy(centro)
+      solPropio.color.copy(lampara.color)
+      solPropio.intensity = lampara.intensity / (largo * largo)
+      lampara.intensity = 0
+      scene.background.setRGB(...fondoEn(tp))
+    } else if (pintarSet) pintarSet(color.setRGB(...fondoEn(tp)))
     else set.ponerColor(color.setRGB(...fondoEn(tp)))
     for (const d of decorado) {
       if (d.vida === 'mece') d.g.rotation.z = Math.sin(tp * 1.1 + d.semilla) * 0.08

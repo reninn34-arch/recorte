@@ -1405,6 +1405,50 @@ def info_muneco(ruta, salida=None, puntos=None):
             'gestos': gestos, **({'avisos': avisos} if avisos else {})}
 
 
+def hacer_marioneta(imagen, nombre, partes=None, caras=None, puntos=None, descripcion='', relleno=None):
+    """Arma una marioneta 2.5D en modelos-3d/<nombre>/ (ver marioneta.py). Con «pedir» en partes o caras, deja la lista
+    para `medios` que las genera con Nano Banana y dice cómo seguir."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from PIL import Image
+    import marioneta as mar
+    leer = lambda v: json.loads(open(v, encoding='utf-8').read() if os.path.isfile(v) else v) if v and v != 'pedir' else None
+    if partes == 'pedir' or caras == 'pedir':
+        lista = (mar.pedido_de_partes(imagen, nombre) if partes == 'pedir' else []) + (mar.pedido_de_caras(imagen, nombre) if caras == 'pedir' else [])
+        ruta = f'marioneta-{nombre}-pedido.json'
+        with open(ruta, 'w', encoding='utf-8') as f:
+            json.dump(lista, f, ensure_ascii=False, indent=1)
+        return {'pedido': ruta, 'siguiente': f'python kit/kit.py medios {ruta}; luego esta misma orden con --partes y/o --caras '
+                '{"nombre": "medios/…"} (las partes, sus -recorte.png).'}
+    if relleno:
+        mar.RELLENO = relleno
+    im, tapados = mar.tapar_huecos(Image.open(imagen).convert('RGBA'))
+    pts = leer(puntos)
+    if pts:
+        pts = {k: (v[0] * im.width, v[1] * im.height, 1.0) for k, v in pts.items()}
+    base = esqueleto(im)
+    if pts:
+        base.update(pts)
+    carpeta = os.path.join('modelos-3d', nombre)
+    os.makedirs(carpeta, exist_ok=True)
+    datos = mar.armar(im, base, carpeta, nombre, partes=leer(partes))
+    # los pies sueltos, con su tobillo: se apoyan planos aunque la pierna se abra
+    mar.separar_pies(carpeta)
+    if caras and caras != 'pedir':
+        mar.poner_caras(carpeta, imagen, leer(caras))
+    ficha = mar.guardar(carpeta, nombre, descripcion)
+    im.thumbnail((512, 512))
+    fondo = Image.new('RGB', im.size, (235, 235, 235))
+    fondo.paste(im, mask=im.split()[3])
+    fondo.save(os.path.join(carpeta, 'vista.jpg'), quality=88)
+    return {'carpeta': carpeta.replace('\\', '/'), 'revision': f'{carpeta}/revision.jpg'.replace('\\', '/'),
+            'piezas': [p['nombre'] for p in datos['piezas']], 'caras': ficha['caras'],
+            **({'huecos': f'tapé {tapados} px huecos (ropa del color del croma) con {mar.RELLENO}; otro color: --relleno "#hex"'} if tapados else {}),
+            'acciones': ['quieto', 'caminar', 'correr', 'saludar', 'hablar', 'senalar', 'celebrar', 'saltar', 'asentir', 'negar',
+                         'enojarse', 'llorar', 'asustarse', 'sorprenderse', 'pensar', 'bailar', 'dormir'],
+            'uso': f"Mira revision.jpg (cada pieza de un color). En crear3d: const p = await modelo('{nombre}', {{ alto: 1.7 }}); "
+                   "escena.add(p.objeto); actuar(p, t, [[0, 'saludar'], [2, 'caminar', [3, 0, 0]]]); p.cara('Feliz')."}
+
+
 def info_esqueleto(ruta, salida=None):
     """Para revisar una marioneta antes de usarla: el esqueleto dibujado, los puntos y qué gestos puede hacer."""
     im = Image.open(ruta).convert('RGBA')
@@ -6088,6 +6132,64 @@ def _pedir_estilos(cuerpo):
         raise SystemExit('Obsicut no responde (¿se cerró?): no puedo usar la biblioteca de estilos.')
 
 
+def blender(guion=None, nombre=None, tipo=None, descripcion=None, guardar=False, reemplazar=False, continuar=False,
+            importa=None, threejs=None, video=False, previa=False, formato=None):
+    """Crea algo en 3D con el Blender del equipo, a través de Obsicut (solo si el usuario lo permitió). Sin nada, la guía."""
+
+    def leer(ruta):
+        with open(ruta, encoding='utf-8-sig') as f:
+            return f.read()
+    return _pedir_3d('blender', {'codigo': leer(guion) if guion else '', 'nombre': nombre, 'tipo': tipo, 'descripcion': descripcion,
+              'guardar': guardar, 'reemplazar': reemplazar, 'continuar': continuar, 'importa': importa,
+              'threejs': leer(threejs) if threejs else None, 'hacer': 'video' if video else 'previa' if previa else 'modelo', 'formato': formato})
+
+
+def _pedir_3d(que, cuerpo):
+    """Le pide algo a Obsicut (blender o crear3d) y cuenta cómo quedó."""
+    import urllib.request
+    import urllib.error
+    datos = _R.get(que) or {}
+    titulo = {'blender': 'Blender', 'crear3d': 'Crear en 3D'}[que]
+    if not datos.get('url') or not datos.get('token'):
+        raise SystemExit(f'{titulo}: este Obsicut no lo trae para el kit (o no está abierto).')
+    cuerpo = {'base': _trabajo(), **{k: v for k, v in cuerpo.items() if v is not None}}
+    pedido = urllib.request.Request(datos['url'], data=json.dumps(cuerpo).encode('utf-8'), method='POST',
+                                    headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + datos['token']})
+    fin = None
+    try:
+        with urllib.request.urlopen(pedido, timeout=3600) as r:
+            for linea in r:
+                d = json.loads(linea.decode('utf-8'))
+                if 'fin' in d:
+                    fin = d['fin']
+                elif d.get('texto'):
+                    print(f"{que}: {round(d['progreso'] * 100)} % · {d['texto']}", file=sys.stderr, flush=True)
+    except urllib.error.HTTPError as e:
+        try:
+            motivo = json.loads(e.read().decode('utf-8')).get('error')
+        except Exception:
+            motivo = str(e)
+        raise SystemExit(f'{titulo}: {motivo}')
+    except (urllib.error.URLError, OSError, ValueError):
+        raise SystemExit(f'{titulo}: Obsicut no responde (¿se cerró?).')
+    if not fin or not fin.get('ok'):
+        raise SystemExit(f"{titulo}: {(fin or {}).get('error') or 'se cortó a medias'}")
+    partes = [fin['texto']]
+    for clave, que in (('hoja', 'Míralo antes de seguir'), ('video', 'El video')):
+        if fin.get(clave):
+            partes.append(f"{que}: {os.path.relpath(fin[clave], _trabajo()).replace(os.sep, '/')}")
+    return '\n'.join(partes)
+
+
+def crear3d(guion=None, **pedido):
+    """Crea en 3D con Three.js (un modelo o un video), a través de Obsicut. Sin nada, la guía."""
+    if guion:
+        with open(guion, encoding='utf-8-sig') as f:
+            pedido['codigo'] = f.read()
+        pedido['nombre'] = pedido.get('nombre') or os.path.splitext(os.path.basename(guion))[0]
+    return _pedir_3d('crear3d', pedido)
+
+
 def _colores(marca):
     return [c.strip() for c in (marca or '').split(',') if re.match(r'^#[0-9a-fA-F]{6}$', c.strip())][:2]
 
@@ -6540,6 +6642,60 @@ def main():
     an.add_argument('--puntos', help='JSON con el esqueleto corregido: {"hombro_d": [x, y], …} en fracción de la imagen')
     an.add_argument('--lado', choices=['izquierda', 'derecha'], help='qué brazo hace el gesto (en pantalla)')
     an.add_argument('--secuencia', help='JSON (o archivo) con gestos seguidos: [{"tipo": "hablar", "hasta": 1.2}, {"tipo": "senalar"}]')
+    mr = sub.add_parser('marioneta', help='un personaje 2.5D por piezas con articulaciones y caras, para modelo()/actuar en crear3d')
+    mr.add_argument('imagen', help='el personaje de cuerpo entero, de frente, en pose A, sin fondo (medios/…-recorte.png)')
+    mr.add_argument('--nombre', required=True, help='su id en modelos-3d/ (minúsculas, con guiones)')
+    mr.add_argument('--partes', help='JSON {"cabeza": ruta, "torso": …, "brazo_d", "brazo_i", "pierna_d", "pierna_i"}, o «pedir»')
+    mr.add_argument('--caras', help='JSON {"Feliz": ruta, …} (la misma imagen con otra expresión), o «pedir»')
+    mr.add_argument('--puntos', help='JSON con el esqueleto corregido: {"rodilla_d": [x, y], …} en fracción de la imagen')
+    mr.add_argument('--descripcion', default='')
+    mr.add_argument('--relleno', help='color de los huecos que dejó el croma dentro de la ropa (por defecto azul marino)')
+    mp_ = sub.add_parser('marioneta-pies', help='corta los pies de una marioneta ya armada (tobillo articulado)')
+    mp_.add_argument('carpeta', help='su id en modelos-3d/ o la ruta de su carpeta')
+    mz_ = sub.add_parser('marioneta-reemplazo', help='otro dibujo para una pieza, que la marioneta pone sola según la pose')
+    mz_.add_argument('carpeta', help='su id en modelos-3d/ o la ruta de su carpeta')
+    mz_.add_argument('--pieza', required=True, help='antebrazo_d, muslo_i…')
+    mz_.add_argument('--imagen', required=True, help='la pieza nueva sola, sin fondo, recta')
+    mz_.add_argument('--cuando', required=True, help='JSON {"apunta": [105, 180]} o {"frente_i": [0.5, 9]}…')
+    mz_.add_argument('--espejo', action='store_true', help='la imagen es la del otro lado')
+    mz_.add_argument('--oculta', help='piezas que no se ven mientras tanto, separadas por comas (pierna_i,pie_i)')
+    mz_.add_argument('--pivote-en', choices=['abajo', 'arriba'], default='abajo', help='qué extremo de la imagen es la articulación')
+    mz_.add_argument('--medida', choices=['largo', 'ancho'], default='largo')
+    mz_.add_argument('--ancho-de', help='pieza con la que se iguala el grueso')
+    mz_.add_argument('--largo-de', help='pieza con la que se iguala el largo')
+    mz_.add_argument('--largo-extra', type=float, default=1.0)
+    mz_.add_argument('--tramo', default='0.35,0.55', help='dónde se mide el grueso en la imagen nueva (fracciones del largo)')
+    mz_.add_argument('--baja', type=float, default=0.0, help='cuánto más abajo de la articulación va el dibujo (en largos)')
+    mz_.add_argument('--capa', type=float, help='su capa (3,5: delante del torso; brazos 6)')
+    mz_.add_argument('--nombre')
+    mpf = sub.add_parser('marioneta-perfil', help='la marioneta vista de perfil, para caminar de lado (se cambia sola)')
+    mpf.add_argument('carpeta', help='su id en modelos-3d/ o la ruta de su carpeta')
+    mpf.add_argument('--cuerpo', required=True, help='cabeza, torso y falda de perfil, sin brazos ni piernas, sin fondo')
+    mpf.add_argument('--brazo', required=True, help='un brazo de perfil, recto, colgando, sin fondo')
+    mpf.add_argument('--pierna', required=True, help='una pierna de perfil, recta, con su zapato, sin fondo')
+    mpf.add_argument('--hombro', required=True, help='x,y del hombro en --cuerpo (fracción de la imagen)')
+    mpf.add_argument('--cadera', required=True, help='x,y de la cadera en --cuerpo (fracción de la imagen)')
+    mpf.add_argument('--largo-pierna', type=float, default=0.73)
+    mpf.add_argument('--largo-brazo', type=float, default=1.2)
+    cen = sub.add_parser('marioneta-encajar-caras', help='arregla las caras de frente de una marioneta hecha antes: la cabeza del mismo tamaño en todas, y al hablar o parpadear cambia solo la boca o los ojos')
+    cen.add_argument('carpeta', help='la carpeta de la marioneta (o su id en la biblioteca)')
+    cpf = sub.add_parser('marioneta-caras-perfil', help='las caras de la marioneta de perfil (otra expresión de la misma figura de perfil, de Banana)')
+    cpf.add_argument('carpeta')
+    cpf.add_argument('--cara', action='append', required=True, help='Nombre=imagen, con el nombre de la cara de frente («Feliz=feliz.png»); repítelo')
+    pb_ = sub.add_parser('probar-marioneta', help='banco de pruebas: la marioneta hace todo lo que sabe y se revisa cuadro por cuadro')
+    pb_.add_argument('marioneta', help='su id en modelos-3d/ (o en la biblioteca)')
+    pb_.add_argument('--acciones', help='solo estas, separadas por comas (por defecto todas, y caminar y correr de frente y de lado)')
+    cm_ = sub.add_parser('copiar-movimiento', help='copia el movimiento de una persona de un video a una marioneta (como una animación más)')
+    cm_.add_argument('video')
+    cm_.add_argument('--nombre', required=True, help='cómo se llama la animación (bailar, paso-lado…)')
+    cm_.add_argument('--marioneta', help='su id en modelos-3d/ o la ruta de su carpeta; sin ella, solo devuelve la animación')
+    cm_.add_argument('--desde', type=float, default=0.0)
+    cm_.add_argument('--hasta', type=float)
+    cm_.add_argument('--en-sitio', action='store_true', help='sin correrse de lado (lo que camina lo pone actuar)')
+    cm_.add_argument('--una-vez', action='store_true', help='no se repite en bucle')
+    cm_.add_argument('--fuerza', type=float, default=1.0, help='menos de 1 suaviza el movimiento; más de 1 lo exagera')
+    cm_.add_argument('--salida', help='la hoja con el esqueleto que vio')
+    cm_.add_argument('--partes', choices=['todo', 'arriba', 'abajo'], default='todo', help='«arriba»: solo brazos, torso y cabeza (gestos, alguien sentado)')
     es = sub.add_parser('esqueleto')
     es.add_argument('imagen')
     es.add_argument('--salida')
@@ -6690,6 +6846,40 @@ def main():
     es.add_argument('--para', help='al guardar: para qué sirve, en una frase')
     es.add_argument('--salida', help='al poner: el PNG, dentro de la carpeta de trabajo (p. ej. graficos/titulo-1.png)')
     es.add_argument('--ancho-video', type=int, default=1080, help='el ancho del video (1080 en vertical; 1920 en horizontal)')
+    bl = sub.add_parser('blender', help='crea personajes, escenarios y objetos 3D con Blender (sin nada, da la guía)')
+    bl.add_argument('guion', nargs='?', help='un .py con lo que hace Blender (la guía trae las funciones ya hechas)')
+    bl.add_argument('--nombre', help='cómo se llama')
+    bl.add_argument('--tipo', choices=['personaje', 'escenario', 'objeto'], default='personaje')
+    bl.add_argument('--descripcion', help='al guardar: cómo es, en una frase')
+    bl.add_argument('--guardar', action='store_true', help='lo guarda en la biblioteca 3D y en modelos-3d/')
+    bl.add_argument('--reemplazar', action='store_true', help='al guardar: cambia el que ya hay con ese nombre')
+    bl.add_argument('--continuar', action='store_true', help='sigue con la escena de la última vez (mismo --nombre)')
+    bl.add_argument('--importa', help='un archivo 3D de tu carpeta del que partir, o el id de uno de modelos-3d/')
+    bl.add_argument('--threejs', help='un .js que exporta crear(THREE): llega convertido a la escena')
+    bl.add_argument('--video', action='store_true', help='renderiza un video con Blender')
+    bl.add_argument('--previa', action='store_true', help='del video, solo cuatro cuadros para mirar')
+    bl.add_argument('--formato', choices=['9:16', '16:9', '1:1'], help='del video')
+    c3 = sub.add_parser('crear3d', help='crea en 3D desde cero con Three.js: modelos o videos (sin nada, da la guía)')
+    c3.add_argument('guion', nargs='?', help='un .js con tu código; sin él, sigue con el que ya está guardado con ese --nombre')
+    c3.add_argument('--nombre', help='cómo se llama (por defecto, el del archivo)')
+    c3.add_argument('--tipo', choices=['personaje', 'escenario', 'objeto'], default='personaje')
+    c3.add_argument('--descripcion', help='al guardar: cómo es, en una frase')
+    c3.add_argument('--guardar', action='store_true', help='lo guarda en la biblioteca 3D y en modelos-3d/')
+    c3.add_argument('--reemplazar', action='store_true', help='al guardar: cambia el que ya hay con ese nombre')
+    c3.add_argument('--pieza', action='store_true', help='solo guarda el código, para importarlo desde otro')
+    c3.add_argument('--previa', action='store_true', help='del video, ocho imágenes (o las de --momentos)')
+    c3.add_argument('--movimiento', action='store_true', help='revisa el movimiento de todos los cuadros: latigazos, piezas que se mezclan, partes quietas, golpes de imagen; con papel cebolla y gráficas')
+    c3.add_argument('--video', action='store_true', help='saca el video')
+    c3.add_argument('--archivos', nargs='+', help='imágenes, letras, .glb… de tu carpeta que usa el código')
+    c3.add_argument('--formato', choices=['9:16', '16:9', '1:1', '4:5'])
+    c3.add_argument('--ancho', type=int)
+    c3.add_argument('--alto', type=int)
+    c3.add_argument('--fps', type=float)
+    c3.add_argument('--duracion', type=float)
+    c3.add_argument('--momentos', type=float, nargs='+', help='segundos')
+    c3.add_argument('--desde', type=float)
+    c3.add_argument('--hasta', type=float)
+    c3.add_argument('--transparente', action='store_true', help='sin fondo, para ponerlo encima de otro video')
     x = p.parse_args()
     if x.orden == 'palabras':
         print(json.dumps(palabras(x.transcripcion, x.guion, x.desde, x.salida), ensure_ascii=False))
@@ -6709,6 +6899,12 @@ def main():
         print(json.dumps(grafico(x.diseno, x.salida, x.ancho_video), ensure_ascii=False))
     elif x.orden == 'estilos':
         print(json.dumps(estilos(x.poner, x.guardar, x.textos, x.marca, x.logo, x.nombre, x.para, x.salida, x.ancho_video), ensure_ascii=False, indent=1))
+    elif x.orden == 'crear3d':
+        print(crear3d(x.guion, nombre=x.nombre, tipo=x.tipo, descripcion=x.descripcion, guardar=x.guardar, reemplazar=x.reemplazar,
+                      hacer='pieza' if x.pieza else 'video' if x.video else 'movimiento' if x.movimiento else 'previa' if x.previa else 'modelo', archivos=x.archivos, formato=x.formato,
+                      ancho=x.ancho, alto=x.alto, fps=x.fps, duracion=x.duracion, momentos=x.momentos, desde=x.desde, hasta=x.hasta, transparente=x.transparente))
+    elif x.orden == 'blender':
+        print(blender(x.guion, x.nombre, x.tipo, x.descripcion, x.guardar, x.reemplazar, x.continuar, x.importa, x.threejs, x.video, x.previa, x.formato))
     elif x.orden == 'voz':
         voz(x.archivo, nueva=x.nueva)
     elif x.orden == 'medios':
@@ -6738,6 +6934,64 @@ def main():
     elif x.orden == 'muneco':
         puntos = json.loads(open(x.puntos, encoding='utf-8').read() if os.path.isfile(x.puntos) else x.puntos) if x.puntos else None
         print(json.dumps(info_muneco(x.imagen, x.salida, puntos), ensure_ascii=False))
+    elif x.orden == 'marioneta-encajar-caras':
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import marioneta as mar
+        import movimiento
+        c = movimiento.carpeta_marioneta(x.carpeta)
+        hechas = mar.encajar_caras(c)
+        print(json.dumps({'carpeta': c, 'encajadas': hechas}, ensure_ascii=False))
+    elif x.orden == 'marioneta-caras-perfil':
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import marioneta as mar
+        import movimiento
+        c = movimiento.carpeta_marioneta(x.carpeta)
+        hechas = mar.caras_perfil(c, dict(v.split('=', 1) for v in x.cara))
+        print(f"Caras de perfil: {', '.join(hechas)}. Míralas en {c}/piezas/perfil-cara-*.png")
+    elif x.orden == 'probar-marioneta':
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import movimiento
+        M = None
+        for c in (x.marioneta, os.path.join('modelos-3d', x.marioneta)):
+            if os.path.isfile(os.path.join(c, 'marioneta.json')):
+                with open(os.path.join(c, 'marioneta.json'), encoding='utf-8') as f:
+                    M = json.load(f)
+                break
+        if M is None:
+            # en la biblioteca: el motor la encuentra por su id; sin su json, solo las acciones de fábrica
+            M = {}
+        codigo, tabla, dura = movimiento.codigo_banco(M, os.path.basename(os.path.normpath(x.marioneta)),
+                                                      x.acciones.split(',') if x.acciones else None)
+        ruta = f'banco-{os.path.basename(os.path.normpath(x.marioneta))}.js'
+        with open(ruta, 'w', encoding='utf-8') as f:
+            f.write(codigo)
+        r = crear3d(ruta, hacer='movimiento', formato='1:1', duracion=dura)
+        print(movimiento.anotar_banco(r, tabla))
+    elif x.orden in ('marioneta-pies', 'marioneta-reemplazo', 'marioneta-perfil'):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import marioneta as mar
+        import movimiento
+        c = movimiento.carpeta_marioneta(x.carpeta)
+        if x.orden == 'marioneta-pies':
+            r = {'pies': mar.separar_pies(c)}
+        elif x.orden == 'marioneta-reemplazo':
+            r = mar.poner_reemplazo(c, x.pieza, x.imagen, json.loads(x.cuando), x.espejo, x.oculta.split(',') if x.oculta else None,
+                                    x.pivote_en, None, x.nombre, x.medida, x.ancho_de, tuple(float(v) for v in x.tramo.split(',')),
+                                    x.baja, x.capa, x.largo_de, x.largo_extra)
+        else:
+            r = mar.armar_perfil(c, x.cuerpo, x.brazo, x.pierna, [float(v) for v in x.hombro.split(',')], [float(v) for v in x.cadera.split(',')],
+                                 x.largo_pierna, x.largo_brazo)
+            r = {'perfil': f'{c}/perfil.jpg', 'piezas': [p['nombre'] for p in r['piezas']]}
+        # el modelo.js de la carpeta, al día
+        import shutil
+        shutil.copyfile(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'motor3d', 'marioneta.js'), os.path.join(c, 'modelo.js'))
+        print(json.dumps(r, ensure_ascii=False, indent=1))
+    elif x.orden == 'marioneta':
+        print(json.dumps(hacer_marioneta(x.imagen, x.nombre, x.partes, x.caras, x.puntos, x.descripcion, x.relleno), ensure_ascii=False, indent=1))
+    elif x.orden == 'copiar-movimiento':
+        import movimiento
+        print(json.dumps(movimiento.copiar_movimiento(sesion_modelo(MODELO_POSE, 'para ver el esqueleto de las personas'), x.video, x.nombre, x.marioneta,
+                                                      x.desde, x.hasta, x.en_sitio, not x.una_vez, x.fuerza, x.salida, x.partes), ensure_ascii=False, indent=1))
     elif x.orden == 'esqueleto':
         print(json.dumps(info_esqueleto(x.imagen, x.salida), ensure_ascii=False))
     elif x.orden == 'recortar-video':

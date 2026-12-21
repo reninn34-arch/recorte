@@ -1,4 +1,5 @@
 import { carpetaDePieza } from './piezas'
+import { carpetaModelos } from './modelos3d'
 import { carpetaVistas } from './efectospropios'
 import { carpetaEstiloCatalogo } from './estiloscatalogo'
 import { rutaScriptPython } from './transcribir'
@@ -62,6 +63,14 @@ export function registrarMedia(proyectos: Proyectos, creaciones: Creaciones, car
       const carpeta = carpetaDePieza(relativo.replace(/\.mp4$/, ''))
       if (!carpeta) return new Response('No encontrado', { status: 404 })
       return servirArchivo(join(carpeta, 'muestra.mp4'), request)
+    }
+
+    // `modelos3d/<id>.jpg`: la imagen de un personaje o un escenario 3D propio.
+    if (id === 'modelos3d') {
+      if (!/^[a-z0-9][a-z0-9-]{0,40}\.jpg$/.test(relativo)) return new Response('Prohibido', { status: 403 })
+      const vista = join(carpetaModelos(), relativo.replace(/\.jpg$/, ''), 'vista.jpg')
+      if (!existsSync(vista)) return new Response('No encontrado', { status: 404 })
+      return servirArchivo(vista, request)
     }
 
     // `efectos/<id>.mp4`: la vista previa de un efecto (listo o propio), para verla antes de aplicarlo.

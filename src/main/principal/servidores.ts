@@ -3,14 +3,18 @@ import { existsSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import type { Creacion } from '../../shared/creacion'
 import { MARCA_POR_DEFECTO } from '../../shared/timeline/subtitulosEstilo'
+import { buscarBlender } from '../blender'
+import { blenderParaKit } from '../pedirblender'
+import { crear3dParaKit } from '../crear3d'
 import { armarConEditor } from '../armareditor'
 import { duracionMedio } from '../ffmpeg'
-import { estadoFlow, pedirFlow } from '../flow'
+import { estadoFlow, pedirFlow, pendientesFlow, recuperarFlow } from '../flow'
 import { dibujarGrafico } from '../graficos'
 import { estilosParaKit } from './estiloskit'
 import { pararTrabajo } from '../ia'
 import { iniciarMcpRecorte } from '../mcpapp'
 import { herramientasRecorte, type ContextoMcp } from '../mcprecorte'
+import { palabrasDeVoces } from './vozeditor'
 import type { HerramientaMcp } from '../mcp'
 import { registrarEfectos } from './efectos'
 import { listarPiezas } from '../piezas'
@@ -96,16 +100,21 @@ export function registrarServidores(): void {
     // La letra de una referencia (`kit.py letra`): de «Mis letras» o de Google Fonts, para que el texto siga siendo texto.
     (pedido) => letraParaKit(pedido),
     // La biblioteca de estilos de gráfico (`kit.py estilos`): la misma de «Mis estilos» del editor.
-    estilosParaKit
+    estilosParaKit,
+    // Blender (`kit.py blender`), si el usuario lo permitió.
+    { listo: async () => (await ajustes.preferencias()).blender === true && Boolean(buscarBlender()), pedir: blenderParaKit },
+    // Crear en 3D con Three.js (`kit.py crear3d`): siempre.
+    crear3dParaKit
   ).catch(() => {})
   const contexto: ContextoMcp = {
     proyectos,
     uso: () => usoAhora(),
+    blenderPermitido: async () => (await ajustes.preferencias()).blender === true,
     listarCreaciones: () => creaciones.listar(),
     ingerir: (ruta) => ingerir(ruta),
     agregarRutas,
     transcribir: (id) => transcribirProyecto(id),
-    exportar: (id, timeline, opciones) => exportarProyecto(id, timeline, opciones),
+    exportar: (id, timeline, opciones, avisar) => exportarProyecto(id, timeline, opciones, avisar),
     copiarSonido: copiarSonidoIncluido,
     donde: (id) => dondeEsta(id),
     avisarCambio: (proyecto, quien, conTimeline) => {
@@ -125,7 +134,8 @@ export function registrarServidores(): void {
     taller: { guia: guiaAnimacionLibre, crear: crearAnimacionLibre },
     dibujarGrafico: (id, g, letras) => dibujarGraficoEn(id, g, letras),
     estiloGrafico: (id, letras) => estiloParaAgente(id, letras),
-    subtitulos: (id, tl) => subtitulosListos(id, tl),
+    subtitulos: (id, tl, avisar) => subtitulosListos(id, tl, avisar),
+    palabrasDeVoces: (id, archivos) => palabrasDeVoces(id, archivos),
     persona: async (id, tl, clip) => {
       const r = await recortarPersona(id, tl, clip)
       return { medio: r.medio, duracion: r.duracion }
@@ -173,7 +183,9 @@ export function registrarServidores(): void {
     flow: {
       conectado: () => estadoFlow().cuentas.length > 0,
       derechos: () => estadoFlow().derechos === true,
-      generar: (pedido, carpeta) => pedirFlow(pedido, carpeta)
+      generar: (pedido, carpeta) => pedirFlow(pedido, carpeta),
+      pendientes: (carpeta) => pendientesFlow(carpeta),
+      recuperar: (id) => recuperarFlow(id)
     }
   }
   mcp = iniciarMcpRecorte(contexto)

@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process'
  * pillow y opencv-python-headless.
  *
  * Las que quedan fuera, y por qué:
- * - Con cuentas o servicios de verdad: modo-agente, flow-real, flow-referencias, google-sesion, configcodex (Codex
+ * - Con cuentas o servicios de verdad: modo-agente, flow-real, flow-recuperar, flow-video-cortado, flow-referencias, google-sesion, configcodex (Codex
  *   instalado), antigravity y antigravity-reserva.
  * - Con la app abierta y el modelo de transcripción: e2e.
  * - Solo en Windows y Mac: herramientas (baja FFmpeg y Python como la app; corre en mac.yml) y navegador (abre Edge
@@ -67,6 +67,11 @@ const PRUEBAS = [
   'mcp',
   'agente-ops',
   'mcp-ahorro',
+  'trabajos',
+  'agente-creador',
+  'personajes',
+  'blender',
+  'crear-3d',
   'mcp-puerto',
   'adaptadores',
   'recetas',

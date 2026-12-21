@@ -602,4 +602,7 @@ export function conectarHyperFrames(E, muestras) {
   window.verEn = ver
   window.DURACION = E.duracion
   ver(window.__hfThreeTime || 0)
+  // ya está todo cargado y dibujado: recién ahora se puede grabar. Sin la marca, HyperFrames espera (hasta 45 s); puesta
+  // desde el principio en el HTML, empieza con los modelos a medio cargar y los primeros cuadros salen en negro
+  for (const h of document.querySelectorAll('[data-composition-id]')) h.setAttribute('data-no-timeline', '')
 }

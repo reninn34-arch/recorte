@@ -11,6 +11,8 @@ export const VOCAB = {
   perfiles: ['pez', 'tiburon', 'ballena', 'gota', 'huso'],
   acciones: ['aparece', 'sale', 'va', 'nada', 'ataca', 'gira', 'escala', 'salta', 'tiembla', 'color', 'flota', 'late', 'mira'],
   accionesPersonaje: ['camina', 'saluda', 'habla', 'senala', 'mira', 'festeja', 'piensa', 'salta', 'cara', 'aparece', 'sale', 'va', 'gira'],
+  /** Lo que sabe hacer cualquier personaje propio (modelos-3d con esqueleto), además de sus animaciones. */
+  accionesPropio: ['aparece', 'sale', 'va', 'camina', 'corre', 'quieto', 'gira', 'mira', 'escala', 'salta', 'tiembla', 'color', 'flota', 'late'],
   comoAparece: ['arma', 'nada', 'cae', 'salta', 'crece', 'pop', 'desliza', 'pega'],
   comoSale: ['encoge', 'cae', 'salta', 'desliza', 'hunde'],
   lados: ['izquierda', 'derecha', 'arriba', 'abajo', 'frente', 'atras'],
@@ -26,6 +28,26 @@ export const VOCAB = {
 
 /** Cuánto dura cada acción si no dice `dura` (s). `null`: dura hasta el final (o hasta que el objeto sale). */
 export const DURA = { nada: 1.4, ataca: 1.1, aparece: 0.5, sale: 0.45, va: 0.9, gira: 1, escala: 0.5, salta: 0.7, tiembla: 0.6, color: 0.5, flota: null, late: null, mira: 0.4, camina: 1.6, saluda: 1, habla: null, senala: 1.4, festeja: 1.2, piensa: 1.5, cara: 0.8 }
+
+/** Cómo se llama lo mismo en las animaciones que trae la gente (en español, en inglés o las de Mixamo). */
+const IGUALES = [
+  ['camina', 'caminar', 'walk', 'walking'], ['corre', 'correr', 'run', 'running', 'jog', 'sprint'], ['quieto', 'reposo', 'idle', 'stand', 'standing', 'respirar', 'esperar'],
+  ['saluda', 'saludar', 'wave', 'waving', 'hello', 'greeting'], ['festeja', 'celebrar', 'celebra', 'festejar', 'cheer', 'cheering', 'victory', 'celebrate'], ['habla', 'hablar', 'talk', 'talking'],
+  ['salta', 'saltar', 'jump', 'jumping'], ['baila', 'bailar', 'dance', 'dancing'], ['llora', 'llorar', 'cry', 'crying', 'sad'], ['duerme', 'dormir', 'sleep', 'sleeping'],
+  ['sienta', 'sentarse', 'sentar', 'sit', 'sitting'], ['levanta', 'levantarse', 'levantar', 'standup'], ['enoja', 'enojarse', 'enojar', 'angry', 'anger'], ['asusta', 'asustarse', 'asustar', 'scared', 'surprised'],
+  ['piensa', 'pensar', 'think', 'thinking'], ['senala', 'senalar', 'point', 'pointing'],
+]
+/** La animación de un personaje propio que hace lo que se pide («saluda» encuentra «saludar» y «Wave»); null si no tiene. */
+export function clipDe(clips, accion) {
+  const ids = Object.keys(clips || {}), q = normal(accion).replace(/ /g, '-')
+  if (!q) return null
+  if (ids.includes(q)) return q
+  const grupo = IGUALES.find((g) => g.includes(q)) || [q]
+  const trozos = (id) => id.split('-')
+  return ids.find((id) => grupo.includes(id)) ?? ids.find((id) => trozos(id).some((w) => grupo.includes(w))) ?? null
+}
+/** Con los que se mueve de un lugar a otro: no son una animación suelta. */
+const PASOS = ['va', 'camina', 'corre']
 
 /** Para comparar palabras: sin tildes, sin signos y en minúsculas. */
 export const normal = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9ñ]+/g, ' ').trim()
@@ -127,20 +149,33 @@ export function resolver(datos, palabras = []) {
   momentos.forEach((m, i) => { m.t1 = i + 1 < momentos.length ? momentos[i + 1].t0 : null })
 
   const acciones = []
+  // los personajes propios: { id del objeto: sus animaciones } (las pone hacer.mjs en __personajes, por modelo)
+  const propios = new Map((Array.isArray(datos?.objetos) ? datos.objetos : []).filter((o) => o?.modelo && datos.__personajes?.[o.modelo]).map((o) => [o.id, datos.__personajes[o.modelo].acciones || {}]))
   for (const m of momentos) {
     accionesDe(m.datos).forEach((a, k) => {
       if (!a || typeof a !== 'object') return errores.push(`momento ${m.n}: cada acción de "hace" es un objeto { "quien", "accion", … }`)
       const t0 = m.t0 + (Number(a.despues) || 0)
+      const clips = propios.get(a.quien)
+      const clip = clips && !PASOS.includes(a.accion) ? clipDe(clips, a.accion) : null
       const base = DURA[a.accion]
-      const dura = a.dura != null ? Number(a.dura) : base === undefined ? 0.6 : base
+      let dura = a.dura != null ? Number(a.dura) : base === undefined ? 0.6 : base
+      // una animación suya dura lo que dura: se repite si está hecha para repetirse; si no, se queda en su última pose
+      if (clip && a.dura == null) dura = clips[clip].duracion * (a.veces != null ? Math.max(1, Number(a.veces) || 1) : 1)
+      if (clip) a = { ...a, clip, sigue: a.dura == null && a.veces == null }
       acciones.push({ ...a, momento: m.n, orden: k, t0, t1: dura == null ? null : t0 + Math.max(0.05, dura) })
     })
   }
+  // la que sigue hasta que el personaje haga otra cosa: su final es el principio de lo próximo que haga
   const finAcciones = Math.max(0, ...acciones.map((a) => a.t1 ?? a.t0))
   const ultimo = momentos.length ? momentos[momentos.length - 1].t0 : 0
   if (!duracion) duracion = Math.max(finVoz ? finVoz + 1 : 0, finAcciones + 1.2, ultimo + 2, 3)
   momentos.forEach((m) => { if (m.t1 == null) m.t1 = duracion })
   for (const a of acciones) if (a.t1 == null) a.t1 = duracion
+  for (const a of acciones) {
+    if (!a.sigue) continue
+    const sig = acciones.filter((b) => b !== a && b.quien === a.quien && (b.clip || b.accion === 'quieto' || PASOS.includes(b.accion)) && b.t0 > a.t0).map((b) => b.t0)
+    a.t1 = Math.min(duracion, ...sig)
+  }
   if (finVoz && duracion < finVoz) avisos.push(`la duración (${duracion} s) corta la voz, que termina en ${finVoz.toFixed(2)} s`)
   momentos.forEach((m) => { if (m.t0 > duracion) errores.push(`momento ${m.n}: empieza en ${m.t0.toFixed(2)} s, después del final (${duracion} s)`) })
   return { momentos, acciones, duracion: Math.round(duracion * 100) / 100, errores, avisos }

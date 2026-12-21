@@ -744,7 +744,7 @@ async function arrancarProceso(alTexto?: (linea: string) => void): Promise<Proce
       {
         protocolVersion: 1,
         clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: true },
-        clientInfo: { name: 'recorte', version: '0.2' }
+        clientInfo: { name: 'obsicut', version: '0.2' }
       },
       180_000
     )

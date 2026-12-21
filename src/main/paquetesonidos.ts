@@ -54,6 +54,9 @@ export function categoriasPaquete(): { categoria: string; cantidad: number }[] {
   return [...cuenta].map(([categoria, cantidad]) => ({ categoria, cantidad })).sort((a, b) => a.categoria.localeCompare(b.categoria, 'es'))
 }
 
+/** El catálogo entero (para buscar en él junto con los demás sonidos). */
+export const sonidosPaquete = (): SonidoPaquete[] => cargar().lista
+
 /** Los que tienen todas las palabras (en el nombre, el original en inglés, la categoría o la subcategoría) y están en la categoría. */
 export function buscarPaquete(texto: string, categoria = '', limite = 60): { total: number; sonidos: SonidoPaquete[] } {
   const { lista, texto: planos } = cargar()

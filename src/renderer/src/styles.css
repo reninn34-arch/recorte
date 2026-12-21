@@ -2852,6 +2852,8 @@ button { cursor: pointer; }
 .pz-tarjeta:hover { border-color: var(--accent); }
 .pz-tarjeta video, .pz-sin-muestra { width: 100%; aspect-ratio: 9 / 16; max-height: 150px; object-fit: cover; border-radius: 6px; background: #1b1d22; display: grid; place-items: center; }
 .pz-tarjeta span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px 2px; }
+/* Un modelo 3D se ve en un cuadro: su imagen es cuadrada. */
+.pz-3d img, .pz-3d .pz-sin-muestra { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: #1b1d22; }
 .pz-muestra { width: 100%; max-height: 260px; object-fit: contain; border-radius: 8px; background: #1b1d22; }
 .pz-campo { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
 .pz-campo.pz-si { flex-direction: row; align-items: center; justify-content: space-between; }
@@ -2860,6 +2862,8 @@ button { cursor: pointer; }
 
 /* El taller de «Animadas»: una animación nueva (o cambios) que hace el agente conectado. */
 .pz-taller { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px; border: 1px dashed var(--line-2); background: var(--panel-2); }
+.pz-acciones { display: flex; flex-wrap: wrap; gap: 6px; }
+.pz-taller .enlace { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .pz-pedido { width: 100%; resize: vertical; min-height: 60px; font: inherit; font-size: 12px; line-height: 1.4; }
 .pz-taller-fila { display: flex; gap: 6px; justify-content: space-between; flex-wrap: wrap; }
 .pz-adjuntar { cursor: pointer; }

@@ -37,6 +37,7 @@ import { EditarImagenIA } from './EditarImagenIA'
 import { EfectosVideo } from './EfectosVideo'
 import { TimelineEditor, type Elegido } from './TimelineEditor'
 import type { PuenteEditor } from './ChatAgente'
+import { PanelModelos3d } from './PanelModelos3d'
 
 /** Cara de editor: monitor + línea de tiempo + herramientas; el video manda. */
 
@@ -57,6 +58,7 @@ export function Editor({
   onExportar,
   onAbrirExportacion,
   puente,
+  onAjustes3d,
   onAviso,
   carpetaVideos,
   pro = false,
@@ -75,6 +77,8 @@ export function Editor({
   onExportar: (opciones: OpcionesExport) => void
   onAbrirExportacion: () => void
   puente: React.RefObject<PuenteEditor | null>
+  /** Va a Ajustes, a permitir Blender. */
+  onAjustes3d: () => void
   onAviso: (texto: string) => void
   carpetaVideos?: string
   /** «Modo Pro»: con las herramientas de Premiere a la vista (marcas, entrada y salida, monitor de origen…). */
@@ -1037,6 +1041,12 @@ export function Editor({
                 onAviso={onAviso}
               />
             )
+          },
+          {
+            id: 'modelos3d',
+            nombre: '3D',
+            icono: 'cubo' as const,
+            contenido: <PanelModelos3d onAviso={onAviso} onAjustes={onAjustes3d} />
           },
           {
             id: 'ia',

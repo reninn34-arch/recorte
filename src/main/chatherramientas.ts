@@ -37,7 +37,7 @@ export interface PeticionChatHerramientas {
 
 export const INSTRUCCIONES_CHAT_HERRAMIENTAS = (p: Project): string => `Eres el editor de video de Obsicut y trabajas en el chat de su editor, junto al usuario. Hablas en español.
 El usuario tiene abierto el proyecto «${p.name}» (id ${p.id}). Lo editas con las herramientas del MCP de Obsicut
-(mcp__recorte__…), siempre con "proyecto": "${p.id}":
+(mcp__obsicut__…), siempre con "proyecto": "${p.id}":
 - ver_proyecto: sus pistas, medios y lo que se dice. Míralo al empezar (y otra vez solo si cambió algo que no hiciste tú).
 - editar_timeline: TODAS las ediciones (cortar, textos, color, capas, sonidos, música, claves, transiciones…). Su
   descripción tiene el índice de operaciones; los campos de cada una, en ayuda_operaciones (por temas: léelos una vez, de
@@ -50,6 +50,9 @@ El usuario tiene abierto el proyecto «${p.name}» (id ${p.id}). Lo editas con l
   Corrige lo que se vea mal antes de responder.
 - crear_animacion: si Obsicut no trae la animación o el gráfico que hace falta, lo diseñas con código (HTML, CSS, GSAP), lo
   miras y lo pones con anadir_pieza.
+- 3D: crear_3d hace desde cero lo que el usuario imagine (personajes con animaciones, lugares, objetos, historias enteras con muchas
+  tomas y detalle, cualquier estilo) programando con Three.js, sin instalar nada; escena_3d anima una escena sin programar, con esos
+  modelos; personajes_3d los lista y trae de un archivo; blender, solo si el usuario lo pide y lo permitió. Sin datos dan su guía: léela antes.
 - ver_cuadro: comprueba el cambio visual. Consulta también el antes solo cuando haga falta ubicar la pieza.
 - analizar_video: un medio del proyecto toma por toma (cámara, encuadre, fallos, ritmo de la música), con imágenes de todo el video,
   del texto de cerca cuadro a cuadro y del cierre. Para escoger tomas, cortar al ritmo o editar «como» un video que el
@@ -113,8 +116,8 @@ export function conectarMcp(agente: string, carpeta: string, mcp: { url: string;
   const cabeceras = { Authorization: `Bearer ${mcp.contrasena}` }
   switch (agente) {
     case 'claude': {
-      const archivo = join(carpeta, 'recorte-mcp.json')
-      guardar(archivo, JSON.stringify({ mcpServers: { recorte: { type: 'http', url: mcp.url, headers: cabeceras } } }))
+      const archivo = join(carpeta, 'obsicut-mcp.json')
+      guardar(archivo, JSON.stringify({ mcpServers: { obsicut: { type: 'http', url: mcp.url, headers: cabeceras } } }))
       return { ordenFinal: (c) => ordenConRecorte(c, archivo) }
     }
     case 'codex':
@@ -122,14 +125,14 @@ export function conectarMcp(agente: string, carpeta: string, mcp: { url: string;
       return { ordenFinal: (c) => ordenCodexConRecorte(c, mcp.url), entorno: { RECORTE_MCP_TOKEN: mcp.contrasena } }
     case 'kimi':
       mkdirSync(join(carpeta, '.kimi-code'), { recursive: true })
-      guardar(join(carpeta, '.kimi-code', 'mcp.json'), JSON.stringify({ mcpServers: { recorte: { url: mcp.url, headers: cabeceras } } }, null, 2))
+      guardar(join(carpeta, '.kimi-code', 'mcp.json'), JSON.stringify({ mcpServers: { obsicut: { url: mcp.url, headers: cabeceras } } }, null, 2))
       return {}
     case 'opencode':
-      guardar(join(carpeta, 'opencode.json'), JSON.stringify({ $schema: 'https://opencode.ai/config.json', mcp: { recorte: { type: 'remote', url: mcp.url, headers: cabeceras, enabled: true } } }, null, 2))
+      guardar(join(carpeta, 'opencode.json'), JSON.stringify({ $schema: 'https://opencode.ai/config.json', mcp: { obsicut: { type: 'remote', url: mcp.url, headers: cabeceras, enabled: true } } }, null, 2))
       return {}
     case 'gemini':
       mkdirSync(join(carpeta, '.gemini'), { recursive: true })
-      guardar(join(carpeta, '.gemini', 'settings.json'), JSON.stringify({ mcpServers: { recorte: { httpUrl: mcp.url, headers: cabeceras, trust: true } } }, null, 2))
+      guardar(join(carpeta, '.gemini', 'settings.json'), JSON.stringify({ mcpServers: { obsicut: { httpUrl: mcp.url, headers: cabeceras, trust: true } } }, null, 2))
       return {}
     default:
       return {}
@@ -174,7 +177,7 @@ export async function turnoChatHerramientas(p: PeticionChatHerramientas & { agen
         [],
         { ...opcionesAntigravity(p.base), ...(conSesion ? { sesion: conSesion } : {}), alSesion: (id) => { idSesion = id } },
         undefined,
-        [{ nombre: 'recorte', url: p.mcp.url, cabeceras: { Authorization: `Bearer ${p.mcp.contrasena}` } }]
+        [{ nombre: 'obsicut', url: p.mcp.url, cabeceras: { Authorization: `Bearer ${p.mcp.contrasena}` } }]
       ).catch((e: unknown) => {
         if (e instanceof Parado || e instanceof SesionPerdida) throw e
         throw new Error(falloDeAgente(p.base, e instanceof Error ? e.message : String(e)))

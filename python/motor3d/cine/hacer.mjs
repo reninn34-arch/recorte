@@ -130,7 +130,7 @@ function armar(p, { ancho, alto, muestras, carpeta, clips, sinTexto = false }) {
 <style>* { margin: 0; padding: 0; } html, body { width: ${ancho}px; height: ${alto}px; overflow: hidden; background: #000; } #lienzo { width: 100%; height: 100%; display: block; }</style>
 <script type="importmap">{ "imports": { "three": "${THREE}/build/three.module.js", "three/addons/": "${THREE}/examples/jsm/" } }</script>
 </head><body>
-<div id="root" data-composition-id="main" data-no-timeline data-start="0" data-duration="${p.duracion}" data-width="${ancho}" data-height="${alto}">
+<div id="root" data-composition-id="main" data-start="0" data-duration="${p.duracion}" data-width="${ancho}" data-height="${alto}">
   <canvas id="lienzo" width="${ancho}" height="${alto}"></canvas>
 </div>
 <script type="module">

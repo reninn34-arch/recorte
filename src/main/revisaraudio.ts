@@ -258,10 +258,13 @@ export async function revisarAudio(p: Project, tl: Timeline, carpeta: string): P
       if (!m || !m.db.length) continue
       const dur = m.db.length / 100
       const nombre = v.texto ? `«${v.texto.slice(0, 40)}${v.texto.length > 40 ? '…' : ''}»` : 'una frase de voz'
-      if (suena(m, 0, 0.03)) {
+      // Se mira el tramo que suena (desde su recorte). Una voz generada entera no está cortada aunque arranque sin silencio;
+      // una que entra o sale con fundido, tampoco.
+      const a = v.desde ?? 0, b = Math.min(dur, a + v.duracion), recortadaAntes = a > 0.01, recortadaDespues = b < dur - 0.02
+      if (!(v.entra ?? 0) && (recortadaAntes || !v.voz) && suena(m, a, a + 0.03)) {
         nuevo({ tipo: 'voz-cortada', t: v.inicio, peso: 2, texto: `${nombre} empieza cortada: le falta el principio de la primera palabra. Vuelve a cortar ese audio un poco antes.` })
       }
-      if (suena(m, dur - 0.04, dur)) {
+      if (!(v.sale ?? 0) && (recortadaDespues || !v.voz) && suena(m, b - 0.04, b)) {
         nuevo({ tipo: 'voz-cortada', t: v.inicio + v.duracion, peso: 2, texto: `${nombre} termina en seco: se corta antes de que acabe la última palabra.` })
       }
       const aire = respiraciones(m)

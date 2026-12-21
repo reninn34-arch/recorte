@@ -7,6 +7,7 @@ import { prepararAgentes } from './agentes'
 import { iniciarRecetas } from './recetasred'
 import { activarHerramientas } from './herramientas'
 import { cerrarEdgesOciosos } from './edgeperfil'
+import { cerrarNavegador3d } from './navegador3d'
 import { cerrarAntigravity } from './antigravity'
 import { usarListaDeModelos } from './modelos'
 // Los niveles (rápido, equilibrado, máximo) salen de la lista que se lee de cada agente: no hay nombres que envejezcan.
@@ -25,6 +26,7 @@ import { registrarChatEditor } from './principal/chateditor'
 import { registrarCreacionAlEditor } from './principal/creacionaleditor'
 import { carpetaMuestras, creaciones, iniciarEstado, proyectos } from './principal/estado'
 import { registrarExportacion } from './principal/exportacion'
+import { registrarModelos3d } from './principal/modelos3dapp'
 import { registrarMotor } from './principal/motor'
 import { registrarHerramientasClip } from './principal/herramientasclip'
 import { registrarIngesta } from './principal/ingesta'
@@ -81,6 +83,7 @@ app.whenReady().then(() => {
   registrarBibliotecaProyecto()
   registrarHerramientasClip()
   registrarPiezasGraficos()
+  registrarModelos3d()
   void migrarVideos()
   registrarAjustesApp()
   registrarExportacion()
@@ -102,7 +105,7 @@ app.on('before-quit', (e) => {
   cerrandoEdges = true
   e.preventDefault()
   cerrarAntigravity()
-  void Promise.race([cerrarEdgesOciosos(), new Promise((r) => setTimeout(r, 4000))]).finally(() => app.quit())
+  void Promise.race([Promise.all([cerrarEdgesOciosos(), cerrarNavegador3d()]), new Promise((r) => setTimeout(r, 4000))]).finally(() => app.quit())
 })
 
 app.on('window-all-closed', () => {

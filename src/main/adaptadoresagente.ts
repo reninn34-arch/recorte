@@ -128,7 +128,7 @@ export const HERRAMIENTAS_CLAUDE = ['Bash', 'Read', 'Write', 'Edit', 'MultiEdit'
 export function mcpDeClaude(config = join(process.env.CLAUDE_CONFIG_DIR || homedir(), '.claude.json')): string[] {
   try {
     const datos = JSON.parse(readFileSync(config, 'utf8')) as { mcpServers?: Record<string, unknown> }
-    return Object.keys(datos.mcpServers ?? {}).filter((n) => /^[\w-]+$/.test(n) && n.toLowerCase() !== 'recorte')
+    return Object.keys(datos.mcpServers ?? {}).filter((n) => /^[\w-]+$/.test(n) && !esRecorte(n))
   } catch {
     return []
   }
@@ -136,7 +136,8 @@ export function mcpDeClaude(config = join(process.env.CLAUDE_CONFIG_DIR || homed
 
 /** El prefijo de las herramientas de un servidor MCP en Claude Code («plugin:marketing:ahrefs» → mcp__plugin_marketing_ahrefs). */
 export const prefijoMcp = (servidor: string): string => `mcp__${servidor.replace(/[^\w-]/g, '_')}`
-const esRecorte = (servidor: string): boolean => /^recorte$/i.test(servidor.trim())
+/** El MCP de Obsicut (se llamaba «recorte»: así sigue en configuraciones viejas). */
+const esRecorte = (servidor: string): boolean => /^(obsicut|recorte)$/i.test(servidor.trim())
 
 /**
  * Los MCP de los plugins de Claude Code no están en su configuración: solo se saben cuando arranca y los anuncia. Obsicut
@@ -175,8 +176,8 @@ export function permitidasClaude(): string[] {
 /** La orden de Claude Code para el chat del editor: con el MCP de Obsicut (que el modo agente deja fuera) por su archivo. */
 export function ordenConRecorte(comando: string, archivoMcp: string): string {
   return comando
-    .replace(/ --disallowedTools "mcp__recorte"/, '')
-    .replace('--allowedTools "', `--mcp-config "${archivoMcp}" --allowedTools "mcp__recorte `)
+    .replace(/ --disallowedTools "mcp__(?:obsicut|recorte)(?: mcp__(?:obsicut|recorte))?"/, '')
+    .replace('--allowedTools "', `--mcp-config "${archivoMcp}" --allowedTools "mcp__obsicut `)
 }
 
 /**
@@ -184,7 +185,7 @@ export function ordenConRecorte(comando: string, archivoMcp: string): string {
  * RECORTE_MCP_TOKEN. Los valores van sin comillas: Codex toma como texto lo que no es TOML (así no hay que escaparlos).
  */
 export function ordenCodexConRecorte(comando: string, url: string): string {
-  const mcp = `-c mcp_servers.recorte.url=${url} -c mcp_servers.recorte.bearer_token_env_var=RECORTE_MCP_TOKEN`
+  const mcp = `-c mcp_servers.obsicut.url=${url} -c mcp_servers.obsicut.bearer_token_env_var=RECORTE_MCP_TOKEN`
   return comando.replace(/^(\S*codex(?:\.cmd)?\s+exec(?:\s+resume)?)(?=\s|$)/, `$1 ${mcp}`)
 }
 
@@ -267,7 +268,7 @@ const CODEX: Adaptador = {
     }
     if (tipo === 'error') return [{ t: 'linea', texto: `Aviso de Codex: ${corto(String(ev.message ?? ''))}` }]
     if (tipo === 'item.started' && deItem === 'command_execution') return [{ t: 'linea', texto: `Bash: ${corto(String(item.command ?? ''))}` }]
-    // Una herramienta de un MCP (las de Obsicut en el chat del editor): «mcp__recorte__ver_cuadro: …», como Claude.
+    // Una herramienta de un MCP (las de Obsicut en el chat del editor): «mcp__obsicut__ver_cuadro: …», como Claude.
     if (tipo === 'item.started' && deItem === 'mcp_tool_call') return [{ t: 'linea', texto: `mcp__${String(item.server ?? '')}__${String(item.tool ?? '')}: ` }]
     if (tipo === 'item.started' && deItem === 'web_search') return [{ t: 'linea', texto: `WebSearch: ${corto(String(item.query ?? ''))}` }]
     if (tipo === 'item.completed') {

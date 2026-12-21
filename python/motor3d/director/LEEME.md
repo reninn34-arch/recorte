@@ -45,7 +45,8 @@ va en `escena.json` y manda sobre el estilo. Lo que no pida, no lo pongas: el es
 - `duracion` (opcional): en segundos. Si no la pones, sale de la voz o de los momentos.
 - `ambiente` (opcional, pero casi siempre conviene): dónde pasa (`mar`, `cielo`, `bosque`). Pone el suelo, el color
   del fondo, la luz, el decorado alrededor de la acción (algas, rocas, corales, árboles, nubes…), la niebla del agua o
-  las burbujas. Sin ambiente, el set es una cartulina de un color, lo que conviene para un producto o una idea suelta.
+  las burbujas. También sirve el id de un escenario propio (de Blender o traído por el usuario; salen con `--hechos`):
+  entra entero, con su cielo, y la acción pasa en su claro. Sin ambiente, el set es una cartulina de un color, lo que conviene para un producto o una idea suelta.
 
 ### `objetos`: qué cosas salen
 
@@ -82,6 +83,10 @@ Cada objeto tiene un `id` (minúsculas, sin espacios) y **una** de estas formas 
   Proporciones de caricatura: cabeza grande, cuerpo gordito, aletas y colas gruesas y redondeadas, nada fino ni afilado.
 - **`modelo`**: un modelo de la biblioteca (`modelos-3d/<id>/`), que el estilo viste con su material. Con `tam` le das
   el alto que quieras.
+- **Personaje propio** (`"modelo": "<id>"` de un personaje con esqueleto que trajo el usuario; `--hechos` los lista con sus
+  acciones): `{ "id": "zuno", "modelo": "zuno", "en": "centro" }`. Conserva sus colores y su cara (`"vestir": true` le pone
+  el material del estilo) y `tam` es su alto (1,4 por defecto). Hace sus animaciones por su nombre, además de `va`,
+  `camina`, `corre`, `quieto`, `gira`, `mira`, `salta`, `aparece` y `sale`.
 - **`personaje`**: el personaje del kit, que camina, saluda, habla, señala y festeja. Por ejemplo:
   `{ "pelo": "coletas", "cara": "feliz", "colores": { "ropa": "#e2574c" } }`. `tam` es su alto (1,4 por defecto).
 - **`libre`**: la ruta de un `.js` tuyo, solo si algo no se puede armar con partes y sabes programar Three.js. El
@@ -134,6 +139,13 @@ si se repite) o en un segundo (`"t": 4.2`). Dura hasta que empieza el siguiente.
 
   El personaje sabe además `camina` (`a`), `saluda`, `habla`, `senala` (`a`), `festeja`, `piensa` y `cara` (`como`:
   feliz, sorpresa, triste, enojo, piensa o neutro).
+
+  Un personaje propio hace sus animaciones poniendo su nombre en `accion` (`"accion": "llorar"`). La que se repite sigue
+  hasta que haga otra cosa; la que no (sentarse) se queda en su última pose. `veces` o `dura` la acotan y después vuelve a
+  estar de pie; `velocidad` la acelera o la frena (1 = como viene). `camina` y `corre` (`a` un lugar, un objeto o [x, y, z])
+  van al paso de lo que avanza, sin patinar; hacia un objeto, se para a su lado. Cada uno
+  tiene su paso: si la distancia es mucha para el tiempo, el director de arte dice cuánto darle. Después de `mira` vuelve a dar la cara al hacer lo siguiente; con `"orienta": true` se
+  queda mirando (dos que conversan).
 
   Los objetos que tienen un `aparece` no se ven hasta entonces; los demás se ven desde el principio.
 - **`texto`**: la palabra clave en pantalla, de una a tres palabras (la frase ya la dice la voz): `"texto": "18 METROS"`

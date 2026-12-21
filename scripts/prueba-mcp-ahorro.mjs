@@ -34,17 +34,28 @@ await ok('las definiciones pesan mucho menos que antes (62.000 caracteres)', () 
   assert.ok(peso(h('editar_timeline')) < 4000)
   // Tope subido de 36.000 a 37.000 al sumar separar_en_capas (herramienta nueva, 0.8.0): sigue siendo ~40 % menos que antes.
   // Y de 37.000 a 38.000 al sumar resolución, fps y códec a exportar (0.8.6).
-  assert.ok(total < 38000)
+  // Y de 38.000 a 41.000 al sumar ver_trabajo, varios audios de una vez (ahorra una llamada por audio), escena_3d y personajes_3d.
+  // Y de 41.000 a 43.500 al sumar blender (crear en 3D) y los escenarios y otros formatos en personajes_3d.
+  // Y de 43.500 a 45.500 al sumar crear_3d (modelos y videos 3D desde cero con Three.js).
+  // Y de 45.500 a 48.500 al sumar las marionetas en crear_3d y el segundo plano de los clips de Flow (sus llamadas se cortaban).
+  assert.ok(total < 48500)
 })
-await ok('sin leer el tema, editar_timeline no cambia nada y devuelve el tema', async () => {
-  const ops = [{ op: 'anadir_texto', inicio: 1, duracion: 2, texto: 'Hola' }]
-  const r = await h('editar_timeline').correr({ proyecto: 'p1', operaciones: ops }, sesion)
+await ok('sin leer el tema, editar_timeline no cambia nada si algo está mal escrito y devuelve el tema', async () => {
+  const mal = [{ op: 'anadir_texto', inicio: 1, duracion: 2, texto: 'Hola', letra_inventada: 3 }]
+  const r = await h('editar_timeline').correr({ proyecto: 'p1', operaciones: mal }, sesion)
   assert.ok(r.texto.includes('No cambié nada'), r.texto.slice(0, 200))
   assert.ok(r.texto.includes('anadir_texto') && r.texto.includes('TEMA «texto»'))
   assert.equal(guardados, 0)
-  const r2 = await h('editar_timeline').correr({ proyecto: 'p1', operaciones: ops }, sesion)
-  assert.ok(r2.texto.includes('Hecho'), r2.texto)
+  // ya cuenta como leído: bien escrita, se aplica
+  const r2 = await h('editar_timeline').correr({ proyecto: 'p1', operaciones: [{ op: 'anadir_texto', inicio: 1, duracion: 2, texto: 'Hola' }] }, sesion)
+  assert.ok(r2.texto.includes('Hecho') && !r2.texto.includes('Lo apliqué, pero lee'), r2.texto)
   assert.equal(guardados, 1)
+})
+await ok('bien escrita, se aplica a la primera aunque no haya leído el tema, y se le dice qué leer', async () => {
+  const s3 = { id: 's3', cliente: 'otro' }
+  const r = await h('editar_timeline').correr({ proyecto: 'p1', operaciones: [{ op: 'anadir_texto', inicio: 3, duracion: 1, texto: 'Chao' }] }, s3)
+  assert.ok(r.texto.includes('Hecho') && r.texto.includes('Lo apliqué, pero lee «texto»'), r.texto)
+  assert.equal(guardados, 2)
 })
 await ok('ayuda_operaciones marca los temas como leídos', async () => {
   const s2 = { id: 's2', cliente: 'otro' }

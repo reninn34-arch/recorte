@@ -12,15 +12,14 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { createRequire } from 'node:module'
 import { createServer } from 'node:http'
 import { leerPalabras, resolver } from './linea.js'
 import { imprimir, revisar } from './revisar.mjs'
+import { abrirPagina, playwright, THREE } from '../navegador.mjs'
 import { armarEnRecorte, escribirReceta, recorteArmar, recorteVivo, rutaEscena } from '../recorte.mjs'
 
 const DIRECTOR = import.meta.dirname
 const MOTOR = resolve(DIRECTOR, '..')
-const THREE = 'https://cdn.jsdelivr.net/npm/three@0.181.2'
 const HYPERFRAMES = 'hyperframes@0.8.206'
 const TAM = { '9:16': [1080, 1920], '16:9': [1920, 1080], '1:1': [1080, 1080] }
 
@@ -40,11 +39,35 @@ function carpetaEstilo(estilo, base) {
 
 /** Dónde están los modelos 3D de la biblioteca (modelos-3d/<id>/modelo.js). */
 function carpetasModelos(base) {
-  return [join(base, 'modelos-3d'), join(process.cwd(), 'modelos-3d'), join(MOTOR, '..', 'modelos-3d')].filter((c) => existsSync(c))
+  return [join(base, 'modelos-3d'), join(process.cwd(), 'modelos-3d'), process.env.RECORTE_MODELOS, join(MOTOR, '..', 'modelos-3d')].filter((c) => c && existsSync(c))
 }
 function rutaModelo(id, base) {
   for (const c of carpetasModelos(base)) if (existsSync(join(c, id, 'modelo.js'))) return join(c, id, 'modelo.js')
   return null
+}
+
+/** Los personajes propios de la biblioteca (los que tienen esqueleto y animaciones): { id: su ficha }. */
+function leerPersonajes(base, ids) {
+  const P = {}
+  for (const id of ids) {
+    try {
+      const f = leerJson(join(dirname(rutaModelo(id, base)), 'ficha.json'))
+      if (f.tipo === 'personaje') P[id] = { nombre: f.nombre, descripcion: f.descripcion, acciones: f.acciones || {} }
+    } catch { /* sin ficha, es un modelo como los demás */ }
+  }
+  return P
+}
+
+/** Los escenarios propios de la biblioteca (el .glb de todo un lugar), como ambientes: { id: { descripcion, fondo, propio } }. */
+function leerEscenarios(base, ids) {
+  const A = {}
+  for (const id of ids) {
+    try {
+      const f = leerJson(join(dirname(rutaModelo(id, base)), 'ficha.json'))
+      if (f.tipo === 'escenario') A[id] = { descripcion: `${f.nombre}. ${f.descripcion}`, fondo: f.cielo || '#cfe4f5', luz: { color: '#fffaf2', relleno: 0.7, cielo: '#f3f7ff', suelo: '#a8a39b' }, propio: id }
+    } catch { /* sin ficha, es un modelo como los demás */ }
+  }
+  return A
 }
 
 /** Los objetos ya hechos (director/hechos/) y los ambientes (director/ambientes/): { id: json }. */
@@ -61,13 +84,16 @@ export function prepararContexto(ruta) {
   }
   const estilo = carpetaEstilo(datos.estilo, base)
   const modelos = [...new Set(carpetasModelos(base).flatMap((c) => readdirSync(c).filter((n) => existsSync(join(c, n, 'modelo.js')))))]
+  const personajes = leerPersonajes(base, modelos)
+  datos.__personajes = personajes
   const ctx = {
     palabras,
+    personajes,
     estiloEncontrado: datos.estilo ? Boolean(estilo) : undefined,
     conf: estilo ? leerJson(join(estilo, 'director.json')) : {},
     modelos,
     hechos: leerCarpeta(join(DIRECTOR, 'hechos')),
-    ambientes: leerCarpeta(join(DIRECTOR, 'ambientes')),
+    ambientes: { ...leerEscenarios(base, modelos), ...leerCarpeta(join(DIRECTOR, 'ambientes')) },
     existe: (r) => existsSync(rel(r)),
   }
   return { archivo, base, datos, ctx, estilo, rel }
@@ -96,8 +122,16 @@ function armar(p, linea, { ancho, alto, muestras, carpeta }) {
   // del estilo: su kit y sus piezas (material.js…), no su escena de referencia
   copiarJs(estilo, (f) => f !== 'escena.js' && f !== 'guion.js')
   for (const f of ['escena.js', 'guion.js', 'linea.js', 'esculpir.js']) copyFileSync(join(DIRECTOR, f), join(carpeta, f))
+  const copiarModelo = (id) => {
+    const ruta = rutaModelo(id, base)
+    copyFileSync(ruta, join(carpeta, `modelo-${id}.js`))
+    // un personaje trae sus archivos al lado: modelo.glb y sus animaciones aparte
+    for (const f of readdirSync(dirname(ruta))) if (/^modelo(\.\d+)?\.glb$/.test(f)) copyFileSync(join(dirname(ruta), f), join(carpeta, f.replace(/^modelo/, `modelo-${id}`)))
+  }
+  const lugar = ctx.ambientes[datos.ambiente ?? datos.direccion?.ambiente]?.propio
+  if (lugar) copiarModelo(lugar)
   for (const o of datos.objetos || []) {
-    if (o.modelo) copyFileSync(rutaModelo(o.modelo, base), join(carpeta, `modelo-${o.modelo}.js`))
+    if (o.modelo) copiarModelo(o.modelo)
     if (o.libre) copyFileSync(rel(o.libre), join(carpeta, `libre-${o.id}.js`))
   }
   if (datos.voz?.archivo) copyFileSync(rel(datos.voz.archivo), join(carpeta, 'voz' + (extname(datos.voz.archivo) || '.wav')))
@@ -112,7 +146,7 @@ function armar(p, linea, { ancho, alto, muestras, carpeta }) {
 <script type="importmap">{ "imports": { "three": "${THREE}/build/three.module.js", "three/addons/": "${THREE}/examples/jsm/" } }</script>
 </head>
 <body>
-<div id="root" data-composition-id="main" data-no-timeline data-start="0" data-duration="${linea.duracion}" data-width="${ancho}" data-height="${alto}">
+<div id="root" data-composition-id="main" data-start="0" data-duration="${linea.duracion}" data-width="${ancho}" data-height="${alto}">
   <canvas id="lienzo" width="${ancho}" height="${alto}"></canvas>
 </div>
 <script type="module">
@@ -134,10 +168,7 @@ window.listo = true
  */
 export async function capturar(carpeta, tiempos, salida, W, H, duracion, medidas = []) {
   const nombre = (i) => join(salida, `momento-${String(i + 1).padStart(2, '0')}.png`)
-  let pw = null
-  for (const base of [process.cwd(), join(MOTOR, '..', '..'), process.env.RECORTE_MODULOS].filter(Boolean)) {
-    try { pw = createRequire(join(base, 'package.json'))('playwright-core'); break } catch { /* el siguiente */ }
-  }
+  const pw = playwright([process.cwd(), join(MOTOR, '..', '..'), process.env.RECORTE_MODULOS])
   if (pw) {
     const srv = createServer((req, res) => {
       const ruta = join(carpeta, decodeURIComponent(new URL(req.url, 'http://x').pathname))
@@ -147,9 +178,9 @@ export async function capturar(carpeta, tiempos, salida, W, H, duracion, medidas
     }).listen(0)
     let nav = null
     try {
-      for (const channel of ['msedge', 'chrome']) { try { nav = await pw.chromium.launch({ channel, headless: true, args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] }); break } catch { /* el otro */ } }
+      nav = await abrirPagina(pw, { ancho: W, alto: H })
       if (nav) {
-        const pag = await nav.newPage({ viewport: { width: W, height: H } })
+        const pag = nav.pagina
         pag.on('pageerror', (e) => console.log('[error en la escena]', e.message))
         pag.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) console.log('[error en la escena]', m.text()) })
         await pag.goto(`http://127.0.0.1:${srv.address().port}/index.html`)
@@ -159,13 +190,15 @@ export async function capturar(carpeta, tiempos, salida, W, H, duracion, medidas
           await pag.locator('canvas').screenshot({ path: nombre(i) })
           medidas[i] = await pag.evaluate(() => globalThis.__director?.medir?.() ?? []).catch(() => [])
         }
+        medidas.avisos = await pag.evaluate(() => globalThis.__director?.avisos ?? []).catch(() => [])
         return tiempos.map((_, i) => nombre(i))
       }
     } catch (e) {
       console.log('[previa]', String(e.message || e).split(String.fromCharCode(10))[0])
     } finally {
-      await nav?.close().catch(() => {})
+      await nav?.cerrar()
       srv.close()
+      srv.closeAllConnections()
     }
   }
   // sin navegador a mano: un video liviano con HyperFrames y un cuadro por tiempo
@@ -213,6 +246,7 @@ export async function hacer(ruta, op = {}) {
       if (vistos.length && mayor.area < 0.06 && !['general', 'todo'].includes(m.datos.camara?.plano)) notas.push(`momento ${m.n}: lo que pasa se ve chico («${mayor.id}», ${Math.round(mayor.area * 100)} % del cuadro). Acércate (plano "cerca", "mira" a lo que actúa) o dale más "tam"`)
       if (actuan.size && !vistos.length) notas.push(`momento ${m.n}: no se ve nada de lo que actúa (${[...actuan].join(', ')})`)
     })
+    notas.push(...(medidas.avisos ?? []))
     if (notas.length) { console.log('Director de arte (míralo en las previas y arréglalo en escena.json):'); notas.forEach((n) => console.log(`  - ${n}`)) }
     else if (medidas.some((x) => x?.length)) console.log('Director de arte: lo que actúa se ve grande y entero en cada momento ✓')
     writeFileSync(join(salida, 'arte.txt'), notas.join(String.fromCharCode(10)) + String.fromCharCode(10))
@@ -294,6 +328,14 @@ if (/hacer\.mjs$/.test(process.argv[1] || '') && /director/.test(process.argv[1]
     console.log('')
     console.log('Ambientes ("ambiente": "<id>"):')
     for (const [id, A] of Object.entries(leerCarpeta(join(DIRECTOR, 'ambientes')))) console.log(`- ${id}: ${A.descripcion}`)
+    const ids = [...new Set(carpetasModelos(process.cwd()).flatMap((c) => readdirSync(c).filter((n) => existsSync(join(c, n, 'modelo.js')))))]
+    for (const [id, A] of Object.entries(leerEscenarios(process.cwd(), ids))) console.log(`- ${id}: ${A.descripcion} (propio)`)
+    const propios = Object.entries(leerPersonajes(process.cwd(), ids))
+    if (propios.length) {
+      console.log('')
+      console.log('Personajes propios ("modelo": "<id>"), con lo que saben hacer además de ir, girar, aparecer y salir:')
+      for (const [id, P] of propios) console.log(`- ${id}: ${P.nombre}. Acciones: ${Object.keys(P.acciones).join(', ') || 'ninguna (solo se mueve entero)'}.`)
+    }
     process.exit(0)
   }
   const ruta = args.find((a) => !a.startsWith('--') && args[args.indexOf(a) - 1] !== '--salida')

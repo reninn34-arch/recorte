@@ -122,9 +122,19 @@ const contexto = {
       const archivo = join(carpeta, 'clip-flow.mp4')
       writeFileSync(archivo, 'x')
       return { archivo, creditos: 20, correo: 'prueba@ejemplo.com' }
+    },
+    // Un clip que se cortó (se cerró el navegador): recuperar_de_flow lo trae sin pedirlo otra vez.
+    pendientes: (carpeta) => cortados.filter((x) => x.carpeta === carpeta),
+    recuperar: async (pid) => {
+      const x = cortados.find((c) => c.id === pid)
+      cortados.splice(cortados.indexOf(x), 1)
+      const archivo = join(x.carpeta, 'recuperado.mp4')
+      writeFileSync(archivo, 'x')
+      return { archivo, creditos: 20, correo: 'prueba@ejemplo.com' }
     }
   }
 }
+const cortados = []
 const herramientas = herramientasRecorte(contexto)
 const servidor = new ServidorMcp(herramientas, 'secreto-de-prueba-0123456789', { nombre: 'recorte', version: '0', instrucciones: 'x' })
 const puerto = await servidor.iniciar(47900 + Math.floor(Math.random() * 50))
@@ -180,10 +190,14 @@ try {
   assert.ok(hoja.content.some(c => c.type === 'image' && c.mimeType === 'image/jpeg'), hoja.content[0].text)
   assert.match(hoja.content[0].text, /Tramos en negro: 0\.0–4\.0 s/)
   assert.match(hoja.content[0].text, /Imagen quieta: 0\.0 s/)
-  // El manual va por temas: sin haber leído el tema, editar_timeline no cambia nada y lo devuelve.
-  const sinLeer = await llamar('editar_timeline', { proyecto: 'clase de prueba', operaciones: [{ op: 'anadir_texto', inicio: 0.5, texto: 'Hola' }] })
+  // El manual va por temas: sin haber leído el tema, una operación con datos que no existen no cambia nada y devuelve el tema.
+  const sinLeer = await llamar('editar_timeline', { proyecto: 'clase de prueba', operaciones: [{ op: 'anadir_texto', inicio: 0.5, texto: 'Hola', letra_inventada: 3 }] })
   assert.match(sinLeer.content[0].text, /No cambié nada/)
   assert.equal(proyectos.get(id).timeline?.textos?.length ?? 0, 0, 'sin leer el tema no se aplicó')
+  // Bien escrita, se aplica a la primera aunque no haya leído su tema, y se le dice qué leer.
+  const aLaPrimera = await llamar('editar_timeline', { proyecto: 'clase de prueba', operaciones: [{ op: 'anadir_sonido', sonido: 'pop', inicio: 1 }] })
+  assert.match(aLaPrimera.content[0].text, /Lo apliqué, pero lee/)
+  assert.equal(proyectos.get(id).timeline.sonidos.length, 1, 'bien escrita se aplicó')
   assert.match((await llamar('ayuda_operaciones', { temas: ['todo'] })).content[0].text, /TEMA «audio»/)
   const r = await llamar('editar_timeline', {
     proyecto: 'clase de prueba',
@@ -200,7 +214,7 @@ try {
   assert.equal(p.timeline.textos[0].x, 0.3)
   assert.equal(p.timeline.sonidos[0].nombre, 'Pop')
   assert.deepEqual(p.timeline.filtros, { grano: 0.3, vineta: 0.6 }, 'los filtros por chat o MCP')
-  assert.deepEqual([avisos.length, avisos[0].quien, avisos[0].conTimeline], [1, 'claude-code', true], 'avisa a la interfaz quién y que cambió la timeline')
+  assert.deepEqual([avisos.length, avisos.at(-1).quien, avisos.at(-1).conTimeline], [2, 'claude-code', true], 'avisa a la interfaz quién y que cambió la timeline (una vez por llamada)')
   const plantilla = (accion, args = {}) => llamar('plantilla_texto', { accion, proyecto: id, ...args })
   assert.match((await plantilla('ver')).content[0].text, /cine-apertura/)
   assert.ok((await plantilla('borrar', { plantilla: 'cine-apertura' })).isError)
@@ -274,13 +288,35 @@ try {
   const sinOk = await llamar('generar_con_flow', clipPedido)
   const codigoClip = sinOk.content[0].text.match(/"confirmacion": "([0-9A-F]+)"/)?.[1]
   assert.ok(codigoClip && pedidosFlow.length === 0, 'el clip gasta: primero el costo')
-  const clip = await llamar('generar_con_flow', { ...clipPedido, confirmacion: codigoClip })
-  assert.ok(!clip.isError, clip.content[0].text)
+  // Un clip tarda minutos: vuelve enseguida con el número de trabajo y ver_trabajo da el resultado (hay agentes que cortan
+  // las llamadas largas; en un Mac se perdió un clip así).
+  const enFondo = await llamar('generar_con_flow', { ...clipPedido, confirmacion: codigoClip })
+  assert.ok(!enFondo.isError, enFondo.content[0].text)
+  const tClip = enFondo.content[0].text.match(/trabajo (t-[0-9a-f]+)/)?.[1]
+  assert.ok(tClip, `un clip va de fondo: ${enFondo.content[0].text}`)
+  const clip = await llamar('ver_trabajo', { proyecto: id, trabajo: tClip, esperar: 20 })
+  assert.match(clip.content[0].text, /LISTO/, clip.content[0].text)
   assert.match(pedidosFlow[0].prompt, /verde croma/, 'el clip se pide sobre verde')
   assert.notEqual(pedidosFlow[0].formato, '1:1', 'el clip va en el formato del video, no cuadrado')
   assert.equal(recortes.at(-1), clip.content[0].text.match(/Listo: (m-flow-\d+)/)?.[1], 'al clip generado se le quita el fondo')
   assert.match(clip.content[0].text, /Sin fondo: m-recorte/)
   recortes.length = 0
+  // Con segundo_plano false espera ahí mismo; una imagen siempre espera.
+  const clipOtro = { ...clipPedido, prompt: 'Otro astronauta' }
+  const codigo2 = (await llamar('generar_con_flow', clipOtro)).content[0].text.match(/"confirmacion": "([0-9A-F]+)"/)?.[1]
+  assert.match((await llamar('generar_con_flow', { ...clipOtro, confirmacion: codigo2, segundo_plano: false })).content[0].text, /^Listo: m-flow/, 'segundo_plano false espera')
+  assert.match((await llamar('generar_con_flow', { proyecto: id, tipo: 'imagen', prompt: 'Una manzana' })).content[0].text, /^Listo: m-flow/, 'una imagen espera')
+  recortes.length = 0
+  // Lo cortado se lista y se trae de Flow sin volver a generar.
+  const carpetaFlow = join(contexto.proyectos.carpeta(id), 'flow')
+  assert.match((await llamar('recuperar_de_flow', { proyecto: id })).content[0].text, /No hay pedidos de Flow cortados/)
+  cortados.push({ id: 'p1', tipo: 'video', prompt: 'Un astronauta', desde: 1, carpeta: carpetaFlow })
+  assert.match((await llamar('recuperar_de_flow', { proyecto: id })).content[0].text, /p1 · video «Un astronauta»/)
+  const antesRec = pedidosFlow.length
+  const rec = (await llamar('recuperar_de_flow', { proyecto: id, pedido: 'p1' })).content[0].text.match(/trabajo (t-[0-9a-f]+)/)?.[1]
+  assert.match((await llamar('ver_trabajo', { proyecto: id, trabajo: rec, esperar: 20 })).content[0].text, /LISTO.*recuperado de Flow sin gastar/)
+  assert.equal(pedidosFlow.length, antesRec, 'recuperar no vuelve a pedir nada a Flow')
+  assert.match((await llamar('recuperar_de_flow', { proyecto: id, pedido: 'p1' })).content[0].text, /No hay un pedido cortado/)
 
   // Animar una imagen con movimiento de cámara: pide el costo, con el código manda la imagen como referencia y el
   // movimiento sale en el pedido. «ver_efectos» lista los efectos listos.
@@ -294,8 +330,12 @@ try {
   const codigoCam = camSin.content[0].text.match(/"confirmacion": "([0-9A-F]+)"/)?.[1]
   assert.ok(codigoCam && pedidosFlow.length === antesCam, 'la cámara gasta: primero el costo')
   assert.ok((await llamar('animar_con_camara', { ...camPedido, movimiento: 'volar' })).isError, 'movimiento desconocido')
-  const cam = await llamar('animar_con_camara', { ...camPedido, confirmacion: codigoCam })
-  assert.ok(!cam.isError, cam.content[0].text)
+  const camFondo = await llamar('animar_con_camara', { ...camPedido, confirmacion: codigoCam })
+  assert.ok(!camFondo.isError, camFondo.content[0].text)
+  const tCam = camFondo.content[0].text.match(/trabajo (t-[0-9a-f]+)/)?.[1]
+  assert.ok(tCam, `la cámara va de fondo: ${camFondo.content[0].text}`)
+  const cam = await llamar('ver_trabajo', { proyecto: id, trabajo: tCam, esperar: 20 })
+  assert.match(cam.content[0].text, /LISTO/, cam.content[0].text)
   const pCam = pedidosFlow.at(-1)
   assert.deepEqual([pCam.tipo, pCam.referencias, /orbits/.test(pCam.prompt), /very slow/.test(pCam.prompt), /la doctora sonríe/.test(pCam.prompt)], ['video', [video], true, true, true])
   assert.ok((await llamar('animar_con_camara', { proyecto: id, medio: 'principal' })).isError, 'solo una imagen de la biblioteca')

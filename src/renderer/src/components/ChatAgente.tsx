@@ -82,6 +82,12 @@ export function ChatAgente({
   const [segundos, setSegundos] = useState(0)
   /** Lo último que hizo el agente (cuando trabaja con herramientas: «ver_cuadro», «editar_timeline»…). */
   const [paso, setPaso] = useState<string | null>(null)
+  // Un panel del editor (3D) deja un pedido escrito; con un agente conectado la caja es CajaCrear, que también lo escucha.
+  useEffect(() => {
+    const alPedir = (e: Event) => setTexto((e as CustomEvent<{ texto: string }>).detail.texto)
+    window.addEventListener('recorte:pedir-chat', alPedir)
+    return () => window.removeEventListener('recorte:pedir-chat', alPedir)
+  }, [])
   useEffect(() => window.recorte.onChatPaso((e) => { if (e.id === proyecto.id) setPaso(pasoLegible(e.texto)) }), [proyecto.id])
   const [editando, setEditando] = useState<{ id: string; texto: string } | null>(null)
   const [, refrescar] = useState(0)
@@ -478,7 +484,7 @@ export function ChatAgente({
   )
 }
 
-/** Un paso del agente en palabras («mcp__recorte__ver_cuadro: …» → «mirando un cuadro»). */
+/** Un paso del agente en palabras («mcp__obsicut__ver_cuadro: …» → «mirando un cuadro»). */
 const PASOS: [RegExp, string][] = [
   [/ver_proyecto/, 'mirando el proyecto'],
   [/ver_cuadro/, 'mirando un cuadro'],

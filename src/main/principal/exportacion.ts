@@ -36,7 +36,8 @@ export function nombreDeArchivo(texto: string): string {
 const ultimaEditable = new Map<string, string>()
 /** Los proyectos que están exportando ahora: uno a la vez por proyecto. */
 export const enRender = new Set<string>()
-export async function exportarProyecto(id: unknown, timeline: unknown, opciones: unknown): Promise<RenderResultado> {
+/** `avisar`: quien la pidió desde fuera de la ventana (un agente) también quiere saber cómo va. */
+export async function exportarProyecto(id: unknown, timeline: unknown, opciones: unknown, avisar?: (pct: number, texto?: string) => void): Promise<RenderResultado> {
     if (typeof id !== 'string') return { ok: false, error: 'Proyecto inválido.' }
     if (enRender.has(id)) {
       return { ok: false, error: 'Ya hay un render en marcha en este proyecto.' }
@@ -78,18 +79,22 @@ export async function exportarProyecto(id: unknown, timeline: unknown, opciones:
     if (faltaOriginal(proyecto, valida)) {
       return { ok: false, error: 'Falta el vídeo original que usa la edición. Restáuralo en su carpeta antes de exportar.' }
     }
+    const progreso = (pct: number, texto?: string) => {
+      enviarProgreso({ id, fase: 'exportar', pct, texto })
+      avisar?.(pct, texto)
+    }
     enRender.add(id)
     try {
       let resultado: RenderResultado
       try {
         // Los subtítulos animados, al día con lo corregido a mano (HyperFrames los vuelve a dibujar).
-        valida = await subtitulosListos(id, valida, (pct, texto) => enviarProgreso({ id, fase: 'exportar', pct: pct * 0.3, texto: texto ?? 'Animando los subtítulos' }))
+        valida = await subtitulosListos(id, valida, (pct, texto) => progreso(pct * 0.3, texto ?? 'Animando los subtítulos'))
         resultado = await exportarTimeline(
           proyectos.abrir(id) ?? proyecto,
           valida,
           proyectos.carpeta(id),
           elegidas,
-          (pct, texto) => enviarProgreso({ id, fase: 'exportar', pct, texto }),
+          progreso,
           destinoElegido ?? carpetaDelProyecto(await carpetaVideos(), proyecto.name)
         )
       } catch (error) {

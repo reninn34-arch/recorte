@@ -9,12 +9,13 @@ import { guardar } from './disco'
 import { nuevaContrasena, ServidorMcp } from './mcp'
 import type { AjustesCreacion } from '../shared/creacion'
 import { herramientasDelTurno, herramientasRecorte, INSTRUCCIONES_MCP, type ContextoMcp } from './mcprecorte'
+import { trabajos } from './trabajos'
 
 /** Si Claude Code ya tiene a Obsicut registrado (para todos sus proyectos) con esta dirección y contraseña. */
-function claudeConectado(url: string, contrasena: string): boolean {
+function claudeConectado(url: string, contrasena: string, nombre = NOMBRE): boolean {
   try {
     const cfg = JSON.parse(readFileSync(join(homedir(), '.claude.json'), 'utf8')) as { mcpServers?: Record<string, { url?: string; headers?: Record<string, string> }> }
-    const s = cfg.mcpServers?.[NOMBRE]
+    const s = cfg.mcpServers?.[nombre]
     return s?.url === url && s.headers?.Authorization === `Bearer ${contrasena}`
   } catch {
     return false
@@ -23,7 +24,9 @@ function claudeConectado(url: string, contrasena: string): boolean {
 
 /** El puerto de siempre (si está ocupado, el siguiente libre). */
 const PUERTO = 47110
-const NOMBRE = 'recorte'
+/** Cómo lo ven los agentes («mcp__obsicut__…»): con el nombre de antes («recorte») hablaban de Recorte. */
+const NOMBRE = 'obsicut'
+const NOMBRE_VIEJO = 'recorte'
 
 interface ConfigMcp {
   contrasena: string
@@ -46,6 +49,8 @@ export function iniciarMcpRecorte(ctx: ContextoMcp) {
   } catch {
     // Un mcp.json roto se rehace.
   }
+  // Lo que sigue de fondo (clips de Flow, exportar) se guarda: si la app se cierra a medias, ver_trabajo dice qué pasó.
+  trabajos.guardarEn(join(app.getPath('userData'), 'trabajos.json'))
   // Conservar las confirmaciones de gasto entre turnos del mismo proyecto durante su vigencia.
   const chats = new Map<string, { fecha: number; herramientas: ReturnType<typeof herramientasRecorte> }>()
   let servidor: ServidorMcp | null = null
@@ -63,7 +68,8 @@ export function iniciarMcpRecorte(ctx: ContextoMcp) {
     }
     // Si Claude Code ya lo tenía registrado con esta dirección y contraseña, se mantiene al día solo.
     const antes = { url: url(), contrasena: config.contrasena }
-    const estabaConectado = claudeConectado(antes.url, antes.contrasena)
+    const conNombreViejo = claudeConectado(antes.url, antes.contrasena, NOMBRE_VIEJO)
+    const estabaConectado = conNombreViejo || claudeConectado(antes.url, antes.contrasena)
     servidor = new ServidorMcp(herramientasRecorte(ctx), config.contrasena, { nombre: NOMBRE, version: app.getVersion(), instrucciones: INSTRUCCIONES_MCP })
     try {
       // Primero el puerto que ya conocen los agentes (esperándolo si la versión anterior aún lo suelta); si no, otro.
@@ -76,7 +82,9 @@ export function iniciarMcpRecorte(ctx: ContextoMcp) {
     guardar(archivo, JSON.stringify(config, null, 2))
     // Cambió el puerto y Claude Code apuntaba al de antes: se vuelve a registrar con el nuevo (las sesiones ya abiertas
     // tienen que reconectarse; las nuevas lo toman solas).
-    if (servidor && estabaConectado && url() !== antes.url && resolverBinario('claude')) {
+    // También si estaba registrado con el nombre viejo: pasa a «obsicut» solo.
+    if (servidor && estabaConectado && (url() !== antes.url || conNombreViejo) && resolverBinario('claude')) {
+      if (conNombreViejo) await correr(`claude mcp remove ${NOMBRE_VIEJO} -s user`, 30_000)
       await correr(`claude mcp remove ${NOMBRE} -s user`, 30_000)
       await correr(`claude mcp add --scope user --transport http ${NOMBRE} ${url()} --header "Authorization: Bearer ${config.contrasena}"`, 30_000)
     }
@@ -109,6 +117,7 @@ export function iniciarMcpRecorte(ctx: ContextoMcp) {
     async conectarClaude(): Promise<{ ok: boolean; error?: string }> {
       if (!servidor) return { ok: false, error: error ?? 'El servidor no está activo.' }
       if (!resolverBinario('claude')) return { ok: false, error: 'Claude Code no está instalado. Conéctalo primero en «Agentes».' }
+      await correr(`claude mcp remove ${NOMBRE_VIEJO} -s user`, 30_000)
       await correr(`claude mcp remove ${NOMBRE} -s user`, 30_000)
       const r = await correr(`claude mcp add --scope user --transport http ${NOMBRE} ${url()} --header "Authorization: Bearer ${config.contrasena}"`, 30_000)
       return r.codigo === 0 ? { ok: true } : { ok: false, error: r.salida.trim().slice(-400) || 'Claude Code no lo aceptó.' }

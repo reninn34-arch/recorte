@@ -42,6 +42,38 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.12',
+    fecha: '2026-12-21',
+    resumen: 'Crea en 3D desde el chat, personajes de papel que hablan y gesticulan, y los clips de Google Flow llegan solos aunque se cierre el navegador.',
+    novedades: [
+      {
+        icono: 'cubo',
+        titulo: 'Creación 3D sin límites',
+        texto: 'Los agentes crean modelos y escenas 3D enteras (con Three.js, sin instalar nada) y las ponen en tu video. En el editor hay un panel «3D» con tus modelos y personajes. Blender es opcional: lo activas tú en Ajustes.'
+      },
+      {
+        icono: 'users',
+        titulo: 'Personajes de papel con caras',
+        texto: 'Las marionetas 2.5D hablan con el gesto puesto (enfadadas, felices, tristes), giran de perfil sin que les salga otra nariz y la cara ya no cambia de tamaño al abrir la boca. También pueden copiar el movimiento de un video.'
+      },
+      {
+        icono: 'video',
+        titulo: 'Los clips de Flow llegan solos',
+        texto: 'Los videos de Google Flow se hacen de fondo y se bajan solos, sin que tengas que abrir el navegador ni descargar nada. Si el navegador o Obsicut se cierran a medias, lo que ya se pagó se trae de Flow sin volver a gastar.'
+      },
+      {
+        icono: 'sparkles',
+        titulo: 'El conector se llama Obsicut',
+        texto: 'Los agentes conectados por MCP ya ven a Obsicut con su nombre (antes salía «recorte»). Si lo tenías conectado en Claude Code se actualiza solo; si copiaste la configuración a mano en otro programa, vuelve a copiarla desde Ajustes.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Más arreglos',
+        texto: 'Lo que sigue trabajando de fondo (exportar, clips) se recuerda aunque cierres Obsicut, y el agente sabe retomarlo al volver.'
+      }
+    ]
+  },
+  {
     version: '0.9.11',
     fecha: '2026-12-19',
     resumen: 'La música que añades ahora se oye bajo la voz, en el editor y en el video exportado.',

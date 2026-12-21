@@ -195,10 +195,18 @@ export async function animarSubtitulos(id: string, tl: Timeline, onProgreso?: (p
   const timeline: Timeline = { ...tl, subtitulosHF: { ...s, medio, huella: r.huella, marca: r.marca, inicio: r.inicio, duracion: r.duracion } }
   return { project, timeline }
 }
+/** Lo que se está animando ahora mismo: quien pida los mismos subtítulos espera ese render, no empieza otro igual. */
+const animando = new Map<string, ReturnType<typeof animarSubtitulos>>()
 /** Antes de exportar (o de que el agente mire): si los subtítulos animados quedaron atrás, se vuelven a animar. */
 export async function subtitulosListos(id: string, tl: Timeline, onProgreso?: (pct: number, texto?: string) => void): Promise<Timeline> {
-  if (!tl.subtitulosHF || subtitulosAlDia(tl, proyectos.abrir(id)?.brand) || !frasesSubtitulos(tl).frases.length) return tl
-  const r = await animarSubtitulos(id, tl, onProgreso)
+  const marca = proyectos.abrir(id)?.brand
+  if (!tl.subtitulosHF || subtitulosAlDia(tl, marca) || !frasesSubtitulos(tl).frases.length) return tl
+  const clave = JSON.stringify([id, huellaSubtitulos(tl), marca])
+  const yaVa = animando.get(clave)
+  if (yaVa) return { ...tl, subtitulosHF: (await yaVa).timeline.subtitulosHF }
+  const render = animarSubtitulos(id, tl, onProgreso)
+  animando.set(clave, render)
+  const r = await render.finally(() => animando.delete(clave))
   // Que el editor también los tenga al día (si no lo cambiaron mientras tanto).
   const guardado = proyectos.abrir(id)
   if (guardado?.timeline && huellaSubtitulos(guardado.timeline) === huellaSubtitulos(tl)) {

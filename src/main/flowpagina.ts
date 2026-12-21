@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { extname, join, resolve } from 'node:path'
 import type { Browser, Locator, Page } from 'playwright-core'
 import { costoDe, creditosDe, ICONO_FORMATO, imagenesDelMenu, MIN_EDITAR_VIDEO_S, modeloImagenBase, MODELOS_VIDEO, PALABRA_CREDITOS, type PedidoFlow } from '../shared/flow'
 
@@ -446,7 +446,7 @@ async function esperarQueTermine(page: Page, tarjeta: () => Locator, tipo: Pedid
         const texto = (d as HTMLElement).innerText
         const img = d.querySelector('img')
         const avanza = /\d+\s*%/.test(texto)
-        return { avanza, lista: !avanza && (esVideo ? /play_arrow/.test(texto) : !!img?.complete && img.naturalWidth > 0), texto }
+        return { avanza, lista: !avanza && (esVideo ? /play_(arrow|circle)/.test(texto) : !!img?.complete && img.naturalWidth > 0), texto }
       }, tipo === 'video')
       .catch(() => ({ avanza: true, lista: false, texto: '' }))
     if (e.lista) return
@@ -506,37 +506,178 @@ async function abrirMenuYBajar(page: Page, tarjeta: Locator): Promise<void> {
   throw new Error(`No pude abrir el menú de descarga de Flow: ${ultimo instanceof Error ? ultimo.message.split('\n')[0] : String(ultimo)}`)
 }
 
-/** Baja lo de la tarjeta con la opción «download» de su menú. */
+/**
+ * Baja lo de la tarjeta con la opción «download» de su menú. Justo al terminar un clip, Flow aún no tiene el archivo
+ * listo: el clic no hace nada, la descarga se cancela o se queda parada (visto con Flow real; bajaba solo cuando alguien
+ * abría Flow y lo volvía a pedir). Así que cada intento espera a que empiece y avance, y si no, se vuelve a pedir.
+ */
 async function bajar(page: Page, b: Browser, tarjeta: Locator, carpeta: string, tipo: PedidoFlow['tipo']): Promise<string> {
+  // El navegador cancela las descargas si la carpeta viene con «/» en Windows (visto con Flow real): siempre con resolve.
+  carpeta = resolve(carpeta)
   mkdirSync(carpeta, { recursive: true })
   const cdp = await b.newBrowserCDPSession()
   await cdp.send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: carpeta, eventsEnabled: true })
-  const bajado = new Promise<string>((ok, mal) => {
-    let guid = ''
-    cdp.on('Browser.downloadWillBegin', (e) => {
-      guid ||= e.guid
-    })
-    cdp.on('Browser.downloadProgress', (e) => {
-      if (e.guid !== guid) return
-      if (e.state === 'completed') ok(join(carpeta, guid))
-      if (e.state === 'canceled') mal(new Error('Edge canceló la descarga.'))
-    })
+  // Lo que pasa con la descarga del intento en curso.
+  let actual: { guid: string; empezo: boolean; avance: number; estado: 'nada' | 'bajando' | 'hecha' | 'cancelada' } = { guid: '', empezo: false, avance: 0, estado: 'nada' }
+  cdp.on('Browser.downloadWillBegin', (e) => {
+    if (actual.guid) return
+    actual.guid = e.guid
+    actual.empezo = true
+    actual.estado = 'bajando'
+    actual.avance = Date.now()
+  })
+  cdp.on('Browser.downloadProgress', (e) => {
+    if (e.guid !== actual.guid) return
+    actual.avance = Date.now()
+    if (e.state === 'completed') actual.estado = 'hecha'
+    if (e.state === 'canceled') actual.estado = 'cancelada'
   })
   try {
-    await abrirMenuYBajar(page, tarjeta)
-  } catch (e) {
-    await cdp.detach().catch(() => {})
-    throw e
-  }
-  try {
-    const ruta = await Promise.race([
-      bajado,
-      new Promise<string>((_, mal) => setTimeout(() => mal(new Error('Lo generado no bajó en 2 minutos.')), 120_000))
-    ])
-    return conExtension(ruta, tipo)
+    let ultimo = ''
+    for (let intento = 0; intento < INTENTOS_BAJAR; intento++) {
+      if (intento) await page.waitForTimeout(ESPERA_ENTRE_BAJADAS_MS)
+      actual = { guid: '', empezo: false, avance: 0, estado: 'nada' }
+      const pedido = Date.now()
+      await abrirMenuYBajar(page, tarjeta)
+      for (;;) {
+        await page.waitForTimeout(500)
+        if (actual.estado === 'hecha') return conExtension(join(carpeta, actual.guid), tipo)
+        if (actual.estado === 'cancelada') {
+          ultimo = 'se canceló'
+          break
+        }
+        if (!actual.empezo && Date.now() - pedido > REINTENTO_BAJAR_MS) {
+          ultimo = 'no empezó'
+          break
+        }
+        if (actual.empezo && Date.now() - actual.avance > PARADA_BAJAR_MS) {
+          ultimo = 'se quedó parada'
+          await cdp.send('Browser.cancelDownload', { guid: actual.guid }).catch(() => {})
+          break
+        }
+      }
+    }
+    throw new Error(`Flow no dejó bajar lo generado (la descarga ${ultimo}, ${INTENTOS_BAJAR} intentos). Sigue en su proyecto: tráelo con recuperar_de_flow.`)
   } finally {
     await cdp.detach().catch(() => {})
   }
+}
+
+const REINTENTO_BAJAR_MS = 15_000
+const PARADA_BAJAR_MS = 30_000
+const ESPERA_ENTRE_BAJADAS_MS = 8000
+const INTENTOS_BAJAR = 10
+
+/** Se cortó con el pedido ya empezado en Flow (lo pagado sigue allí): se puede recuperar. */
+export class CortadoEnFlow extends Error {}
+
+/** Lo que identifica una tarjeta terminada: el id de su imagen o el src de su video (como `ancla`). */
+const idDe = (tarjeta: Locator): Promise<string> =>
+  tarjeta
+    .evaluate((t) => t.querySelector('[data-media-id]')?.getAttribute('data-media-id') || t.querySelector('video[src]')?.getAttribute('src') || '')
+    .catch(() => '')
+
+/** Los ids de las tarjetas ya hechas del proyecto, en orden (las nuevas arriba). Un clip hecho puede salir solo como su portada. */
+export function idsHechas(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('flow-tile-container')]
+      .map(
+        (t) =>
+          t.querySelector('[data-media-id]')?.getAttribute('data-media-id') ||
+          t.querySelector('video[src]')?.getAttribute('src') ||
+          t.querySelector('img[src]')?.getAttribute('src') ||
+          ''
+      )
+      .filter(Boolean)
+  )
+}
+
+/**
+ * Trae lo que Flow generó para un pedido que se cortó (se cerró el navegador o la app): en la pestaña del proyecto, la
+ * tarjeta del tipo pedido que salió después de las que había al empezar (`vistos`) y no se bajó ya (`yaBajados`). Si aún
+ * está generando, espera a que termine. Devuelve el archivo y el id de la tarjeta.
+ */
+export async function recuperarEnPestana(
+  b: Browser,
+  pest: PestanaFlow,
+  pedido: { tipo: PedidoFlow['tipo']; vistos: string[]; yaBajados: string[] },
+  carpeta: string,
+  enDescarga: <T>(fn: () => Promise<T>) => Promise<T>
+): Promise<{ archivo: string; id: string }> {
+  const { page } = pest
+  // La pestaña puede venir de antes: se vuelve a cargar para ver el proyecto como está ahora.
+  if (pest.proyecto) await ir(page, pest.proyecto)
+  await page.locator('flow-tile-container').first().waitFor({ timeout: 30_000 }).catch(() => {})
+  const esVideo = pedido.tipo === 'video'
+  const fin = Date.now() + TERMINA_MS
+  // Al volver a abrir el proyecto, Flow tarda en enseñar lo que sigue generando: si no sale nada nuevo, se recarga y se
+  // espera un rato (más con un video) antes de dar por hecho que no lo generó.
+  const sinNada = Date.now() + (esVideo ? 6 : 2) * 60_000
+  let recargado = Date.now()
+  while (Date.now() < fin) {
+    const ts = await page.evaluate(() =>
+      [...document.querySelectorAll('flow-tile-container')].map((t) => {
+        // Un clip ya hecho, al volver a abrir el proyecto, sale como su portada (img) con «play_circle», sin <video>.
+        const iconos = [...t.querySelectorAll('mat-icon')].map((x) => x.textContent?.trim())
+        const id =
+          t.querySelector('[data-media-id]')?.getAttribute('data-media-id') ||
+          t.querySelector('video[src]')?.getAttribute('src') ||
+          t.querySelector('img[src]')?.getAttribute('src') ||
+          ''
+        const video = !!t.querySelector('video') || iconos.includes('play_circle') || iconos.includes('play_arrow')
+        // Una tarjeta hecha puede enseñar «100 %» encima: genera la que aún no tiene imagen, portada ni video.
+        return { id, video, generada: iconos.includes('redo'), generando: !id && /\d+\s*%/.test((t as HTMLElement).innerText) }
+      })
+    )
+    const i = ts.some((t) => t.generando) ? -1 : cualEs(ts, pedido.vistos, pedido.yaBajados, esVideo)
+    if (i < 0) {
+      if (!ts.some((t) => t.generando) && Date.now() > sinNada) {
+        throw new Error('En el proyecto de Flow no hay nada nuevo de ese pedido: Flow no llegó a generarlo (o ya se bajó).')
+      }
+      if (Date.now() - recargado > 15_000) {
+        await page.reload().catch(() => {})
+        recargado = Date.now()
+      }
+      await page.waitForTimeout(3000)
+      continue
+    }
+    const tarjeta = page.locator('flow-tile-container').nth(i)
+    const archivo = await pest.aSolas(() => enDescarga(() => bajar(page, b, tarjeta, carpeta, pedido.tipo)))
+    return { archivo, id: ts[i].id }
+  }
+  throw new Error('Flow sigue generándolo después de 10 minutos. Prueba recuperar_de_flow más tarde.')
+}
+
+/**
+ * Cuál de las tarjetas (las nuevas arriba) es la del pedido. Solo cuentan las generadas (las subidas no tienen «redo») del
+ * tipo pedido, encima de la primera que ya estaba al empezar (`vistos`; al recargar Flow puede cargar más de las de abajo)
+ * y sin bajar aún: de esas, la más antigua (las de encima son de pedidos posteriores). Si ninguna de antes aparece (los
+ * ids de un video pueden cambiar al recargar), las nuevas son las que sobran arriba. -1 si no hay.
+ */
+export function cualEs(ts: { id: string; video: boolean; generada: boolean }[], vistos: string[], yaBajados: string[], esVideo: boolean): number {
+  const antes = new Set(vistos)
+  const bajados = new Set(yaBajados)
+  let tope = ts.findIndex((t) => antes.has(t.id))
+  if (tope < 0) tope = vistos.length ? Math.max(0, ts.length - vistos.length) : ts.length
+  for (let i = tope - 1; i >= 0; i--) {
+    const t = ts[i]
+    if (t.id && t.generada && t.video === esVideo && !bajados.has(t.id)) return i
+  }
+  return -1
+}
+
+/** ¿Falló porque se cerró el navegador o la pestaña de Flow (a mano, o porque alguien cerró el programa)? */
+export function seCerro(page: Page, b: Browser, e: unknown): boolean {
+  const m = e instanceof Error ? e.message : String(e)
+  return page.isClosed() || !b.isConnected() || /has been closed|browser.*closed|target closed|disconnected|Target crashed/i.test(m)
+}
+
+/** Qué decir cuando se cerró el navegador con el pedido ya empezado: lo pagado no se pierde, está en la web de Flow. */
+export function cerradoAMedias(p: Pick<PedidoFlow, 'tipo'>, creditos: number, proyecto: string | undefined): string {
+  const que = p.tipo === 'video' ? 'el clip' : 'la imagen'
+  return `Se cerró el navegador de Flow mientras generaba. Flow ya había empezado ${que}${creditos > 0 ? ` (gastó ${creditos} créditos)` : ''}, así que ` +
+    `sigue en el proyecto de Obsicut en la web de Flow${proyecto ? ` (${proyecto})` : ' (flow.google.com)'}: tráelo con recuperar_de_flow ` +
+    '(sin preguntarle al usuario). No lo pidas otra vez: gastaría de nuevo.'
 }
 
 /** Abre la pestaña de Flow de la cuenta en el proyecto de Obsicut (o crea uno). */
@@ -557,8 +698,9 @@ export async function generarEnPestana(
   p: PedidoFlow,
   tope: number,
   carpeta: string,
-  enDescarga: <T>(fn: () => Promise<T>) => Promise<T>
-): Promise<{ creditos: number; archivo: string }> {
+  enDescarga: <T>(fn: () => Promise<T>) => Promise<T>,
+  alEmpezar?: (vistos: string[], creditos: number) => void
+): Promise<{ creditos: number; archivo: string; id?: string }> {
   const { page } = pest
   const { creditos, suya } = await pest.aSolas(async () => {
     // Todo lo que salga arriba desde aquí (referencias subidas y la tarjeta del pedido) se cuenta con esta marca,
@@ -592,6 +734,8 @@ export async function generarEnPestana(
       const ancla = await pest.ancla()
       await boton(page, 'arrow_forward').last().click({ timeout: 10_000 })
       await esperarQueEmpiece(pest, p.prompt, ancla)
+      // Flow ya lo empezó (y cobró): lo que ya había en el proyecto, para encontrar lo suyo si algo se corta.
+      if (alEmpezar) alEmpezar(await idsHechas(page).catch(() => []), creditos)
       // Las referencias y la del pedido (arriba del todo); si no había marca (proyecto vacío), la del pedido.
       pest.puestas += Math.max(1, await pest.nuevasDesde(marca))
       return { creditos, suya: pest.puestas }
@@ -606,8 +750,13 @@ export async function generarEnPestana(
   pest.enMarcha++
   try {
     await esperarQueTermine(page, () => pest.tarjeta(suya), p.tipo)
+    const id = await idDe(pest.tarjeta(suya))
     const archivo = await pest.aSolas(() => enDescarga(() => bajar(page, b, pest.tarjeta(suya), carpeta, p.tipo)))
-    return { creditos, archivo }
+    return { creditos, archivo, ...(id ? { id } : {}) }
+  } catch (e) {
+    // Flow ya lo empezó (y cobró): si se cerró el navegador o la pestaña, lo hecho sigue en el proyecto de Flow.
+    if (seCerro(page, b, e)) throw new CortadoEnFlow(cerradoAMedias(p, creditos, pest.proyecto))
+    throw e
   } finally {
     pest.enMarcha--
   }

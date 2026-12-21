@@ -155,6 +155,12 @@ export default function App() {
     // Solo al abrir otro proyecto o al cambiar de chat: después lo pliega o despliega quien edita.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [proyecto?.id, chatVinculado])
+  // Un panel del editor dejó un pedido escrito en el chat: se abre para que se vea.
+  useEffect(() => {
+    const abrir = () => setChatPlegado(false)
+    window.addEventListener('recorte:pedir-chat', abrir)
+    return () => window.removeEventListener('recorte:pedir-chat', abrir)
+  }, [])
   // Lo último de enCurso para los avisos de progreso, y las creaciones que el agente sigue solo
   // (tras renovarse el uso del plan) sin que la interfaz lo haya pedido.
   const enCursoRef = useRef(enCurso)
@@ -1053,6 +1059,13 @@ export default function App() {
               onExportar={exportarTimeline}
               onAbrirExportacion={abrirExportacion}
               puente={puente}
+              onAjustes3d={() => {
+                try {
+                  localStorage.setItem('recorte.ajustes.seccion', 'equipo')
+                  localStorage.setItem('recorte.ajustes.ir', 'op-blender')
+                } catch { /* sin almacenamiento */ }
+                setVista('ajustes')
+              }}
               onAviso={setAviso}
               carpetaVideos={carpetaVideos}
               pro={modoPro}

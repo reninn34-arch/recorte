@@ -556,6 +556,10 @@ Cuando el video no sale de una receta (el «Explicativo 3D», por ejemplo), el k
   con su `desde`/`hasta` y las `frases` (texto, desde, hasta y qué palabras abarca). Las palabras son las del guion
   (bien escritas); los tiempos, los de la voz. Lo que el guion tiene y no se oye se avisa y no entra.
 - `python kit/kit.py modelos [--buscar diente]`: los modelos 3D guardados (lee `modelos-3d/LEEME.md`).
+- `python kit/kit.py crear3d`: crea en 3D desde cero con Three.js, sin Blender: personajes con animaciones, lugares, objetos y
+  videos enteros, en cualquier estilo (sin nada, la guía).
+- `python kit/kit.py blender`: crea personajes, escenarios y objetos 3D con Blender, si el usuario lo permitió (sin nada,
+  da la guía). Con `guion.py --nombre X --tipo personaje|escenario|objeto --guardar` quedan en `modelos-3d/`.
 - `python kit/kit.py mezclar mezcla.json`: el sonido sobre el video ya renderizado (la imagen no se toca):
 
       {"video": "salida/render.mp4", "salida": "salida/final.mp4",

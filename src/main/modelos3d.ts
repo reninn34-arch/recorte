@@ -9,7 +9,8 @@ import { rutaScriptPython } from './transcribir'
  */
 
 const ID = /^[a-z0-9][a-z0-9-]{0,40}$/
-const MAX_ARCHIVO = 20 * 1024 * 1024
+// Un personaje propio (.glb con sus texturas) puede pesar hasta 80 MB.
+const MAX_ARCHIVO = 81 * 1024 * 1024
 
 export function carpetaModelos(): string {
   return join(app.getPath('userData'), 'modelos-3d')

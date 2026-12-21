@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { PREFIJO_CATALOGO, registrarEstilos, type EstiloCatalogo, type EstiloVideo, type GrupoEstilo } from '../shared/estilos'
 import { guardar } from './disco'
@@ -173,6 +173,33 @@ export function crearEstilo(datos: { nombre: string; descripcion: string; grupo?
   anadirEstilo(id)
   registrarCatalogo()
   return { id }
+}
+
+/**
+ * Un estilo que salió bien en un video, guardado desde el chat: su receta y, si hubo 3D, el código que lo hizo (en
+ * `referencia/`), para que el próximo video con esa tarjeta lo reuse en vez de empezar de cero.
+ */
+export function guardarEstiloDeVideo(datos: { nombre: string; receta: string; grupo?: string; codigo?: string; voz?: string }): { id?: string; error?: string; carpeta?: string } {
+  const r = crearEstilo({ nombre: datos.nombre, descripcion: datos.receta, grupo: datos.grupo ?? (datos.codigo ? '3d' : undefined) })
+  if (!r.id) return r
+  const carpeta = join(carpetaEstilosUsuario(), r.id)
+  const extra: string[] = []
+  if (datos.voz) extra.push(`La voz que se usó: «${datos.voz}» (Gemini). Úsala si el usuario no pide otra.`)
+  if (datos.codigo && existsSync(datos.codigo)) {
+    const destino = join(carpeta, 'referencia')
+    cpSync(datos.codigo, destino, { recursive: true, filter: (f) => statSync(f).isDirectory() || /\.(js|mjs|json|png|jpg|webp|glb)$/i.test(f) })
+    extra.push(
+      `El código 3D que lo hizo está en ${destino} (crear_3d: piezas y la historia). Léelo antes de empezar y reúsalo: cópialo como ` +
+        'piezas con crear_3d (hacer: "pieza") y cambia solo lo que pide el nuevo video (historia, lugares, textos). El look, la luz, ' +
+        'la escala y la forma de animar ya funcionaron así.'
+    )
+  }
+  if (extra.length) {
+    const f = join(carpeta, 'ESTILO.md')
+    guardar(f, `${readFileSync(f, 'utf8').trimEnd()}\n\n## Lo que ya funcionó\n${extra.map((x) => `- ${x}`).join('\n')}\n`)
+    registrarCatalogo()
+  }
+  return { id: r.id, carpeta }
 }
 
 /** Borra un estilo que creó el usuario (los de Obsicut no se borran: se quitan). */

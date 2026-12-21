@@ -1,4 +1,4 @@
-import { datosServidorArmar, datosServidorEstilos, datosServidorGraficos, datosServidorLetra } from './servidorgraficos'
+import { datosServidorArmar, datosServidorEstilos, datosServidorBlender, datosServidorCrear3d, blenderEnElKit, datosServidorGraficos, datosServidorLetra } from './servidorgraficos'
 import { historialTurno, medirEntrada } from './contextoTurno'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
@@ -127,7 +127,10 @@ function copiarKit(trabajo: string, turno: string): boolean {
   if (!existsSync(join(origen, 'kit.py'))) return false
   const destino = join(trabajo, 'kit')
   mkdirSync(destino, { recursive: true })
-  for (const n of ['kit.py', 'RECETA.md', 'EDITOR.md', 'analizar.py', 'reconocer.py']) if (existsSync(join(origen, n))) copyFileSync(join(origen, n), join(destino, n))
+  for (const n of ['kit.py', 'RECETA.md', 'EDITOR.md', 'analizar.py', 'reconocer.py', 'marioneta.py', 'movimiento.py']) if (existsSync(join(origen, n))) copyFileSync(join(origen, n), join(destino, n))
+  // la plantilla de las marionetas 2.5D (el kit la copia como modelo.js de cada una)
+  const plantilla = rutaScriptPython(join('motor3d', 'marioneta.js'))
+  if (existsSync(plantilla)) copyFileSync(plantilla, join(destino, 'marioneta.js'))
   // Las letras de documental (Playfair Display, Anton), para `"fuente": "cursiva" | "serif" | "titular"`.
   const letras = rutaScriptPython('fuentes')
   if (existsSync(letras)) {
@@ -149,9 +152,13 @@ function copiarKit(trabajo: string, turno: string): boolean {
   const letra = datosServidorLetra(trabajo)
   // Y la biblioteca de estilos de gráfico del usuario (`kit.py estilos`).
   const estilos = datosServidorEstilos()
+  // Y Blender (`kit.py blender`): Obsicut mira en cada pedido si el usuario lo permitió.
+  const blender = datosServidorBlender()
+  // Y crear en 3D con Three.js (`kit.py crear3d`).
+  const crear3d = datosServidorCrear3d()
   writeFileSync(
     join(destino, 'rutas.json'),
-    JSON.stringify({ turno, ffmpeg: resolverBinario('ffmpeg'), ffprobe: resolverBinario('ffprobe'), ...(grafico ? { grafico } : {}), ...(armar ? { armar } : {}), ...(letra ? { letra } : {}), ...(estilos ? { estilos } : {}) })
+    JSON.stringify({ turno, ffmpeg: resolverBinario('ffmpeg'), ffprobe: resolverBinario('ffprobe'), ...(grafico ? { grafico } : {}), ...(armar ? { armar } : {}), ...(letra ? { letra } : {}), ...(estilos ? { estilos } : {}), ...(blender ? { blender } : {}), ...(crear3d ? { crear3d } : {}) })
   )
   return true
 }
@@ -170,6 +177,20 @@ async function herramientasDisponibles(): Promise<string[]> {
       ? `- HyperFrames: "${hf}" (HTML + GSAP renderizado a video: tipografía, motion graphics, diseño). \`hyperframes render <carpeta> -o salida/x.mp4\`.`
       : '- HyperFrames: no está instalado (no lo uses).'
   ]
+  if (datosServidorCrear3d())
+    lineas.push(
+      '- 3D con Three.js, libre y desde cero: personajes con esqueleto y animaciones, lugares, objetos y videos enteros, en el estilo que haga falta. `python kit/kit.py crear3d` da la guía (léela antes); `python kit/kit.py crear3d zorro.js --nombre "Zorro" --tipo personaje --guardar` lo crea, te deja una imagen para mirarlo y lo guarda en `modelos-3d/`; `--previa` y `--video` sacan un video programado; `--movimiento` revisa el movimiento cuadro por cuadro (latigazos, piezas que se mezclan, rodillas tiesas, golpes de imagen, con papel cebolla y gráficas): córrelo antes de sacar cualquier video con personajes animados, porque una foto no muestra el movimiento.'
+    )
+  if (datosServidorCrear3d())
+    lineas.push(
+      '- Marionetas 2.5D (un personaje de imagen que se mueve por piezas, con caras). Criterio: SOLO para personajes planos que se ven bien como títere de recortes (papel o cartulina recortada, 2D plano, ilustración de colores planos); un personaje con volumen (3D tipo Pixar, realista, una foto) se ve mal desarmado: para ese usa un personaje 3D (crear3d o Blender) o un clip generado. Para que se mueva como una persona de verdad (un baile, un gesto, un salto), no inventes los ángulos: copia el movimiento de un video de referencia de alguien de cuerpo entero, de frente y con cámara fija (del usuario o generado), con `python kit/kit.py copiar-movimiento video.mp4 --marioneta <id> --nombre <animación> [--desde --hasta] [--partes arriba si está sentado o solo importan los gestos]`; queda como una animación más de la marioneta. Mira la hoja del esqueleto que devuelve y luego la revisión de movimiento antes del video. Un títere tiene un solo dibujo de cada pieza: dale dibujos de reemplazo, que cambia solo según la pose (como en South Park). Pide a Banana cada uno suelto y recto, y ponlo con `python kit/kit.py marioneta-reemplazo <id> --pieza antebrazo_i --imagen mano.png --cuando \'{"apunta": [105, 180]}\'` (la mano con la palma de frente y el pulgar hacia la cabeza cuando el brazo sube; el otro lado con --espejo) o la pierna con la rodilla hacia la cámara (`--pieza muslo_i --cuando \'{"frente_i": [0.5, 9]}\' --pivote-en arriba --oculta pierna_i,pie_i --largo-de pierna_i --largo-extra 1.15 --ancho-de pierna_i --tramo 0.45,0.65 --baja 0.05 --capa 3.5`; copiar-movimiento pone frente_* solo cuando la rodilla de la persona viene hacia la cámara). Para que hable y gesticule de perfil: pide a Banana la figura de perfil con cada expresión y `python kit/kit.py marioneta-caras-perfil <carpeta> --cara "Feliz=feliz.png"`. Si al hablar la cara de una marioneta crece o cambia entera, arréglala con `python kit/kit.py marioneta-encajar-caras <carpeta o id>`. Con un gesto puesto (`m.cara(\'Feliz\')`) y la acción hablar, habla con ese gesto. Al armarla o cambiarla, pásale el banco de pruebas: `python kit/kit.py probar-marioneta <id>` (hace todas sus acciones y dice qué falla y en cuál). Las marionetas nuevas traen el pie suelto con su tobillo (se apoya plano); a una vieja se le corta con `marioneta-pies <id>`. Para caminar de lado: `marioneta-perfil <id> --cuerpo --brazo --pierna --hombro x,y --cadera x,y` (cabeza+torso+falda sin brazos ni piernas, un brazo y una pierna, de perfil mirando a la derecha; pide a Banana que BORRE el brazo y las piernas de una imagen del personaje de perfil, y revisa que no cambie colores); actuar la pone de perfil sola cuando camina hacia un costado (m.vista(\'perfil\', -1) para fijarla). Si la marioneta es la técnica, pide el personaje en ese estilo plano desde el principio (p. ej. «muñeco articulado de papel recortado, cartulina con borde blanco»), y sin ropa verde: el fondo verde del recorte se la come. Mira revision.jpg: si las dos manos tienen el pulgar del mismo lado, en --partes pon la buena y en la otra "espejo" (p. ej. "brazo_d": "espejo"). 1) genera al personaje de cuerpo entero, de frente y en pose A (brazos separados del cuerpo, piernas un poco abiertas) con `medios` y "recorte": true; ' +
+        '2) `python kit/kit.py marioneta medios/<pose>-recorte.png --nombre <id> --partes pedir --caras pedir` deja la lista para pedirle a Nano Banana cada parte suelta (cabeza, torso, brazos, piernas, completas aunque la ropa las tape) y sus caras; genérala con `medios`; ' +
+        '3) la misma orden con `--partes {"cabeza": "medios/…-recorte.png", …} --caras {"Feliz": "medios/…", …}` la arma en modelos-3d/<id>/ (mira su revision.jpg). En crear3d: `await modelo(\'<id>\')`, `actuar` (caminar, saludar, hablar con la boca, celebrar, llorar…) y `m.cara(\'Feliz\')`. Sin partes la corta sola de la imagen, peor.'
+    )
+  if (await blenderEnElKit())
+    lineas.push(
+      '- Blender (el usuario te dejó usarlo): personajes 3D con esqueleto y animaciones, escenarios y objetos, en cualquier estilo. `python kit/kit.py blender` da la guía; `python kit/kit.py blender guion.py --nombre "Zorro" --tipo personaje --guardar` lo crea, te deja una imagen para mirarlo y lo guarda en `modelos-3d/`, listo para las escenas 3D. Con `--video` sale un clip ya renderizado.'
+    )
   return lineas
 }
 
