@@ -13,7 +13,7 @@ import { COLORES_ZONA, limpiarZonas, type Zona } from '../shared/editarimagen'
 import { anchoQueCabe, elementosDe, formatoParecido, pedidoDeElemento, pedidoDeFondo } from '../shared/capasimagen'
 import { pedidoDeToma, planosDe } from '../shared/tomasimagen'
 import { MAX_DURACION_S, TOPE_PETICION, capitulosDe, duracionPedida, esLargo, maxClipsDe } from '../shared/modoagente'
-import { COSTO_CLIP, ID_SEGURO, MAX_CLIPS_VEO, textoMuestra, VOCES_GEMINI, type AjustesCreacion, type Creacion, type PeticionCreacion } from '../shared/creacion'
+import { COSTO_CLIP, ID_SEGURO, textoMuestra, VOCES_GEMINI, type AjustesCreacion, type Creacion, type PeticionCreacion } from '../shared/creacion'
 import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, esNanoBanana3, MAX_REFERENCIAS_IMAGEN, MODELO_EDITAR_VIDEO, modeloImagenPrecision, modelosImagenActuales, modelosVideoVigentes, PARA_TRANSPARENTE, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
 import { frasesSubtitulos, subtitulosAlDia, VOLUMEN_MUSICA, VOLUMEN_SONIDO, DURACION_MINIMA, anadirSonido, cambiarTramoMusica, cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, anclaDe, BUCLES_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, pedidoSuperficie, pegarConEsquinas, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, esIdLetra, LETRAS_LIBRES, movimientoDeTexto, pintaDeTexto, ponerPlantillaTexto, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
 import type { Project } from '../shared/types'
@@ -487,8 +487,9 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     if (c.flow?.videos) {
       const modelo = c.flow.modeloVideo ?? modelosVideoVigentes()[0]
       const costo = COSTO_CLIP[modelo] ?? 20
-      // Un video largo se hace por capítulos y cada uno puede pedir sus clips: el tope sube con la duración.
-      const tope = esLargo(c.duracion) ? maxClipsDe(c.duracion) : MAX_CLIPS_VEO
+      // El mismo tope que aplica Obsicut al hacer el video (los clips del plan, hasta este máximo); un video largo se
+      // hace por capítulos y cada uno puede pedir sus clips, así que sube con la duración.
+      const tope = maxClipsDe(c.duracion)
       partes.push(`hasta ${tope} clips de ${modelo} en Google Flow (${costo} créditos cada uno, hasta ${costo * tope}; el plan dirá cuántos)`)
     }
     // Un video largo gasta sobre todo el uso del plan del agente (un turno por capítulo), aunque no use Flow ni voz.

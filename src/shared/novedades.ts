@@ -42,6 +42,28 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.13',
+    fecha: '2026-12-21',
+    resumen: 'Los clips de Flow se generan sin pedirte permiso en cada uno, y el navegador de Google vuelve a abrir aunque se haya quedado colgado.',
+    novedades: [
+      {
+        icono: 'video',
+        titulo: 'Sin ventanas por cada clip',
+        texto: 'Si al crear un video eliges clips y su modelo, ya está decidido: Obsicut los genera sin sacar una ventana por cada uno que dejaba el video parado hasta que la vieras. El gasto sigue limitado por los clips del plan.'
+      },
+      {
+        icono: 'check',
+        titulo: 'El costo que avisa es el real',
+        texto: 'Al pedir un video por el MCP, el aviso de créditos dice el máximo de clips que de verdad puede hacer (antes decía menos de los que permitía).'
+      },
+      {
+        icono: 'check',
+        titulo: 'El navegador de Google ya no se queda colgado',
+        texto: 'A veces, al cerrarse el navegador de Flow, una parte se quedaba abierta y la siguiente vez salía «Edge no abrió». Ahora se cierra del todo y, si se cortó a medias, se vuelve a intentar solo.'
+      }
+    ]
+  },
+  {
     version: '0.9.12',
     fecha: '2026-12-21',
     resumen: 'Crea en 3D desde el chat, personajes de papel que hablan y gesticulan, y los clips de Google Flow llegan solos aunque se cierre el navegador.',

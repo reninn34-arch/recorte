@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain } from 'electron'
 import { ajustePuntual } from '../ajustepuntual'
 import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
@@ -147,21 +147,9 @@ const atenderPedidos = (c: Creacion, senal: AbortSignal): (() => void) => {
     c.formato === 'horizontal' ? '16:9' : '9:16',
     {
       conectado: (proveedor) => proveedor.startsWith('Google Flow') ? estadoFlow().cuentas.length > 0 : estadoChatGPT().conectado,
-      confirmar: async ({ proveedor, archivos, prompt, tope }) => {
-        if (senal.aborted) return false
-        const { response } = await dialog.showMessageBox({
-          type: 'question', title: 'Obsicut · Generación externa', signal: senal,
-          message: `¿Generar un clip con ${proveedor}?`,
-          detail: [
-            tope ? `Tope de este pedido: ${tope} créditos.` : 'Coste sin confirmar. Puede consumir cuota de tu cuenta.',
-            archivos.length ? 'Se enviará material de tu proyecto: ' + archivos.join(', ') : '',
-            'Si eliges edición local se omiten también los siguientes clips de este turno. Las imágenes se siguen generando con el modelo que elegiste.',
-            'Descripción que se enviará:\n' + prompt
-          ].filter(Boolean).join('\n\n'),
-          buttons: ['Seguir con edición local', 'Generar este clip'], defaultId: 0, cancelId: 0
-        })
-        return !senal.aborted && response === 1
-      },
+      // Elegir clips (y su modelo) al crear el video ya es el permiso: el gasto lo limita el tope de clips de abajo,
+      // sin una ventana por clip que pare el trabajo hasta que el usuario la vea.
+      confirmar: async () => !senal.aborted,
       flow: (pedido, destino) => pedirFlow(pedido, destino, senal),
       chatgpt: (pedido, destino, nombre) => generarImagenChatGPT(pedido, destino, nombre, senal)
     },
