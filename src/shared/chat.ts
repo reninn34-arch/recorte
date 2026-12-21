@@ -329,6 +329,8 @@ export interface AudioGenerado {
   duracion: number
   voz: string
   texto: string
+  /** Si no cupo en su hueco (la voz de un video 3D). */
+  aviso?: string
 }
 
 export interface MensajeChat {
@@ -1902,7 +1904,7 @@ export function aplicarOperaciones(
           ...(o.inicio !== undefined ? { inicio: o.inicio } : {}),
           ...(o.volumen !== undefined ? { volumen: o.volumen } : {})
         })
-        cambios.push(o.audio ? `Rehice la frase ${o.voz_n}: «${o.audio.texto}» (${o.audio.voz})` : `Ajusté la frase de voz ${o.voz_n}`)
+        cambios.push(o.audio ? `Rehice la frase ${o.voz_n}: «${o.audio.texto}» (${o.audio.voz})${o.audio.aviso ? `. ${o.audio.aviso}` : ''}` : `Ajusté la frase de voz ${o.voz_n}`)
         break
       }
       case 'anadir_voz': {

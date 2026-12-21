@@ -10,7 +10,8 @@ import { dirname, join, resolve } from 'node:path'
 import { armarConEditor, marcaArmado } from '../src/main/armareditor.ts'
 import { proyectoDesdeReceta } from '../src/main/recetaeditor.ts'
 import { datosServidorArmar, servirGraficos } from '../src/main/servidorgraficos.ts'
-import { frasesSubtitulos, huellaSubtitulos } from '../src/shared/timeline.ts'
+import { encajarVoz } from '../src/main/encajevoz.ts'
+import { avisoVozLarga, cambiarVoz, encajeDeVoz, frasesSubtitulos, huellaSubtitulos, normalizarVoces } from '../src/shared/timeline.ts'
 import * as R from '../python/motor3d/recorte.mjs'
 import { frasesDe, palabrasDeTexto } from '../python/motor3d/explicativo/linea.js'
 
@@ -267,6 +268,64 @@ process.exit(r.status)
   assert.ok(pd && !pd.timeline.clips[0].mudo && pd.timeline.voces?.[0]?.inicio === 0.5, `en el editor, la toma suena y la voz entra en su segundo: ${JSON.stringify(pd?.timeline.clips[0])}`)
   assert.ok(existsSync(join(trabajo, 'salida', 'director.mp4')) && existsSync(join(trabajo, 'salida', 'director-poster.jpg')))
   console.log('Director: la escena como toma con su sonido y la voz en su pista ✓')
+
+  // 6. La voz generada por frases: en el editor cada frase es su pieza (con su texto, su voz y su ritmo) y juntas suenan
+  // igual que la voz entera; una se vuelve a generar sola, al ritmo del video y dentro de su hueco.
+  const pcm = (ruta) => spawnSync('ffmpeg', ['-v', 'error', '-i', ruta, '-ac', '1', '-ar', '48000', '-f', 's16le', '-'], { encoding: 'buffer', maxBuffer: 1e9 }).stdout
+  const dice = ['Un termo que no se enfría nunca.', 'Lo probé tres días seguidos,', 'y sigue caliente.']
+  mkdirSync(join(trabajo, 'voz'), { recursive: true })
+  writeFileSync(join(trabajo, 'voz', 'narracion.txt'), dice.join('\n'))
+  const hechas = dice.map((texto, i) => {
+    ff('-f', 'lavfi', '-i', `sine=f=${300 + i * 200}:d=${1.5 + i * 0.4}`, '-af', 'adelay=200,apad=pad_dur=0.3', '-ar', '24000', join(trabajo, 'voz', `a1-0${i + 1}.wav`))
+    return { texto, archivo: `voz/a1-0${i + 1}.wav`, duracion: 2 + i * 0.4 }
+  })
+  writeFileSync(join(trabajo, 'voz', 'respuesta-a1.json'), JSON.stringify({ ok: true, voz: 'Charon', frases: hechas }))
+  writeFileSync(join(trabajo, 'voz', '.frases.json'), JSON.stringify(Object.fromEntries(hechas.map((x) => [x.texto, { ...x, voz: 'Charon' }]))))
+  const porFrases = async (motorDe, args, nombre, juntaEn, ritmo) => {
+    await motor(motorDe, ...args, '--salida', `salida/${nombre}.mp4`)
+    const ruta = join(trabajo, 'salida', 'escenas', `${nombre}.receta.json`)
+    const r = leer(ruta)
+    assert.deepEqual(r.voz.map((x) => [x.texto, x.origen, x.ritmo]), hechas.map((x) => [x.texto, x.archivo, ritmo]), `${nombre}: una pieza por frase`)
+    const entera = pcm(join(trabajo, juntaEn))
+    assert.ok(Buffer.concat(r.voz.map((x) => pcm(join(trabajo, x.archivo)))).equals(entera), `${nombre}: las frases seguidas son la misma voz, muestra por muestra`)
+    r.voz.forEach((x, i) => assert.equal(Math.round((x.en - r.voz[0].en) * 48000) * 2, r.voz.slice(0, i).reduce((n, y) => n + pcm(join(trabajo, y.archivo)).length, 0), `${nombre}: la frase ${i + 1}, en su segundo`))
+    const carpeta = join(dir, `proyecto-${nombre}`)
+    mkdirSync(carpeta)
+    const p = await proyectoDesdeReceta(ruta, trabajo, carpeta, r.duracion)
+    assert.deepEqual(p.timeline.voces.map((x) => [x.texto, x.voz, x.ritmo]), dice.map((x) => [x, 'Charon', ritmo]), `${nombre}: en el editor, cada frase con su texto y su voz`)
+    return p.timeline
+  }
+  const datosCine = leer(join(trabajo, 'cine', 'cine.json'))
+  writeFileSync(join(trabajo, 'cine', 'cine.json'), JSON.stringify({ ...datosCine, voz: { frases: '../voz/narracion.txt' }, texto: undefined }))
+  writeFileSync(join(trabajo, 'cine', 'subtitulos.txt'), dice.join('\n'))
+  const conFrases = await porFrases('motor3d/cine/hacer.mjs', ['cine'], 'cine-frases', 'cine/voz/voz-explicativo.wav', 1.12)
+  const exp = leer(momentos)
+  writeFileSync(momentos, JSON.stringify({ ...exp, voz: { frases: '../voz/narracion.txt' }, titular: 'Ojo aquí', momentos: [{ ...exp.momentos[0], palabra: 'Un termo', tarjeta: undefined }, { ...exp.momentos[0], palabra: 'Lo probé', tarjeta: undefined }] }))
+  writeFileSync(join(trabajo, 'explicativo', 'subtitulos.txt'), dice.join('\n'))
+  await porFrases('motor3d/explicativo/hacer.mjs', ['explicativo'], 'explicativo-frases', 'explicativo/voz/voz-explicativo.wav', 1.12)
+  writeFileSync(join(trabajo, 'director', 'escena.json'), JSON.stringify({ ...esc, voz: { frases: '../voz/narracion.txt', desde: 0.5 } }))
+  await porFrases('motor3d/director/hacer.mjs', ['director/escena.json'], 'director-frases', 'director/voz/voz-explicativo.wav', 1)
+
+  const [f1, f2, f3] = conFrases.voces
+  const encaje = encajeDeVoz(conFrases, f2.id)
+  assert.ok(encaje.ritmo === 1.12 && Math.abs(encaje.hueco - (f3.inicio - f2.inicio)) < 0.001)
+  const nueva = async (d, e) => {
+    const ruta = join(dir, 'proyecto-cine-frases', 'media', 'voz-nueva.wav')
+    ff('-f', 'lavfi', '-i', `sine=f=500:d=${d}`, '-af', 'adelay=300,apad=pad_dur=0.4', '-ar', '24000', ruta)
+    return encajarVoz(ruta, e)
+  }
+  const igual = await nueva(1.9, encaje)
+  assert.ok(Math.abs(igual.duracion - 1.93 / 1.12) < 0.08 && igual.sobra === 0, `sin sus silencios y al ritmo del video: ${JSON.stringify(igual)}`)
+  const justa = await nueva(encaje.hueco * 1.18, encaje)
+  assert.ok(justa.duracion <= encaje.hueco + 0.05, `algo más larga: un poco más rápida y cabe (${justa.duracion} en ${encaje.hueco})`)
+  const larga = await nueva(encaje.hueco * 2, encaje)
+  assert.ok(larga.sobra > 0.3 && /se monta con lo que sigue/.test(avisoVozLarga(larga.sobra)), 'la que no cabe se avisa, no se acelera de más')
+  assert.equal(avisoVozLarga(0), undefined)
+  const rehecha = cambiarVoz(conFrases, f2.id, { archivo: 'media/voz-nueva.wav', duracion: igual.duracion, texto: 'Lo probé tres dí-as', voz: 'Charon' })
+  assert.deepEqual([rehecha.voces[0], rehecha.voces[2]], [f1, f3], 'rehacer una frase no toca las demás')
+  assert.ok(rehecha.voces[1].inicio === f2.inicio && rehecha.voces[1].ritmo === 1.12, 'se queda en su segundo y recuerda su ritmo')
+  assert.equal(encajeDeVoz({ ...conFrases, voces: normalizarVoces([{ ...f2, ritmo: undefined }], 9) }, f2.id), undefined, 'fuera de los videos 3D, como siempre')
+  console.log('la voz generada llega por frases en los tres motores, suena igual y se rehace una sola a su ritmo ✓')
 
   // Si Recorte no responde, el motor lo mezcla él
   writeFileSync(join(trabajo, 'kit', 'rutas.json'), JSON.stringify({ armar: { url: 'http://127.0.0.1:9/armar', token: 'x' } }))

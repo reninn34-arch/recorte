@@ -496,7 +496,7 @@ export interface RecorteApi {
   abrirCarpetaEditable: (id: string) => Promise<boolean>
   /** Elige un audio, lo copia a `media/` del proyecto y devuelve la pista lista para la timeline. */
   /** Genera una frase de narración con una voz de Gemini y la deja en el proyecto (sin agente). */
-  vozFrase: (id: string, pedido: { texto: string; voz?: string }) => Promise<{ archivo: string; duracion: number; texto: string; voz: string }>
+  vozFrase: (id: string, pedido: { texto: string; voz?: string; encaje?: { ritmo: number; hueco: number } }) => Promise<{ archivo: string; duracion: number; texto: string; voz: string; sobra?: number }>
   /** Una frase grabada con tu voz en el editor (el audio del micrófono): queda en el proyecto. */
   vozGrabada: (id: string, datos: Uint8Array, texto: string) => Promise<{ archivo: string; duracion: number; texto: string }>
   /** La URL de la muestra de una voz de Gemini (la genera la primera vez). */

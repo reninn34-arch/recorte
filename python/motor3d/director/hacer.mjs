@@ -16,6 +16,7 @@ import { createServer } from 'node:http'
 import { leerPalabras, resolver } from './linea.js'
 import { imprimir, revisar } from './revisar.mjs'
 import { abrirPagina, playwright, THREE } from '../navegador.mjs'
+import { vozDeFrases } from '../explicativo/hacer.mjs'
 import { armarEnRecorte, escribirReceta, recorteArmar, recorteVivo, rutaEscena } from '../recorte.mjs'
 
 const DIRECTOR = import.meta.dirname
@@ -78,8 +79,15 @@ export function prepararContexto(ruta) {
   const archivo = resolve(ruta), base = dirname(archivo)
   const datos = leerJson(archivo)
   const rel = (r) => (isAbsolute(r) ? r : join(base, r))
-  let palabras = []
-  if (datos.voz?.palabras) {
+  let palabras = [], trozosVoz = null
+  // la voz que genera Recorte, por frases (sin acelerar, salvo que pida "velocidad"); en el editor cada frase va suelta
+  if (datos.voz?.frases && !datos.voz.archivo) {
+    const r = vozDeFrases(datos.voz, base, 1)
+    if (!r) throw new Error(`"voz": faltan frases generadas de ${datos.voz.frases} (corre \`python kit/kit.py voz ${datos.voz.frases}\`)`)
+    palabras = r.palabras
+    trozosVoz = r.trozos
+    datos.voz = { ...datos.voz, archivo: r.archivo }
+  } else if (datos.voz?.palabras) {
     try { palabras = leerPalabras(leerJson(rel(datos.voz.palabras))) } catch (e) { palabras = [] }
   }
   const estilo = carpetaEstilo(datos.estilo, base)
@@ -96,7 +104,7 @@ export function prepararContexto(ruta) {
     ambientes: { ...leerEscenarios(base, modelos), ...leerCarpeta(join(DIRECTOR, 'ambientes')) },
     existe: (r) => existsSync(rel(r)),
   }
-  return { archivo, base, datos, ctx, estilo, rel }
+  return { archivo, base, datos, ctx, estilo, rel, trozosVoz }
 }
 
 export function hyperframes(args, silencio = true) {
@@ -301,7 +309,7 @@ async function conEditor(p, { W, H, mudo, efectos, G, salida, recorte, paso }) {
   if (!ffmpeg(['-i', mudo, '-i', efectos, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', escena])) { console.log('✗ no se pudo poner el sonido de la escena (¿está ffmpeg?)'); return { ok: false } }
   const receta = escribirReceta({
     trabajo: recorte.trabajo, salida, W, H, duracion: G.DURACION, escena, finEscena: G.DURACION, escenaConSonido: true,
-    voz: G.VOZ ? { ruta: p.rel(p.datos.voz.archivo), en: G.VOZ.desde } : null,
+    voz: G.VOZ ? { ruta: p.rel(p.datos.voz.archivo), en: G.VOZ.desde, trozos: p.trozosVoz } : null,
     textoVoz: p.ctx.palabras.map((w) => w.texto).join(' ')
   })
   paso('el editor de Recorte arma el video…')

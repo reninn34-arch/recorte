@@ -627,7 +627,8 @@ export async function proyectoDesdeReceta(
       copyFileSync(ruta, join(media, nombre))
       const duracion = await duracionMedio(ruta)
       if (!(duracion > 0)) continue
-      const dicho = dichos.get(String(f.archivo).replace(/\\/g, '/'))
+      // Un trozo de los motores 3D dice de qué frase generada salió (`origen`): de ahí sale con qué voz se hizo.
+      const dicho = dichos.get(String(typeof f.origen === 'string' ? f.origen : f.archivo).replace(/\\/g, '/'))
       voces.push({
         id: nuevoId('voz'),
         inicio: Math.max(0, num(f.en, 0)),
@@ -635,7 +636,8 @@ export async function proyectoDesdeReceta(
         archivo: `media/${nombre}`,
         texto: typeof f.texto === 'string' ? f.texto : (dicho?.texto ?? ''),
         ...(typeof f.volumen === 'number' ? { volumen: f.volumen } : {}),
-        ...(dicho?.voz ? { voz: dicho.voz } : {})
+        ...(dicho?.voz ? { voz: dicho.voz } : {}),
+        ...(typeof f.ritmo === 'number' ? { ritmo: f.ritmo } : {})
       })
     } catch {
       // Una frase que no se pudo copiar se queda fuera; las demás siguen.

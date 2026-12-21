@@ -28,7 +28,7 @@ import { mediaUrl } from '../media'
 import { describirDonde } from '../donde'
 import type { ModoFondo } from '../../../shared/vistaprevia'
 import { useVistaPrevia } from '../hooks/vistaprevia'
-import { tramos, ajustarClip, anadirCapa, borrarCapa, duracionesDeMedios, musicaNueva, ponerMusica, anadirSonido, sobrescribirClip, separarAudio, audioDeCapa, sonidoUnicoMulticam, inicioEscenaMulticam, anidarClips, clipsSeguidos, cambiarATramo, ubicar, capaNueva, cambiarCapa, cambiarFuente, capaReemplazable, esDebajo, largo, escalaAnimada, type TipoAnimar, BUCLES_CAPA, type BucleCapa, anclaDe, duracionTimeline, DURACION_IMAGEN, insertarClip, MAX_IMAGEN, FUENTE_NEGRO, quitarFuente, timelineInicial, timelineVacia, timelineActiva, type Timeline } from '../../../shared/timeline'
+import { avisoVozLarga, tramos, ajustarClip, anadirCapa, borrarCapa, duracionesDeMedios, musicaNueva, ponerMusica, anadirSonido, sobrescribirClip, separarAudio, audioDeCapa, sonidoUnicoMulticam, inicioEscenaMulticam, anidarClips, clipsSeguidos, cambiarATramo, ubicar, capaNueva, cambiarCapa, cambiarFuente, capaReemplazable, esDebajo, largo, escalaAnimada, type TipoAnimar, BUCLES_CAPA, type BucleCapa, anclaDe, duracionTimeline, DURACION_IMAGEN, insertarClip, MAX_IMAGEN, FUENTE_NEGRO, quitarFuente, timelineInicial, timelineVacia, timelineActiva, type Timeline } from '../../../shared/timeline'
 import { useHistorial, useReproductor, type FuentesVista } from '../hooks/timeline'
 import { Monitor } from './Monitor'
 import { MediosPanel } from './MediosPanel'
@@ -1076,9 +1076,12 @@ export function Editor({
         onElegir={elegir}
         varios={varios}
         onVarios={setVarios}
-        generarVoz={async (texto, voz) => {
+        generarVoz={async (texto, voz, encaje) => {
           try {
-            return await window.recorte.vozFrase(proyecto.id, { texto, ...(voz ? { voz } : {}) })
+            const r = await window.recorte.vozFrase(proyecto.id, { texto, ...(voz ? { voz } : {}), ...(encaje ? { encaje } : {}) })
+            const aviso = avisoVozLarga(r.sobra)
+            if (aviso) onAviso(aviso)
+            return r
           } catch (error) {
             onAviso(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error))
             return null

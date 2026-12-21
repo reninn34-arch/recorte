@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { VOCES_GEMINI } from '../../../shared/creacion'
-import { anadirVoz, borrarVoz, cambiarVoz, type Timeline, type VozTL } from '../../../shared/timeline'
+import { anadirVoz, borrarVoz, cambiarVoz, encajeDeVoz, type EncajeVoz, type Timeline, type VozTL } from '../../../shared/timeline'
 import type { Historial } from '../hooks/timeline'
 import { Icon } from '../Icons'
 import { AvisoTrabajo } from './AvisoTrabajo'
 
 /** Lo que devuelve Obsicut al generar una frase: su audio ya está en la carpeta del proyecto. */
 export type FraseGenerada = { archivo: string; duracion: number; texto: string; voz: string }
-export type GenerarVoz = (texto: string, voz?: string) => Promise<FraseGenerada | null>
+export type GenerarVoz = (texto: string, voz?: string, encaje?: EncajeVoz) => Promise<FraseGenerada | null>
 /** Una frase grabada con el micrófono: Obsicut la deja en el proyecto (sin gastar nada). */
 export type GrabarVoz = (datos: Uint8Array, texto: string) => Promise<{ archivo: string; duracion: number; texto: string } | null>
 
@@ -89,7 +89,7 @@ export function InspectorVoz({
   async function regenerar() {
     if (!frase || !texto.trim() || ocupado) return
     empezar(`Generando la voz con ${voz}`)
-    const r = await generar(texto.trim(), voz)
+    const r = await generar(texto.trim(), voz, encajeDeVoz(timeline, frase.id))
     if (cancelado.current) return
     setOcupado(null)
     if (r) historial.aplicar(cambiarVoz(timeline, frase.id, { archivo: r.archivo, duracion: r.duracion, texto: r.texto, voz: r.voz }))
@@ -116,7 +116,7 @@ export function InspectorVoz({
     cancelado.current = false
     for (const [i, v] of lista.entries()) {
       setOcupado(`Cambiando la voz a ${voz}: frase ${i + 1} de ${lista.length}`)
-      const r = await generar(v.texto, voz)
+      const r = await generar(v.texto, voz, encajeDeVoz(tl, v.id))
       // Al cancelar, se quedan las frases que ya se hicieron.
       if (!r || cancelado.current) break
       tl = cambiarVoz(tl, v.id, { archivo: r.archivo, duracion: r.duracion, texto: r.texto, voz: r.voz })
@@ -171,7 +171,8 @@ export function InspectorVoz({
       )}
       {frase ? (
         <>
-          <button className="btn small primary" disabled={!cambio || !texto.trim() || Boolean(ocupado)} onClick={() => void regenerar()} title="Vuelve a generar solo esta frase, con este texto y esta voz">
+          {/* Sin cambiar nada también vale: se pronuncia otra vez. Una frase grabada solo se reemplaza si cambias algo. */}
+          <button className="btn small primary" disabled={(!cambio && esVozPropia(frase)) || !texto.trim() || Boolean(ocupado)} onClick={() => void regenerar()} title="Vuelve a generar solo esta frase, con este texto y esta voz. Si pronunció mal una palabra, escríbela como suena.">
             Regenerar
           </button>
           <label className="tl-ajuste en-linea">

@@ -30,9 +30,30 @@ export interface VozTL {
   /** Segundos en que entra subiendo desde el silencio / sale bajando al silencio (0 a 5); sin ellos, de golpe. */
   entra?: number
   sale?: number
+  /** La velocidad a la que va la voz de un video 3D (1,12 = un 12 % más rápida): una frase rehecha sale igual y cabe en su hueco. */
+  ritmo?: number
 }
 
 // ===== La narración =====
+
+/** Cómo tiene que quedar el audio nuevo de una frase para no descuadrar la escena: a qué velocidad y en cuánto cabe. */
+export interface EncajeVoz {
+  ritmo: number
+  hueco: number
+}
+
+/** El encaje de una frase atada a una escena ya hecha (la que trae `ritmo`); las demás van a su aire. */
+export function encajeDeVoz(tl: Timeline, id: string): EncajeVoz | undefined {
+  const v = tl.voces?.find((x) => x.id === id)
+  if (!v?.ritmo) return undefined
+  const sigue = Math.min(duracionTimeline(tl), ...(tl.voces ?? []).filter((x) => x.id !== id && x.inicio > v.inicio + 0.01).map((x) => x.inicio))
+  return { ritmo: v.ritmo, hueco: Math.max(DURACION_MINIMA, sigue - v.inicio) }
+}
+
+/** El aviso de una frase que no cupo ni un poco más rápida (o nada, si cupo). */
+export function avisoVozLarga(sobra: number | undefined): string | undefined {
+  return sobra && sobra > 0.05 ? `La frase nueva dura ${sobra.toFixed(1).replace('.', ',')} s más que su hueco y se monta con lo que sigue: di lo mismo con menos palabras o mueve las siguientes.` : undefined
+}
 
 /** En qué tramos suena la narración (para bajar la música y dibujar la pista). */
 export function tramosDeVoces(tl: Timeline): { inicio: number; fin: number }[] {

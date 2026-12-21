@@ -60,13 +60,14 @@ const PAUSA_PUNTO = 0.3, PAUSA_COMA = 0.2, PAUSA = 0.12
 
 /**
  * Junta las frases de la voz en una sola, al ritmo del estilo (ver prepararContexto). Se guarda: si las frases y la
- * velocidad no cambiaron, no se vuelve a hacer. Devuelve el archivo y las palabras con sus tiempos.
+ * velocidad no cambiaron, no se vuelve a hacer. Devuelve el archivo, las palabras con sus tiempos y los `trozos`: ese
+ * mismo sonido cortado por frases (cada una con la pausa que la sigue), para que en el editor cada frase sea una pieza.
  */
 export function juntarVoz(lineas, archivos, carpeta, velocidad) {
   const tempo = Math.min(1.4, Math.max(0.8, Number.isFinite(velocidad) && velocidad > 0 ? velocidad : 1.12))
   const salida = join(carpeta, 'voz-explicativo.wav'), memo = join(carpeta, 'voz-explicativo.json')
-  const clave = JSON.stringify({ lineas, archivos: archivos.map((a) => [a, existsSync(a) ? statSync(a).mtimeMs : 0]), tempo, v: 2 })
-  try { const m = leerJson(memo); if (m.clave === clave && existsSync(salida)) return { archivo: salida, palabras: m.palabras } } catch { /* se hace */ }
+  const clave = JSON.stringify({ lineas, archivos: archivos.map((a) => [a, existsSync(a) ? statSync(a).mtimeMs : 0]), tempo, v: 3 })
+  try { const m = leerJson(memo); if (m.clave === clave && existsSync(salida) && m.trozos.every((x) => existsSync(join(carpeta, x.archivo)))) return { archivo: salida, palabras: m.palabras, trozos: m.trozos.map((x) => ({ ...x, archivo: join(carpeta, x.archivo) })) } } catch { /* se hace */ }
   const tmp = join(carpeta, '.frases-limpias')
   mkdirSync(tmp, { recursive: true })
   const QUITA = 'silenceremove=start_periods=1:start_threshold=-48dB:start_silence=0.03'
@@ -82,19 +83,37 @@ export function juntarVoz(lineas, archivos, carpeta, velocidad) {
   const ok = ffmpeg([...limpias.flatMap((r) => ['-i', r]), '-filter_complex', filtro, '-map', '[s]', '-ar', '48000', salida])
   rmSync(tmp, { recursive: true, force: true })
   if (!ok) return null
-  const palabras = []
+  const palabras = [], cortes = []
   let t = 0
   lineas.forEach((l, i) => {
+    // el corte cae en la pausa, un pelo antes de la frase: no se come su primer sonido
+    cortes.push(i ? Math.max(0, t / tempo - 0.02) : 0)
     const ws = l.split(/\s+/).filter(Boolean), total = ws.reduce((a, w) => a + w.length + 1, 0), dura = duras[i] || 1
     let k = 0
     for (const w of ws) { const d = ((w.length + 1) / total) * dura; palabras.push({ texto: w, inicio: (t + k) / tempo, fin: (t + k + d * 0.9) / tempo }); k += d }
     t += dura + pausas[i]
   })
   for (const w of palabras) { w.inicio = Math.round(w.inicio * 1000) / 1000; w.fin = Math.round(w.fin * 1000) / 1000 }
-  writeFileSync(memo, JSON.stringify({ clave, palabras }))
+  const trozos = lineas.map((texto, i) => ({ archivo: `voz-frase-${String(i + 1).padStart(3, '0')}.wav`, en: Math.round(cortes[i] * 1000) / 1000, texto, origen: archivos[i], ritmo: tempo }))
+  const muestra = (s) => Math.round(s * 48000)
+  const cortado = trozos.every((x, i) => ffmpeg(['-i', salida, '-af', `atrim=start_sample=${muestra(x.en)}${trozos[i + 1] ? `:end_sample=${muestra(trozos[i + 1].en)}` : ''},asetpts=PTS-STARTPTS`, '-c:a', 'pcm_s16le', join(carpeta, x.archivo)]))
+  if (!cortado) trozos.length = 0
+  writeFileSync(memo, JSON.stringify({ clave, palabras, trozos }))
   const n = palabras.length, fin = palabras.at(-1)?.fin || 1
   console.log(`voz: ${n} palabras en ${fin.toFixed(1)} s (${Math.round((n / fin) * 60)} por minuto, ×${tempo})`)
-  return { archivo: salida, palabras }
+  return { archivo: salida, palabras, trozos: trozos.map((x) => ({ ...x, archivo: join(carpeta, x.archivo) })) }
+}
+
+/** La voz de `"frases"` (las de kit.py voz) ya junta, con sus palabras y sus trozos; null si falta alguna frase por generar. */
+export function vozDeFrases(voz, base, velocidad = 1.12) {
+  const texto = isAbsolute(voz.frases) ? voz.frases : join(base, voz.frases)
+  const lineas = existsSync(texto) ? readFileSync(texto, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : []
+  const memoria = [join(base, 'voz', '.frases.json'), join(base, '..', 'voz', '.frases.json'), join(process.cwd(), 'voz', '.frases.json')].find(existsSync)
+  const hechas = memoria ? leerJson(memoria) : {}
+  const raiz = memoria ? dirname(dirname(memoria)) : base
+  const piezas = lineas.map((l) => hechas[l]).filter((x) => x?.archivo)
+  if (!piezas.length || piezas.length !== lineas.length) return null
+  return juntarVoz(lineas, piezas.map((x) => (isAbsolute(x.archivo) ? x.archivo : join(raiz, x.archivo))), join(base, 'voz'), Number(voz.velocidad ?? velocidad))
 }
 
 /** Un modelo de la biblioteca: dónde está, su ficha, las props que cambia y lo que le falta para servir. */
@@ -121,21 +140,14 @@ export function prepararContexto(ruta) {
   const base = dirname(archivo)
   const datos = leerJson(archivo)
   const rel = (r) => (isAbsolute(r) ? r : join(base, r))
-  let palabras = [], sinVoz = false
+  let palabras = [], sinVoz = false, trozosVoz = null
   // la voz que genera Recorte (`kit.py voz voz/narracion.txt`): una frase por archivo. Como en Sloth, al ritmo del
   // estilo: a cada frase se le quita el silencio de las orillas, entre frases queda una pausa corta (más tras un punto
   // que tras una coma: el respiro antes del remate) y todo se acelera un poco sin cambiar el tono ("velocidad", 1,12
   // por defecto; 1 la deja como está). El tiempo de cada frase se reparte entre sus palabras (por lo largas que son).
   if (datos.voz?.frases && !datos.voz.archivo) {
-    const lineas = existsSync(rel(datos.voz.frases)) ? readFileSync(rel(datos.voz.frases), 'utf8').split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : []
-    const memoria = [rel('voz/.frases.json'), join(process.cwd(), 'voz', '.frases.json')].find(existsSync)
-    const hechas = memoria ? leerJson(memoria) : {}
-    const raiz = memoria ? dirname(dirname(memoria)) : base
-    const piezas = lineas.map((l) => hechas[l]).filter((x) => x?.archivo)
-    if (piezas.length === lineas.length && piezas.length) {
-      const r = juntarVoz(lineas, piezas.map((x) => (isAbsolute(x.archivo) ? x.archivo : join(raiz, x.archivo))), join(base, 'voz'), Number(datos.voz.velocidad ?? 1.12))
-      if (r) { palabras = r.palabras; datos.voz = { ...datos.voz, archivo: r.archivo } }
-    }
+    const r = vozDeFrases(datos.voz, base)
+    if (r) { palabras = r.palabras; trozosVoz = r.trozos; datos.voz = { ...datos.voz, archivo: r.archivo } }
   }
   if (!palabras.length && datos.voz?.palabras && existsSync(rel(datos.voz.palabras))) palabras = leerPalabras(leerJson(rel(datos.voz.palabras)))
   const vel = Number(datos.voz?.velocidad)
@@ -189,7 +201,7 @@ export function prepararContexto(ruta) {
     }
     personaje = { dir, poses, borde: conf.borde ?? 0 }
   }
-  return { archivo, base, datos, palabras, sinVoz, frases, iconos, modelos, rel, imagenes, personaje }
+  return { archivo, base, datos, palabras, sinVoz, trozosVoz, frases, iconos, modelos, rel, imagenes, personaje }
 }
 
 /** Todo lo que falla, de una vez, y los avisos de dirección (lo que hace que se vea bien). */
@@ -479,7 +491,7 @@ async function conEditor(p, linea, { W, H, carpeta, salida, recorte, op, paso })
   const musica = musicaDe(p.datos, p.base).musica
   const receta = escribirReceta({
     trabajo: recorte.trabajo, salida, W, H, duracion: linea.duracion, escena, finEscena: fin, escenaConSonido: conSonido,
-    voz: p.datos.voz?.archivo && existsSync(p.rel(p.datos.voz.archivo)) ? { ruta: p.rel(p.datos.voz.archivo), en: 0 } : null,
+    voz: p.datos.voz?.archivo && existsSync(p.rel(p.datos.voz.archivo)) ? { ruta: p.rel(p.datos.voz.archivo), en: 0, trozos: p.trozosVoz } : null,
     textoVoz: p.sinVoz ? '' : p.palabras.map((w) => w.texto).join(' '),
     musica,
     sonidos,

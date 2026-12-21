@@ -364,7 +364,8 @@ export function normalizarVoces(entrada: unknown, total: number): VozTL[] {
       ...(typeof v.sale === 'number' && v.sale > 0.005 ? { sale: Math.round(pinza(v.sale, 0, Math.min(5, v.duracion)) * 100) / 100 } : {}),
       ...(typeof v.voz === 'string' && v.voz ? { voz: v.voz.slice(0, 40) } : {}),
       ...(typeof v.desde === 'number' && v.desde > 0.001 ? { desde: Math.round(v.desde * 1000) / 1000 } : {}),
-      ...(typeof v.largo === 'number' && v.largo > 0 ? { largo: Math.round(v.largo * 1000) / 1000 } : {})
+      ...(typeof v.largo === 'number' && v.largo > 0 ? { largo: Math.round(v.largo * 1000) / 1000 } : {}),
+      ...(typeof v.ritmo === 'number' && Number.isFinite(v.ritmo) && v.ritmo > 0 ? { ritmo: pinza(v.ritmo, 0.8, 1.4) } : {})
     })
   }
   return voces.sort((a, b) => a.inicio - b.inicio)

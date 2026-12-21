@@ -181,7 +181,7 @@ export function escribirReceta({ trabajo, salida, W, H, duracion, escena, finEsc
     ancho: W, alto: H, fps: 30, duracion: r3(duracion), fondo: cierre?.fondo || '#000000', transicion: 0, fundido_final: 0,
     salida: resolve(salida),
     momentos,
-    ...(voz && rel(voz.ruta) ? { voz: [{ archivo: rel(voz.ruta), en: r3(voz.en || 0), ...(textoVoz ? { texto: textoVoz } : {}) }] } : {}),
+    ...(vozReceta(trabajo, voz, textoVoz) ? { voz: vozReceta(trabajo, voz, textoVoz) } : {}),
     ...(musica && rel(musica.ruta) ? { musica: { archivo: rel(musica.ruta), desde: musica.desde || 0, volumen: musica.volumen } } : {}),
     ...(sonidos.length ? { sonidos } : {}),
     ...(titular ? { textos: [titular] } : {}),
@@ -193,6 +193,21 @@ export function escribirReceta({ trabajo, salida, W, H, duracion, escena, finEsc
   mkdirSync(dirname(ruta), { recursive: true })
   writeFileSync(ruta, JSON.stringify(receta, null, 1), 'utf8')
   return ruta
+}
+
+/**
+ * La voz para la receta. Si la generó Recorte por frases, cada frase es su propia pieza (en el editor se corrige y se
+ * vuelve a generar sola); una narración de un archivo va entera, con todo lo que dice.
+ */
+export function vozReceta(trabajo, voz, textoVoz) {
+  if (!voz || !relativa(trabajo, voz.ruta)) return null
+  const en = voz.en || 0
+  const trozos = (voz.trozos || []).map((x) => {
+    const origen = relativa(trabajo, x.origen)
+    return { archivo: relativa(trabajo, x.archivo), en: r3(en + x.en), texto: x.texto, ...(origen ? { origen } : {}), ritmo: r3(x.ritmo) }
+  })
+  if (trozos.length && trozos.every((x) => x.archivo)) return trozos
+  return [{ archivo: relativa(trabajo, voz.ruta), en: r3(en), ...(textoVoz ? { texto: textoVoz } : {}) }]
 }
 
 /** Dónde va la escena (la toma sin texto) de una salida: `escenas/<nombre>-escena.mp4`, junto a ella. */

@@ -9,7 +9,7 @@ import { estiloDelProyecto } from '../../shared/timeline/subtitulosEstilo'
 import { type AjustesCreacion, type EleccionTarea, VOCES_GEMINI } from '../../shared/creacion'
 import { estilosParaPrompt } from '../../shared/estilografico'
 import { prepararGraficos } from '../../shared/grafico'
-import { duracionesDeMedios, frasesSubtitulos, normalizarTimeline, subtitulosAlDia, type Timeline } from '../../shared/timeline'
+import { avisoVozLarga, duracionesDeMedios, encajeDeVoz, frasesSubtitulos, normalizarTimeline, subtitulosAlDia, type Timeline } from '../../shared/timeline'
 import { tomasDelProyecto } from '../analizarvideo'
 import { temasRetoque, turnoAgente } from '../chat'
 import { AGENTES_CHAT_HERRAMIENTAS, turnoChatHerramientas } from '../chatherramientas'
@@ -21,6 +21,7 @@ import { comandoAgentico } from '../modoagente'
 import { listarPiezas } from '../piezas'
 import { valoresConDefectos } from '../../shared/piezas'
 import { generarFraseVoz, textoError } from './agentecreacion'
+import { encajarVoz } from '../encajevoz'
 import { configParaVideo } from './agentesconectados'
 import { copiarSonidoIncluido } from './bibliotecaproyecto'
 import { ajustes, proyectos } from './estado'
@@ -58,9 +59,12 @@ export async function generarVocesDelChat(id: string, tl: Timeline, ops: Operaci
     const nombre = `voz-${randomUUID().slice(0, 8)}.wav`
     try {
       await generarFraseVoz(texto, voz, join(media, nombre))
-      const duracion = Math.round((await duracionMedio(join(media, nombre))) * 100) / 100
+      const encaje = frase ? encajeDeVoz(tl, frase.id) : undefined
+      const encajada = encaje ? await encajarVoz(join(media, nombre), encaje) : { duracion: await duracionMedio(join(media, nombre)), sobra: 0 }
+      const duracion = Math.round(encajada.duracion * 100) / 100
       if (!(duracion > 0)) throw new Error('salió vacía')
-      o.audio = { archivo: `media/${nombre}`, duracion, voz, texto }
+      const aviso = avisoVozLarga(encajada.sobra)
+      o.audio = { archivo: `media/${nombre}`, duracion, voz, texto, ...(aviso ? { aviso } : {}) }
     } catch (e) {
       fallos.push(`«${texto.slice(0, 60)}» (${textoError(e)}).`)
     }

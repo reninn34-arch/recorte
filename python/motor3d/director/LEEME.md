@@ -41,7 +41,9 @@ va en `escena.json` y manda sobre el estilo. Lo que no pida, no lo pongas: el es
 - `formato`: `9:16` (vertical, por defecto), `16:9` o `1:1`.
 - `voz` (opcional): la narración y el json de sus palabras con su segundo. Este json es el de la transcripción de
   Recorte o de `kit.py palabras`. Con voz, los momentos se anclan a lo que se dice, el video dura lo que la voz más un
-  segundo, y la música de fondo se apaga sola. `desde` es el segundo del video en que empieza la voz.
+  segundo, y la música de fondo se apaga sola. Si la voz la genera Recorte, pon `"voz": { "frases": "voz/narracion.txt" }`
+  (una frase por renglón, ya hechas con `kit.py voz`): el motor las junta, pone cada palabra en su segundo y en el editor
+  cada frase queda suelta, para corregir solo una. `desde` es el segundo del video en que empieza la voz.
 - `duracion` (opcional): en segundos. Si no la pones, sale de la voz o de los momentos.
 - `ambiente` (opcional, pero casi siempre conviene): dónde pasa (`mar`, `cielo`, `bosque`). Pone el suelo, el color
   del fondo, la luz, el decorado alrededor de la acción (algas, rocas, corales, árboles, nubes…), la niebla del agua o

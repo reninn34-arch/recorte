@@ -52,8 +52,9 @@ ${
   \`"voz": { "archivo": "voz/voz-ritmo.wav", "palabras": "voz/voz-ritmo-palabras.json" }\` y ancla cada momento a la
   palabra en que empieza (\`"palabra"\`): así cada cosa aparece cuando se dice.
 `
-      : `- **Si generas la voz**, transcríbela (o usa los tiempos de \`kit.py voz\`) y ponla en \`"voz"\` con su json de
-  palabras: así cada momento se ancla a la palabra en que empieza. Sin voz, usa \`"t"\` en segundos.
+      : `- **Si generas la voz**: \`voz/narracion.txt\` (una frase por renglón), \`python kit/kit.py voz voz/narracion.txt\` y, en
+  escena.json, \`"voz": { "frases": "voz/narracion.txt" }\` (la ruta, desde donde está escena.json). No juntes los audios: el
+  motor lo hace, cada momento se ancla a la palabra en que empieza y el usuario puede corregir una frase suelta en el editor. Sin voz, usa \`"t"\` en segundos.
 `
   }- **Que se vea bien hecho**: \`node motor3d/director/hacer.mjs --hechos\` lista los objetos ya hechos (un tiburón, una
   ballena, un árbol…) y los ambientes (mar, cielo, bosque). Usa un \`hecho\` siempre que sirva y ponle un \`ambiente\` si la

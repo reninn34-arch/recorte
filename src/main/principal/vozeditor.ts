@@ -11,6 +11,7 @@ import { arreglarVoz, revisarAudio } from '../revisaraudio'
 import { transcribirArchivo } from '../transcribir'
 import { conectarVozGoogle, desconectarVozGoogle, estadoVozGoogle } from '../vozgoogle'
 import { generarFraseVoz, textoError } from './agentecreacion'
+import { encajarVoz } from '../encajevoz'
 import { ajustes, carpetaMuestras, proyectos } from './estado'
 
 /** La voz: la cuenta de Google y la clave, las muestras, la voz grabada o generada en el editor y revisar el audio. */
@@ -117,7 +118,7 @@ export function registrarVozEditor(): void {
   // sin pasar por el agente (no gasta sus créditos). El audio queda en la carpeta del proyecto.
   ipcMain.handle('proyecto:voz-frase', async (_evento, id: unknown, pedido: unknown) => {
     if (typeof id !== 'string' || !proyectos.get(id)) throw new Error('El proyecto ya no existe.')
-    const x = (pedido ?? {}) as { texto?: unknown; voz?: unknown }
+    const x = (pedido ?? {}) as { texto?: unknown; voz?: unknown; encaje?: { ritmo?: unknown; hueco?: unknown } }
     const texto = typeof x.texto === 'string' ? x.texto.replace(/\s+/g, ' ').trim().slice(0, 600) : ''
     if (!texto) throw new Error('Escribe lo que tiene que decir.')
     const voz = typeof x.voz === 'string' && VOCES_GEMINI.some((v) => v.id === x.voz) ? x.voz : ((await ajustes.estadoVoz()).vozGemini ?? 'Kore')
@@ -129,10 +130,15 @@ export function registrarVozEditor(): void {
     } catch (e) {
       throw new Error(`No pude generar la voz: ${textoError(e)}`)
     }
-    const duracion = Math.round((await duracionMedio(join(media, nombre))) * 100) / 100
+    const e = x.encaje
+    const encajada =
+      typeof e?.ritmo === 'number' && typeof e.hueco === 'number' && e.ritmo >= 0.5 && e.ritmo <= 2 && e.hueco > 0
+        ? await encajarVoz(join(media, nombre), { ritmo: e.ritmo, hueco: e.hueco })
+        : { duracion: await duracionMedio(join(media, nombre)), sobra: 0 }
+    const duracion = Math.round(encajada.duracion * 100) / 100
     if (!(duracion > 0)) throw new Error('La voz salió vacía. Inténtalo otra vez.')
     await ajustes.guardarVoz({ vozGemini: voz })
-    return { archivo: `media/${nombre}`, duracion, texto, voz }
+    return { archivo: `media/${nombre}`, duracion, texto, voz, sobra: encajada.sobra }
   })
 
   // Las palabras de cada audio de voz con su segundo (para subtítulos que van con lo que se dice). Se guardan junto al

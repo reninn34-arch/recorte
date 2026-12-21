@@ -42,6 +42,23 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.16',
+    fecha: '2026-12-21',
+    resumen: 'En los videos 3D, la voz generada llega al editor frase por frase: corriges solo la que salió mal.',
+    novedades: [
+      {
+        icono: 'music',
+        titulo: 'La voz de los videos 3D, por frases',
+        texto: 'Antes toda la narración de un video 3D llegaba en un solo audio. Ahora cada frase es una pieza: haz clic en la que pronunció mal, escríbela como suena y regenera solo esa. Sale a la misma velocidad que las demás y, si no cabe en su espacio, Obsicut te avisa. Vale para los videos que hagas desde ahora.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Regenerar sin cambiar el texto',
+        texto: 'El botón Regenerar de una frase ya funciona aunque no cambies nada, para que la voz lo diga otra vez.'
+      }
+    ]
+  },
+  {
     version: '0.9.15',
     fecha: '2026-12-21',
     resumen: 'Al cambiar un personaje en un video con Omni, sale igual al de tu foto y sigue igual de un tramo a otro.',

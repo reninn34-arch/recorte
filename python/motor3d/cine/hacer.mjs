@@ -18,7 +18,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { renderEscena } from '../cache-escena.mjs'
 import { capturar, ffmpeg, hyperframes } from '../director/hacer.mjs'
 import { frasesDe, leerPalabras, palabrasDeTexto } from '../explicativo/linea.js'
-import { iconosDe, juntarVoz } from '../explicativo/hacer.mjs'
+import { iconosDe, vozDeFrases } from '../explicativo/hacer.mjs'
 import { bibliotecaSonidos, buscar, clipsDe, componerClips, mezclar, musicaDe, posters } from '../explicativo/medios.mjs'
 import { armarEnRecorte, escribirReceta, frasesReceta, recorteArmar, recorteVivo, rutaEscena, sonidoReceta, textoTitular, titularDe } from '../recorte.mjs'
 
@@ -38,17 +38,11 @@ export function preparar(ruta) {
   try { datos = leerJson(archivo) } catch (e) { return { base, errores: [`cine.json no es JSON válido: ${e.message}`], avisos } }
   const rel = (r) => (isAbsolute(r) ? r : join(base, r))
   // la voz: por frases (kit.py voz, al ritmo del estilo como en el Explicativo) o un archivo con sus palabras
-  let palabras = [], sinVoz = false
+  let palabras = [], sinVoz = false, trozosVoz = null
   if (datos.voz?.frases && !datos.voz.archivo) {
-    const lineas = existsSync(rel(datos.voz.frases)) ? readFileSync(rel(datos.voz.frases), 'utf8').split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : []
-    const memoria = [rel('voz/.frases.json'), join(base, '..', 'voz', '.frases.json'), join(process.cwd(), 'voz', '.frases.json')].find(existsSync)
-    const hechas = memoria ? leerJson(memoria) : {}
-    const raiz = memoria ? dirname(dirname(memoria)) : base
-    const piezas = lineas.map((l) => hechas[l]).filter((x) => x?.archivo)
-    if (piezas.length === lineas.length && piezas.length) {
-      const r = juntarVoz(lineas, piezas.map((x) => (isAbsolute(x.archivo) ? x.archivo : join(raiz, x.archivo))), join(base, 'voz'), Number(datos.voz.velocidad ?? 1.12))
-      if (r) { palabras = r.palabras; datos.voz = { ...datos.voz, archivo: r.archivo } }
-    } else errores.push(`"voz": faltan frases generadas de ${datos.voz.frases} (corre \`python kit/kit.py voz ${datos.voz.frases}\`)`)
+    const r = vozDeFrases(datos.voz, base)
+    if (r) { palabras = r.palabras; trozosVoz = r.trozos; datos.voz = { ...datos.voz, archivo: r.archivo } }
+    else errores.push(`"voz": faltan frases generadas de ${datos.voz.frases} (corre \`python kit/kit.py voz ${datos.voz.frases}\`)`)
   }
   if (!palabras.length && datos.voz?.palabras && existsSync(rel(datos.voz.palabras))) palabras = leerPalabras(leerJson(rel(datos.voz.palabras)))
   if (datos.voz?.archivo && !existsSync(rel(datos.voz.archivo))) errores.push(`"voz": no encuentro ${datos.voz.archivo}`)
@@ -65,7 +59,7 @@ export function preparar(ruta) {
   const sinCierre = Math.round((Number(datos.duracion) || finVoz || 6) * 100) / 100
   const duracion = Math.round((sinCierre + durCierre) * 100) / 100
   const cierre = durCierre ? { t0: sinCierre, t1: duracion } : null
-  return { base, archivo, datos, palabras, sinVoz, frases, iconos, duracion, cierre, rel, errores, avisos, renglones }
+  return { base, archivo, datos, palabras, sinVoz, trozosVoz, frases, iconos, duracion, cierre, rel, errores, avisos, renglones }
 }
 
 /** Todo lo que falla, de una vez, y los avisos (lo que hace que se vea bien). */
@@ -250,7 +244,7 @@ async function conEditor(p, { W, H, carpeta, salida, recorte, op, paso, clips })
     .filter(Boolean)
   const receta = escribirReceta({
     trabajo: recorte.trabajo, salida, W, H, duracion: p.duracion, escena, finEscena: fin,
-    voz: p.datos.voz?.archivo ? { ruta: p.rel(p.datos.voz.archivo), en: 0 } : null,
+    voz: p.datos.voz?.archivo ? { ruta: p.rel(p.datos.voz.archivo), en: 0, trozos: p.trozosVoz } : null,
     textoVoz: p.sinVoz ? '' : p.palabras.map((w) => w.texto).join(' '),
     musica: p.datos.musica ? musicaDe(p.datos, p.base).musica : null,
     sonidos,
