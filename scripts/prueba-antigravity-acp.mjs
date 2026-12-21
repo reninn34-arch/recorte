@@ -279,11 +279,11 @@ try {
       carpeta: chatDir
     })
     assert.equal(t1.ok, true, `turno 1 falló: ${t1.error}`)
-    assert.equal(t1.mensaje, 'mcp:recorte:http;mod:Gemini 4 Neon (XHigh);esf:extra')
+    assert.equal(t1.mensaje, 'mcp:obsicut:http;mod:Gemini 4 Neon (XHigh);esf:extra')
     const mcpRecibido = getEstado().ultimoMcp?.[0]
     assert.deepEqual(mcpRecibido, {
       type: 'http',
-      name: 'recorte',
+      name: 'obsicut',
       url: mcpConfig.url,
       headers: [{ name: 'Authorization', value: `Bearer ${mcpConfig.contrasena}` }]
     })
