@@ -62,6 +62,11 @@ jobs:
       - name: Probar el navegador para Google
         run: npm run prueba:navegador
 
+      # Flow sin cuenta, contra una página que imita la suya: el navegador oculto, la descarga a su carpeta y, si se
+      # cierra el navegador a medias, volver a abrirlo y traer lo que Flow terminó.
+      - name: Probar Flow con un Flow simulado
+        run: npm run prueba:flow-simulado
+
       - run: node scripts/licencia-instalador.mjs
       - name: Compilar los .dmg
         run: npx electron-builder --mac --publish never

@@ -23,7 +23,21 @@ try {
   assert.ok(version, `${nav.nombre} contesta por su puerto`)
   console.log(`navegador: ${nav.nombre} (${version.Browser}) en ${nav.exe} · todo bien`)
 } finally {
+  // Cerrarlo por su puerto (matar solo el proceso que se lanzó deja a Edge vivo en Windows, con el perfil tomado).
+  const ws = await fetch(`http://127.0.0.1:${puerto}/json/version`).then((r) => r.json(), () => null)
+  if (ws?.webSocketDebuggerUrl) {
+    const s = new WebSocket(ws.webSocketDebuggerUrl)
+    await new Promise((r) => {
+      s.addEventListener('open', () => s.send(JSON.stringify({ id: 1, method: 'Browser.close' })))
+      s.addEventListener('close', r)
+      s.addEventListener('error', r)
+      setTimeout(r, 5000)
+    })
+  }
   hijo.kill()
   await new Promise((r) => setTimeout(r, 1500))
-  rmSync(perfil, { recursive: true, force: true, maxRetries: 5, retryDelay: 400 })
+  // Si el navegador aún suelta su perfil, que no tape el resultado.
+  try {
+    rmSync(perfil, { recursive: true, force: true, maxRetries: 5, retryDelay: 400 })
+  } catch {}
 }

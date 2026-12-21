@@ -386,7 +386,7 @@ export async function recuperarFlow(id: string): Promise<ResultadoFlow & { promp
         return recuperarEnPestana(b, pest, { tipo: pe.tipo, vistos: pe.vistos, yaBajados: datos.bajados?.[c.correo] ?? [] }, pe.carpeta, c.edge.enDescarga)
       })
     } catch (e) {
-      if (intento >= 4 || !/has been closed|disconnected|Target closed/i.test(e instanceof Error ? e.message : String(e))) throw e
+      if (intento >= 4 || !/has been closed|disconnected|Target closed|no abrió/i.test(e instanceof Error ? e.message : String(e))) throw e
       await espera(3000)
     }
   }

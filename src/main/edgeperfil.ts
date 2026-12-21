@@ -231,8 +231,30 @@ export function edgePerfil(perfil: string, puertoFijo?: number): EdgePerfil {
 
   async function cerrar() {
     if (!(await responde())) return
+    // El proceso principal puede quedarse vivo tras cerrar (deja de contestar pero sigue con el perfil) y entonces el
+    // siguiente arranque se le pega y «no abre»: si no se va solo, se le cierra.
+    const pid = await cdp<{ processInfo: { type: string; id: number }[] }>('SystemInfo.getProcessInfo').then(
+      (r) => r.processInfo.find((p) => p.type === 'browser')?.id,
+      () => undefined
+    )
     await cdp('Browser.close').catch(() => {})
     for (let i = 0; i < 24 && (await responde()); i++) await espera(250)
+    if (!pid) return
+    const vivo = () => {
+      try {
+        process.kill(pid, 0)
+        return true
+      } catch {
+        return false
+      }
+    }
+    for (let i = 0; i < 20 && vivo(); i++) await espera(250)
+    if (vivo()) {
+      try {
+        process.kill(pid)
+      } catch {}
+      for (let i = 0; i < 20 && vivo(); i++) await espera(250)
+    }
   }
 
   async function lanzar(ventana: boolean, url = 'about:blank') {
