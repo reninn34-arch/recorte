@@ -74,7 +74,12 @@ import {
   FUENTE_NEGRO,
   moverClip,
   nuevoId,
-  recortarClip,
+  ponerTramoClip,
+  correrClavesClip,
+  insertarClip,
+  DURACION_IMAGEN,
+  MemoriaDelFinal,
+  type ClipTL,
   timelineDesdeCortes,
   tramos,
   type PosicionTexto,
@@ -194,6 +199,7 @@ export type OperacionTL =
   | { op: 'borrar_clip'; clip: number }
   | { op: 'mover_clip'; clip: number; a: number }
   | { op: 'recortar_clip'; clip: number; entrada?: number; salida?: number }
+  | { op: 'anadir_clip'; medio: string; entrada?: number; salida?: number; en?: number; en_lugar_de?: number }
   | (AdornosPedido & { animacion?: AnimacionTexto; caja?: string; op: 'anadir_texto'; inicio: number; duracion?: number; texto: string; posicion?: PosicionTexto; subtitulo?: boolean; detras?: boolean; /** Lo demás que sabe cambiar_texto (color, tamano, fuente, x, y, contorno…), ya en el mismo pedido. */ estilo?: Record<string, unknown> })
   | (AdornosPedido & {
       op: 'cambiar_texto'
@@ -582,6 +588,12 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
       case 'recortar_clip': {
         const c = num(x.clip)
         if (c !== null) ops.push({ op: 'recortar_clip', clip: c, entrada: num(x.entrada) ?? undefined, salida: num(x.salida) ?? undefined })
+        break
+      }
+      case 'anadir_clip': {
+        if (typeof x.medio === 'string' && x.medio.trim()) {
+          ops.push({ op: 'anadir_clip', medio: x.medio.trim(), entrada: num(x.entrada) ?? undefined, salida: num(x.salida) ?? undefined, en: num(x.en) ?? undefined, en_lugar_de: num(x.en_lugar_de) ?? undefined })
+        }
         break
       }
       case 'anadir_texto': {
@@ -1017,10 +1029,23 @@ export function aplicarOperaciones(
   const cambios: string[] = []
   const fallos: string[] = []
   const lista = [...ops]
+  // Lo del final que se recorta a medio lote y vuelve si la timeline vuelve a alcanzar.
+  const final = new MemoriaDelFinal()
+  let previa = tl
+  let quitaTramo = false
+  const cerrarPaso = () => {
+    tl = final.paso(previa, tl, quitaTramo)
+    previa = tl
+    quitaTramo = false
+  }
+  /** El tramo de la fuente en que estaba cada clip cuando se pusieron sus claves (si pasa a otro, las claves van con él). */
+  const tramoDeClaves = new Map<string, { entrada: number; salida: number }>()
 
   for (let i = 0; i < lista.length; i++) {
+    cerrarPaso()
     // Agrupa una racha de borrar_tramo y la aplica de atrás hacia delante.
     if (lista[i].op === 'borrar_tramo') {
+      quitaTramo = true
       let j = i
       while (j < lista.length && lista[j].op === 'borrar_tramo') j++
       const tramosBorrar = (lista.slice(i, j) as Extract<OperacionTL, { op: 'borrar_tramo' }>[])
@@ -1054,6 +1079,7 @@ export function aplicarOperaciones(
           fallos.push(contexto.transcript?.length ? 'No encontré pausas largas.' : 'Para quitar pausas hace falta transcribir el video.')
           break
         }
+        quitaTramo = true
         const antes = duracionTimeline(tl)
         for (const [a, b] of [...pausas].sort((x, y) => y[0] - x[0])) tl = borrarTramo(tl, a, b)
         cambios.push(`Quité ${pausas.length} pausas (${(antes - duracionTimeline(tl)).toFixed(1)} s)`)
@@ -1092,9 +1118,65 @@ export function aplicarOperaciones(
         }
         // El límite es la duración de la fuente de ese clip (un clip de otro medio no se acorta al largo del principal).
         const limite = medios[c.fuente] ?? contexto.duracionFuente
-        if (o.entrada !== undefined) tl = recortarClip(tl, c.id, 'entrada', o.entrada, limite)
-        if (o.salida !== undefined) tl = recortarClip(tl, c.id, 'salida', o.salida, limite)
-        cambios.push(`Recorté el clip ${o.clip}`)
+        if (o.entrada === undefined && o.salida === undefined) {
+          fallos.push(`Para recortar el clip ${o.clip} di "entrada", "salida" o las dos.`)
+          break
+        }
+        const nueva = ponerTramoClip(tl, c.id, { entrada: o.entrada, salida: o.salida }, limite)
+        if (!nueva) {
+          fallos.push(`No recorté el clip ${o.clip}: de ${(o.entrada ?? c.entrada).toFixed(2)} a ${(o.salida ?? c.salida).toFixed(2)} s no es un tramo válido (la fuente dura ${limite.toFixed(2)} s). Si lo llevas a otro tramo, manda "entrada" y "salida" juntas.`)
+          break
+        }
+        tl = nueva
+        const ya = tl.clips.find((x) => x.id === c.id)!
+        const base = tramoDeClaves.get(c.id) ?? { entrada: c.entrada, salida: c.salida }
+        let nota = ''
+        if (ya.entrada >= base.salida || ya.salida <= base.entrada) {
+          // Otro tramo de la fuente, sin nada en común: las claves se quedarían en segundos que ya no se ven.
+          const movido = correrClavesClip(ya, ya.entrada - base.entrada)
+          if (movido.claves || movido.clavesVolumen || movido.rampa) {
+            tl = conClips(tl, tl.clips.map((x) => (x.id === c.id ? movido : x)))
+            nota = '; sus fotogramas clave van con él'
+          }
+          tramoDeClaves.set(c.id, { entrada: ya.entrada, salida: ya.salida })
+        } else {
+          tramoDeClaves.set(c.id, base)
+          const fuera = Object.values(ya.claves ?? {}).flat().filter((k) => k && (k.f < ya.entrada - 0.034 || k.f > ya.salida + 0.034)).length
+          if (fuera) nota = `; ojo: ${fuera === 1 ? '1 fotograma clave quedó' : `${fuera} fotogramas clave quedaron`} fuera de su tramo (siguen en su segundo de la fuente)`
+        }
+        cambios.push(`Recorté el clip ${o.clip} (${ya.entrada.toFixed(2)}–${ya.salida.toFixed(2)} s de su fuente)${nota}`)
+        break
+      }
+      case 'anadir_clip': {
+        const limite = medios[o.medio]
+        if (limite === undefined) {
+          fallos.push(`No existe el medio «${o.medio}» en la biblioteca (o no es un video ni una imagen).`)
+          break
+        }
+        const viejo = o.en_lugar_de === undefined ? undefined : clipEn(o.en_lugar_de)
+        if (o.en_lugar_de !== undefined && !viejo) {
+          fallos.push(`No existe el clip ${o.en_lugar_de}.`)
+          break
+        }
+        const entrada = Math.max(0, o.entrada ?? 0)
+        const largoPedido = viejo ? viejo.salida - viejo.entrada : limite >= MAX_IMAGEN ? DURACION_IMAGEN : limite
+        const salida = Math.min(limite, o.salida ?? entrada + largoPedido)
+        if (salida - entrada < 0.1 - 1e-4) {
+          fallos.push(`De ${entrada.toFixed(2)} a ${salida.toFixed(2)} s no es un tramo válido de «${o.medio}» (dura ${limite.toFixed(2)} s).`)
+          break
+        }
+        if (viejo) {
+          // Conserva el encuadre, el color, la velocidad, la transición y las claves; lo que era de la otra imagen (sus zonas tapadas, su anidado), no.
+          const { zonas: _z, anidado: _a, ...resto } = correrClavesClip(viejo, entrada - viejo.entrada)
+          const nuevo: ClipTL = { ...resto, fuente: o.medio, entrada, salida }
+          tl = conClips(tl, tl.clips.map((x) => (x.id === viejo.id ? nuevo : x)))
+          tramoDeClaves.set(viejo.id, { entrada, salida })
+          cambios.push(`Cambié el clip ${o.en_lugar_de} por «${o.medio}» (${entrada.toFixed(2)}–${salida.toFixed(2)} s)`)
+          break
+        }
+        const r = insertarClip(tl, { fuente: o.medio, entrada, salida }, o.en)
+        tl = r.timeline
+        cambios.push(`Puse «${o.medio}» (${entrada.toFixed(2)}–${salida.toFixed(2)} s) en la pista de video: es el clip ${tl.clips.findIndex((x) => x.id === r.id) + 1}`)
         break
       }
       case 'anadir_texto': {
@@ -1955,6 +2037,9 @@ export function aplicarOperaciones(
       }
     }
   }
+  cerrarPaso()
+  const avisoFinal = final.aviso()
+  if (avisoFinal) cambios.push(avisoFinal)
   const bloqueo = cambioProtegido(inicial, tl)
   if (bloqueo) return { timeline: inicial, cambios: [], fallos: [bloqueo + ' No se aplicó el lote.'] }
   return { timeline: tl, cambios, fallos }
@@ -2125,7 +2210,8 @@ export function describirTimelineParaAgente(
           (c.sombraCapa ? `, sombra ${c.sombraCapa} ${c.colorSombraCapa ?? '#000000'}` : '') +
           (c.oculto ? ', OCULTA (no se ve)' : '') +
           (c.bloqueado ? ', bloqueada' : '') +
-          (c.durEntrada || c.durSalida ? `, dura la entrada ${c.durEntrada ?? 'normal'} y la salida ${c.durSalida ?? 'normal'}` : '') +
+          (c.durEntrada && c.entrada ? `, su entrada dura ${c.durEntrada} s` : '') +
+          (c.durSalida && c.salida ? `, su salida dura ${c.durSalida} s` : '') +
           (c.grafico
             ? opciones.compacto
               ? `, GRÁFICO EDITABLE (cámbialo con cambiar_grafico; ${c.grafico.parte ? `PARTE ${c.grafico.parte.capa + 1} de un gráfico animado por partes «${c.grafico.parte.grupo}» (cambiar_grafico en una cambia el diseño de todas); ` : ''}${c.grafico.capas?.length ? `por capas: ${c.grafico.capas.length}; ` : ''}textos: ${listaTextos(c.grafico) || 'ninguno'}; el diseño completo, con secciones ["capas"])`
@@ -2223,7 +2309,8 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
 - {"op":"dividir","en":T}  divide el clip bajo el segundo T de la timeline.
 - {"op":"borrar_clip","clip":N}  borra el clip N (numerados desde 1).
 - {"op":"mover_clip","clip":N,"a":M}  lleva el clip N a la posición M.
-- {"op":"recortar_clip","clip":N,"entrada":F,"salida":F}  cambia los bordes del clip N en tiempo de FUENTE (uno o ambos).
+- {"op":"recortar_clip","clip":N,"entrada":F,"salida":F}  cambia los bordes del clip N en tiempo de FUENTE (uno o ambos). Para llevarlo a OTRO tramo de la fuente manda los dos juntos: sus fotogramas clave van con él. En un recorte normal las claves se quedan en su segundo de la fuente.
+- {"op":"anadir_clip","medio":"ID","entrada":F,"salida":F,"en":T}  pone en la PISTA DE VIDEO un video o una imagen de la biblioteca (agregar_medios), del segundo "entrada" al "salida" de ese medio; sin ellos, entero (una imagen, 4 s). Sin "en" va al final; con "en" entra en ese segundo de la timeline y corre los clips siguientes (las capas, los textos y los sonidos no se corren). Con "en_lugar_de":N cambia el clip N por ese medio y conserva su encuadre, color, velocidad, transición y claves. Así se monta un video con muchas tomas: no hace falta unirlas antes en un archivo.
 - {"op":"anadir_texto","inicio":T,"duracion":S,"texto":"…","posicion":"arriba|centro|abajo"}  añade un rótulo en tiempo de timeline. Acepta en el mismo pedido todo lo de cambiar_texto (color, tamano, fuente, x, y, contorno, sombra, mayusculas…): no hace falta un cambiar_texto después.
 - En anadir_texto y cambiar_texto puedes combinar "animacion":"cascada" (letras con rebote), "caja":"#ed549a", "placa":{"color2":"#ab1561","radio":0.28,"opacidad":0.66}, "confeti":19 (1–64 partículas con trayectoria), "dur_confeti":0.92, "barrido":0.42 (intensidad 0–1), "inicio_barrido":0.64 y "dur_barrido":0.47 (segundos desde el inicio del título). Cero quita el confeti o el barrido. Usa solo los efectos que encajen en el encargo.
 - En anadir_texto o cambiar_texto usa "animacion":"ola" para letras que se curvan y enfocan. "dur_entrada":1.2 (0.1–2 s), "altura_ola":0.65 (−2 a 2 em), "desenfoque_ola":0.16 (0–0.5 em). Dentro de "texto":"Un *detalle*" destaca lo marcado con "fuente_clave":"gruesa" (fuente integrada) y "color_clave":"#46bcff". Para tarjetas usa "placa":{"halo":0.55,"colorBorde":"#437aff"} con "caja":"#080d1b".

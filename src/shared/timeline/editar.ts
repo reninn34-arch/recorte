@@ -1,6 +1,6 @@
 import { DURACION_MINIMA, EPSILON, largo, nuevoId, pinza, velocidadDe } from './base'
 import { borrarCapa } from './capas'
-import { normalizarClavesTexto } from './claves'
+import { type ClavesClip, type ClaveTL, normalizarClavesTexto } from './claves'
 import type { AjustesClip, ClipTL, FuenteId, SonidoClip } from './clips'
 import { normalizarAjustes, normalizarSonidos, posicionLibre } from './crear'
 import type { Timeline } from './documento'
@@ -94,6 +94,31 @@ export function recortarClip(
     return { ...c, salida: pinza(segundoFuente, c.entrada + DURACION_MINIMA, duracionFuente) }
   })
   return conClips(tl, clips)
+}
+
+/**
+ * Pone los dos bordes de un clip a la vez, sin que uno limite al otro: así se lleva a otro tramo de su fuente en un
+ * solo paso. El borde que falte se queda donde estaba. null si no queda un tramo válido.
+ */
+export function ponerTramoClip(tl: Timeline, id: string, borde: { entrada?: number; salida?: number }, duracionFuente: number): Timeline | null {
+  const c = tl.clips.find((x) => x.id === id)
+  if (!c) return null
+  const entrada = Math.max(0, borde.entrada ?? c.entrada)
+  const salida = Math.min(duracionFuente, borde.salida ?? c.salida)
+  if (salida - entrada < DURACION_MINIMA - EPSILON) return null
+  return conClips(tl, tl.clips.map((x) => (x.id === id ? { ...x, entrada, salida } : x)))
+}
+
+/** Corre `dt` segundos de la fuente las claves de un clip (imagen, volumen y rampa): cuando pasa a otro tramo, van con él. */
+export function correrClavesClip(c: ClipTL, dt: number): ClipTL {
+  if (Math.abs(dt) < EPSILON) return c
+  const mover = (l: ClaveTL[]): ClaveTL[] => l.map((k) => ({ ...k, f: Math.round(Math.max(0, k.f + dt) * 1000) / 1000 }))
+  return {
+    ...c,
+    ...(c.claves ? { claves: Object.fromEntries(Object.entries(c.claves).map(([p, l]) => [p, mover(l ?? [])])) as ClavesClip } : {}),
+    ...(c.clavesVolumen ? { clavesVolumen: mover(c.clavesVolumen) } : {}),
+    ...(c.rampa ? { rampa: mover(c.rampa) } : {})
+  }
 }
 
 // ===== Edición fina (las herramientas de Premiere): recorte rodado, deslizar el contenido y desplazar el clip =====

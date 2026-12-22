@@ -16,7 +16,7 @@ export const TEMAS_OPS: TemaOps[] = [
   {
     id: 'cortes',
     titulo: 'Cortes, orden, velocidad y transiciones',
-    ops: ['borrar_tramo', 'quitar_pausas', 'dividir', 'borrar_clip', 'mover_clip', 'recortar_clip', 'reconstruir', 'velocidad', 'rampa', 'clip_a_encima', 'pista', 'marcador', 'transicion']
+    ops: ['borrar_tramo', 'quitar_pausas', 'dividir', 'borrar_clip', 'mover_clip', 'recortar_clip', 'anadir_clip', 'reconstruir', 'velocidad', 'rampa', 'clip_a_encima', 'pista', 'marcador', 'transicion']
   },
   {
     id: 'imagen',

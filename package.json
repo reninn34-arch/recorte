@@ -1,6 +1,6 @@
 {
   "name": "recorte",
-  "version": "0.9.16",
+  "version": "0.9.17",
   "private": true,
   "description": "El editor de video que maneja tu agente de IA.",
   "author": "reninn34-arch",
@@ -42,6 +42,7 @@
     "prueba:recetas": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-recetas.mjs",
     "recetas:firmar": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs scripts/recetas-firmar.mjs",
     "prueba:exportar": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-exportar.mjs",
+    "prueba:final": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-final.mjs",
     "prueba:tomas": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs scripts/prueba-tomas.mjs",
     "prueba:editar-imagen": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-editar-imagen.mjs",
     "prueba:mcp": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-mcp.mjs",

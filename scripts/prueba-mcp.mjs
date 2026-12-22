@@ -187,6 +187,12 @@ try {
   console.log('Clave temporal limitada al proyecto y revocada al terminar ✓')
   const cuadro = await llamar('ver_cuadro', { proyecto: id, segundo: 1 })
   assert.ok(cuadro.content.some(c => c.type === 'image' && c.mimeType === 'image/jpeg'), cuadro.content[0].text)
+  // Justo al final (antes decía que la timeline estaba vacía).
+  for (const segundo of [3.98, 4, 99]) {
+    const ultimo = await llamar('ver_cuadro', { proyecto: id, segundo })
+    assert.ok(ultimo.content.some(c => c.type === 'image'), ultimo.content[0].text)
+    assert.match(ultimo.content[0].text, /Último cuadro/)
+  }
   const hoja = await llamar('revisar_video', { proyecto: id, cuadros: 7 })
   assert.ok(hoja.content.some(c => c.type === 'image' && c.mimeType === 'image/jpeg'), hoja.content[0].text)
   assert.match(hoja.content[0].text, /Tramos en negro: 0\.0–4\.0 s/)

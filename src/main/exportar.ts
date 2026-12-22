@@ -175,6 +175,8 @@ export function dimensiones(proyecto: Project, formato: FormatoExport, resolucio
 }
 
 /** La calidad del H.264 (CRF): alta pesa más; ligera, para mandar rápido. */
+/** El sonido del MP4 (AAC). A 160k la música perdía nitidez y sus picos subían hasta 2 dB al comprimirla. */
+const BITRATE_AUDIO = '256k'
 const CRF_CALIDAD = { alta: 17, normal: 20, ligera: 26 } as const
 
 /** Subtítulos de la voz en tiempo de timeline: los bloques de cada clip, uno tras otro. */
@@ -546,7 +548,7 @@ async function exportarTimelineAhora(
   proyecto: Project,
   timeline: Timeline,
   carpeta: string,
-  opciones: OpcionesExport & { preparar?: AbortSignal; vista?: 'fotograma' | 'fotograma-chat' | 'png' | 'monitor' | 'ultimo' | 'tramo' | { cuadros: number; alAnalizar: (log: string) => void } },
+  opciones: OpcionesExport & { preparar?: AbortSignal; vista?: 'fotograma' | 'fotograma-chat' | 'png' | 'monitor' | 'ultimo' | 'ultimo-chat' | 'tramo' | { cuadros: number; alAnalizar: (log: string) => void } },
   onProgreso: (pct: number, texto?: string) => void,
   /** La carpeta del usuario donde dejar el MP4 (si no, `salidas/` del proyecto). */
   destino?: string,
@@ -1265,9 +1267,12 @@ async function exportarTimelineAhora(
       // Las etiquetas y los archivos de cada capa llevan su número (el de las de «Debajo» sigue al de las de encima).
       const i = i0 + desfase
       const f = fuenteDe(c.fuente)!
-      if (f.tipo === 'imagen') entradas.push('-loop', '1', '-framerate', String(fps), '-t', c.duracion.toFixed(3), '-i', f.ruta)
+      // La entrada, dos cuadros más larga que la capa: con un principio o un final entre dos cuadros, su último cuadro
+      // se acababa antes y se veía un instante lo de debajo. Cuándo acaba lo dice `enable` (como el monitor: t < fin).
+      const largoEntrada = (c.duracion + 2 / fps).toFixed(3)
+      if (f.tipo === 'imagen') entradas.push('-loop', '1', '-framerate', String(fps), '-t', largoEntrada, '-i', f.ruta)
       // Un clip encima se repite si la capa dura más que él; el de WebM, con libvpx para que conserve su transparencia.
-      else entradas.push('-stream_loop', '-1', ...(/\.webm$/i.test(f.ruta) ? ['-c:v', 'libvpx-vp9'] : []), '-ss', (c.desde ?? 0).toFixed(3), '-t', c.duracion.toFixed(3), '-i', f.ruta)
+      else entradas.push('-stream_loop', '-1', ...(/\.webm$/i.test(f.ruta) ? ['-c:v', 'libvpx-vp9'] : []), '-ss', (c.desde ?? 0).toFixed(3), '-t', largoEntrada, '-i', f.ruta)
       const k = n++
       // Lo mismo que estadoCapa (el monitor), en expresiones de FFmpeg: `T` es el segundo de la capa.
       const ex = expresionesCapa(c, referenciaParalaje(timeline, c))
@@ -1290,7 +1295,7 @@ async function exportarTimelineAhora(
       const anchoMax = Math.max(c.ancho, c.fin?.ancho ?? 0, ...(c.claves?.ancho ?? []).map((x) => x.v))
       // Esquinas, borde y sombra: la capa se trabaja a un tamaño fijo (el más grande que llega a tener) y luego se escala.
       const marco = c.redondeo || c.borde || c.sombraCapa ? prepararMarco(c, i, Math.max(64, Math.round(anchoC * anchoMax)), aspectoDe(c.fuente), carpeta, fps) : null
-      for (const png of marco?.imagenes ?? []) entradas.push('-loop', '1', '-framerate', String(fps), '-t', c.duracion.toFixed(3), '-i', png)
+      for (const png of marco?.imagenes ?? []) entradas.push('-loop', '1', '-framerate', String(fps), '-t', largoEntrada, '-i', png)
       const indicesMarco = (marco?.imagenes ?? []).map(() => n++)
       const K = marco?.K ?? 1
       const lado = Math.ceil((anchoC * anchoMax * K * 1.17 * Math.hypot(1, aspectoDe(c.fuente)) + 4) / 2) * 2
@@ -1390,17 +1395,18 @@ async function exportarTimelineAhora(
       // Con anclaje, el lienzo está centrado en ese punto: donde queda al medir la capa por su ancho (sin su escala, que crece desde él).
       const dx = ancla ? `+${n3(ancla.x - 0.5)}*${anchoC}*${en(ex.ancho, T)}` : ''
       const dy = ancla ? `+${n3(ancla.y - 0.5)}*${anchoC}*${en(ex.ancho, T)}*${n3(aspectoDe(c.fuente))}` : ''
-      const donde = `${pegada ? 'x=0:y=0' : `x='${anchoC}*${en(ex.x, T)}${dx}-w/2':y='${altoC}*${en(ex.y, T)}${dy}-h/2'`}:eval=frame:eof_action=pass:enable='between(t,${c.inicio.toFixed(3)},${(c.inicio + c.duracion).toFixed(3)})'`
+      const enSuTramo = `enable='gte(t,${c.inicio.toFixed(3)})*lt(t,${(c.inicio + c.duracion - 0.0005).toFixed(4)})'`
+      const donde = `${pegada ? 'x=0:y=0' : `x='${anchoC}*${en(ex.x, T)}${dx}-w/2':y='${altoC}*${en(ex.y, T)}${dy}-h/2'`}:eval=frame:eof_action=pass:${enSuTramo}`
       // Cristal de un gráfico por capas: lo de debajo se desenfoca donde están sus cristales (el dibujo no puede: es una
       // imagen aparte). Una máscara con las zonas sigue a la capa (el mismo volteo, fundido, tamaño, giro y sitio).
       const zonas = c.grafico && f.tipo === 'imagen' && !opciones.soloAudio && !pegada ? zonasCristal(c.grafico) : []
       if (zonas.length) {
         const Wm = par(Math.max(64, Math.round(anchoC * anchoMax)))
         const Hm = par(Math.max(2, Math.round(Wm * aspectoDe(c.fuente))))
-        entradas.push('-loop', '1', '-framerate', String(fps), '-t', c.duracion.toFixed(3), '-i', mascaraCristal(zonas, Wm, Hm, join(carpeta, `cristal-capa-${i}.png`)))
+        entradas.push('-loop', '1', '-framerate', String(fps), '-t', largoEntrada, '-i', mascaraCristal(zonas, Wm, Hm, join(carpeta, `cristal-capa-${i}.png`)))
         const km = n++
         const sigma = Math.max(...zonas.map((z) => z.desenfoque)) * anchoC * c.ancho
-        const entre = `enable='between(t,${c.inicio.toFixed(3)},${(c.inicio + c.duracion).toFixed(3)})'`
+        const entre = enSuTramo
         partes.push(
           `[${km}:v]setpts=PTS-STARTPTS,fps=${fps},format=rgba${voltear}${fundido},scale=w='max(2,trunc(${anchoC}*${en(ex.ancho, 't')}*${en(ex.escala, 't')}/2)*2)':h=-2:eval=frame:flags=bicubic${recorte}${giro},setpts=PTS+${c.inicio.toFixed(3)}/TB[crk${i}]`
         )
@@ -1548,8 +1554,11 @@ async function exportarTimelineAhora(
   const salidaAudio = hayBus || conMusica
   // Volumen normalizado para redes (−14 LUFS, picos por debajo de −1.5 dB), como piden YouTube, Instagram y TikTok.
   const audioFinal = salidaAudio && opciones.normalizar ? '[afin]' : '[aout]'
-  if (salidaAudio && opciones.normalizar) partes.push('[aout]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[afin]')
-  const miniatura = opciones.vista === 'fotograma-chat'
+  // Al final, un limitador a cuatro veces la frecuencia (ve los picos entre muestras): comprimir en AAC los sube hasta
+  // 1.5 dB, y con el techo justo de loudnorm el MP4 llegaba a pasar de 0 dB (chasquidos al volver a comprimirlo la red).
+  if (salidaAudio && opciones.normalizar)
+    partes.push('[aout]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=192000,alimiter=limit=0.75:level=disabled:attack=5:release=50:latency=1,aresample=48000[afin]')
+  const miniatura = opciones.vista === 'fotograma-chat' || opciones.vista === 'ultimo-chat'
   if (revision) {
     // Analizar cada cuadro antes de muestrear la hoja. No cortar la lectura al completar la primera hoja.
     const cantidad = revision.cuadros
@@ -1590,7 +1599,7 @@ async function exportarTimelineAhora(
   const argumentos = foto
     ? ['-y', '-hide_banner', '-nostats', '-loglevel', revision ? 'info' : 'error', ...hilosFiltros, ...cortas,
        '-/filter_complex', archivoFiltro, '-map', miniatura || monitor || png || revision ? '[miniatura]' : '[vout]', '-an',
-       ...(revision || opciones.vista === 'ultimo' ? [] : ['-frames:v', '1']),
+       ...(revision || opciones.vista === 'ultimo' || opciones.vista === 'ultimo-chat' ? [] : ['-frames:v', '1']),
        ...(png ? [] : ['-q:v', monitor ? '2' : miniatura || revision ? '4' : '3']), '-update', '1', salida]
     : soloAudio
     ? ['-y', '-hide_banner', '-loglevel', 'error', ...hilosFiltros, ...cortas, '-/filter_complex', archivoFiltro, ...soloAudio]
@@ -1606,7 +1615,7 @@ async function exportarTimelineAhora(
     archivoFiltro,
     '-map',
     '[vout]',
-    ...(salidaAudio ? ['-map', audioFinal, '-c:a', 'aac', '-b:a', '160k'] : ['-an']),
+    ...(salidaAudio ? ['-map', audioFinal, '-c:a', 'aac', '-b:a', BITRATE_AUDIO] : ['-an']),
     // Con la tarjeta gráfica si la hay (más rápido y deja el procesador para los filtros).
     ...(opciones.codec === 'h265' ? [...argsH265(await codificadorH265(), CRF_CALIDAD[opciones.calidad ?? 'normal'] + 2), '-tag:v', 'hvc1'] : argsH264(await codificadorH264(), CRF_CALIDAD[opciones.calidad ?? 'normal'])),
     ...ETIQUETAS_BT709,
@@ -1647,7 +1656,7 @@ async function exportarTimelineAhora(
       if (hecho) copyFileSync(guardado!, sonido!)
       const mezclar = sonido && !hecho
         ? new Promise<void>((resolver, rechazar) => {
-            const hijo = spawn(rutaFfmpeg(), ['-y', '-hide_banner', '-loglevel', 'error', ...cortas, '-/filter_complex', archivoFiltro, '-map', audioFinal, '-c:a', 'aac', '-b:a', '160k', sonido], { cwd: carpeta, windowsHide: true, signal: corte })
+            const hijo = spawn(rutaFfmpeg(), ['-y', '-hide_banner', '-loglevel', 'error', ...cortas, '-/filter_complex', archivoFiltro, '-map', audioFinal, '-c:a', 'aac', '-b:a', BITRATE_AUDIO, sonido], { cwd: carpeta, windowsHide: true, signal: corte })
             // De fondo, por debajo de lo normal: el editor sigue respondiendo.
             if (corte && hijo.pid) setPriority(hijo.pid, constants.priority.PRIORITY_BELOW_NORMAL)
             let fallo = ''

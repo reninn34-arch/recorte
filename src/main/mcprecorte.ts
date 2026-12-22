@@ -79,6 +79,7 @@ import { EFECTOS_LISTOS, MOVIMIENTOS_CAMARA, VELOCIDADES_CAMARA, pedidoDeEfecto,
 import { borrarEfectoPropio, firmaDe, guardarEfectoPropio, guardarVista, listarEfectosPropios, vistasHechas } from './efectospropios'
 import { analisisGuardado, analizarVideo, type VideoAnalizado } from './analizarvideo'
 import { exportarTimeline } from './exportar'
+import { medirExportado, textoExportado } from './medirexportado'
 import { agregarABiblioteca, buscarGoogle, letraDeBibliotecaParaProyecto, listarBiblioteca, traerGoogle } from './bibliotecaletras'
 import { borrarEstiloTexto, buscarEstiloTexto, guardarEstiloTexto, leerEstilosTexto } from './estilostexto'
 import { catalogo, guardarCapa, guardarPiezas, prepararRecurso, seleccionar, sugerirRecursos } from './recursos'
@@ -646,17 +647,19 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         const p = buscar(args.proyecto)
         const tl = timelineDe(p)
         const total = duracionTimeline(tl)
-        const t = typeof args.segundo === 'number' ? Math.max(0, Math.min(args.segundo, total - 0.05)) : 0
+        const t = typeof args.segundo === 'number' ? Math.max(0, Math.min(args.segundo, total)) : 0
+        // Al final no queda tramo que exportar desde ese segundo: se sacan los últimos cuadros y se mira el último.
+        const alFinal = t > total - 0.12
         const tmp = mkdtempSync(join(tmpdir(), 'recorte-cuadro-'))
         try {
           // Si los subtítulos animados van atrás y en este segundo hay uno, se ve como texto simple: se dice, para que no lo corrija.
           const atras = subtitulosPorDibujar(tl, p) && tl.textos.some((x) => x.subtitulo && !x.oculto && t >= x.inicio - 0.05 && t <= x.inicio + x.duracion)
-          const ventana = ventanaTimeline(conSubtitulosAnimados(tl), t, Math.min(total, t + 0.4))
-          const r = await exportarTimeline(p, ventana, ctx.proyectos.carpeta(p.id), { formato: 'original', subtitulos: false, vista: 'fotograma-chat' }, () => {}, tmp)
+          const ventana = ventanaTimeline(conSubtitulosAnimados(tl), alFinal ? Math.max(0, total - 0.3) : t, alFinal ? total : Math.min(total, t + 0.4))
+          const r = await exportarTimeline(p, ventana, ctx.proyectos.carpeta(p.id), { formato: 'original', subtitulos: false, vista: alFinal ? 'ultimo-chat' : 'fotograma-chat' }, () => {}, tmp)
           if (!r.ok || !r.output) return fallo(r.error ?? 'No pude sacar el cuadro.')
           const jpg = r.output
           if (!existsSync(jpg)) return fallo('No pude sacar el cuadro.')
-          return { texto: `Cuadro del segundo ${t.toFixed(2)} de ${total.toFixed(1)}.${atras ? ' El subtítulo sale aquí como texto simple porque su animación está por volver a dibujarse (ver_trabajo); en el MP4 sale animado.' : ''}`, imagen: { datos: readFileSync(jpg).toString('base64'), tipo: 'image/jpeg' } }
+          return { texto: `${alFinal ? 'Último cuadro del video' : `Cuadro del segundo ${t.toFixed(2)}`} de ${total.toFixed(1)}.${atras ? ' El subtítulo sale aquí como texto simple porque su animación está por volver a dibujarse (ver_trabajo); en el MP4 sale animado.' : ''}`, imagen: { datos: readFileSync(jpg).toString('base64'), tipo: 'image/jpeg' } }
         } finally {
           rmSync(tmp, { recursive: true, force: true })
         }
@@ -1005,7 +1008,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     {
       nombre: 'agregar_medios',
       descripcion:
-        'Importa videos e imágenes locales. Usa los ID devueltos en editar_timeline como clips o capas (anadir_capa).',
+        'Importa videos e imágenes locales. Usa los ID devueltos en editar_timeline: clips con anadir_clip (sin unirlos antes) o capas con anadir_capa.',
       esquema: {
         type: 'object',
         properties: { proyecto: proyectoArg, rutas: { type: 'array', items: { type: 'string' }, description: 'Rutas completas de los archivos (mp4, mov, mkv, webm, m4v, jpg, png, webp).' } },
@@ -1022,7 +1025,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
         const nuevos = (r.project.medios ?? []).filter((m) => r.agregados.includes(m.id))
         return ok(
           [
-            nuevos.length ? `Agregados: ${nuevos.map((m) => `${m.id} = ${m.tipo} «${m.nombre}»`).join('; ')}.` : 'No agregué nada.',
+            nuevos.length ? `Agregados: ${nuevos.map((m) => `${m.id} = ${m.tipo} «${m.nombre}»${m.tipo === 'video' && m.duracion ? ` (${m.duracion.toFixed(2)} s)` : ''}`).join('; ')}.` : 'No agregué nada.',
             [...malas, ...r.fallos].length ? `No pude: ${[...malas, ...r.fallos].join(', ')}.` : ''
           ]
             .filter(Boolean)
@@ -1554,7 +1557,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
     {
       nombre: 'exportar',
       descripcion:
-        'Exporta la timeline del proyecto a MP4 (en la carpeta de Videos del usuario) y devuelve la ruta. Puede tardar un par de minutos. ' +
+        'Exporta la timeline del proyecto a MP4 (en la carpeta de Videos del usuario) y devuelve la ruta, duración, tamaño, volumen y pico. Puede tardar un par de minutos. ' +
         'Como el panel de exportar: formato, resolución, calidad, volumen para redes, solo un tramo o solo el audio (WAV o MP3, sin video).',
       esquema: {
         type: 'object',
@@ -1595,7 +1598,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const r = await ctx.exportar(p.id, timelineDe(p), opcionesExport, aviso)
           if (!r.ok || !r.output) throw new Error(r.error ?? 'No pude exportarlo.')
           if (r.project) ctx.avisarCambio(r.project, sesion.cliente)
-          return `Listo: ${r.output}`
+          const medida = await medirExportado(r.output).catch(() => null)
+          return `Listo: ${r.output}${medida ? `\n${textoExportado(medida)}` : ''}`
         }
         if (args.segundo_plano === true) {
           const t = trabajos.empezar(p.id, 'Exportación', exportar)

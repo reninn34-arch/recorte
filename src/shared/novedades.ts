@@ -42,6 +42,33 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.17',
+    fecha: '2026-12-22',
+    resumen: 'El final del video sale limpio, el volumen para redes ya no se pasa y el agente monta clips de varios videos.',
+    novedades: [
+      {
+        icono: 'check',
+        titulo: 'Hasta el último cuadro',
+        texto: 'Una imagen, un logo o un video puesto encima podía desaparecer un cuadro antes de tiempo y se veía un parpadeo de lo de debajo. Ahora dura exactamente lo que marca la línea de tiempo.'
+      },
+      {
+        icono: 'music',
+        titulo: 'Mejor sonido al exportar',
+        texto: 'La música de los videos exportados sale con más calidad (el archivo pesa un poco más). Y con el volumen para redes, los golpes fuertes ya no se pasan ni distorsionan.'
+      },
+      {
+        icono: 'image',
+        titulo: 'El agente monta varios videos',
+        texto: 'Al pedirle una edición, el agente ya puede poner en la pista principal cualquier video o foto de tu biblioteca, o cambiar un clip por otro sin perder su encuadre, su color ni su animación.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Recortes que no rompen lo demás',
+        texto: 'Cuando el agente recorta y alarga clips en un mismo cambio, las capas, los textos y los sonidos del final siguen enteros. Y si lleva un clip a otra parte de su video, el zoom y el desenfoque animados van con él.'
+      }
+    ]
+  },
+  {
     version: '0.9.16',
     fecha: '2026-12-21',
     resumen: 'En los videos 3D, la voz generada llega al editor frase por frase: corriges solo la que salió mal.',
