@@ -86,7 +86,7 @@ export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
         typeof efecto !== "string"
       )
         throw new Error("Pedido inválido.");
-      const x = (extra ?? {}) as { desde?: unknown; hasta?: unknown };
+      const x = (extra ?? {}) as { desde?: unknown; hasta?: unknown; modelo?: unknown };
       try {
         return await correr("editar_video_con_flow", {
           proyecto,
@@ -96,6 +96,7 @@ export function registrarEfectos(herramientas: () => HerramientaMcp[]): void {
           segundo_plano: false,
           ...(typeof x.desde === "number" ? { desde: x.desde } : {}),
           ...(typeof x.hasta === "number" ? { hasta: x.hasta } : {}),
+          ...(texto(x.modelo, 40) ? { modelo: texto(x.modelo, 40) } : {}),
         });
       } catch (e) {
         throw new Error(quitarPrefijo(e));

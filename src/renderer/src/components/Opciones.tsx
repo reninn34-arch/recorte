@@ -479,7 +479,7 @@ export function Opciones({
           </>
         )}
 
-        {ver('agentes', 'agentes claude codex chatgpt gemini kimi opencode antigravity conectar plan') && (
+        {ver('agentes', 'agentes claude codex chatgpt gemini kimi opencode antigravity muse meta conectar plan') && (
           <>
         <section className="op-seccion">
           <div className="op-titulo">

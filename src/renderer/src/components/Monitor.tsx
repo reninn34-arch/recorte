@@ -1195,6 +1195,9 @@ export function Monitor({
                         top: `${(r.y / alto) * 100}%`,
                         width: `${(r.w / anchoFuente) * 100}%`,
                         height: `${(r.h / alto) * 100}%`,
+                        ...(z.suave && !usaMotor && (z.modo === 'desenfoque' || z.modo === 'negro')
+                          ? { maskImage: `radial-gradient(closest-side, #000 ${Math.round((1 - z.suave) * 100)}%, transparent 100%)` }
+                          : {}),
                         ...(z.modo === 'desenfoque' && !usaMotor ? { backdropFilter: `blur(${((radio * 0.9 * cw) / anchoFuente).toFixed(1)}px)` } : {})
                       }}
                     >

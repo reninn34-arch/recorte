@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CATEGORIAS_EFECTO, type Efecto, type EfectoPropio } from '../../../shared/efectos'
-import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, PUNTOS_POR_SEGUNDO_OMNI } from '../../../shared/flow'
+import { esMuse, limitesEditarVideo, MODELO_EDITAR_VIDEO, MODELO_MUSE_VIDEO, PUNTOS_POR_SEGUNDO_OMNI } from '../../../shared/flow'
 import { Icon } from '../Icons'
 import { mediaUrl } from '../media'
 
@@ -81,9 +81,23 @@ export function EfectosVideo({
     void recargar()
   }, [recargar])
 
-  const dura = Math.min(Math.max(0, fin - inicio), MAX_EDITAR_VIDEO_S)
+  // Quién lo hace: Flow (Omni) o Muse, si está conectado.
+  const [modelo, setModelo] = useState(MODELO_EDITAR_VIDEO)
+  const [conMuse, setConMuse] = useState(false)
+  useEffect(() => {
+    void Promise.all([window.recorte.museEstado(), window.recorte.flowEstado()])
+      .then(([m, f]) => {
+        setConMuse(m.conectado)
+        if (m.conectado && !f.cuentas.length) setModelo(MODELO_MUSE_VIDEO)
+      })
+      .catch(() => {})
+  }, [])
+  const muse = esMuse(modelo)
+  const quien = muse ? 'Muse' : 'Flow'
+  const limites = limitesEditarVideo(modelo)
+  const dura = Math.min(Math.max(0, fin - inicio), limites.max)
   const puntos = Math.ceil(dura * PUNTOS_POR_SEGUNDO_OMNI)
-  const corto = dura < MIN_EDITAR_VIDEO_S - 0.01
+  const corto = dura < limites.min - 0.01
 
   const todos: Array<(Efecto | EfectoPropio) & { mio: boolean }> = datos ? [...datos.listos.map((e) => ({ ...e, mio: false })), ...datos.propios.map((e) => ({ ...e, mio: true }))] : []
   const visibles = todos.filter((e) => (cat === 'Todos' ? !e.mio : cat === 'Mis efectos' ? e.mio : !e.mio && e.categoria === cat))
@@ -98,7 +112,7 @@ export function EfectosVideo({
     setError('')
     try {
       await antesDeAplicar?.()
-      onAviso(await window.recorte.efectosAplicar(proyectoId, clipId, elegido.id, { desde: inicio, hasta: inicio + dura }))
+      onAviso(await window.recorte.efectosAplicar(proyectoId, clipId, elegido.id, { desde: inicio, hasta: inicio + dura, modelo }))
       onCerrar()
     } catch (e) {
       setError(limpiar(e))
@@ -149,7 +163,7 @@ export function EfectosVideo({
           <div>
             <h2 id="efx-titulo">Efectos</h2>
             <span className="tl-dim">
-              Clip de {inicio.toFixed(1)} a {fin.toFixed(1)} s · se aplican {dura.toFixed(1)} s{fin - inicio > MAX_EDITAR_VIDEO_S ? ` (lo más que edita Flow de una vez: ${MAX_EDITAR_VIDEO_S} s)` : ''}
+              Clip de {inicio.toFixed(1)} a {fin.toFixed(1)} s · se aplican {dura.toFixed(1)} s{fin - inicio > limites.max ? ` (lo más que edita ${quien} de una vez: ${limites.max} s)` : ''}
             </span>
           </div>
           <button className="btn small ghost" onClick={onCerrar} disabled={trabajando !== null} aria-label="Cerrar">
@@ -236,9 +250,9 @@ export function EfectosVideo({
                 <p className="tl-dim">{elegido.descripcion}</p>
                 <div className="ef-datos">
                   <span>Se aplica con</span>
-                  <strong>Omni 1.2 Flash</strong>
+                  <strong>{modelo}</strong>
                   <span>Costo aprox.</span>
-                  <strong>{puntos} puntos</strong>
+                  <strong>{muse ? 'Cupo de tu plan' : `${puntos} puntos`}</strong>
                 </div>
                 <span className="ef-botones">
                   <button
@@ -278,9 +292,18 @@ export function EfectosVideo({
           ) : (
             <>
               <span className="tl-dim">
-                <Icon name="clock" size={13} /> {corto ? `El clip dura menos de ${MIN_EDITAR_VIDEO_S} s: Flow no lo edita.` : elegido ? <>Aprox. <strong>{puntos} puntos</strong> de Flow · tarda unos minutos · el resultado va encima del clip (Ctrl+Z lo quita)</> : ''}
+                <Icon name="clock" size={13} /> {corto ? `El clip dura menos de ${limites.min} s: ${quien} no lo edita.` : elegido ? <>{muse ? 'Gasta cupo de tu plan de Muse' : <>Aprox. <strong>{puntos} puntos</strong> de Flow</>} · tarda unos minutos · el resultado va encima del clip (Ctrl+Z lo quita)</> : ''}
               </span>
               <span className="ef-botones">
+                {conMuse && (
+                  <span className="ef-seg">
+                    {[MODELO_EDITAR_VIDEO, MODELO_MUSE_VIDEO].map((m) => (
+                      <button key={m} className={modelo === m ? 'on' : ''} onClick={() => setModelo(m)} disabled={trabajando !== null}>
+                        {m}
+                      </button>
+                    ))}
+                  </span>
+                )}
                 <button className="btn small ghost" onClick={onCerrar} disabled={trabajando !== null}>
                   Cancelar
                 </button>

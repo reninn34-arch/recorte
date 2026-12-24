@@ -4138,7 +4138,9 @@ export function TimelineEditor({
                           ...(z.recorrido ? [] : ([['x', 'Centro ↔', 0, 1], ['y', 'Centro ↕', 0, 1]] as const)),
                           ['ancho', 'Ancho', 0.02, 1],
                           ['alto', 'Alto', 0.02, 1],
-                          ...(z.modo === 'desenfoque' ? ([['fuerza', 'Fuerza', 0.1, 1]] as const) : [])
+                          ...(z.modo === 'desenfoque' ? ([['fuerza', 'Fuerza', 0.02, 1]] as const) : []),
+                          // Un óvalo que se funde con lo de alrededor, en vez de un recuadro de borde recto.
+                          ...(z.modo === 'desenfoque' || z.modo === 'negro' ? ([['suave', 'Borde suave', 0, 1]] as const) : [])
                         ] as const
                       ).map(([clave, nombre, min, max]) => (
                         <div key={clave} className="tl-ajuste aj">
@@ -4146,7 +4148,7 @@ export function TimelineEditor({
                             {nombre}
                             <ValorArrastrable
                               nombre={nombre}
-                              valor={z[clave]}
+                              valor={z[clave] ?? 0}
                               min={min}
                               max={max}
                               paso={0.001}

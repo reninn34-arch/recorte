@@ -7,7 +7,9 @@ import { buscarActualizacion, estadoActualizacion, instalarActualizacion } from 
 import { carpetaPorDefecto, copiarAVideos, migrarCarpetaVideos } from '../carpetas'
 import { ejecutar } from '../crear'
 import { abrirFlow, agregarCuentaFlow, ajustesFlow, estadoFlow, leerSaldosFlow, pedirFlow, quitarCuentaFlow } from '../flow'
+import { conectadoMuse } from '../agentes'
 import { estadoChatGPT } from '../imagenchatgpt'
+import { estadoMuse } from '../muse'
 import { estadoSistema, instalarHerramienta } from '../sistema'
 import { buscarPython, rutaScriptPython } from '../transcribir'
 import { ajustes, creaciones, proyectos } from './estado'
@@ -121,6 +123,7 @@ export function registrarAjustesApp(): void {
   ipcMain.handle('preferencias:cargar', () => ajustes.preferencias())
   ipcMain.handle('preferencias:guardar', (_evento, cambio: unknown) => ajustes.guardarPreferencias((cambio ?? {}) as object))
 
+  ipcMain.handle('muse:estado', () => estadoMuse(conectadoMuse()))
   ipcMain.handle('chatgpt:estado', () => estadoChatGPT())
   ipcMain.handle('actualizacion:estado', () => estadoActualizacion())
   ipcMain.handle('actualizacion:buscar', () => buscarActualizacion())

@@ -14,7 +14,7 @@ import { anchoQueCabe, elementosDe, formatoParecido, pedidoDeElemento, pedidoDeF
 import { pedidoDeToma, planosDe } from '../shared/tomasimagen'
 import { MAX_DURACION_S, TOPE_PETICION, capitulosDe, duracionPedida, esLargo, maxClipsDe } from '../shared/modoagente'
 import { COSTO_CLIP, ID_SEGURO, textoMuestra, VOCES_GEMINI, type AjustesCreacion, type Creacion, type PeticionCreacion } from '../shared/creacion'
-import { MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, esNanoBanana3, MAX_REFERENCIAS_IMAGEN, MODELO_EDITAR_VIDEO, modeloImagenPrecision, modelosImagenActuales, modelosVideoVigentes, PARA_TRANSPARENTE, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
+import { esMuse, limitesEditarVideo, MAX_REFERENCIAS_MUSE, MODELO_MUSE_IMAGEN, MODELO_MUSE_VIDEO, proveedorDe, MAX_EDITAR_VIDEO_S, MIN_EDITAR_VIDEO_S, esNanoBanana3, MAX_REFERENCIAS_IMAGEN, MODELO_EDITAR_VIDEO, modeloImagenPrecision, modelosImagenActuales, modelosVideoVigentes, PARA_TRANSPARENTE, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
 import { frasesSubtitulos, subtitulosAlDia, VOLUMEN_MUSICA, VOLUMEN_SONIDO, DURACION_MINIMA, anadirSonido, cambiarTramoMusica, cambiarATramo, cambiarZonas, FUENTE_NEGRO, ponerLut, ubicar, zonaEn, tramos, velocidadDe, anadirCapa, anadirVoz, ANIMAR_CAPA, anclaDe, BUCLES_CAPA, cambiarCapa, duracionesDeMedios, duracionTimeline, pedidoSuperficie, pegarConEsquinas, escalaAnimada, conSubtitulosAnimados, normalizarTimeline, ponerMusica, timelineInicial, ventanaTimeline, esIdLetra, LETRAS_LIBRES, movimientoDeTexto, pintaDeTexto, ponerPlantillaTexto, type LetraTL, type TipoSonido, type Timeline, type TipoAnimar } from '../shared/timeline'
 import type { Project } from '../shared/types'
 import { prepararGraficos, type Grafico } from '../shared/grafico'
@@ -196,6 +196,8 @@ export interface ContextoMcp {
     conectado: () => boolean
     derechos: () => boolean
     generar: (pedido: PedidoFlow, carpeta: string) => Promise<ResultadoFlow>
+    /** Muse (Meta) conectado: sus modelos se piden por el mismo `generar`. */
+    muse?: () => boolean
     /** Lo que Flow empezó y se cortó (se cerró el navegador o la app), de una carpeta. */
     pendientes?: (carpeta: string) => { id: string; tipo: 'imagen' | 'video'; prompt: string; desde: number }[]
     recuperar?: (id: string) => Promise<ResultadoFlow>
@@ -491,7 +493,8 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       // El mismo tope que aplica Obsicut al hacer el video (los clips del plan, hasta este máximo); un video largo se
       // hace por capítulos y cada uno puede pedir sus clips, así que sube con la duración.
       const tope = maxClipsDe(c.duracion)
-      partes.push(`hasta ${tope} clips de ${modelo} en Google Flow (${costo} créditos cada uno, hasta ${costo * tope}; el plan dirá cuántos)`)
+      if (esMuse(modelo)) partes.push(`hasta ${tope} clips de ${modelo} (gastan el cupo de su plan de Muse; el plan dirá cuántos)`)
+      else partes.push(`hasta ${tope} clips de ${modelo} en Google Flow (${costo} créditos cada uno, hasta ${costo * tope}; el plan dirá cuántos)`)
     }
     // Un video largo gasta sobre todo el uso del plan del agente (un turno por capítulo), aunque no use Flow ni voz.
     if (esLargo(c.duracion)) {
@@ -2373,12 +2376,12 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             duracion: { type: 'number', description: `Segundos (hasta ${MAX_DURACION_S}; más de 240, por capítulos). Si no, el material.` },
             archivos: { type: 'array', items: { type: 'string' }, description: 'Rutas completas de fotos, videos, audios, carpetas o .zip con el material.' },
             voz: { type: 'string', description: 'Id de una voz de Gemini para narrar (ver_voces). Sin esto, va sin narración (o con el audio que traiga el material).' },
-            imagenes: { type: 'boolean', description: 'Que el agente pueda generar imágenes con Google Flow (no gastan créditos).' },
-            clips: { type: 'boolean', description: 'Que el agente pueda generar clips de video con Google Flow (gastan créditos).' },
-            modelo_clips: { type: 'string', description: `Modelo de los clips: ${modelosVideoVigentes().join(', ')}.` },
+            imagenes: { type: 'boolean', description: 'Que pueda generar imágenes (sin créditos).' },
+            clips: { type: 'boolean', description: 'Que pueda generar clips (gastan créditos).' },
+            modelo_clips: { type: 'string', description: `Modelo de los clips: ${modelosVideoVigentes().join(', ')}, ${MODELO_MUSE_VIDEO}.` },
             directo: { type: 'boolean', description: 'Empezar el video sin esperar el «Hazlo» (el agente decide lo que dude).' },
             estilo: { type: 'string', description: `La tarjeta de estilo, como en la caja de crear (por defecto, libre): ${ESTILOS.map((e) => e.id).join(', ')}, o una propia del usuario: cat-<id> (las de guardar_estilo y la sección Estilos).` },
-            agente: { type: 'string', enum: ['claude', 'codex', 'gemini', 'kimi', 'opencode', 'antigravity'], description: 'Qué agente conectado hace el video (por defecto, el activo de la app). Ej.: "claude".' },
+            agente: { type: 'string', enum: ['claude', 'codex', 'gemini', 'kimi', 'opencode', 'antigravity', 'muse'], description: 'Qué agente conectado hace el video (por defecto, el activo de la app). Ej.: "claude".' },
             modelo: { type: 'string', description: 'El modelo de ese agente, como lo nombra él (Claude: "opus", "sonnet", "haiku"; Codex: su slug). Sin él, el suyo de siempre.' },
             esfuerzo: { type: 'string', description: 'Cuánto piensa el modelo, si lo admite: low, medium, high, xhigh o max. Ej.: "medium".' },
             confirmacion: confirmacionArg
@@ -2398,16 +2401,18 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             if (!(await ctx.voz.conectada())) return fallo('No hay voz conectada en Obsicut (Ajustes → Voz): crea el video sin "voz" o pide al usuario que la conecte.')
           }
           const quiereFlow = args.imagenes === true || args.clips === true
-          if (quiereFlow && !ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas (Ajustes → Google Flow en Obsicut): créalo sin imágenes ni clips o pide al usuario que la conecte.')
           const modeloVideo = texto(args.modelo_clips)
-          if (modeloVideo && !modelosVideoVigentes().includes(modeloVideo)) return fallo(`Modelo de clips desconocido. Usa uno de: ${modelosVideoVigentes().join(', ')}.`)
+          const clipsMuse = args.clips === true && esMuse(modeloVideo)
+          if (clipsMuse && !ctx.flow.muse?.()) return fallo('Muse no está conectado: el usuario lo conecta en Obsicut, Ajustes → Agentes.')
+          if ((args.imagenes === true || (args.clips === true && !clipsMuse)) && !ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas (Ajustes → Google Flow en Obsicut): créalo sin imágenes ni clips o pide al usuario que la conecte.')
+          if (modeloVideo && modeloVideo !== MODELO_MUSE_VIDEO && !modelosVideoVigentes().includes(modeloVideo)) return fallo(`Modelo de clips desconocido. Usa uno de: ${[...modelosVideoVigentes(), MODELO_MUSE_VIDEO].join(', ')}.`)
           const flow = quiereFlow ? { imagenes: args.imagenes === true, videos: args.clips === true, ...(modeloVideo ? { modeloVideo } : {}) } : undefined
           const duracion = typeof args.duracion === 'number' && args.duracion > 0 ? Math.min(MAX_DURACION_S, Math.round(args.duracion)) : 0
           const gasto = gastoDeCreacion({ vozElegida, flow, duracion: duracionPedida({ peticion, duracion }) })
           const clave = `crear:${JSON.stringify({ ...args, confirmacion: undefined })}`
           if (gasto && !confirmado(clave, args)) return pedirPermiso(clave, `${gasto}. Además el agente usa el plan de tu agente (Claude Code, Codex…).`)
           // Quién lo hace: un agente, su modelo y su esfuerzo (como en «Modelo» de la caja de crear).
-          const agentes = ['claude', 'codex', 'gemini', 'kimi', 'opencode', 'antigravity'] as const
+          const agentes = ['claude', 'codex', 'gemini', 'kimi', 'opencode', 'antigravity', 'muse'] as const
           const agente = agentes.find((a) => a === args.agente)
           if (args.agente !== undefined && !agente) return fallo(`Agente desconocido. Usa uno de: ${agentes.join(', ')}.`)
           const seguro = (v: unknown) => (typeof v === 'string' && ID_SEGURO.test(v.trim()) ? v.trim() : undefined)
@@ -2531,15 +2536,16 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       {
         nombre: 'generar_con_flow',
         descripcion:
-          'Genera una imagen (Nano Banana, no gasta créditos) o un clip de video de 8 s (Veo, gasta créditos) con las cuentas de Google Flow ' +
-          'del usuario y lo agrega a la biblioteca de un proyecto; devuelve su id para usarlo con editar_timeline (un clip, de fondo: ver_trabajo).',
+          'Genera una imagen (Nano Banana, sin créditos) o un clip de 8 s (Veo, gasta créditos) con Google Flow, o con Muse, ' +
+          'y lo agrega a la biblioteca de un proyecto; devuelve su id para editar_timeline (un clip, de fondo: ver_trabajo).',
         esquema: {
           type: 'object',
           properties: {
             proyecto: proyectoArg,
             tipo: { type: 'string', enum: ['imagen', 'video'] },
             prompt: { type: 'string', description: 'Qué se ve, en detalle (sujeto, encuadre, luz, estilo, movimiento si es clip).' },
-            modelo: { type: 'string', description: `Imagen: ${modelosImagenActuales().join(', ')}. Video: ${modelosVideoVigentes().join(', ')}. Por defecto, el primero.` },
+            modelo: { type: 'string', description: `Imagen: ${modelosImagenActuales().join(', ')}. Video: ${modelosVideoVigentes().join(', ')}. Por defecto, el primero. Con Muse: ${MODELO_MUSE_IMAGEN}, ${MODELO_MUSE_VIDEO}.` },
+            segundos: { type: 'number', description: 'Muse: 4 a 30.' },
             formato: { type: 'string', enum: ['9:16', '16:9', '1:1'], description: 'Por defecto, el del video del proyecto.' },
             referencias: {
               type: 'array',
@@ -2566,8 +2572,10 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const tipo = args.tipo === 'video' ? 'video' : args.tipo === 'imagen' ? 'imagen' : null
           const prompt = texto(args.prompt).slice(0, 2000)
           if (!tipo || !prompt) return fallo('Faltan «tipo» (imagen o video) y «prompt».')
-          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Obsicut, Ajustes → Google Flow.')
-          const lista = tipo === 'video' ? modelosVideoVigentes() : modelosImagenActuales()
+          const muse = esMuse(texto(args.modelo))
+          if (muse && !ctx.flow.muse?.()) return fallo('Muse no está conectado: el usuario lo conecta en Obsicut, Ajustes → Agentes.')
+          if (!muse && !ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Obsicut, Ajustes → Google Flow.')
+          const lista = tipo === 'video' ? [...modelosVideoVigentes(), MODELO_MUSE_VIDEO] : [...modelosImagenActuales(), MODELO_MUSE_IMAGEN]
           const modelo = texto(args.modelo) || lista[0]
           if (!lista.includes(modelo)) return fallo(`Modelo desconocido. Para ${tipo}: ${lista.join(', ')}.`)
           const formato = typeof args.formato === 'string' && ['9:16', '16:9', '1:1'].includes(args.formato) ? args.formato : p.source.height > p.source.width ? '9:16' : '16:9'
@@ -2575,9 +2583,14 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           // Lo que no se puede hacer se dice antes de pedir permiso para gastar: si no, el usuario acepta un costo para nada.
           const refs = rutasDeReferencias(p, args.referencias)
           if ('error' in refs) return fallo(refs.error)
-          if (refs.rutas.length && tipo === 'video')
+          if (refs.rutas.length && tipo === 'video' && !muse)
             return fallo('Las referencias son para imágenes. Para animar una imagen usa animar_con_camara; para que el personaje de una foto copie los movimientos de un video, editar_video_con_flow con «referencias».')
           if (refs.rutas.length && !ctx.flow.derechos()) return fallo('Para mandarle imágenes a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
+          const segundos = muse && typeof args.segundos === 'number' ? Math.min(30, Math.max(4, Math.round(args.segundos))) : undefined
+          if (muse) {
+            const clave = `muse:${p.id}:${modelo}:${formato}:${segundos ?? ''}:${prompt}`
+            if (!confirmado(clave, args)) return pedirPermiso(clave, `${tipo === 'video' ? `un clip de ${segundos ?? 8} s` : 'una imagen'} de ${modelo}: gasta parte del cupo de su plan de Muse (se renueva cada 5 horas y cada semana).`)
+          }
           if (costo > 0) {
             const clave = `flow:${p.id}:${modelo}:${formato}:${prompt}`
             if (!confirmado(clave, args)) return pedirPermiso(clave, `un clip de ${modelo} en Google Flow: unos ${costo} créditos de tus cuentas.`)
@@ -2588,10 +2601,10 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           // El resultado queda en la carpeta del proyecto: la biblioteca apunta a ese archivo, no a una carpeta temporal.
           const tmp = join(ctx.proyectos.carpeta(p.id), 'flow')
           mkdirSync(tmp, { recursive: true })
-          return quizaDeFondo(args.segundo_plano === true || (tipo === 'video' && args.segundo_plano !== false), p.id, tipo === 'video' ? `Clip de Flow (${modelo})` : 'Imagen de Flow', async () => { try {
+          return quizaDeFondo(args.segundo_plano === true || (tipo === 'video' && args.segundo_plano !== false), p.id, tipo === 'video' ? `Clip de ${muse ? 'Muse' : 'Flow'} (${modelo})` : `Imagen de ${muse ? 'Muse' : 'Flow'}`, async () => { try {
             const pedido = nativa ? `${prompt}${PARA_TRANSPARENTE}` : recortar ? `${prompt}${PARA_RECORTAR}` : prompt
             // Una imagen para recortar va cuadrada (la pieza entera, con margen); un clip, en el formato del video (Veo no hace 1:1).
-            const r = await ctx.flow.generar({ tipo, prompt: pedido, formato: (recortar || nativa) && tipo === 'imagen' ? '1:1' : formato, modelo, ...(costo ? { tope: costo } : {}), ...(refs.rutas.length ? { referencias: refs.rutas } : {}) }, tmp)
+            const r = await ctx.flow.generar({ tipo, prompt: pedido, formato: (recortar || nativa) && tipo === 'imagen' ? '1:1' : formato, modelo, ...(segundos ? { segundos } : {}), ...(costo ? { tope: costo } : {}), ...(refs.rutas.length ? { referencias: refs.rutas } : {}) }, tmp)
             const agregado = await ctx.agregarRutas(p.id, [r.archivo])
             ctx.avisarCambio(agregado.project, sesion.cliente)
             const medio = (agregado.project.medios ?? []).find((m) => agregado.agregados.includes(m.id))
@@ -2611,7 +2624,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             }
             return ok(`Listo: ${medio.id} = ${medio.tipo} «${medio.nombre}»${r.creditos ? ` (gastó ${r.creditos} créditos de ${r.correo})` : ''}.${recorte} Úsalo con editar_timeline.`)
           } catch (e) {
-            return fallo(`Flow no pudo: ${e instanceof Error ? e.message : String(e)}`)
+            return fallo(`${muse ? 'Muse' : 'Flow'} no pudo: ${e instanceof Error ? e.message : String(e)}`)
           } })
         }
       },
@@ -2897,11 +2910,11 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
       {
         nombre: 'editar_video_con_flow',
         descripcion:
-          `Edita un trozo de video que ya existe con ${MODELO_EDITAR_VIDEO} de Google Flow: cambia lo que se pida (otra persona o personaje, ` +
+          `Edita un trozo de video que ya existe con ${MODELO_EDITAR_VIDEO} (Google Flow) o ${MODELO_MUSE_VIDEO}: cambia lo que se pida (otra persona o personaje, ` +
           'otro fondo o paisaje, otra luz, otra ropa, quitar o añadir algo) y conserva lo demás, incluido el movimiento y el encuadre. ' +
-          `Toma de ${MIN_EDITAR_VIDEO_S} a ${MAX_EDITAR_VIDEO_S} s: de un clip de la timeline («clip», y «desde»/«hasta» en segundos de la timeline) o de un video ` +
+          `Toma de ${MIN_EDITAR_VIDEO_S} a ${MAX_EDITAR_VIDEO_S} s (Muse, de 4 a 30): de un clip de la timeline («clip», y «desde»/«hasta» en segundos de la timeline) o de un video ` +
           'de la biblioteca («medio», y «desde»/«hasta» en segundos de ese video). Gasta puntos de Flow (unos ' +
-          `${PUNTOS_POR_SEGUNDO_OMNI} por segundo): la primera llamada devuelve el costo y un código; repítela con "confirmacion" solo si el ` +
+          `${PUNTOS_POR_SEGUNDO_OMNI} por segundo) o cupo de Muse: la primera llamada da el costo y un código; repítela con "confirmacion" si el ` +
           'usuario acepta. Lo editado queda en la biblioteca y, si salió de un clip, encima de ese tramo como capa (el sonido sigue siendo ' +
           'el del clip; se quita con Ctrl+Z). No cambia la voz. Flow lo bloquea (y devuelve los puntos) si sale una persona famosa. Para más de ' +
           `${MAX_EDITAR_VIDEO_S} s, llámala por tramos. Va de fondo (ver_trabajo).`,
@@ -2912,10 +2925,10 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             clip: { type: 'number', description: 'El número del clip de la timeline (ver_proyecto), si se edita un clip.' },
             medio: { type: 'string', description: 'El id de un video de la biblioteca, si se edita un video suelto.' },
             desde: { type: 'number', description: 'Desde qué segundo (de la timeline con «clip»; del video con «medio»). Por defecto, el principio.' },
-            hasta: { type: 'number', description: `Hasta qué segundo (como mucho ${MAX_EDITAR_VIDEO_S} s después de «desde»).` },
-            cambio: { type: 'string', description: 'Qué cambiar, en palabras del usuario y con detalle: «la doctora por un hombre joven de bata azul», «el fondo por una playa al atardecer». No hace falta si usas «efecto».' },
+            hasta: { type: 'number', description: 'Hasta qué segundo.' },
+            cambio: { type: 'string', description: 'Qué cambiar, en palabras del usuario y con detalle: «la doctora por un hombre joven de bata azul». No hace falta con «efecto».' },
             efecto: { type: 'string', description: 'El id de un efecto de ver_efectos (listo o propio): pone su «cambio» y su «conservar». Con «cambio» además, se suman.' },
-            clip_id: { type: 'string', description: 'El id interno del clip de la timeline (lo usa la ventana de Obsicut); en su lugar, «clip» con su número.' },
+            clip_id: { type: 'string', description: 'El id interno del clip (lo usa la ventana de Obsicut); mejor «clip».' },
             conservar: { type: 'string', description: 'Qué no tocar (opcional): «la cara del paciente, los movimientos de las manos».' },
             referencias: {
               type: 'array',
@@ -2923,6 +2936,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
               description:
                 'Fotos de la biblioteca (ids) del personaje u objeto que debe salir tal cual. Si el usuario da una foto, úsala (solo con palabras sale parecido, no igual), la misma en todos los tramos.'
             },
+            modelo: { type: 'string', enum: [MODELO_EDITAR_VIDEO, MODELO_MUSE_VIDEO] },
             confirmacion: confirmacionArg,
             segundo_plano: segundoPlanoArg
           },
@@ -2940,8 +2954,16 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             if (n < 0) return fallo('Ese clip ya no está en la timeline.')
             args = { ...args, clip: n + 1 }
           }
-          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Obsicut, Ajustes → Google Flow.')
-          if (!ctx.flow.derechos()) return fallo('Para mandarle un video a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
+          // Con quién: el que se pida; si no, Flow, y Muse cuando es lo único conectado.
+          const pedidoModelo = texto(args.modelo)
+          if (pedidoModelo && pedidoModelo !== MODELO_EDITAR_VIDEO && pedidoModelo !== MODELO_MUSE_VIDEO) return fallo(`Para editar video: ${MODELO_EDITAR_VIDEO} o ${MODELO_MUSE_VIDEO}.`)
+          const muse = pedidoModelo ? esMuse(pedidoModelo) : !ctx.flow.conectado() && Boolean(ctx.flow.muse?.())
+          const modelo = muse ? MODELO_MUSE_VIDEO : MODELO_EDITAR_VIDEO
+          const quien = muse ? 'Muse' : 'Flow'
+          const limites = limitesEditarVideo(modelo)
+          if (muse && !ctx.flow.muse?.()) return fallo('Muse no está conectado: el usuario lo conecta en Obsicut, Ajustes → Agentes.')
+          if (!muse && !ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Obsicut, Ajustes → Google Flow.')
+          if (!ctx.flow.derechos()) return fallo('Para mandarle un video a la IA, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
           const tl = timelineDe(p)
           const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
           // De dónde sale el trozo: su archivo, desde qué segundo de él y cuánto dura; y, si es un clip, dónde va en la timeline.
@@ -2956,7 +2978,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             if (!tramo) return fallo(`No existe el clip ${String(args.clip)}.`)
             if (tramo.clip.rampa || Math.abs(velocidadDe(tramo.clip) - 1) > 0.001) return fallo('Ese clip tiene la velocidad cambiada: edítalo a velocidad normal (o usa «medio» con el video original).')
             const desde = Math.max(tramo.inicio, Math.min(num(args.desde) ?? tramo.inicio, tramo.fin - 1))
-            const hasta = Math.min(tramo.fin, num(args.hasta) ?? desde + MAX_EDITAR_VIDEO_S)
+            const hasta = Math.min(tramo.fin, num(args.hasta) ?? desde + limites.max)
             dura = hasta - desde
             tFuente = tramo.clip.entrada + (desde - tramo.inicio)
             enTimeline = desde
@@ -2969,41 +2991,42 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           } else if (args.medio !== undefined) {
             const m = p.medios?.find((x) => x.id === texto(args.medio))
             if (!m || m.tipo !== 'video') return fallo('Ese medio no es un video de la biblioteca (ver_proyecto).')
-            const total = m.duracion || (await duracionMedio(m.ruta)) || MAX_EDITAR_VIDEO_S
+            const total = m.duracion || (await duracionMedio(m.ruta)) || limites.max
             tFuente = Math.max(0, Math.min(num(args.desde) ?? 0, total - 1))
-            dura = Math.min(total, num(args.hasta) ?? tFuente + MAX_EDITAR_VIDEO_S) - tFuente
+            dura = Math.min(total, num(args.hasta) ?? tFuente + limites.max) - tFuente
             ruta = m.ruta
           } else return fallo('Di qué editar: «clip» (de la timeline) o «medio» (un video de la biblioteca).')
           if (!existsSync(ruta)) return fallo('No encuentro el archivo de ese video.')
-          if (dura < MIN_EDITAR_VIDEO_S - 0.01)
+          if (dura < limites.min - 0.01)
             return fallo(
-              `El trozo dura ${dura.toFixed(1).replace('.', ',')} s y Flow solo edita trozos de ${MIN_EDITAR_VIDEO_S} s o más. Si el clip es más corto, ` +
+              `El trozo dura ${dura.toFixed(1).replace('.', ',')} s y ${quien} solo edita trozos de ${limites.min} s o más. Si el clip es más corto, ` +
                 'edita un tramo más largo del video del que salió («medio» con desde/hasta: por ejemplo el video exportado sin textos) y ponlo ' +
                 'encima de esos clips con editar_timeline («anadir_capa»).'
             )
-          if (dura > MAX_EDITAR_VIDEO_S + 0.01) return fallo(`Omni edita ${MAX_EDITAR_VIDEO_S} s como mucho de una vez: pide un trozo más corto (o varios).`)
-          const estimado = Math.ceil(dura * PUNTOS_POR_SEGUNDO_OMNI)
+          if (dura > limites.max + 0.01) return fallo(`${quien} edita ${limites.max} s como mucho de una vez: pide un trozo más corto (o varios).`)
+          const estimado = muse ? 0 : Math.ceil(dura * PUNTOS_POR_SEGUNDO_OMNI)
           const conservar = texto(args.conservar).trim().slice(0, 600) || efecto?.conservar || ''
+          // El video ya ocupa uno de los «ingredientes» que admite Flow.
+          const maxRefs = muse ? MAX_REFERENCIAS_MUSE : MAX_REFERENCIAS_IMAGEN - 1
           const refs = rutasDeReferencias(p, args.referencias)
           if ('error' in refs) return fallo(refs.error)
-          // El video ya ocupa uno de los «ingredientes» que admite Flow.
-          if (refs.rutas.length > MAX_REFERENCIAS_IMAGEN - 1) return fallo(`Con el video caben ${MAX_REFERENCIAS_IMAGEN - 1} fotos de referencia como mucho.`)
+          if (refs.rutas.length > maxRefs) return fallo(`Con el video caben ${maxRefs} fotos de referencia como mucho.`)
           // Si este tramo sigue a otro ya editado (una capa de video a todo el cuadro que termina donde empieza este), su último
           // cuadro va de referencia: si no, cada tramo sale por su lado (otra luz, otro collar, el objeto en la otra mano).
           let anterior: { ruta: string; t: number } | null = null
-          if (enTimeline !== null && enTimeline > 0.05 && refs.rutas.length < MAX_REFERENCIAS_IMAGEN - 1) {
+          if (enTimeline !== null && enTimeline > 0.05 && refs.rutas.length < maxRefs) {
             const previa = (tl.capas ?? [])
               .filter((c) => !c.oculto && c.ancho >= 0.99 && Math.abs(c.inicio + c.duracion - enTimeline!) < 0.25)
               .map((c) => ({ c, m: p.medios?.find((m) => m.id === c.fuente && m.tipo === 'video') }))
               .find((x) => x.m && existsSync(x.m.ruta))
             if (previa?.m) anterior = { ruta: previa.m.ruta, t: Math.max(0, (previa.c.desde ?? 0) + previa.c.duracion - 0.1) }
           }
-          const clave = `omni:${p.id}:${ruta}:${tFuente.toFixed(2)}:${dura.toFixed(2)}:${cambio}:${conservar}:${refs.rutas.join('|')}:${anterior?.ruta ?? ''}`
+          const clave = `${muse ? 'muse' : 'omni'}:${p.id}:${ruta}:${tFuente.toFixed(2)}:${dura.toFixed(2)}:${cambio}:${conservar}:${refs.rutas.join('|')}:${anterior?.ruta ?? ''}`
           if (!confirmado(clave, args))
-            return pedirPermiso(clave, `editar ${dura.toFixed(1).replace('.', ',')} s de video con ${MODELO_EDITAR_VIDEO} en Google Flow: unos ${estimado} puntos de tus cuentas.`)
+            return pedirPermiso(clave, muse ? `editar ${dura.toFixed(1).replace('.', ',')} s de video con ${modelo}: gasta parte del cupo de su plan de Muse (se renueva cada 5 horas y cada semana).` : `editar ${dura.toFixed(1).replace('.', ',')} s de video con ${MODELO_EDITAR_VIDEO} en Google Flow: unos ${estimado} puntos de tus cuentas.`)
           const firmaEfecto = efecto ? firmaDe(efecto.id) : null
           const tmp = mkdtempSync(join(tmpdir(), 'recorte-omni-'))
-          return quizaDeFondo(args.segundo_plano !== false, p.id, `Video editado con ${MODELO_EDITAR_VIDEO}`, async () => { try {
+          return quizaDeFondo(args.segundo_plano !== false, p.id, `Video editado con ${modelo}`, async () => { try {
             // El trozo, sin sonido y a 1280 px como mucho (lo que Flow edita a 720p), en H.264.
             const tramoArchivo = join(tmp, 'tramo.mp4')
             const r0 = await ffmpegAsync(['-v', 'error', '-y', '-ss', tFuente.toFixed(3), '-i', ruta, '-t', dura.toFixed(3), '-an', '-vf', "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))'", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', tramoArchivo],
@@ -3031,11 +3054,11 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             // El video editado queda en la carpeta del proyecto (la biblioteca apunta a ese archivo); `tmp` es solo para el tramo.
             const salida = join(ctx.proyectos.carpeta(p.id), 'flow')
             mkdirSync(salida, { recursive: true })
-            const r = await ctx.flow.generar({ tipo: 'video', prompt: pedido, formato, modelo: MODELO_EDITAR_VIDEO, video: tramoArchivo, tope: estimado + 6, ...(referencias.length ? { referencias } : {}) }, salida)
+            const r = await ctx.flow.generar({ tipo: 'video', prompt: pedido, formato, modelo, video: tramoArchivo, ...(muse ? {} : { tope: estimado + 6 }), ...(referencias.length ? { referencias } : {}) }, salida)
             const agregado = await ctx.agregarRutas(p.id, [r.archivo])
             ctx.avisarCambio(agregado.project, sesion.cliente)
             const medio = (agregado.project.medios ?? []).find((m) => agregado.agregados.includes(m.id))
-            if (!medio) return fallo(`Flow lo editó pero no pude agregarlo: ${agregado.fallos.join(', ') || 'archivo inválido'}.`)
+            if (!medio) return fallo(`${quien} lo editó pero no pude agregarlo: ${agregado.fallos.join(', ') || 'archivo inválido'}.`)
             const gasto = (r.creditos ? ` Gastó ${r.creditos} puntos de ${r.correo}.` : '') + (conPrevio ? ' Siguió el último cuadro del tramo anterior, para que no cambie de uno a otro.' : '')
             // El primer resultado real de un efecto sin vista previa pasa a ser su vista (un video corto, en el equipo del usuario),
             // solo si se aplicó tal cual: con un «cambio» o «conservar» extra ya no es lo que el efecto hace.
@@ -3048,7 +3071,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             // Si mientras Flow trabajaba el clip se movió o cambió, ya no está donde se editó: no se pone la capa en un lugar equivocado.
             const tramoAhora = tramos(tlA)[Math.round(Number(args.clip)) - 1]
             if (!tramoAhora || Math.abs(tramoAhora.inicio - tramoInicio) > 0.01 || Math.abs(tramoAhora.fin - finClip) > 0.01)
-              return ok(`Listo: ${medio.id} = el video editado.${gasto} El clip cambió de lugar mientras Flow trabajaba, así que no lo puse en la timeline: ponlo con editar_timeline («anadir_capa»).`)
+              return ok(`Listo: ${medio.id} = el video editado.${gasto} El clip cambió de lugar mientras ${quien} trabajaba, así que no lo puse en la timeline: ponlo con editar_timeline («anadir_capa»).`)
             const medios = { principal: actual.source.duration, ...duracionesDeMedios(actual.medios) }
             const largo = Math.min(dura, medio.duracion || dura)
             const hecho = anadirCapa(tlA, { fuente: medio.id, inicio: enTimeline, duracion: largo, x: 0.5, y: 0.5, ancho: 1, pista: 1 }, medios)
@@ -3061,7 +3084,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
                 `sonido original).${gasto} Míralo con ver_cuadro; si no gusta, se quita con Ctrl+Z en el editor o borrando esa capa.`
             )
           } catch (e) {
-            return fallo(`Flow no pudo editarlo: ${e instanceof Error ? e.message : String(e)}`)
+            return fallo(`${quien} no pudo editarlo: ${e instanceof Error ? e.message : String(e)}`)
           } finally {
             rmSync(tmp, { recursive: true, force: true })
           } })
@@ -3131,7 +3154,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             movimiento: { type: 'string', enum: MOVIMIENTOS_CAMARA.map((m) => m.id), description: 'Por defecto, acercar.' },
             velocidad: { type: 'string', enum: VELOCIDADES_CAMARA.map((v) => v.id), description: 'Por defecto, normal.' },
             escena: { type: 'string', description: 'Qué pasa en la escena (opcional): «la doctora sonríe y ajusta sus guantes».' },
-            modelo: { type: 'string', description: `Un modelo de video de Flow: ${modelosVideoVigentes().join(', ')}. Por defecto, el primero.` },
+            modelo: { type: 'string', description: `Un modelo de video de Flow: ${modelosVideoVigentes().join(', ')}. Por defecto, el primero. O ${MODELO_MUSE_VIDEO}.` },
             confirmacion: confirmacionArg,
             segundo_plano: segundoPlanoArg
           },
@@ -3142,21 +3165,23 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
           const m = p.medios?.find((x) => x.id === texto(args.medio))
           if (!m || m.tipo !== 'imagen') return fallo('Ese medio no es una imagen de la biblioteca (ver_proyecto).')
           if (!existsSync(m.ruta)) return fallo('No encuentro el archivo de esa imagen.')
-          if (!ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Obsicut, Ajustes → Google Flow.')
+          const muse = esMuse(texto(args.modelo))
+          if (muse && !ctx.flow.muse?.()) return fallo('Muse no está conectado: el usuario lo conecta en Obsicut, Ajustes → Agentes.')
+          if (!muse && !ctx.flow.conectado()) return fallo('No hay cuentas de Google Flow conectadas: el usuario las conecta en Obsicut, Ajustes → Google Flow.')
           if (!ctx.flow.derechos()) return fallo('Para mandarle una imagen a Flow, el usuario confirma en Ajustes → Google Flow que tiene sus derechos.')
           const movimiento = texto(args.movimiento) || 'acercar'
           if (!MOVIMIENTOS_CAMARA.some((x) => x.id === movimiento)) return fallo(`Movimiento desconocido. Usa uno de: ${MOVIMIENTOS_CAMARA.map((x) => x.id).join(', ')}.`)
           const velocidad = texto(args.velocidad) || 'normal'
           if (!VELOCIDADES_CAMARA.some((x) => x.id === velocidad)) return fallo(`Velocidad desconocida. Usa: ${VELOCIDADES_CAMARA.map((x) => x.id).join(', ')}.`)
-          const vigentes = modelosVideoVigentes()
+          const vigentes = [...modelosVideoVigentes(), MODELO_MUSE_VIDEO]
           const modelo = texto(args.modelo) || vigentes[0]
           if (!vigentes.includes(modelo) || modelo === MODELO_EDITAR_VIDEO) return fallo(`Modelo desconocido. Para clips: ${vigentes.filter((x) => x !== MODELO_EDITAR_VIDEO).join(', ')}.`)
           const escena = texto(args.escena).slice(0, 600)
           const costo = COSTO_CLIP[modelo] ?? 20
           const clave = `camara:${p.id}:${m.id}:${movimiento}:${velocidad}:${modelo}:${escena}`
-          if (!confirmado(clave, args)) return pedirPermiso(clave, `un clip de ${modelo} en Google Flow (cámara «${movimiento}»): unos ${costo} créditos de tus cuentas.`)
+          if (!confirmado(clave, args)) return pedirPermiso(clave, muse ? `un clip de ${modelo} (cámara «${movimiento}»): gasta parte del cupo de su plan de Muse.` : `un clip de ${modelo} en Google Flow (cámara «${movimiento}»): unos ${costo} créditos de tus cuentas.`)
           const formato = p.source.height > p.source.width ? '9:16' : '16:9'
-          return quizaDeFondo(args.segundo_plano !== false, p.id, `Clip de Flow con cámara «${movimiento}»`, async () => { try {
+          return quizaDeFondo(args.segundo_plano !== false, p.id, `Clip de ${proveedorDe(modelo)} con cámara «${movimiento}»`, async () => { try {
             // El clip queda en la carpeta del proyecto: la biblioteca apunta a ese archivo, no se puede borrar después.
             const salida = join(ctx.proyectos.carpeta(p.id), 'flow')
             mkdirSync(salida, { recursive: true })
@@ -3167,7 +3192,7 @@ export function herramientasRecorte(ctx: ContextoMcp, opciones: { interna?: bool
             if (!medio) return fallo(`Se generó pero no pude agregarlo: ${agregado.fallos.join(', ') || 'archivo inválido'}.`)
             return ok(`Listo: ${medio.id} = clip «${medio.nombre}»${r.creditos ? ` (gastó ${r.creditos} créditos de ${r.correo})` : ''}. Úsalo con editar_timeline.`)
           } catch (e) {
-            return fallo(`Flow no pudo: ${e instanceof Error ? e.message : String(e)}`)
+            return fallo(`${muse ? 'Muse' : 'Flow'} no pudo: ${e instanceof Error ? e.message : String(e)}`)
           } })
         }
       }

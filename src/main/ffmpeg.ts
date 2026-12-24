@@ -89,6 +89,35 @@ export function codificadorH264(): Promise<string> {
 export const A_BT709 = 'scale=out_color_matrix=bt709:out_range=tv'
 export const ETIQUETAS_BT709 = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv']
 
+const colores = new Map<string, string>()
+/**
+ * El filtro que va antes que los demás al leer un video HD que no dice su matriz de color (muchos hechos con IA): FFmpeg
+ * lo tomaría por BT.601 y al pasarlo a BT.709 le cambiaría el color; los reproductores y el monitor lo ven en BT.709.
+ */
+export function colorSinEtiqueta(ruta: string): string {
+  let clave: string
+  try {
+    const e = statSync(ruta)
+    clave = `${ruta}|${e.size}|${e.mtimeMs}`
+  } catch {
+    return ''
+  }
+  let filtro = colores.get(clave)
+  if (filtro === undefined) {
+    const r = spawnSync(rutaFfprobe(), ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,pix_fmt,color_space', '-of', 'json', ruta], { encoding: 'utf8', windowsHide: true, timeout: 15000 })
+    let s: { width?: number; height?: number; pix_fmt?: string; color_space?: string } | undefined
+    try {
+      s = JSON.parse(r.stdout).streams?.[0]
+    } catch {
+      s = undefined
+    }
+    const hd = Math.min(s?.width ?? 0, s?.height ?? 0) >= 720
+    filtro = s && hd && /^yuv/.test(s.pix_fmt ?? '') && (!s.color_space || s.color_space === 'unknown') ? 'setparams=colorspace=bt709,' : ''
+    colores.set(clave, filtro)
+  }
+  return filtro
+}
+
 export function argsH264(nombre: string, crf: number): string[] {
   if (nombre === 'h264_nvenc') return ['-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', String(crf + 2), '-b:v', '0']
   if (nombre === 'h264_amf') return ['-c:v', 'h264_amf', '-quality', 'quality', '-rc', 'cqp', '-qp_i', String(crf), '-qp_p', String(crf + 2), '-qp_b', String(crf + 4)]

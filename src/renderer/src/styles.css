@@ -1906,11 +1906,11 @@ button { cursor: pointer; }
   white-space: nowrap;
 }
 .cc-pastilla:hover { color: var(--text); border-color: var(--muted); }
-.cc-pastilla svg:last-child { transform: rotate(90deg); opacity: .7; }
+.cc-pastilla > svg:last-child { transform: rotate(90deg); opacity: .7; }
 .cc-pastilla.is-on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 8%, var(--bg)); }
 .cc-pastilla.is-abierto { border-color: var(--accent); color: var(--text); }
 .cc-pastilla.is-aviso { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 50%, var(--line)); }
-.cc-pastilla.is-aviso svg:last-child, .cc-pastilla.is-apagada svg:last-child { transform: none; }
+.cc-pastilla.is-aviso > svg:last-child, .cc-pastilla.is-apagada > svg:last-child { transform: none; }
 .cc-pastilla.is-apagada { color: var(--dim); border-style: dashed; cursor: default; }
 .cc-pastilla .logo-agente { border-radius: 5px !important; }
 .cc-redondo { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line-2); background: var(--bg); color: var(--muted); }

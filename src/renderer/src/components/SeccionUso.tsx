@@ -118,7 +118,7 @@ export function useUso(onAviso?: (texto: string) => void, cadaTanto = false) {
   const leyendo = [...new Set([...haciendo, ...(uso?.leyendo ?? [])])]
   /** Al abrir el panel: se ve ya lo guardado y, si ya es viejo, se refresca de fondo (sin esperar ni tapar nada). */
   const alAbrir = () => {
-    for (const id of ['claude', 'antigravity', 'gemini']) {
+    for (const id of ['claude', 'antigravity', 'gemini', 'muse']) {
       const c = uso?.servicios.find((x) => x.id === id)
       if (c?.actualizable && !leyendo.includes(id) && Date.now() - (c.leido ?? 0) > FRESCO_MIN * 60_000 && Date.now() - (ultimaAutomatica[id] ?? 0) > FRESCO_MIN * 60_000) {
         ultimaAutomatica[id] = Date.now()
@@ -153,7 +153,7 @@ export function SeccionUso({ onAviso }: { onAviso: (texto: string) => void }) {
       </div>
       {uso.aviso && <p className="op-nota uso-agotado">{uso.aviso}</p>}
       <p className="op-nota">
-        Lo que informa cada uno, sin gastar: Claude lo cuenta en cada turno, Codex lo guarda en sus sesiones, y Antigravity y Gemini CLI lo dicen cuando se les pregunta en silencio (sin abrir su app). Flow y la voz de Google no dicen el total: su barra es un cálculo. Los que no informan (Kimi, OpenCode) muestran lo que trabajan desde Obsicut. Si a un agente
+        Lo que informa cada uno, sin gastar: Claude lo cuenta en cada turno, Codex lo guarda en sus sesiones, y Antigravity, Gemini CLI y Muse lo dicen cuando se les pregunta en silencio (sin abrir su app). Flow y la voz de Google no dicen el total: su barra es un cálculo. Los que no informan (Kimi, OpenCode) muestran lo que trabajan desde Obsicut. Si a un agente
         le queda poco o la voz se acabó por hoy, Obsicut te avisa en el plan antes de hacer el video.
       </p>
     </section>

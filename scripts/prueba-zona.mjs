@@ -48,6 +48,21 @@ try {
   const px = [...spawnSync('ffmpeg', ['-v', 'error', '-i', join(dir, c.archivo), '-vf', 'crop=iw/8:ih/4:iw/4:ih/3,scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']).stdout]
   assert.ok(px[1] > 120 && px[0] < 90, 'el cuadro fijo trae el color por zonas (rgb ' + px + ')')
   assert.equal(await vista.cuadro('p', normalizarTimeline({ clips: [{ id: 'c', fuente: 'principal', entrada: 0, salida: 1 }], textos: [] }, 1, {}), 0.5), null, 'sin color por zonas no hace falta')
+  // Un video HD que no dice su matriz de color (muchos hechos con IA) sale con los mismos colores que entró.
+  const sinMarca = join(dir, 'sin.mp4')
+  ff(['-f', 'lavfi', '-i', 'color=c=#c86450:s=720x1280:d=0.5:r=30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '12', '-colorspace', 'unknown', sinMarca])
+  const yuv = (f) => [...spawnSync('ffmpeg', ['-v', 'error', '-i', f, '-frames:v', '1', '-vf', 'crop=2:2,format=yuv444p', '-f', 'rawvideo', '-']).stdout].filter((_, i) => i % 4 === 0)
+  const q = { ...p, id: 'q', source: { path: sinMarca, width: 720, height: 1280, fps: 30, duration: 0.5 } }
+  const rq = await exportarTimeline(q, normalizarTimeline({ clips: [{ id: 'c', fuente: 'principal', entrada: 0, salida: 0.5 }], textos: [] }, 0.5, {}), dir, { formato: 'original', subtitulos: false }, () => {}, join(dir, 'q'))
+  assert.equal(rq.ok, true, rq.error)
+  // Y con una zona de borde suave en el centro, la esquina tampoco cambia.
+  const zonas = [{ x: 0.5, y: 0.5, ancho: 0.3, alto: 0.2, modo: 'desenfoque', fuerza: 0.1, suave: 0.6 }]
+  const rs = await exportarTimeline(q, normalizarTimeline({ clips: [{ id: 'c', fuente: 'principal', entrada: 0, salida: 0.5, zonas }], textos: [] }, 0.5, {}), dir, { formato: 'original', subtitulos: false }, () => {}, join(dir, 'r'))
+  assert.equal(rs.ok, true, rs.error)
+  const esquina = (f) => [...spawnSync('ffmpeg', ['-v', 'error', '-i', f, '-frames:v', '1', '-vf', 'crop=40:40:0:0,scale=2:2,format=yuv444p', '-f', 'rawvideo', '-']).stdout].filter((_, i) => i % 4 === 0)
+  assert.ok(esquina(sinMarca).every((v, i) => Math.abs(v - esquina(rs.output)[i]) <= 2), `con borde suave, el resto conserva el color (${esquina(sinMarca)} → ${esquina(rs.output)})`)
+  const [antes, despues] = [yuv(sinMarca), yuv(rq.output)]
+  assert.ok(antes.every((v, i) => Math.abs(v - despues[i]) <= 2), `un HD sin etiqueta conserva el color (${antes} → ${despues})`)
   console.log('color por zonas: todo bien')
 } finally {
   rmSync(dir, { recursive: true, force: true })

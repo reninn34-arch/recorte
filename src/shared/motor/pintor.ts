@@ -371,6 +371,24 @@ void main() {
   color = suma / float(2 * radio + 1);
 }`
 
+// Una zona de borde suave: un óvalo que se funde con lo de alrededor (como pesoOvalo en timeline/clips.ts).
+const OVALO = `#version 300 es
+precision highp float;
+out vec4 color;
+uniform sampler2D tapada;
+uniform sampler2D original;
+uniform ivec4 zona;
+uniform float suave;
+uniform bool negro;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec2 medio = vec2(zona.zw) * 0.5;
+  float d = length((gl_FragCoord.xy - vec2(zona.xy) - medio) / medio);
+  float peso = 1.0 - smoothstep(1.0 - suave, 1.0, d);
+  vec4 o = texelFetch(original, p, 0);
+  color = mix(o, negro ? vec4(0.0, 0.0, 0.0, 1.0) : texelFetch(tapada, p, 0), peso);
+}`
+
 // Una transición entre dos clips ya pintados (A sale, B entra), como xfade de FFmpeg (libavfilter/vf_xfade.c): con
 // su progreso P (1 al empezar, 0 al acabar) y en píxeles enteros (x, y desde arriba a la izquierda).
 const TRANSICION = `#version 300 es
@@ -647,6 +665,7 @@ export class Pintor {
   private poner: Programa
   private capa: Programa
   private caja: Programa
+  private ovalo: Programa
   private difuminar: Programa
   private componer: Programa
   private transicion: Programa
@@ -681,6 +700,7 @@ export class Pintor {
     this.poner = this.programa(PONER)
     this.capa = this.programa(CAPA)
     this.caja = this.programa(CAJA)
+    this.ovalo = this.programa(OVALO)
     this.difuminar = this.programa(DIFUMINAR)
     this.componer = this.programa(COMPONER)
     this.transicion = this.programa(TRANSICION)
@@ -691,7 +711,7 @@ export class Pintor {
     const b = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, b)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-    for (const pr of [this.clip, this.desenfoque, this.poner, this.capa, this.caja, this.difuminar, this.componer, this.transicion, this.borron, this.deYuv, this.aYuv, this.vinetaP]) {
+    for (const pr of [this.clip, this.desenfoque, this.poner, this.capa, this.caja, this.ovalo, this.difuminar, this.componer, this.transicion, this.borron, this.deYuv, this.aYuv, this.vinetaP]) {
       const loc = gl.getAttribLocation(pr.p, 'p')
       gl.enableVertexAttribArray(loc)
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
@@ -738,7 +758,7 @@ export class Pintor {
       gl.deleteTexture(c.tex)
       gl.deleteFramebuffer(c.fb)
     }
-    this.capas = [0, 1].map(() => {
+    this.capas = [0, 1, 2].map(() => {
       const tex = this.textura(gl.LINEAR)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null)
       const fb = gl.createFramebuffer()!
@@ -1239,7 +1259,7 @@ export class Pintor {
     gl.disable(gl.BLEND)
     gl.enable(gl.SCISSOR_TEST)
     gl.scissor(z.x, y, z.w, z.h)
-    if (z.negro) {
+    if (z.negro && !z.suave) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.capas[0].fb)
       gl.clearColor(0, 0, 0, 1)
       gl.clear(gl.COLOR_BUFFER_BIT)
@@ -1253,6 +1273,12 @@ export class Pintor {
       gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST)
       gl.bindFramebuffer(gl.FRAMEBUFFER, null)
       gl.enable(gl.SCISSOR_TEST)
+    }
+    // Con borde suave, el original se guarda en el tercer lienzo para fundirlo al final.
+    if (z.suave) copiar(0, 2)
+    if (z.negro) {
+      this.fundirZona(z, y, W, H)
+      return
     }
     copiar(0, 1)
     gl.useProgram(this.caja.p)
@@ -1270,8 +1296,31 @@ export class Pintor {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
       de = a
     }
+    if (z.suave) {
+      this.fundirZona(z, y, W, H)
+      return
+    }
     // Tras cuatro pasadas, el resultado está en el segundo lienzo (fuera de la zona, la copia): vuelve al primero.
     copiar(1, 0)
+    gl.disable(gl.SCISSOR_TEST)
+  }
+
+  /** El óvalo de una zona de borde suave: lo tapado (segundo lienzo) sobre el original (tercero), en el primero. */
+  private fundirZona(z: ZonaPintura, y: number, W: number, H: number): void {
+    const gl = this.gl
+    gl.useProgram(this.ovalo.p)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.capas[0].fb)
+    gl.viewport(0, 0, W, H)
+    gl.uniform1i(this.ovalo.u('tapada'), 0)
+    gl.uniform1i(this.ovalo.u('original'), 1)
+    gl.uniform4i(this.ovalo.u('zona'), z.x, y, z.w, z.h)
+    gl.uniform1f(this.ovalo.u('suave'), z.suave)
+    gl.uniform1i(this.ovalo.u('negro'), z.negro ? 1 : 0)
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, this.capas[2].tex)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.capas[1].tex)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     gl.disable(gl.SCISSOR_TEST)
   }
 

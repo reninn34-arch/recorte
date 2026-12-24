@@ -21,6 +21,10 @@ import { escribirCube, leerCube } from '../src/shared/lut.ts'
 /** El parecido mínimo (dB) entre el cuadro del motor y el del MP4. 30 dB ya no se distingue a simple vista. */
 const MINIMO = 30
 
+/** Para ir más rápido en varios procesos: PARTE=1/4 corre uno de cada cuatro casos (sin PARTE, todos). */
+const [parte, partes] = (process.env.PARTE ?? '1/1').split('/').map(Number)
+const deEstaParte = (casos) => casos.filter((_, i) => i % partes === parte - 1)
+
 const dir = mkdtempSync(join(tmpdir(), 'recorte-motor-'))
 const ff = (args) => {
   const r = spawnSync('ffmpeg', ['-v', 'error', '-y', ...args], { encoding: 'utf8' })
@@ -107,6 +111,10 @@ const CASOS = [
     clips: [clip({ ajustes: { brillo: 0.05 }, zonas: [{ x: 0.3, y: 0.4, ancho: 0.25, alto: 0.3, modo: 'desenfoque', fuerza: 0.6 }, { x: 0.75, y: 0.7, ancho: 0.15, alto: 0.12, modo: 'negro', fuerza: 0.5 }] })]
   },
   {
+    nombre: 'zonas de borde suave (difuminada que sigue algo y en negro)',
+    clips: [clip({ zonas: [{ x: 0.3, y: 0.4, ancho: 0.3, alto: 0.4, modo: 'desenfoque', fuerza: 0.6, suave: 0.7, recorrido: [{ f: 0.5, x: 0.3, y: 0.4 }, { f: 2.5, x: 0.5, y: 0.5 }] }, { x: 0.8, y: 0.7, ancho: 0.2, alto: 0.2, modo: 'negro', fuerza: 0.5, suave: 0.4 }] })]
+  },
+  {
     nombre: 'zona que sigue algo, con zoom',
     clips: [clip({ ajustes: { zoom: 1.25 }, zonas: [{ x: 0.5, y: 0.5, ancho: 0.2, alto: 0.25, modo: 'desenfoque', fuerza: 1, recorrido: [{ f: 0.5, x: 0.3, y: 0.4 }, { f: 2.5, x: 0.7, y: 0.6 }] }] })]
   },
@@ -170,7 +178,7 @@ function psnr(a, b) {
 }
 
 let mal = 0
-for (const caso of CASOS) {
+for (const caso of deEstaParte(CASOS)) {
   const tl = normalizarTimeline({ clips: caso.clips }, 6, { foto: 5, cuatro: 4 })
   const salidas = join(dir, 'salidas')
   rmSync(salidas, { recursive: true, force: true })
@@ -261,7 +269,7 @@ const ENTEROS = [
     textos: [{ id: 't1', texto: 'Hola', inicio: 0.2, duracion: 2, estilo: 'titulo' }]
   }
 ]
-for (const caso of ENTEROS) {
+for (const caso of deEstaParte(ENTEROS)) {
   const tl = normalizarTimeline({ clips: caso.clips, textos: caso.textos ?? [] }, 6, { foto: 5, cuatro: 4 })
   const hechos = {}
   for (const motor of [false, true]) {
@@ -485,7 +493,7 @@ const CAPAS = [
     return r
   }
   const fondoSolo = await exportar(sinCapas, true, 'capas-fondo')
-  for (const caso of CAPAS) {
+  for (const caso of deEstaParte(CAPAS)) {
     const tl = normalizarTimeline({ clips: caso.clips ?? [clip({ salida: 2.5 })], textos: caso.textos ?? [], capas: caso.capas }, 6, duraciones)
     assert.equal(tl.capas?.length, caso.capas.length, `${caso.nombre}: se perdió una capa al normalizar`)
     const conMotor = await exportar(tl, true, 'capas-motor')

@@ -9,7 +9,8 @@ import { clipsDelPlan, duracionConPlan, esAprobacion, planVigente, capitulosDe, 
 import { bloqueRetoques } from '../../shared/retoques'
 import { medirEntrega } from '../../shared/equipo'
 import { leerMedicion } from '../equipo'
-import { estadoFlow, pedirFlow } from '../flow'
+import { estadoFlow } from '../flow'
+import { hayMuse, pedirMedio } from '../generar'
 import { empezarTrabajo, esParado, pararTrabajo, terminarTrabajo } from '../ia'
 import { estadoChatGPT, generarImagenChatGPT } from '../imagenchatgpt'
 import { atenderMedios, MAX_IMAGENES_RONDA } from '../mediosagente'
@@ -146,11 +147,11 @@ const atenderPedidos = (c: Creacion, senal: AbortSignal): (() => void) => {
     c.flow,
     c.formato === 'horizontal' ? '16:9' : '9:16',
     {
-      conectado: (proveedor) => proveedor.startsWith('Google Flow') ? estadoFlow().cuentas.length > 0 : estadoChatGPT().conectado,
+      conectado: (proveedor) => proveedor.startsWith('Muse') ? hayMuse() : proveedor.startsWith('Google Flow') ? estadoFlow().cuentas.length > 0 : estadoChatGPT().conectado,
       // Elegir clips (y su modelo) al crear el video ya es el permiso: el gasto lo limita el tope de clips de abajo,
       // sin una ventana por clip que pare el trabajo hasta que el usuario la vea.
       confirmar: async () => !senal.aborted,
-      flow: (pedido, destino) => pedirFlow(pedido, destino, senal),
+      flow: (pedido, destino) => pedirMedio(pedido, destino, senal),
       chatgpt: (pedido, destino, nombre) => generarImagenChatGPT(pedido, destino, nombre, senal)
     },
     (l) => avisarAgente(c, l, 0.5),
@@ -407,7 +408,8 @@ export function registrarAgenteCreacion(): void {
   definirConectadas(async () => ({
     voz: Boolean((await ajustes.claveVoz()) || estadoVozGoogle().correo),
     flow: estadoFlow().cuentas.length > 0,
-    chatgpt: Boolean(estadoChatGPT().conectado)
+    chatgpt: Boolean(estadoChatGPT().conectado),
+    muse: hayMuse()
   }))
   // ===== Plantillas de las tarjetas con estilo propio (Explicativo 3D) =====
   carpetaEstilos = join(app.getPath('userData'), 'estilos')

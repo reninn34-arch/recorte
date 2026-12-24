@@ -50,6 +50,15 @@ export function imagenesDelMenu(items: string[]): string[] {
 }
 /** Imágenes con la cuenta de ChatGPT del usuario, vía Codex (ver main/imagenchatgpt.ts). */
 export const MODELO_CHATGPT = 'ChatGPT Imágenes'
+/** Los de Meta, con la suscripción de Muse Code del usuario (ver main/muse.ts). No son de Flow: gastan el cupo de ese plan. */
+export const MODELO_MUSE_IMAGEN = 'Muse Image 2'
+export const MODELO_MUSE_VIDEO = 'Muse Video 2'
+export const esMuse = (modelo: string | undefined): boolean => modelo === MODELO_MUSE_IMAGEN || modelo === MODELO_MUSE_VIDEO
+/** Hasta cuántas fotos de referencia se le mandan a Muse. */
+export const MAX_REFERENCIAS_MUSE = 10
+/** Quién hace un modelo, para decírselo al usuario. */
+export const proveedorDe = (modelo: string | undefined): string => (esMuse(modelo) ? 'Muse' : 'Google Flow')
+
 export const MODELOS_VIDEO = ['Veo 3.1 - Lite', 'Omni 1.2 Flash', 'Veo 3.1 - Fast', 'Veo 3.1 - Quality', 'Omni 1.1 Flash']
 
 /** Los modelos que Flow anunció que retira (día en que dejan de estar, visto en Flow el 7 nov 2026). */
@@ -163,6 +172,8 @@ export interface PedidoFlow {
    * prompt, conservando lo demás. El costo lo dice Flow cuando ya está puesto (depende de lo que dura). Solo con `derechos`.
    */
   video?: string
+  /** Cuánto dura el clip (solo Muse Video 2, de 4 a 30 s; sin decirlo, 8). */
+  segundos?: number
 }
 
 /** El modelo de Flow que edita videos (los demás solo los crean). */
@@ -171,6 +182,9 @@ export const MODELO_EDITAR_VIDEO = 'Omni 1.2 Flash'
 export const MAX_EDITAR_VIDEO_S = 10
 /** Lo más corto que Flow acepta para editar (con menos, no dice el costo ni deja mandarlo; noviembre de 2026). */
 export const MIN_EDITAR_VIDEO_S = 3
+/** Lo que edita cada uno de una vez, en segundos: Omni (Flow) o Muse Video 2. */
+export const limitesEditarVideo = (modelo: string | undefined): { min: number; max: number } =>
+  esMuse(modelo) ? { min: 4, max: 30 } : { min: MIN_EDITAR_VIDEO_S, max: MAX_EDITAR_VIDEO_S }
 /** Lo que cuesta editar con Omni a 720p, en puntos por segundo (21 puntos por 7 s, noviembre de 2026). */
 export const PUNTOS_POR_SEGUNDO_OMNI = 3
 

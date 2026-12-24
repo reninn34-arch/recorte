@@ -5,7 +5,7 @@ import { duracionTimeline, tramos } from '../../shared/timeline'
 import type { LetraTL, TextoTL, Timeline } from '../../shared/timeline'
 import type { PinturaCapa } from '../../shared/motor/escena'
 import { abrirFotografoTextos, seMueve, type FotografoTextos } from './textosMotor'
-import { A_BT709, ETIQUETAS_BT709, rutaFfmpeg } from '../ffmpeg'
+import { A_BT709, colorSinEtiqueta, ETIQUETAS_BT709, rutaFfmpeg } from '../ffmpeg'
 import type { LutPintor } from '../../shared/motor/pintor'
 
 /**
@@ -114,8 +114,8 @@ class Lector {
         // El WebM con transparencia (piezas animadas, imágenes animadas) se lee con libvpx, que la conserva.
         '-ss', desde.toFixed(4), ...(/\.webm$/i.test(this.f.ruta) ? ['-c:v', 'libvpx-vp9'] : []), '-i', this.f.ruta,
         '-an', '-vf', this.yuv
-          ? `fps=${fps},scale=${this.tam.w}:${this.tam.h}:flags=bicubic:out_color_matrix=bt709:out_range=tv,format=yuv420p`
-          : `fps=${fps},scale=${this.tam.w}:${this.tam.h}:flags=bicubic,format=rgba`,
+          ? `${colorSinEtiqueta(this.f.ruta)}fps=${fps},scale=${this.tam.w}:${this.tam.h}:flags=bicubic:out_color_matrix=bt709:out_range=tv,format=yuv420p`
+          : `${colorSinEtiqueta(this.f.ruta)}fps=${fps},scale=${this.tam.w}:${this.tam.h}:flags=bicubic,format=rgba`,
         '-f', 'rawvideo', '-pix_fmt', this.yuv ? 'yuv420p' : 'rgba', 'pipe:1'
       ],
       { windowsHide: true }

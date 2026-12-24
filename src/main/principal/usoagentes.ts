@@ -7,6 +7,7 @@ import { estadoFlow, leerSaldosFlow, ultimaLecturaSinSaldo } from '../flow'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { preguntarAntigravity, rutaTokenAntigravity, sesionProbadaAntigravity, usoAntigravityCli } from '../antigravity'
+import { cuentaMuse, leerUsoMuse, leyendoMuse } from '../muse'
 import { firmaGemini, leerCuotaGemini } from '../usogemini'
 import { apuntarAntigravity, apuntarClaudeDeSalida, apuntarGemini, cuentaClaude, estadoUso } from '../uso'
 import { estadoVozGoogle } from '../vozgoogle'
@@ -22,9 +23,9 @@ export const usoAhora = async (): Promise<EstadoUso> => {
   const geminiConCuenta = (await ajustes.pagosAgentes()).gemini?.pago !== 'llave'
   const cuentaVoz = Boolean(estadoVozGoogle().correo)
   const voz = Boolean(cuentaVoz || (await ajustes.claveVoz()))
-  const estado = estadoUso({ agentes, firmaAntigravity: firma, firmaGemini: geminiConCuenta ? firmaGemini() : undefined, cuentaVoz: estadoVozGoogle().correo ?? undefined, voz, vozConCuenta: cuentaVoz, flow: estadoFlow().cuentas.map((c) => ({ correo: c.correo, creditos: c.creditos, leido: c.leido })) })
+  const estado = estadoUso({ agentes, firmaAntigravity: firma, firmaGemini: geminiConCuenta ? firmaGemini() : undefined, cuentaMuse: cuentaMuse(), cuentaVoz: estadoVozGoogle().correo ?? undefined, voz, vozConCuenta: cuentaVoz, flow: estadoFlow().cuentas.map((c) => ({ correo: c.correo, creditos: c.creditos, leido: c.leido })) })
   // Se ve al instante lo último guardado; si algo se está leyendo de fondo, el panel lo indica.
-  const leyendo = [...(leyendoClaude ? ['claude'] : []), ...(leyendoAgy ? ['antigravity'] : []), ...(leyendoGemini ? ['gemini'] : [])]
+  const leyendo = [...(leyendoClaude ? ['claude'] : []), ...(leyendoAgy ? ['antigravity'] : []), ...(leyendoGemini ? ['gemini'] : []), ...(leyendoMuse() ? ['muse'] : [])]
   return leyendo.length ? { ...estado, leyendo } : estado
 }
 /** Una lectura de Claude a la vez (con la consulta mínima, el modelo más barato). */
@@ -96,6 +97,9 @@ const usoActualizar = async (id: string): Promise<EstadoUso> => {
   else if (id === 'antigravity') {
     // Una actualización pedida a mano que no consigue la cuota avisa en vez de dejar la lectura vieja como nueva.
     if (!(await leerAntigravity())) throw new Error('No pude leer el uso de Antigravity ahora.')
+  }
+  else if (id === 'muse') {
+    if (!(await leerUsoMuse())) throw new Error('No pude leer el uso de Muse ahora.')
   }
   else if (id === 'gemini') {
     // Desconectado en Obsicut, o pagando con llave: no se lee nada (la sesión de su terminal no es de Obsicut).

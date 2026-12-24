@@ -1,13 +1,14 @@
 # Logos de terceros
 
 Los logos de esta carpeta identifican servicios con los que Obsicut se conecta. Las marcas pertenecen
-a sus dueños (Anthropic, OpenAI, Google, DeepSeek, xAI, Moonshot AI, OpenCode, FFmpeg, Python Software
+a sus dueños (Anthropic, OpenAI, Google, Meta, DeepSeek, xAI, Moonshot AI, OpenCode, FFmpeg, Python Software
 Foundation, OpenJS Foundation); Obsicut los usa solo para que reconozcas cada conexión.
 
 ## Lobe Icons — MIT
 
 `claude.svg`, `openai.svg`, `gemini-color.svg`, `deepseek.svg`, `grok.svg`, `antigravity-color.svg`,
-`opencode.svg`, `kimi.svg` vienen de [@lobehub/icons-static-svg](https://github.com/lobehub/lobe-icons) 1.102.0.
+`opencode.svg`, `kimi.svg` vienen de [@lobehub/icons-static-svg](https://github.com/lobehub/lobe-icons) 1.102.0;
+`muse-color.svg` (el logo de Muse, de Meta), de la 1.107.0.
 
 MIT License
 

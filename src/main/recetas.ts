@@ -22,7 +22,7 @@ MCowBQYDK2VwAyEAasuii4Fay9+Asl5DaAndowWMOrQuejXEIBVrzAAUcME=
 
 export const MAX_BYTES_RECETA = 256 * 1024
 
-const AGENTES_VALIDOS: AgenteId[] = ['claude', 'codex', 'gemini', 'kimi', 'opencode', 'antigravity']
+const AGENTES_VALIDOS: AgenteId[] = ['claude', 'codex', 'gemini', 'kimi', 'opencode', 'antigravity', 'muse']
 /** Sin encadenar comandos ni redirigir: nada de ; & | < > ` $ ni saltos de línea. */
 const TEXTO_ORDEN = /^[\w .\-/:=@{}"()+,]{0,600}$/
 const MARCAS = new Set(['base', 'cwd', 'resto', 'permisos', 'permitidas', 'sesion'])

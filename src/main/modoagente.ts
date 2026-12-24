@@ -5,7 +5,7 @@ import { open } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { COSTO_CLIP, MAX_CLIPS_VEO, VOCES_GEMINI, type Creacion } from '../shared/creacion'
 import { audiosSubidos, clasificarAudio, subtitulosQueFaltan } from './subtitulosreceta'
-import { MODELO_CHATGPT, modelosImagenActuales, modelosVideoVigentes } from '../shared/flow'
+import { esMuse, MODELO_CHATGPT, MODELO_MUSE_IMAGEN, MODELO_MUSE_VIDEO, modelosImagenActuales, modelosVideoVigentes } from '../shared/flow'
 import { estiloPorId, PREFIJO_CATALOGO } from '../shared/estilos'
 import { acumuladoPorSesion, costoDeSesion } from '../shared/equipo'
 import {
@@ -264,7 +264,7 @@ export async function escribirManual(carpeta: string, c: Creacion, agente?: stri
   // El plan y el armado de una entrega comparten la referencia. Una nueva versión empieza sin ella.
   const conKit = copiarKit(trabajo, [c.id, c.version, c.agente?.resultado?.archivo].join(':'))
   const consulta = pedido?.trim() || ultimoPedidoDelUsuario(c.mensajes) || c.peticion
-  const cuentas = await leerConectadas().catch(() => ({ voz: false, flow: false, chatgpt: false }))
+  const cuentas = await leerConectadas().catch(() => ({ voz: false, flow: false, chatgpt: false, muse: false }))
   const herramientas = seccionHerramientas(c, cuentas)
   c = { ...c, flow: mediosConectados(c.flow, cuentas) }
   let pistas = ''
@@ -469,7 +469,7 @@ ${reglasGenerados(c, conKit)}
 `
   writeFileSync(join(trabajo, 'AGENTS.md'), manual, 'utf8')
   writeFileSync(join(trabajo, 'CLAUDE.md'), manual, 'utf8')
-  const estado = `Google Flow ${cuentas.flow ? 'conectado' : 'sin conectar'}, ChatGPT Imágenes ${cuentas.chatgpt ? 'conectado' : 'sin conectar'}. Para generar comprueba la selección vigente en AGENTS.md. Si falta una cuenta, ofrece una alternativa local.`
+  const estado = `Google Flow ${cuentas.flow ? 'conectado' : 'sin conectar'}, ChatGPT Imágenes ${cuentas.chatgpt ? 'conectado' : 'sin conectar'}, Muse ${cuentas.muse ? 'conectado' : 'sin conectar'}. Para generar comprueba la selección vigente en AGENTS.md. Si falta una cuenta, ofrece una alternativa local.`
   return { criterio: criterio + '\n' + herramientas, c, estado }
 }
 
@@ -1033,6 +1033,7 @@ ${m.clips ? `- En "mensaje" dile cuántos clips son y lo que cuestan (${m.clips}
 /** El costo por clip del modelo elegido, en palabras. */
 function costoClips(c: Creacion): string {
   const modelo = c.flow?.modeloVideo
+  if (esMuse(modelo)) return 'parte del cupo de su plan de Muse'
   const costo = modelo ? COSTO_CLIP[modelo] : undefined
   return costo ? `${costo} créditos` : 'unos créditos'
 }
@@ -1042,8 +1043,9 @@ export interface Conectadas {
   voz: boolean
   flow: boolean
   chatgpt: boolean
+  muse: boolean
 }
-let leerConectadas: () => Promise<Conectadas> = async () => ({ voz: false, flow: false, chatgpt: false })
+let leerConectadas: () => Promise<Conectadas> = async () => ({ voz: false, flow: false, chatgpt: false, muse: false })
 export function definirConectadas(fn: () => Promise<Conectadas>): void {
   leerConectadas = fn
 }
@@ -1064,9 +1066,9 @@ function seccionHerramientas(c: Creacion, k: Conectadas): string {
     `- ${nombre}: ${elegido && conectado ? `ELEGIDO (${elegido}).` : conectado ? `conectado pero NO elegido (${detalle}).` : 'no está conectado.'}`
   return `## Todas tus herramientas (úsalas para el mejor resultado)
 ${linea('Voz que narra', c.vozElegida ?? null, k.voz, `voces de Gemini: ${VOCES_GEMINI.map((v) => v.id).join(', ')}`)}
-${linea('Imágenes generadas', m.imagenes, m.imagenes ? (c.flow?.modeloImagen === MODELO_CHATGPT ? k.chatgpt : k.flow) : k.flow || k.chatgpt, [k.flow && `Google Flow: ${modelosImagenActuales().join(', ')}`, k.chatgpt && `ChatGPT: ${MODELO_CHATGPT}`].filter(Boolean).join('; '))}
-Cuentas disponibles: Google Flow ${k.flow ? 'sí' : 'no'}, ChatGPT Imágenes ${k.chatgpt ? 'sí' : 'no'}.
-${linea('Clips generados', m.clips ?? null, k.flow, `Google Flow: ${costos}`)}
+${linea('Imágenes generadas', m.imagenes, m.imagenes ? (c.flow?.modeloImagen === MODELO_CHATGPT ? k.chatgpt : esMuse(c.flow?.modeloImagen) ? k.muse : k.flow) : k.flow || k.chatgpt || k.muse, [k.flow && `Google Flow: ${modelosImagenActuales().join(', ')}`, k.chatgpt && `ChatGPT: ${MODELO_CHATGPT}`, k.muse && `Muse: ${MODELO_MUSE_IMAGEN} (gasta cupo de su plan)`].filter(Boolean).join('; '))}
+Cuentas disponibles: Google Flow ${k.flow ? 'sí' : 'no'}, ChatGPT Imágenes ${k.chatgpt ? 'sí' : 'no'}, Muse ${k.muse ? 'sí' : 'no'}.
+${linea('Clips generados', m.clips ?? null, m.clips ? (esMuse(c.flow?.modeloVideo) ? k.muse : k.flow) : k.flow || k.muse, [k.flow && `Google Flow: ${costos}`, k.muse && `Muse: ${MODELO_MUSE_VIDEO} (gasta cupo de su plan)`].filter(Boolean).join('; '))}
 - Su material: ${fotos} ${fotos === 1 ? 'foto' : 'fotos'}, ${videos} ${videos === 1 ? 'video' : 'videos'}${narracion ? ' y su narración grabada' : ''}.
 Si una herramienta falta, recomienda conectarla solo si aporta una mejora concreta. Explica qué conseguiría y ofrece una alternativa viable con lo disponible (montaje, composición por capas, animación con código o material del usuario). Nunca pidas credenciales ni inventes una conexión. Si pidió expresamente esa herramienta, consulta antes de cambiar de proveedor.
 Lo ELEGIDO permite proponer generación. Explica qué recurso, para qué, proveedor, cantidad, coste conocido o incierto y alternativa local. Usa solo el kit y respeta la confirmación que pide cada clip (las imágenes no la piden: elegir su modelo ya es el permiso). Ante rechazo o fallo continúa localmente sin reintentar. Lo conectado pero NO elegido todavía no lo puedes usar, pero si

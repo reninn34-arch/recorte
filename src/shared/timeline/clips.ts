@@ -336,8 +336,10 @@ export interface ZonaTL {
   alto: number
   /** desenfoque (difumina), negro (tapa del todo) o borrar (rellena con lo de alrededor, como si no estuviera: no se tapa en el MP4, se hace con «Borrar lo marcado»). */
   modo: 'desenfoque' | 'negro' | 'borrar' | 'recortar'
-  /** Cuánto se difumina, 0.1 a 1. */
+  /** Cuánto se difumina, 0.02 (apenas) a 1. */
   fuerza: number
+  /** Borde suave, 0 a 1: la zona pasa a ser un óvalo que se funde con lo de alrededor (sin él, un rectángulo de borde recto). */
+  suave?: number
   /** Si sigue algo que se mueve: su centro en cada segundo de la fuente (lo calcula el seguidor). */
   recorrido?: PuntoRecorrido[]
 }
@@ -379,7 +381,8 @@ export function normalizarZonas(entrada: unknown): ZonaTL[] | undefined {
       ancho: n(zona.ancho, 0.02, 1, 0.3),
       alto: n(zona.alto, 0.02, 1, 0.3),
       modo: zona.modo === 'negro' ? 'negro' : zona.modo === 'borrar' ? 'borrar' : zona.modo === 'recortar' ? 'recortar' : 'desenfoque',
-      fuerza: n(zona.fuerza, 0.1, 1, 0.6),
+      fuerza: n(zona.fuerza, 0.02, 1, 0.6),
+      ...(n(zona.suave, 0, 1, 0) > 0 ? { suave: n(zona.suave, 0, 1, 0) } : {}),
       ...(Array.isArray(zona.recorrido) && zona.recorrido.length
         ? {
             recorrido: zona.recorrido
@@ -405,6 +408,13 @@ export function cambiarZonas(tl: Timeline, id: string, zonas: ZonaTL[]): Timelin
       return z ? { ...resto, zonas: z } : resto
     })
   }
+}
+
+/** Cuánto tapa un óvalo de borde suave (0 a 1) en el píxel x, y de su rectángulo de w×h. Igual que OVALO en motor/pintor.ts. */
+export function pesoOvalo(x: number, y: number, w: number, h: number, suave: number): number {
+  const d = Math.hypot((x + 0.5 - w / 2) / (w / 2), (y + 0.5 - h / 2) / (h / 2))
+  const k = pinza((d - (1 - suave)) / suave, 0, 1)
+  return 1 - k * k * (3 - 2 * k)
 }
 
 /** El rectángulo de una zona en píxeles de un cuadro de `ancho`×`alto` (pares y dentro del cuadro). */

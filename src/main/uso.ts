@@ -24,6 +24,8 @@ interface Datos {
   antigravity?: { ventanas: VentanaUso[]; leido: number; firma?: string }
   /** La última lectura de la cuota de Gemini CLI (la de su cuenta de Google); `firma`: con qué cuenta se leyó. */
   gemini?: { ventanas: VentanaUso[]; leido: number; firma?: string }
+  /** La última lectura del cupo de Muse Code (`muse usage --json`) y de qué cuenta de Meta era. */
+  muse?: { ventanas: VentanaUso[]; leido: number; cuenta?: string; plan?: string }
   /** El mayor saldo de créditos visto de cada cuenta de Flow: la barra se mide contra él (Flow no dice el total del plan). */
   flowMax?: Record<string, number>
   agotados: Record<string, { hasta?: number; leido: number }>
@@ -39,7 +41,7 @@ export function iniciarUso(ruta: string) {
   archivo = ruta
   try {
     const leido = JSON.parse(readFileSync(ruta, 'utf8')) as Partial<Datos>
-    datos = { agotados: leido.agotados ?? {}, ...(leido.claude ? { claude: leido.claude } : {}), ...(leido.antigravity ? { antigravity: leido.antigravity } : {}), ...(leido.gemini ? { gemini: leido.gemini } : {}), ...(leido.flowMax ? { flowMax: leido.flowMax } : {}), ...(leido.voz ? { voz: leido.voz } : {}), ...(leido.turnos ? { turnos: leido.turnos } : {}) }
+    datos = { agotados: leido.agotados ?? {}, ...(leido.claude ? { claude: leido.claude } : {}), ...(leido.antigravity ? { antigravity: leido.antigravity } : {}), ...(leido.gemini ? { gemini: leido.gemini } : {}), ...(leido.muse ? { muse: leido.muse } : {}), ...(leido.flowMax ? { flowMax: leido.flowMax } : {}), ...(leido.voz ? { voz: leido.voz } : {}), ...(leido.turnos ? { turnos: leido.turnos } : {}) }
   } catch {
     datos = { agotados: {} }
   }
@@ -245,6 +247,29 @@ export function apuntarGemini(ventanas: VentanaUso[], ahora = Date.now(), firma?
   grabar()
   return true
 }
+/** El cupo de Muse Code: la salida de `muse usage --json` (ventana de 5 horas y semana). */
+export function deUsoMuse(salida: string): { ventanas: VentanaUso[]; plan?: string } {
+  try {
+    const a = (JSON.parse(salida.slice(salida.indexOf('{'), salida.lastIndexOf('}') + 1)) as { allowance?: Record<string, unknown> }).allowance ?? {}
+    const ventanas: VentanaUso[] = []
+    for (const [clave, nombre] of [['window', '5 horas'], ['weekly', 'semana']]) {
+      const v = a[clave] as { usedPercent?: unknown; resetsAtMs?: unknown } | null | undefined
+      if (typeof v?.usedPercent !== 'number') continue
+      ventanas.push({ nombre, usado: Math.max(0, Math.min(1, v.usedPercent / 100)), ...(typeof v.resetsAtMs === 'number' ? { renueva: v.resetsAtMs } : {}) })
+    }
+    return { ventanas, ...(typeof a.tier === 'string' ? { plan: a.tier } : {}) }
+  } catch {
+    return { ventanas: [] }
+  }
+}
+/** Apunta el cupo de Muse leído con esta cuenta (si trae ventanas). */
+export function apuntarMuse(salida: string, ahora = Date.now(), cuenta?: string): boolean {
+  const { ventanas, plan } = deUsoMuse(salida)
+  if (!ventanas.length) return false
+  datos.muse = { ventanas, leido: ahora, ...(cuenta ? { cuenta } : {}), ...(plan ? { plan } : {}) }
+  grabar()
+  return true
+}
 /** Cuándo se leyó por última vez la cuota de Gemini CLI con esta cuenta (ms), o 0. */
 export const geminiLeido = (firma?: string): number => (datos.gemini && datos.gemini.firma === firma ? datos.gemini.leido : 0)
 
@@ -446,20 +471,20 @@ function nivelDe(ventanas: VentanaUso[], agotadoHasta: number | undefined, ahora
   return ventanas.length ? 'ok' : 'sin-datos'
 }
 
-const NOMBRES: Record<string, string> = { claude: 'Claude Code', codex: 'ChatGPT · Codex', gemini: 'Gemini CLI', kimi: 'Kimi', opencode: 'OpenCode', antigravity: 'Antigravity' }
+const NOMBRES: Record<string, string> = { claude: 'Claude Code', codex: 'ChatGPT · Codex', gemini: 'Gemini CLI', kimi: 'Kimi', opencode: 'OpenCode', antigravity: 'Antigravity', muse: 'Muse Code' }
 
 /**
  * El uso de todo, para el panel y el MCP. `agentes`: los agentes instalados (sus ids); `flow`: los créditos de cada
  * cuenta de Flow (null si no se han leído); `voz`: si hay cuenta o clave de voz conectada.
  */
-export function estadoUso(op: { agentes: string[]; firmaAntigravity?: string; firmaGemini?: string; cuentaVoz?: string; flow?: { correo: string; creditos: number | null; leido?: number }[]; voz: boolean; vozConCuenta?: boolean }, ahora = Date.now()): EstadoUso {
+export function estadoUso(op: { agentes: string[]; firmaAntigravity?: string; firmaGemini?: string; cuentaMuse?: string; cuentaVoz?: string; flow?: { correo: string; creditos: number | null; leido?: number }[]; voz: boolean; vozConCuenta?: boolean }, ahora = Date.now()): EstadoUso {
   const servicios: ServicioUso[] = []
   for (const id of op.agentes) {
     const agotado = datos.agotados[id]
     const aviso = agotado?.hasta && agotado.hasta > ahora ? agotado.hasta : undefined
     // Los que no dicen su uso (Gemini, Kimi, OpenCode, Antigravity) no pueden desmentir el aviso: dura a lo más unas
     // horas, para que subir de plan (o que se renueve antes de lo dicho) no lo deje pegado días.
-    const vigenteSinDatos = id === 'claude' || id === 'codex' || (id === 'antigravity' && Boolean(datos.antigravity) && datos.antigravity?.firma === op.firmaAntigravity) || !agotado?.leido || ahora - agotado.leido < AVISO_SIN_DATOS_MS
+    const vigenteSinDatos = id === 'claude' || id === 'codex' || (id === 'muse' && Boolean(datos.muse) && datos.muse?.cuenta === op.cuentaMuse) || (id === 'antigravity' && Boolean(datos.antigravity) && datos.antigravity?.firma === op.firmaAntigravity) || !agotado?.leido || ahora - agotado.leido < AVISO_SIN_DATOS_MS
     let hasta = vigenteSinDatos ? aviso : undefined
     if (id === 'claude') {
       // Una lectura de otra cuenta (el usuario cambió de cuenta en Claude Code) no vale: se vuelve a leer.
@@ -509,6 +534,15 @@ export function estadoUso(op: { agentes: string[]; firmaAntigravity?: string; fi
       const ventanas = c.ventanas.map((v) => (v.renueva && v.renueva <= ahora ? { ...v, usado: 0, renueva: undefined } : v))
       hasta = agotadoVigente(aviso, agotado?.leido, ventanas, c.leido, ahora)
       servicios.push({ id, nombre: NOMBRES[id], ventanas, leido: c.leido, ...(hasta ? { agotadoHasta: hasta } : {}), nivel: nivelDe(ventanas, hasta, ahora), actividad: actividadDe(id, ahora), actualizable: true })
+      continue
+    }
+    if (id === 'muse') {
+      // Lo leído con otra cuenta de Meta no vale: se vuelve a leer.
+      const c = datos.muse?.cuenta === op.cuentaMuse ? datos.muse : undefined
+      const ventanas = (c?.ventanas ?? []).map((v) => (v.renueva && v.renueva <= ahora ? { ...v, usado: 0, renueva: undefined } : v))
+      hasta = agotadoVigente(aviso, agotado?.leido, ventanas, c?.leido, ahora)
+      const nota = c ? (c.plan ? `Plan ${c.plan}` : '') : 'Su uso se lee con «Actualizar» (no gasta cupo).'
+      servicios.push({ id, nombre: NOMBRES[id], ventanas, ...(op.cuentaMuse ? { cuenta: op.cuentaMuse } : {}), ...(c ? { leido: c.leido } : {}), ...(nota ? { nota } : {}), ...(hasta ? { agotadoHasta: hasta } : {}), nivel: nivelDe(ventanas, hasta, ahora), actividad: actividadDe(id, ahora), actualizable: true })
       continue
     }
     // Los demás no dicen cuánto llevan: Obsicut cuenta lo que trabajan desde aquí y avisa si se quedan sin plan.

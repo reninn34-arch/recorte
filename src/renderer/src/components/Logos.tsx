@@ -6,6 +6,7 @@ import ffmpeg from '../assets/logos/ffmpeg.svg?raw'
 import gemini from '../assets/logos/gemini-color.svg?raw'
 import grok from '../assets/logos/grok.svg?raw'
 import kimi from '../assets/logos/kimi.svg?raw'
+import muse from '../assets/logos/muse-color.svg?raw'
 import node from '../assets/logos/nodedotjs.svg?raw'
 import openai from '../assets/logos/openai.svg?raw'
 import opencode from '../assets/logos/opencode.svg?raw'
@@ -34,6 +35,7 @@ const MARCAS: Record<string, Marca> = {
   kimi: { svg: kimi, fondo: '#000000', color: '#ffffff', borde: true },
   opencode: { svg: opencode, fondo: '#ffffff', color: '#0a0a0a', escala: 0.5 },
   antigravity: { svg: antigravity, fondo: '#0e0f13', color: '#ffffff', borde: true },
+  muse: { svg: muse, fondo: '#ffffff', color: '#0064e0', escala: 0.7 },
   deepseek: { svg: deepseek, fondo: '#4d6bfe', color: '#ffffff' },
   grok: { svg: grok, fondo: '#000000', color: '#ffffff', borde: true },
   ffmpeg: { svg: ffmpeg, fondo: '#007808', color: '#ffffff', escala: 0.56 },
@@ -82,5 +84,6 @@ export const PLAN_DE: Record<EstadoAgente['id'], string> = {
   gemini: 'Tu llave de AI Studio (gratis) o tu cuenta de Google',
   kimi: 'Tu membresía de Kimi',
   opencode: 'Tu cuenta de OpenCode · modelos gratis con límites',
-  antigravity: 'Tu cuenta de Google · los modelos de Antigravity'
+  antigravity: 'Tu cuenta de Google · los modelos de Antigravity',
+  muse: 'Tu suscripción de Muse Code · también hace videos'
 }

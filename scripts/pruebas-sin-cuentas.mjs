@@ -56,6 +56,7 @@ const PRUEBAS = [
   'caras',
   'proxys',
   'medios',
+  'muse',
   'archivos',
   // El motor (WebGL2 en Chrome) pinta igual que el MP4.
   'motor',

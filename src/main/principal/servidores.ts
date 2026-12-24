@@ -8,7 +8,8 @@ import { blenderParaKit } from '../pedirblender'
 import { crear3dParaKit } from '../crear3d'
 import { armarConEditor } from '../armareditor'
 import { duracionMedio } from '../ffmpeg'
-import { estadoFlow, pedirFlow, pendientesFlow, recuperarFlow } from '../flow'
+import { hayMuse, pedirMedio } from '../generar'
+import { estadoFlow, pendientesFlow, recuperarFlow } from '../flow'
 import { dibujarGrafico } from '../graficos'
 import { estilosParaKit } from './estiloskit'
 import { pararTrabajo } from '../ia'
@@ -183,7 +184,8 @@ export function registrarServidores(): void {
     flow: {
       conectado: () => estadoFlow().cuentas.length > 0,
       derechos: () => estadoFlow().derechos === true,
-      generar: (pedido, carpeta) => pedirFlow(pedido, carpeta),
+      generar: (pedido, carpeta) => pedirMedio(pedido, carpeta),
+      muse: () => hayMuse(),
       pendientes: (carpeta) => pendientesFlow(carpeta),
       recuperar: (id) => recuperarFlow(id)
     }

@@ -343,7 +343,7 @@ const OPENCODE: Adaptador = {
 const texto = (agente: AgenteId): Adaptador => ({
   conSesion: false,
   stderrEsAvance: true,
-  orden: (base, cwd) => llenarOrden(recetaDe(agente).orden.nueva, { base: sinQuitados(agente, base), cwd }),
+  orden: (base, cwd) => llenarOrden(recetaDe(agente).orden.nueva, { base: sinQuitados(agente, base), cwd, permisos: segunSistema(recetaDe(agente).orden.permisos) }),
   leer(linea) {
     const ev = json(linea)
     // Algunos agentes imprimen JSON aunque no se les pida: el de Claude se entiende igual.
@@ -360,5 +360,8 @@ const KIMI = texto('kimi')
 // pedido llega por stdin y `-p` se le suma al final (así lo documenta `gemini --help`).
 // `--skip-trust`: en una carpeta nueva, Gemini no la trata como «no confiable» (que le quita herramientas).
 const GEMINI = texto('gemini')
+// Muse Code (`muse exec`): imprime su respuesta en texto. También tiene `--json` y `--session-id`, pero Meta no documenta
+// los nombres de sus eventos: cuando se graben de verdad, aquí va su adaptador con sesión.
+const MUSE = texto('muse')
 
-export const ADAPTADORES: Record<string, Adaptador> = { claude: CLAUDE, codex: CODEX, kimi: KIMI, opencode: OPENCODE, gemini: GEMINI }
+export const ADAPTADORES: Record<string, Adaptador> = { claude: CLAUDE, codex: CODEX, kimi: KIMI, opencode: OPENCODE, gemini: GEMINI, muse: MUSE }

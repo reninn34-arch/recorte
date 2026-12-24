@@ -8,7 +8,7 @@ import type { AjustesCreacion, Creacion, MensajeCreacion } from '../../../shared
 import { detalleTiempos, textoGasto } from '../../../shared/equipo'
 import { clipsDelPlan, type PlanAgente } from '../../../shared/modoagente'
 import { COSTO_CLIP } from '../../../shared/creacion'
-import { MODELO_CHATGPT, modeloImagenBase, modelosVideoVigentes, ponerModelosImagen } from '../../../shared/flow'
+import { MODELO_CHATGPT, MODELO_MUSE_IMAGEN, MODELO_MUSE_VIDEO, modeloImagenBase, modelosVideoVigentes, ponerModelosImagen } from '../../../shared/flow'
 import type { Project } from '../../../shared/types'
 import type { Agentes } from '../hooks/agentes'
 import { Icon } from '../Icons'
@@ -310,14 +310,16 @@ export function ChatCreacion({
   async function activar(que: 'voz' | 'imagenes' | 'clips') {
     const plan = [...c.mensajes].reverse().find((m) => m.plan)?.plan
     if (que === 'voz' && plan?.sugiere?.voz) return onAjustar({ vozElegida: plan.sugiere.voz })
-    const [flow, gpt] = await Promise.all([window.recorte.flowEstado().catch(() => null), window.recorte.chatgptEstado().catch(() => null)])
+    const [flow, gpt, muse] = await Promise.all([window.recorte.flowEstado().catch(() => null), window.recorte.chatgptEstado().catch(() => null), window.recorte.museEstado().catch(() => null)])
     ponerModelosImagen(flow?.modelosImagen)
     const conFlow = Boolean(flow?.cuentas.length)
     const base = c.flow ?? { imagenes: false, videos: false }
     if (que === 'imagenes') {
-      const modeloImagen = base.modeloImagen ?? (conFlow ? modeloImagenBase() : gpt?.conectado ? MODELO_CHATGPT : undefined)
+      const modeloImagen = base.modeloImagen ?? (conFlow ? modeloImagenBase() : gpt?.conectado ? MODELO_CHATGPT : muse?.conectado ? MODELO_MUSE_IMAGEN : undefined)
       if (!modeloImagen) return
       onAjustar({ flow: { ...base, imagenes: true, modeloImagen } })
+    } else if (que === 'clips' && !conFlow && muse?.conectado) {
+      onAjustar({ flow: { ...base, videos: true, modeloVideo: MODELO_MUSE_VIDEO } })
     } else if (que === 'clips' && conFlow) {
       const vigentes = modelosVideoVigentes()
       const modeloVideo = base.modeloVideo ?? (vigentes.includes('Veo 3.1 - Lite') ? 'Veo 3.1 - Lite' : vigentes[0])

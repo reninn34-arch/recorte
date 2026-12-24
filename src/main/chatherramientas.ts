@@ -106,7 +106,7 @@ function conversacion(historial: MensajeChat[]): string {
 }
 
 /** Los agentes del chat con herramientas: los que saben recibir el MCP de Obsicut. */
-export const AGENTES_CHAT_HERRAMIENTAS = ['claude', 'codex', 'kimi', 'opencode', 'gemini', 'antigravity']
+export const AGENTES_CHAT_HERRAMIENTAS = ['claude', 'codex', 'kimi', 'opencode', 'gemini', 'antigravity', 'muse']
 
 /**
  * Le da a cada agente el MCP de Obsicut a su manera, solo en su carpeta de trabajo del chat (no toca su configuración
@@ -127,6 +127,10 @@ export function conectarMcp(agente: string, carpeta: string, mcp: { url: string;
       mkdirSync(join(carpeta, '.kimi-code'), { recursive: true })
       guardar(join(carpeta, '.kimi-code', 'mcp.json'), JSON.stringify({ mcpServers: { obsicut: { url: mcp.url, headers: cabeceras } } }, null, 2))
       return {}
+    case 'muse':
+      // Muse Code lee el `.mcp.json` del proyecto con el formato de Claude; la contraseña va por el entorno.
+      guardar(join(carpeta, '.mcp.json'), JSON.stringify({ mcpServers: { obsicut: { type: 'http', url: mcp.url, headers: { Authorization: 'Bearer ${RECORTE_MCP_TOKEN}' } } } }, null, 2))
+      return { entorno: { RECORTE_MCP_TOKEN: mcp.contrasena } }
     case 'opencode':
       guardar(join(carpeta, 'opencode.json'), JSON.stringify({ $schema: 'https://opencode.ai/config.json', mcp: { obsicut: { type: 'remote', url: mcp.url, headers: cabeceras, enabled: true } } }, null, 2))
       return {}

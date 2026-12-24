@@ -180,6 +180,24 @@ export const RECETA_BASE: Receta & { agentes: Record<AgenteId, RecetaAgente> } =
         retomar: '{base} --format json --auto --dir "{cwd}" -s {sesion}'
       }
     },
+    muse: {
+      nombre: 'Muse Code',
+      binario: 'muse',
+      // Sin contribuir: lo del usuario no se usa para entrenar (su plan lo trae encendido).
+      comando: 'muse exec --prompt-file "{prompt}" --contributor-mode off',
+      // No es de npm: se baja con el instalador de Meta (ver agentes.ts).
+      paquete: '',
+      credenciales: ['.config', 'muse', 'auth.json'],
+      login: 'ventana',
+      niveles: {},
+      flagModelo: '--model {v}',
+      flagEsfuerzo: '--reasoning-effort {v}',
+      orden: {
+        nueva: '{base} {permisos}',
+        // Como Codex: en Windows sin sandbox (el suyo crea cuentas de Windows y pide administrador); en Mac y Linux, con él.
+        permisos: { win32: '--yolo', otro: '--disable-approval --trust-workspace' }
+      }
+    },
     antigravity: {
       nombre: 'Antigravity · Google',
       binario: 'agy_acp_server',

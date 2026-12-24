@@ -42,6 +42,49 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.18',
+    fecha: '2026-12-24',
+    resumen: 'Llega Muse, de Meta: úsalo como agente y para crear imágenes y clips. Y puedes desenfocar una zona con el borde suave.',
+    portada: {
+      etiqueta: 'Nuevo en Obsicut',
+      titulo: 'Prueba el Modo equipo, y edita tus imágenes con Nano Banana 3',
+      texto: 'El Modo equipo, en Beta, pone a un director, especialistas y un revisor a armar tu video de principio a fin. Y con Nano Banana 3 editas, recortas, separas en capas y sacas planos de cámara de tus imágenes.',
+      estilos: [],
+      piezas: [
+        { icono: 'users', texto: 'Director' },
+        { icono: 'film', texto: 'Escenas' },
+        { icono: 'type', texto: 'Textos' },
+        { icono: 'music', texto: 'Sonido' },
+        { icono: 'sparkles', texto: 'Nano Banana 3' },
+        { icono: 'check', texto: 'Revisor' }
+      ],
+      boton: 'Ir a Ajustes y activarlo',
+      destino: 'agentes'
+    },
+    novedades: [
+      {
+        icono: 'sparkles',
+        titulo: 'Muse, de Meta, en tu lista de agentes',
+        texto: 'Conecta tu cuenta de Muse Code en Ajustes y elígelo para que haga y edite tus videos, como a los demás agentes. En Uso ves cuánto te queda de tu plan.'
+      },
+      {
+        icono: 'film',
+        titulo: 'Imágenes y clips con Muse',
+        texto: 'Los modelos de Muse están junto a los de Google Flow: elígelos en Opciones para crear imágenes y clips, o para cambiar algo de un video que ya tienes. Se descuenta del cupo de tu plan de Muse.'
+      },
+      {
+        icono: 'image',
+        titulo: 'Desenfoque con borde suave',
+        texto: 'Al tapar o desenfocar una zona, el control «Borde suave» la funde con el resto para que no se note dónde empieza. También puedes pedírselo al agente.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Colores fieles en videos HD',
+        texto: 'Algunos videos en HD que no dicen con qué color se grabaron salían con un tono distinto al exportar. Ahora conservan el suyo.'
+      }
+    ]
+  },
+  {
     version: '0.9.17',
     fecha: '2026-12-22',
     resumen: 'El final del video sale limpio, el volumen para redes ya no se pasa y el agente monta clips de varios videos.',

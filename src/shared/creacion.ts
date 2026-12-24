@@ -18,7 +18,7 @@ export type FaseCreacion = 'plan' | 'estilo' | 'guion' | 'voz' | 'video' | 'list
 export type ModoCreacion = 'guiado' | 'agente'
 
 /** Los agentes que Obsicut sabe conectar. */
-export type AgenteId = 'kimi' | 'claude' | 'codex' | 'gemini' | 'opencode' | 'antigravity'
+export type AgenteId = 'kimi' | 'claude' | 'codex' | 'gemini' | 'opencode' | 'antigravity' | 'muse'
 /** Cuánto modelo poner en una tarea: rápido cuesta menos, máximo piensa más. */
 export type NivelModelo = 'rapido' | 'equilibrado' | 'maximo'
 /** Elección para una tarea: qué agente la hace y con qué nivel. */
@@ -325,7 +325,8 @@ export const MODELOS_AGENTE: Record<AgenteId, Partial<Record<NivelModelo, string
   gemini: { rapido: '2.5 Flash', maximo: '2.5 Pro' },
   codex: {},
   opencode: {},
-  antigravity: {}
+  antigravity: {},
+  muse: {}
 }
 
 /** Lo que cuesta un clip de 8 s en cada modelo de video de Flow (créditos, visto en Flow). */
@@ -335,7 +336,9 @@ export const COSTO_CLIP: Record<string, number> = {
   'Omni 1.2 Flash': 30,
   'Veo 3.1 - Fast': 20,
   'Veo 3.1 - Quality': 100,
-  'Omni 1.1 Flash': 6
+  'Omni 1.1 Flash': 6,
+  // Sin créditos: gasta el cupo del plan de Muse Code.
+  'Muse Video 2': 0
 }
 
 /** Lo más que se generan con Veo por video, y lo más que cuesta cada clip. */

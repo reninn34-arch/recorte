@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import { type AgenteId, type Creacion, type EleccionTarea, ID_MODELO_ACP, ID_SEGURO, type NivelModelo, type TareasCreacion } from '../../shared/creacion'
-import { MODELO_CHATGPT, modelosImagenActuales, modelosVideoVigentes } from '../../shared/flow'
+import { MODELO_CHATGPT, MODELO_MUSE_IMAGEN, MODELO_MUSE_VIDEO, modelosImagenActuales, modelosVideoVigentes } from '../../shared/flow'
 import type { AjustesIA } from '../../shared/types'
 import { agenteDeOrden, conectarAgente, desconectarAgente, estadoAgentes, marcarSesionCaida, VARIABLE_LLAVE, versionesAgentes } from '../agentes'
 import { calentarAntigravity } from '../antigravity'
@@ -56,7 +56,7 @@ export async function configParaVideo(eleccion?: EleccionTarea) {
 export const agenteDeLaTarea = async (c: Creacion): Promise<string | null> =>
   c.tareas?.video?.agente ?? (c.tareas?.video ? null : agenteDeOrden((await configParaTarea()).comandoCli ?? ''))
 
-const AGENTE_IDS = ['kimi', 'claude', 'codex', 'gemini', 'opencode', 'antigravity'] as const
+const AGENTE_IDS = ['kimi', 'claude', 'codex', 'gemini', 'opencode', 'antigravity', 'muse'] as const
 const NIVELES_MODELO = ['rapido', 'equilibrado', 'maximo'] as const
 /** Limpia lo que llega de la interfaz: solo agentes y niveles conocidos. */
 export const limpiarTareas = (x: unknown): TareasCreacion | undefined => {
@@ -91,10 +91,10 @@ export const limpiarFlow = (x: unknown): Creacion['flow'] | undefined => {
   return {
     imagenes: Boolean(f.imagenes),
     videos: Boolean(f.videos),
-    ...(typeof f.modeloImagen === 'string' && (modelosImagenActuales().includes(f.modeloImagen) || f.modeloImagen === MODELO_CHATGPT)
+    ...(typeof f.modeloImagen === 'string' && (modelosImagenActuales().includes(f.modeloImagen) || f.modeloImagen === MODELO_CHATGPT || f.modeloImagen === MODELO_MUSE_IMAGEN)
       ? { modeloImagen: f.modeloImagen }
       : {}),
-    ...(typeof f.modeloVideo === 'string' && modelosVideoVigentes().includes(f.modeloVideo) ? { modeloVideo: f.modeloVideo } : {})
+    ...(typeof f.modeloVideo === 'string' && (modelosVideoVigentes().includes(f.modeloVideo) || f.modeloVideo === MODELO_MUSE_VIDEO) ? { modeloVideo: f.modeloVideo } : {})
   }
 }
 

@@ -51,7 +51,7 @@ interface DefAgente {
 
 /** Los agentes, tal como los dice la receta vigente (la que trae la app o la que bajó): se arma cada vez, así una receta nueva vale al instante. */
 function agentesDef(): DefAgente[] {
-  return (['claude', 'codex', 'gemini', 'kimi', 'opencode', 'antigravity'] as const).map((id) => {
+  return (['claude', 'codex', 'gemini', 'kimi', 'opencode', 'antigravity', 'muse'] as const).map((id) => {
     const r = recetaDe(id)
     return {
       id,
@@ -72,9 +72,13 @@ function carpetaAgentes(): string {
   return join(app.getPath('userData'), 'agentes')
 }
 
+/** Muse Code no está en npm: su instalador lo deja en esta carpeta de Obsicut. */
+const carpetaMuse = () => join(carpetaAgentes(), 'muse')
+
 /** Lo llama el arranque: los agentes que bajó Obsicut se encuentran como los globales. */
 export function prepararAgentes(): void {
   anadirCarpetaBinarios(join(carpetaAgentes(), 'node_modules', '.bin'))
+  anadirCarpetaBinarios(carpetaMuse())
 }
 
 const entorno = () => ({ ...process.env, PATH: pathAmpliado() })
@@ -213,6 +217,12 @@ function conectadoAhora(agente: DefAgente): boolean {
   return false
 }
 
+/** Muse cuenta como conectado: con sesión y sin desconectar en Obsicut (lo usan también sus videos e imágenes). */
+export function conectadoMuse(): boolean {
+  const muse = agentesDef().find((a) => a.id === 'muse')
+  return Boolean(muse && conectadoAhora(muse))
+}
+
 export async function estadoAgentes(): Promise<EstadoAgente[]> {
   return Promise.all(
     agentesDef().map(async (agente) => ({
@@ -222,18 +232,18 @@ export async function estadoAgentes(): Promise<EstadoAgente[]> {
       instalado: agente.acp ? exeAntigravity() !== null : resolverBinario(agente.binario) !== null,
       conectado: conectadoAhora(agente),
       comando: agente.comando,
-      instalar: agente.acp ? 'Se descarga de Google' : `npm i -g ${agente.paquete}`
+      instalar: agente.acp ? 'Se descarga de Google' : agente.id === 'muse' ? 'Se descarga de Meta' : `npm i -g ${agente.paquete}`
     }))
   )
 }
 
 /** Corre un comando con shell y devuelve el código y lo último que dijo. */
 /** Corre una orden y devuelve su salida: los últimos `guardar` caracteres (lo que hace falta para un error; más para leerla). */
-export function correr(orden: string, limite: number, guardar = 2000): Promise<{ codigo: number | null; salida: string }> {
+export function correr(orden: string, limite: number, guardar = 2000, extra: Record<string, string> = {}): Promise<{ codigo: number | null; salida: string }> {
   return new Promise((resolver) => {
     let salida = ''
     let hecho = false
-    const hijo = spawn(orden, { shell: true, windowsHide: true, env: entorno() })
+    const hijo = spawn(orden, { shell: true, windowsHide: true, env: { ...entorno(), ...extra } })
     const reloj = setTimeout(() => {
       if (hecho) return
       hijo.kill()
@@ -254,7 +264,23 @@ export function correr(orden: string, limite: number, guardar = 2000): Promise<{
   })
 }
 
+/** Muse Code, con el instalador oficial de Meta, en la carpeta de Obsicut y sin tocar el PATH del usuario. */
+async function instalarMuse(agente: DefAgente): Promise<ConexionResultado> {
+  const destino = carpetaMuse()
+  mkdirSync(destino, { recursive: true })
+  const orden =
+    process.platform === 'win32'
+      ? 'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://dev.meta.ai/install.ps1 | iex"'
+      : 'curl -fsSL https://dev.meta.ai/install.sh | bash'
+  const r = await correr(orden, 10 * 60_000, 2000, { MUSE_INSTALL_DIR: destino, MUSE_NO_MODIFY_PATH: '1' })
+  if (r.codigo !== 0 || !(await versionResponde(agente.binario))) {
+    return { ok: false, error: `No pude instalar ${agente.nombre}: ${r.salida.trim().slice(-300) || 'el instalador de Meta falló.'}` }
+  }
+  return { ok: true }
+}
+
 async function instalar(agente: DefAgente): Promise<ConexionResultado> {
+  if (agente.id === 'muse') return instalarMuse(agente)
   // Sin npm, Obsicut baja Node.js por su cuenta (como en Ajustes → Herramientas), sin instalar nada en el sistema.
   if (!(await versionResponde('npm')) && PUEDE_BAJAR) {
     try {

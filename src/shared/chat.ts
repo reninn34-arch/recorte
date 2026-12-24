@@ -309,7 +309,7 @@ export type OperacionTL =
   | { op: 'clave_volumen'; clip: number; en: number; valor?: number; quitar?: boolean }
   | { op: 'rampa'; clip: number; puntos?: { en: number; velocidad: number }[]; quitar?: boolean }
   | { op: 'croma'; capa_n: number; color?: string; tolerancia?: number; suavizado?: number; derrame?: number; quitar?: boolean }
-  | { op: 'tapar'; clip: number; x?: number; y?: number; ancho?: number; alto?: number; modo?: 'desenfoque' | 'negro'; fuerza?: number; zona_n?: number; quitar?: boolean }
+  | { op: 'tapar'; clip: number; x?: number; y?: number; ancho?: number; alto?: number; modo?: 'desenfoque' | 'negro'; fuerza?: number; suave?: number; zona_n?: number; quitar?: boolean }
   | { op: 'ajuste_capa'; ajuste_n?: number; inicio?: number; duracion?: number; ajustes?: Partial<Record<AjusteDeCapa, number>>; quitar?: boolean }
   | { op: 'marcador'; en: number; nombre?: string; color?: ColorMarcador; quitar?: boolean }
   | { op: 'clip_a_encima'; clip: number; pista?: number }
@@ -888,7 +888,7 @@ export function validarOperaciones(crudo: unknown): OperacionTL[] {
       case 'tapar': {
         const c = num(x.clip)
         if (c === null) break
-        const campos = (['x', 'y', 'ancho', 'alto', 'fuerza', 'zona_n'] as const).filter((k) => num(x[k]) !== null)
+        const campos = (['x', 'y', 'ancho', 'alto', 'fuerza', 'suave', 'zona_n'] as const).filter((k) => num(x[k]) !== null)
         const modo = x.modo === 'negro' || x.modo === 'desenfoque' ? x.modo : undefined
         if (x.quitar === true || campos.length || modo) ops.push({ op: 'tapar', clip: c, ...Object.fromEntries(campos.map((k) => [k, num(x[k])!])), ...(modo ? { modo } : {}), ...(x.quitar === true ? { quitar: true } : {}) })
         break
@@ -1758,7 +1758,7 @@ export function aplicarOperaciones(
             fallos.push(`El clip ${o.clip} no tiene la zona ${o.zona_n}.`)
             break
           }
-          const lista = (d.zonas ?? []).map((q, k) => (k === i ? { ...q, ...(o.x !== undefined ? { x: o.x } : {}), ...(o.y !== undefined ? { y: o.y } : {}), ...(q.recorrido?.length ? { recorrido: q.recorrido.map((pt) => ({ ...pt, x: pt.x + (o.x !== undefined ? o.x - q.recorrido![0].x : 0), y: pt.y + (o.y !== undefined ? o.y - q.recorrido![0].y : 0) })) } : {}), ...(o.ancho !== undefined ? { ancho: o.ancho } : {}), ...(o.alto !== undefined ? { alto: o.alto } : {}), ...(o.modo ? { modo: o.modo } : {}), ...(o.fuerza !== undefined ? { fuerza: o.fuerza } : {}) } : q))
+          const lista = (d.zonas ?? []).map((q, k) => (k === i ? { ...q, ...(o.x !== undefined ? { x: o.x } : {}), ...(o.y !== undefined ? { y: o.y } : {}), ...(q.recorrido?.length ? { recorrido: q.recorrido.map((pt) => ({ ...pt, x: pt.x + (o.x !== undefined ? o.x - q.recorrido![0].x : 0), y: pt.y + (o.y !== undefined ? o.y - q.recorrido![0].y : 0) })) } : {}), ...(o.ancho !== undefined ? { ancho: o.ancho } : {}), ...(o.alto !== undefined ? { alto: o.alto } : {}), ...(o.modo ? { modo: o.modo } : {}), ...(o.fuerza !== undefined ? { fuerza: o.fuerza } : {}), ...(o.suave !== undefined ? { suave: o.suave } : {}) } : q))
           tl = cambiarZonas(tl, d.id, lista)
           cambios.push(`Cambié la zona ${o.zona_n} del clip ${o.clip}`)
           break
@@ -1771,7 +1771,7 @@ export function aplicarOperaciones(
           fallos.push(`Un clip admite hasta ${MAX_ZONAS} zonas: quita alguna antes.`)
           break
         }
-        const nueva: ZonaTL = { x: o.x, y: o.y, ancho: o.ancho, alto: o.alto, modo: o.modo ?? 'desenfoque', fuerza: o.fuerza ?? 0.6 }
+        const nueva: ZonaTL = { x: o.x, y: o.y, ancho: o.ancho, alto: o.alto, modo: o.modo ?? 'desenfoque', fuerza: o.fuerza ?? 0.6, ...(o.suave ? { suave: o.suave } : {}) }
         tl = cambiarZonas(tl, d.id, [...(d.zonas ?? []), nueva])
         cambios.push(`${nueva.modo === 'negro' ? 'Tapé con negro' : 'Difuminé'} una zona del clip ${o.clip}`)
         break
@@ -2331,7 +2331,7 @@ export const OPERACIONES_DOC = `Operaciones disponibles (los tiempos van en segu
 - {"op":"clave_volumen","clip":N,"en":F,"valor":V}  FOTOGRAMA CLAVE DE VOLUMEN del clip N: en el segundo F de la FUENTE (como recortar_clip, entre su entrada y su salida) el volumen vale V (0 a 1.5) y cambia suave hasta la siguiente clave. Con dos o más bajas la voz en un tramo o haces un fundido a mano. "quitar":true borra la de ese segundo.
 - {"op":"rampa","clip":N,"puntos":[{"en":F,"velocidad":V}, …]}  RAMPA DE VELOCIDAD de un clip de VIDEO (cámara lenta que acelera y vuelve): cada punto dice en el segundo F de la FUENTE a qué velocidad va (0.1 a 4); entre puntos cambia suave. Ej.: normal, lenta justo en el golpe y normal otra vez: [{"en":2,"velocidad":1},{"en":2.5,"velocidad":0.3},{"en":3.2,"velocidad":1}]. "quitar":true vuelve a la velocidad fija.
 - {"op":"croma","capa_n":N,"color":"#00ff00","tolerancia":0.35,"suavizado":0.25,"derrame":0.5}  CHROMA KEY de una capa encima (pantalla verde o azul): quita ese "color" (#rrggbb; mídelo con ver_cuadro, no supongas) y deja transparente. "tolerancia" 0 a 1 (cuánto se parece al color), "suavizado" 0 a 1 (borde suave) y "derrame" 0 a 1 (quita el reflejo verde de los bordes). La primera vez hace falta "color"; después puedes ajustar solo lo que cambia. "quitar":true lo quita.
-- {"op":"tapar","clip":N,"x":0.5,"y":0.5,"ancho":0.2,"alto":0.2,"modo":"desenfoque|negro","fuerza":0.6}  DIFUMINA O TAPA CON NEGRO una zona del clip N (una cara, una placa, un dato privado): x, y = el CENTRO de la zona y ancho, alto lo que mide, en fracciones del cuadro (míralo antes con ver_cuadro). "fuerza" 0.1 a 1 (cuánto se difumina). Hasta 3 zonas por clip; con "zona_n" cambias una que ya existe y "quitar":true la quita (sin "zona_n", todas). La zona es fija: si lo que tapas se mueve mucho, divide el clip y pon una por tramo. Para BORRAR un objeto (no taparlo) usa borrar_objeto.
+- {"op":"tapar","clip":N,"x":0.5,"y":0.5,"ancho":0.2,"alto":0.2,"modo":"desenfoque|negro","fuerza":0.6}  DIFUMINA O TAPA CON NEGRO una zona del clip N (una cara, una placa, un dato privado): x, y = el CENTRO de la zona y ancho, alto lo que mide, en fracciones del cuadro (míralo antes con ver_cuadro). "fuerza" 0.02 a 1 (cuánto se difumina; 0.05 es apenas fuera de foco y desde 0.3 ya no se reconoce una cara). "suave" 0 a 1: la zona pasa a ser un óvalo que se funde con lo de alrededor, para que no se note el recuadro (en una cara, 0.5 a 0.8). Hasta 3 zonas por clip; con "zona_n" cambias una que ya existe y "quitar":true la quita (sin "zona_n", todas). La zona es fija: si lo que tapas se mueve mucho, divide el clip y pon una por tramo. Para BORRAR un objeto (no taparlo) usa borrar_objeto.
 - {"op":"ajuste_capa","inicio":T,"duracion":S,"ajustes":{"saturacion":0.6}}  CAPA DE AJUSTE (como la de Premiere): de T a T+S, esos ajustes valen para todo lo de abajo (video y capas, no los textos): ${AJUSTES_DE_CAPA.join(', ')} (los mismos rangos que "color"). Útil para un look en un tramo largo o un desenfoque bajo un título. Para cambiar una: "ajuste_n":N (en orden de aparición) con lo que cambia (inicio, duracion, ajustes); "quitar":true la borra.
 - {"op":"marcador","en":T,"nombre":"gancho","color":"${Object.keys(COLORES_MARCADOR).join('|')}"}  una marca en la regla para ubicarse (no sale en el video): para dejar anotados el gancho, los cambios de tema o lo que falta. "quitar":true borra la más cercana a T.
 - {"op":"clip_a_encima","clip":N,"pista":1}  pasa un clip de la pista de video a «Encima» (como capa de borde a borde, en la pista 1 o más) y cierra el hueco que deja. No pasan los clips con sonido (pon antes sonido_clip false), con velocidad cambiada, con zonas tapadas o recortados; el único video que queda no se mueve. Después se mueve y se anima como cualquier capa.

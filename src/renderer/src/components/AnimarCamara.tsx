@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { COSTO_CLIP } from '../../../shared/creacion'
 import { MOVIMIENTOS_CAMARA, VELOCIDADES_CAMARA } from '../../../shared/efectos'
-import { MODELO_EDITAR_VIDEO, modelosVideoVigentes, type EstadoFlow } from '../../../shared/flow'
+import { esMuse, MODELO_EDITAR_VIDEO, MODELO_MUSE_VIDEO, modelosVideoVigentes, type EstadoFlow } from '../../../shared/flow'
 import type { MedioProyecto, Project } from '../../../shared/types'
 import { Icon } from '../Icons'
 import { mediaUrl } from '../media'
@@ -24,7 +24,8 @@ const MUESTRA: Record<string, string> = {
  * de cámara elegido. Gasta créditos de Flow: aquí se ve el costo y solo se manda al apretar el botón.
  */
 export function AnimarCamara({ proyecto, medio, onCerrar, onAviso }: { proyecto: Project; medio: MedioProyecto; onCerrar: () => void; onAviso: (t: string) => void }) {
-  const modelos = modelosVideoVigentes().filter((m) => m !== MODELO_EDITAR_VIDEO)
+  const [conMuse, setConMuse] = useState(false)
+  const modelos = [...modelosVideoVigentes().filter((m) => m !== MODELO_EDITAR_VIDEO), ...(conMuse ? [MODELO_MUSE_VIDEO] : [])]
   const [mov, setMov] = useState('acercar')
   const [vel, setVel] = useState('normal')
   const [escena, setEscena] = useState('')
@@ -36,6 +37,7 @@ export function AnimarCamara({ proyecto, medio, onCerrar, onAviso }: { proyecto:
 
   useEffect(() => {
     void window.recorte.flowEstado().then(setFlow).catch(() => {})
+    void window.recorte.museEstado().then((e) => setConMuse(e.conectado)).catch(() => {})
   }, [])
   // La muestra se repite: vuelve al inicio y se mueve.
   useEffect(() => {
@@ -44,8 +46,9 @@ export function AnimarCamara({ proyecto, medio, onCerrar, onAviso }: { proyecto:
     return () => window.clearTimeout(t)
   }, [mov])
 
-  const sinCuentas = flow !== null && flow.cuentas.length === 0
-  const sinDerechos = flow !== null && flow.cuentas.length > 0 && flow.derechos !== true
+  const muse = esMuse(modelo)
+  const sinCuentas = !muse && flow !== null && flow.cuentas.length === 0
+  const sinDerechos = flow !== null && (muse || flow.cuentas.length > 0) && flow.derechos !== true
   const costo = COSTO_CLIP[modelo] ?? 20
 
   async function generar() {
@@ -67,7 +70,7 @@ export function AnimarCamara({ proyecto, medio, onCerrar, onAviso }: { proyecto:
         <div className="ef-cabeza">
           <div>
             <h2 id="cam-titulo">Animar con cámara</h2>
-            <span className="tl-dim">{medio.nombre} a un clip de 8 s con Veo (Google Flow)</span>
+            <span className="tl-dim">{medio.nombre} a un clip de 8 s con {muse ? 'Muse Video 2' : 'Veo (Google Flow)'}</span>
           </div>
           <button className="btn small ghost" onClick={onCerrar} disabled={trabajando} aria-label="Cerrar">
             <Icon name="x" size={14} />
@@ -78,7 +81,7 @@ export function AnimarCamara({ proyecto, medio, onCerrar, onAviso }: { proyecto:
             <div className="ef-muestra">
               <img src={mediaUrl(proyecto.id, `medio/${medio.id}`)} alt="" draggable={false} style={{ transform: alto ? MUESTRA[mov] : 'none' }} />
             </div>
-            <span className="tl-dim ef-nota">Muestra del movimiento sobre tu imagen. El resultado real lo hace Veo.</span>
+            <span className="tl-dim ef-nota">Muestra del movimiento sobre tu imagen. El resultado real lo hace {muse ? 'Muse' : 'Veo'}.</span>
           </div>
           <div>
             <div className="ef-etiqueta">Movimiento de cámara</div>
@@ -121,7 +124,7 @@ export function AnimarCamara({ proyecto, medio, onCerrar, onAviso }: { proyecto:
         )}
         <div className="ef-pie">
           <span className="tl-dim">
-            <Icon name="clock" size={13} /> Aprox. <strong>{costo} créditos</strong> de Flow · tarda unos minutos
+            <Icon name="clock" size={13} /> {muse ? 'Gasta cupo de tu plan de Muse' : <>Aprox. <strong>{costo} créditos</strong> de Flow</>} · tarda unos minutos
           </span>
           <span className="ef-botones">
             <button className="btn small ghost" onClick={onCerrar} disabled={trabajando}>

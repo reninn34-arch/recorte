@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSy
 import { tmpdir } from 'node:os'
 import { extname, join, resolve, sep } from 'node:path'
 import { COSTO_CLIP, MAX_CLIPS_VEO, TOPE_CLIP_VEO, type FlowCreacion } from '../shared/creacion'
-import { MAX_EDITAR_VIDEO_S, MODELO_CHATGPT, MODELO_EDITAR_VIDEO, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
+import { esMuse, limitesEditarVideo, MODELO_CHATGPT, MODELO_EDITAR_VIDEO, proveedorDe, PUNTOS_POR_SEGUNDO_OMNI, type PedidoFlow, type ResultadoFlow } from '../shared/flow'
 import { guardar } from './disco'
 import { duracionMedio, ffmpegAsync } from './ffmpeg'
 
@@ -41,20 +41,20 @@ export interface Generadores {
 export const MAX_IMAGENES_RONDA = 24
 
 /** Una elección anterior no habilita otra cuenta por sustitución. */
-export function mediosConectados(flow: FlowCreacion | undefined, cuentas: { flow: boolean; chatgpt: boolean }) {
+export function mediosConectados(flow: FlowCreacion | undefined, cuentas: { flow: boolean; chatgpt: boolean; muse?: boolean }) {
   if (!flow) return undefined
   return {
     ...flow,
-    imagenes: flow.imagenes && (flow.modeloImagen === MODELO_CHATGPT ? cuentas.chatgpt : cuentas.flow),
-    videos: flow.videos && cuentas.flow
+    imagenes: flow.imagenes && (flow.modeloImagen === MODELO_CHATGPT ? cuentas.chatgpt : esMuse(flow.modeloImagen) ? Boolean(cuentas.muse) : cuentas.flow),
+    videos: flow.videos && (esMuse(flow.modeloVideo) ? Boolean(cuentas.muse) : cuentas.flow)
   }
 }
 
 /** Lo que el usuario dejó elegido, en palabras para el manual del agente. */
 export function mediosDisponibles(flow: FlowCreacion | undefined): { imagenes: string | null; clips: string | null } {
   return {
-    imagenes: flow?.imagenes ? (flow.modeloImagen === MODELO_CHATGPT ? 'ChatGPT Imágenes' : `Google Flow · ${flow.modeloImagen ?? 'Nano Banana'}`) : null,
-    clips: flow?.videos ? `Google Flow · ${flow.modeloVideo ?? 'Veo'}` : null
+    imagenes: flow?.imagenes ? (flow.modeloImagen === MODELO_CHATGPT ? 'ChatGPT Imágenes' : `${proveedorDe(flow.modeloImagen)} · ${flow.modeloImagen ?? 'Nano Banana'}`) : null,
+    clips: flow?.videos ? `${proveedorDe(flow.modeloVideo)} · ${flow.modeloVideo ?? 'Veo'}` : null
   }
 }
 
@@ -179,9 +179,13 @@ export function atenderMedios(
       }
       if (video) {
         const total = await duracionMedio(video)
-        const dura = Math.min(MAX_EDITAR_VIDEO_S, total || MAX_EDITAR_VIDEO_S)
-        const tope = Math.ceil(dura * PUNTOS_POR_SEGUNDO_OMNI) + 6
-        await permitir(`Google Flow · ${MODELO_EDITAR_VIDEO}`, [video], tope)
+        // Con Muse elegido para los clips, también edita Muse; con los de Flow, Omni.
+        const muse = esMuse(flow?.modeloVideo)
+        const modelo = muse ? flow!.modeloVideo! : MODELO_EDITAR_VIDEO
+        const { max } = limitesEditarVideo(modelo)
+        const dura = Math.min(max, total || max)
+        const tope = muse ? undefined : Math.ceil(dura * PUNTOS_POR_SEGUNDO_OMNI) + 6
+        await permitir(`${proveedorDe(modelo)} · ${modelo}`, [video], tope)
         const tmp = mkdtempSync(join(tmpdir(), 'recorte-efecto-'))
         try {
           // El trozo, sin sonido y a 1280 px como mucho (lo que Flow edita a 720p), en H.264.
@@ -189,10 +193,10 @@ export function atenderMedios(
           const c = await ffmpegAsync(['-v', 'error', '-y', '-i', video, '-t', dura.toFixed(3), '-an', '-vf', "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))'", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', tramo],
             { encoding: 'utf8', windowsHide: true, timeout: 180_000 })
           if (c.status !== 0 || !existsSync(tramo)) throw new Error(`no pude preparar el trozo de video: ${(c.stderr || '').slice(0, 200)}`)
-          const r = await generar.flow({ tipo: 'video', prompt, formato, modelo: MODELO_EDITAR_VIDEO, video: tramo, tope }, dir)
+          const r = await generar.flow({ tipo: 'video', prompt, formato, modelo, video: tramo, ...(tope ? { tope } : {}), ...(muse && refs.length ? { referencias: refs } : {}) }, dir)
           const nombre = `clip-${id}${extname(r.archivo)}`
           renameSync(r.archivo, join(dir, nombre))
-          return responder(id, { ok: true, tipo, archivo: `medios/${nombre}`, hecho: `Google Flow · ${MODELO_EDITAR_VIDEO}`, creditos: r.creditos })
+          return responder(id, { ok: true, tipo, archivo: `medios/${nombre}`, hecho: `${proveedorDe(modelo)} · ${modelo}`, creditos: r.creditos })
         } finally {
           rmSync(tmp, { recursive: true, force: true })
         }
@@ -207,7 +211,7 @@ export function atenderMedios(
       )
       const nombre = `${tipo === 'clip' ? 'clip' : 'img'}-${id}${extname(r.archivo)}`
       renameSync(r.archivo, join(dir, nombre))
-      responder(id, { ok: true, tipo, archivo: `medios/${nombre}`, hecho: `Google Flow · ${modelo ?? ''}`.trim(), creditos: r.creditos })
+      responder(id, { ok: true, tipo, archivo: `medios/${nombre}`, hecho: `${proveedorDe(modelo)} · ${modelo ?? ''}`.trim(), creditos: r.creditos })
     } catch (e) {
       // Lo que falla no cuenta para el límite.
       if (tipo === 'imagen') imagenes -= 1

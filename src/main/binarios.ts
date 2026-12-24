@@ -27,7 +27,9 @@ function candidatos(): string[] {
     ...extras,
     join(appData, 'npm'),
     join(appData, 'kimi-desktop', 'daimon-share', 'daimon', 'npm-global'),
-    join(localAppData, 'Microsoft', 'WinGet', 'Links')
+    join(localAppData, 'Microsoft', 'WinGet', 'Links'),
+    // Donde deja Muse Code el instalador de Meta.
+    join(localAppData, 'Programs', 'muse')
   ]
 
   // FFmpeg por winget no crea accesos en Links; vive en Packages\Gyan.FFmpeg_*\ffmpeg-*\bin

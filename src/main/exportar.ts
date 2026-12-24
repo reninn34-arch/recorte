@@ -93,6 +93,7 @@ import {
   cuboDeCurvas,
   hayMovimiento,
   zonaEnPixeles,
+  pesoOvalo,
   zonaEn,
   DESENFOQUE_CLIP,
   pixelesRgb,
@@ -124,7 +125,7 @@ function negroDe(carpeta: string, ancho: number, alto: number): string | null {
 }
 import type { Project } from '../shared/types'
 
-import { A_BT709, argsH264, argsH265, codificadorH264, codificadorH265, ETIQUETAS_BT709, haySetparamsUbicacionColor, hayTransicionXfade, probeVideo, rutaFfmpeg } from './ffmpeg'
+import { A_BT709, argsH264, argsH265, codificadorH264, codificadorH265, colorSinEtiqueta, ETIQUETAS_BT709, haySetparamsUbicacionColor, hayTransicionXfade, probeVideo, rutaFfmpeg } from './ffmpeg'
 import { borrarTrabajo, hayExportadorRapido, juntar, videoRapido } from './motor/exportadorRapido'
 import { hayPintorMotor, pintarVideoMotor, type FuenteMotor, type PedidoVideoMotor } from './motor/videoMotor'
 import { hayFotografoTextos, pintarTextosMotor } from './motor/textosMotor'
@@ -1037,13 +1038,14 @@ async function exportarTimelineAhora(
       writeFileSync(join(carpeta, archivo), cuboDeZona(a), 'utf8')
       zona = `,format=gbrp16le,lut3d=file=${archivo}:interp=tetrahedral`
     }
-    const crudo = `[${iv}:v]${ritmo},fps=${fps},${lut3d}${zoom}${encuadreClip}${lento}${fondoBorroso},setsar=1${lut}${color}${zona}${efectos}`
+    const crudo = `[${iv}:v]${f.tipo === 'video' && !videoMotor ? colorSinEtiqueta(f.ruta) : ''}${ritmo},fps=${fps},${lut3d}${zoom}${encuadreClip}${lento}${fondoBorroso},setsar=1${lut}${color}${zona}${efectos}`
     // Las zonas tapadas (una cara, una placa): cada una se recorta, se difumina o se pinta de negro y se pega en su sitio.
     let base = crudo
     // Las de modo «borrar» no se tapan aquí: el clip sin el objeto va encima como otra capa.
     const zonasT = (t.clip.zonas ?? []).filter((z) => z.modo !== 'borrar' && z.modo !== 'recortar')
     if (zonasT.length) {
-      vid.push(`${crudo}[zi${i}_0]`)
+      // Con un óvalo, el clip y su máscara llevan la misma matriz de color: si no, FFmpeg los iguala y cambia todo el cuadro.
+      vid.push(`${crudo}${zonasT.some((z) => z.suave) ? `,${A_BT709},format=yuv420p` : ''}[zi${i}_0]`)
       zonasT.forEach((z, k) => {
         const r = zonaEnPixeles(zonaEn(z, t.clip.entrada), ancho, alto)
         const radio = Math.max(1, Math.floor((z.fuerza * Math.min(r.w, r.h)) / 5))
@@ -1063,8 +1065,18 @@ async function exportarTimelineAhora(
           writeFileSync(join(carpeta, archivo), lineas.join(String.fromCharCode(10)), 'utf8')
           ordenes = `sendcmd=f=${archivo},`
         }
+        // Borde suave: lo tapado lleva de transparencia un óvalo que se funde con lo de alrededor (el del monitor).
+        let ovalo = ''
+        if (z.suave) {
+          const pesos = Buffer.alloc(r.w * r.h)
+          for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) pesos[y * r.w + x] = Math.round(255 * pesoOvalo(x, y, r.w, r.h, z.suave))
+          const mascara = `ovalo-${i}-${k}.pgm`
+          writeFileSync(join(carpeta, mascara), Buffer.concat([Buffer.from(`P5 ${r.w} ${r.h} 255 `, 'latin1'), pesos]))
+          vid.push(`movie=${mascara},format=gray,setparams=colorspace=bt709:range=tv[zm${i}_${k}]`)
+          ovalo = `[zd${i}_${k}];[zd${i}_${k}][zm${i}_${k}]alphamerge`
+        }
         vid.push(
-          `[zi${i}_${k}]${ordenes}split[za${i}_${k}][zb${i}_${k}];[zb${i}_${k}]crop@zr${i}_${k}=${r.w}:${r.h}:${r.x}:${r.y},${tapa}[zc${i}_${k}];` +
+          `[zi${i}_${k}]${ordenes}split[za${i}_${k}][zb${i}_${k}];[zb${i}_${k}]crop@zr${i}_${k}=${r.w}:${r.h}:${r.x}:${r.y},${tapa}${ovalo}[zc${i}_${k}];` +
             `[za${i}_${k}][zc${i}_${k}]overlay@zo${i}_${k}=${r.x}:${r.y}[zi${i}_${k + 1}]`
         )
       })
@@ -1309,7 +1321,7 @@ async function exportarTimelineAhora(
       // Chroma key: el color elegido pasa a transparente (chromakey) y se le quita el derrame (lut3d), antes de escalar.
       // `chromakey` escribe su máscara en el alfa sin mirar el de la capa: el alfa final es el original por la máscara
       // (lo que ya era transparente, una foto recortada, sigue transparente).
-      let inicioCapa = `[${k}:v]setpts=PTS-STARTPTS,fps=${fps},format=rgba${filtroDespliegue(c)}`
+      let inicioCapa = `[${k}:v]${f.tipo === 'imagen' ? '' : colorSinEtiqueta(f.ruta)}setpts=PTS-STARTPTS,fps=${fps},format=rgba${filtroDespliegue(c)}`
       // (Una exportación de solo audio no pinta video: no hace falta el chroma.)
       // El color pasa por normalizarCroma aquí también: a la cadena de FFmpeg solo llega un #rrggbb válido, venga la timeline de donde venga (también la vista previa).
       const cromaValido = normalizarCroma(c.croma)

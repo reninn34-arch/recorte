@@ -146,6 +146,29 @@ async function modelosClaude(): Promise<ModeloAgente[]> {
   return []
 }
 
+/** Muse Code: `muse exec --list-models`, un id por línea («muse-spark-1.3»). */
+export function deListaMuse(salida: string): ModeloAgente[] {
+  const ids = [...new Set(salida.split(/\r?\n/).map((l) => l.trim()))].filter((l) => /^muse[\w.-]*$/i.test(l) && ID_SEGURO.test(l))
+  // Los de imagen, video y voz no conversan.
+  const modelos = ids
+    .filter((id) => !/image|video|voice|transcribe/i.test(id))
+    .map((id) => ({
+      id,
+      nombre: id.split('-').map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join(' '),
+      esfuerzos: ['low', 'medium', 'high', 'xhigh', 'max'],
+      esfuerzoDefecto: 'high'
+    }))
+  return marcarAnteriores(modelos, (m) => {
+    const x = /^(.*?)[ -](\d+(?:\.\d+)?)(.*)$/.exec(m.nombre)
+    return x ? [`${x[1]}${x[3]}`.toLowerCase(), Number(x[2])] : [m.nombre.toLowerCase(), 0]
+  })
+}
+async function modelosMuse(): Promise<ModeloAgente[]> {
+  if (!resolverBinario('muse')) return []
+  const salida = await salidaDe('muse exec --list-models', null, 60_000)
+  return salida ? deListaMuse(salida) : []
+}
+
 async function modelosOpenCode(): Promise<ModeloAgente[]> {
   if (!resolverBinario('opencode')) return []
   const salida = await salidaDe('opencode models --verbose', null, 60_000)
@@ -418,6 +441,7 @@ export async function catalogoAgente(id: AgenteId, forzar = false): Promise<Mode
     let modelos: ModeloAgente[] = []
     if (id === 'claude') modelos = await modelosClaude()
     else if (id === 'opencode') modelos = await modelosOpenCode()
+    else if (id === 'muse') modelos = await modelosMuse()
     else if (id === 'antigravity') modelos = await (await import('./antigravity')).catalogoAntigravity(forzar).catch(() => [])
     if (modelos.length) {
       const todo = leer()

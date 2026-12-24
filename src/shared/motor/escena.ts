@@ -63,6 +63,8 @@ export interface ZonaPintura {
   negro: boolean
   /** El radio de la caja del difuminado, en píxeles. */
   radio: number
+  /** Borde suave (óvalo que se funde), 0 si es un rectángulo. */
+  suave: number
 }
 
 /** Un clip pintado en el cuadro. */
@@ -295,7 +297,7 @@ export function pinturaDeClip(c: ClipTL, enClip: number, largo: number, o: Opcio
       .filter((z) => z.modo === 'desenfoque' || z.modo === 'negro')
       .map((z) => {
         const r = zonaEnPixeles(zonaEn(z, tFuente), W, H)
-        return { x: r.x & ~1, y: r.y & ~1, w: r.w, h: r.h, negro: z.modo === 'negro', radio: Math.max(1, Math.floor((z.fuerza * Math.min(r.w, r.h)) / 5)) }
+        return { x: r.x & ~1, y: r.y & ~1, w: r.w, h: r.h, negro: z.modo === 'negro', radio: Math.max(1, Math.floor((z.fuerza * Math.min(r.w, r.h)) / 5)), suave: z.suave ?? 0 }
       }),
     desenfoque: Math.hypot(sigmaClip, sigmaCampo),
     tam,

@@ -73,7 +73,7 @@ export interface OpcionesExport {
 }
 
 export interface EstadoAgente {
-  id: 'kimi' | 'claude' | 'codex' | 'gemini' | 'opencode' | 'antigravity'
+  id: 'kimi' | 'claude' | 'codex' | 'gemini' | 'opencode' | 'antigravity' | 'muse'
   nombre: string
   instalado: boolean
   conectado: boolean | null
@@ -464,7 +464,7 @@ export interface RecorteApi {
   efectosGuardar: (efecto: Partial<EfectoPropio> & { nombre: string; cambio: string }) => Promise<EfectoPropio>
   efectosBorrar: (id: string) => Promise<void>
   /** Aplica un efecto a un clip de la timeline: el resultado queda encima del clip. Devuelve el aviso para el usuario. */
-  efectosAplicar: (proyecto: string, clip: string, efecto: string, tramo?: { desde?: number; hasta?: number }) => Promise<string>
+  efectosAplicar: (proyecto: string, clip: string, efecto: string, tramo?: { desde?: number; hasta?: number; modelo?: string }) => Promise<string>
   /** Convierte una imagen de la biblioteca en un clip con movimiento de cámara. */
   efectosEditarImagen: (proyecto: string, medio: string, ajustes: { zonas?: Zona[]; extraer?: boolean; cambio: string; conservar?: string; sinFondo?: boolean; guias?: string[]; modelo?: string }) => Promise<string>
   /** Recorta una imagen (queda como una nueva) o la pone en la línea de tiempo, sin Flow. */
@@ -616,6 +616,8 @@ export interface RecorteApi {
   /** Para lo que el agente esté haciendo en esa creación (guion, Flow, render). */
   creacionParar: (id: string) => Promise<boolean>
   /** Si se pueden hacer imágenes con la cuenta de ChatGPT (Codex instalado y con sesión). */
+  /** Muse Code (Meta): si puede generar videos e imágenes con el plan del usuario. */
+  museEstado: () => Promise<{ instalado: boolean; conectado: boolean }>
   chatgptEstado: () => Promise<{ instalado: boolean; conectado: boolean; conCuenta: boolean }>
   /** Actualizaciones desde GitHub Releases (solo en la app instalada). */
   actualizacionEstado: () => Promise<EstadoActualizacion>

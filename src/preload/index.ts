@@ -178,6 +178,7 @@ const api: RecorteApi = {
   letraBibliotecaEnProyecto: (proyecto, letra) => ipcRenderer.invoke('letras-biblioteca:al-proyecto', proyecto, letra),
   estiloTextoBorrar: (id) => ipcRenderer.invoke('estilos-texto:borrar', id),
   creacionParar: (id) => ipcRenderer.invoke('creacion:parar', id),
+  museEstado: () => ipcRenderer.invoke('muse:estado'),
   chatgptEstado: () => ipcRenderer.invoke('chatgpt:estado'),
   actualizacionEstado: () => ipcRenderer.invoke('actualizacion:estado'),
   actualizacionBuscar: () => ipcRenderer.invoke('actualizacion:buscar'),

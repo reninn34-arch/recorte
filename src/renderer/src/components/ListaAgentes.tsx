@@ -29,6 +29,11 @@ const INFO: Record<EstadoAgente['id'], { marca: string; texto: string; beta?: bo
     texto:
       'Gratis con tu cuenta de OpenCode, que se crea en su página. Sus modelos gratis tienen límites y a veces se saturan, y algunos guardan lo que les mandas: no les mandes datos privados.'
   },
+  muse: {
+    marca: 'Meta',
+    texto: 'Trabaja con tu suscripción de Muse Code (Meta). También hace videos con Muse Video 2 e imágenes con Muse Image 2. Obsicut lo descarga de Meta.',
+    beta: true
+  },
   antigravity: {
     marca: 'Antigravity',
     texto: 'El agente de Google con tu cuenta y sus modelos de Gemini. Obsicut lo descarga (unos 230 MB) y lo autoriza en el navegador.',

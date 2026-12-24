@@ -1,3 +1,4 @@
+import { esMuse } from '../../shared/flow'
 import { resolverAjusteLocal } from '../../shared/edicionlocal'
 import { AVISO_DESFASE } from '../../shared/revision'
 import { app, BrowserWindow, ipcMain } from 'electron'
@@ -102,8 +103,8 @@ function permisosDelChat(o: AjustesCreacion): string {
       ? `- Imágenes generadas: SÍ, con ${f.modeloImagen ?? 'Google Flow'} (generar_con_flow; te devuelve el costo: pregúntale antes de confirmar).`
       : '- Imágenes generadas: NO. El usuario eligió «Sin imágenes»: no generes ninguna; usa su material.',
     f?.videos
-      ? `- Clips generados: SÍ, con ${f.modeloVideo ?? 'Veo'} (gastan créditos de Flow: dile cuántos y cuánto cuestan y espera su «sí»).`
-      : '- Clips generados: NO. El usuario eligió «Sin clips»: no generes ninguno.',
+      ? `- Clips generados: SÍ, con ${f.modeloVideo ?? 'Veo'} (${esMuse(f.modeloVideo) ? 'gastan el cupo de su plan de Muse: pasa ese "modelo", dile cuántos' : 'gastan créditos de Flow: dile cuántos y cuánto cuestan'} y espera su «sí»).`
+      : '- Clips generados: NO. El usuario eligió «Sin clips»: no generes ninguno. Si te pide generar o editar un video con IA, no le pidas confirmar el gasto: dile que elija el modelo en Opciones → Clips con IA y te lo vuelva a pedir.',
     o.vozElegida
       ? `- Voz: la narración nueva va con la voz «${o.vozElegida}» (anadir_voz o cambiar_voz con "voz": "${o.vozElegida}").`
       : '- Voz: NO generes narración nueva (eligió «Sin voz»); la que ya tiene el proyecto sí la puedes mover o recortar.',

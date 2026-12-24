@@ -9,7 +9,7 @@ import {
   type PeticionCreacion,
   VOCES_GEMINI
 } from '../../../shared/creacion'
-import { avisoRetiro, MODELO_CHATGPT, modeloImagenBase, modelosImagenActuales, modelosVideoVigentes, ponerModelosImagen } from '../../../shared/flow'
+import { avisoRetiro, esMuse, MODELO_CHATGPT, MODELO_MUSE_IMAGEN, MODELO_MUSE_VIDEO, modeloImagenBase, modelosImagenActuales, modelosVideoVigentes, ponerModelosImagen } from '../../../shared/flow'
 import { favorito } from '../../../shared/gustos'
 import type { Agentes } from '../hooks/agentes'
 import { Icon, type IconName } from '../Icons'
@@ -239,7 +239,7 @@ export function CajaCrear({
   }
   // El agente trabaja con herramientas (plan → hacer → comprobar): hace falta uno de línea de comandos.
   // Con una llave de API (Gemini, DeepSeek, Grok) se edita y se charla en el editor, pero no se crea desde cero.
-  const enAgente = Boolean(agentes.activo && ['claude', 'antigravity', 'kimi', 'codex', 'opencode', 'gemini'].includes(agentes.activo.id))
+  const enAgente = Boolean(agentes.activo && ['claude', 'antigravity', 'kimi', 'codex', 'opencode', 'gemini', 'muse'].includes(agentes.activo.id))
   // La voz que narra (una de Gemini) o null = sin voz. Empieza con la última que usó, si tiene la voz conectada.
   const [voz, setVoz] = useState<string | null>(c0?.vozElegida ?? null)
   const [vozConectada, setVozConectada] = useState(false)
@@ -303,6 +303,7 @@ export function CajaCrear({
   // Google Flow
   const [conFlow, setConFlow] = useState(false)
   const [conChatGPT, setConChatGPT] = useState(false)
+  const [conMuse, setConMuse] = useState(false)
   // Los modelos de imagen que Flow tiene (los lee Obsicut de su menú; ver shared/flow.ts).
   const [modelosImg, setModelosImg] = useState<string[]>(() => modelosImagenActuales())
   const [derechos, setDerechos] = useState(false)
@@ -323,6 +324,14 @@ export function CajaCrear({
       })
       .catch(() => {})
   }, [])
+
+  // Muse se conecta en la lista de agentes: al cambiar la lista se vuelve a mirar.
+  useEffect(() => {
+    void window.recorte
+      .museEstado()
+      .then((e) => setConMuse(e.conectado))
+      .catch(() => {})
+  }, [agentes.lista])
 
   useEffect(() => {
     void window.recorte
@@ -392,8 +401,8 @@ export function CajaCrear({
   }, [deFuera])
   useEffect(() => {
     if (!chat) return
-    const imagenes = Boolean(modeloImagen) && (modeloImagen === MODELO_CHATGPT ? conChatGPT : conFlow)
-    const videos = conFlow && Boolean(modeloVideo)
+    const imagenes = Boolean(modeloImagen) && (modeloImagen === MODELO_CHATGPT ? conChatGPT : esMuse(modeloImagen ?? undefined) ? conMuse : conFlow)
+    const videos = Boolean(modeloVideo) && (esMuse(modeloVideo ?? undefined) ? conMuse : conFlow)
     const ajustes: AjustesCreacion = {
       vozElegida: voz && vozConectada ? voz : null,
       directo,
@@ -415,7 +424,7 @@ export function CajaCrear({
     if (ajustesVistos.current !== null && ajustesVistos.current !== clave && clave !== guardado) chat.onAjustar(ajustes)
     ajustesVistos.current = clave
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [voz, vozConectada, directo, modeloImagen, modeloVideo, tVideo, conFlow, conChatGPT])
+  }, [voz, vozConectada, directo, modeloImagen, modeloVideo, tVideo, conFlow, conChatGPT, conMuse])
 
   function enviar() {
     if (sinConexion || (chat && !local && !agentes.listo)) return
@@ -440,8 +449,8 @@ export function CajaCrear({
       setFalta(true)
       return
     }
-    const imagenes = Boolean(modeloImagen) && (modeloImagen === MODELO_CHATGPT ? conChatGPT : conFlow)
-    const videos = conFlow && Boolean(modeloVideo)
+    const imagenes = Boolean(modeloImagen) && (modeloImagen === MODELO_CHATGPT ? conChatGPT : esMuse(modeloImagen ?? undefined) ? conMuse : conFlow)
+    const videos = Boolean(modeloVideo) && (esMuse(modeloVideo ?? undefined) ? conMuse : conFlow)
     const flow =
       imagenes || videos
         ? {
@@ -471,9 +480,10 @@ export function CajaCrear({
   }
 
   // Cuántas opciones se apartan de lo de siempre (imágenes, clips, voz, ir directo): el número de la pastilla «Opciones».
-  const imagenesOk = Boolean(modeloImagen) && (modeloImagen === MODELO_CHATGPT ? conChatGPT : conFlow)
+  const imagenesOk = Boolean(modeloImagen) && (modeloImagen === MODELO_CHATGPT ? conChatGPT : esMuse(modeloImagen ?? undefined) ? conMuse : conFlow)
+  const clipsOk = Boolean(modeloVideo) && (esMuse(modeloVideo ?? undefined) ? conMuse : conFlow)
   const opcionesActivas =
-    Number(imagenesOk) + Number(conFlow && Boolean(modeloVideo)) + Number(Boolean(voz && vozConectada)) + Number(directo)
+    Number(imagenesOk) + Number(clipsOk) + Number(Boolean(voz && vozConectada)) + Number(directo)
 
   /** Lo corto de una tarea para la pastilla: el modelo, o el agente si no tiene modelo elegido. */
   const corto = (e: EleccionTarea | null): string => {
@@ -617,21 +627,21 @@ export function CajaCrear({
                     id: 'imagenes',
                     icono: 'image' as const,
                     titulo: 'Imágenes',
-                    valor: conFlow || conChatGPT ? (modeloImagen ? (imagenesOk ? modeloImagen : `${modeloImagen} (sin conectar)`) : 'Sin imágenes') : 'Sin conectar',
+                    valor: conFlow || conChatGPT || conMuse ? (modeloImagen ? (imagenesOk ? modeloImagen : `${modeloImagen} (sin conectar)`) : 'Sin imágenes') : 'Sin conectar',
                     activa: imagenesOk
                   },
-                  ...(conFlow
+                  ...(conFlow || conMuse
                     ? [
                         {
                           id: 'clips',
                           icono: 'film' as const,
-                          titulo: 'Clips de Flow',
-                          valor: modeloVideo ? modeloVideo.replace('Veo 3.1 - ', 'Veo ').replace(' Flash', '') : 'Sin clips',
-                          activa: Boolean(modeloVideo)
+                          titulo: 'Clips con IA',
+                          valor: modeloVideo && !clipsOk ? `${modeloVideo} (sin conectar)` : modeloVideo ? modeloVideo.replace('Veo 3.1 - ', 'Veo ').replace(' Flash', '') : 'Sin clips',
+                          activa: clipsOk
                         }
                       ]
                     : []),
-                  ...(conFlow && hayFotos
+                  ...((conFlow || conMuse) && hayFotos
                     ? [{ id: 'derechos', icono: 'candado-abierto' as const, titulo: 'Derechos de tus fotos', valor: derechos ? 'Confirmados' : 'Sin confirmar', aviso: !derechos }]
                     : []),
                   ...(enAgente
@@ -657,7 +667,7 @@ export function CajaCrear({
                     </>
                   ),
                   imagenes: ({ volver }) =>
-                    conFlow || conChatGPT ? (
+                    conFlow || conChatGPT || conMuse ? (
                       <>
                         <Opcion elegida={!modeloImagen} onClick={() => (setModeloImagen(null), volver())} nota="solo texto y formas">
                           Sin imágenes
@@ -677,21 +687,32 @@ export function CajaCrear({
                         ) : (
                           <p className="cc-nota">Conecta «ChatGPT (Codex)» en Ajustes → Agentes para hacer imágenes con tu cuenta de ChatGPT.</p>
                         )}
+                        <span className="cc-grupo-nombre">Muse</span>
+                        {conMuse ? (
+                          <Opcion elegida={modeloImagen === MODELO_MUSE_IMAGEN} onClick={() => (setModeloImagen(MODELO_MUSE_IMAGEN), volver())} nota="con tu plan de Muse">
+                            {MODELO_MUSE_IMAGEN}
+                          </Opcion>
+                        ) : (
+                          <p className="cc-nota">Conecta «Muse Code» en Ajustes → Agentes para hacer imágenes con tu suscripción.</p>
+                        )}
                         <p className="cc-nota">
-                          {modeloImagen === MODELO_CHATGPT
+                          {esMuse(modeloImagen ?? undefined) || (!modeloImagen && conMuse && !conFlow)
+                            ? 'Muse hace las imágenes que el agente necesite, una a la vez. Gastan el cupo de tu plan.'
+                            : modeloImagen === MODELO_CHATGPT
                             ? 'ChatGPT hace las imágenes que el agente necesite, una a la vez, con el modelo de imágenes de tu plan.'
                             : 'El agente pide las imágenes que necesite y Flow las hace con tus cuentas. Puede usar tus fotos de referencia.'}
                         </p>
                       </>
                     ) : (
-                      <p className="cc-nota">Conecta Google Flow en Ajustes para generar imágenes y clips.</p>
+                      <p className="cc-nota">Conecta Google Flow o Muse en Ajustes para generar imágenes y clips.</p>
                     ),
                   clips: ({ volver }) => (
                     <>
                       <Opcion elegida={!modeloVideo} onClick={() => (setModeloVideo(null), volver())} nota="no gasta créditos">
                         Sin clips
                       </Opcion>
-                      {modelosVideoVigentes().map((m) => (
+                      {conFlow && <span className="cc-grupo-nombre">Google Flow</span>}
+                      {conFlow && modelosVideoVigentes().map((m) => (
                         <Opcion
                           key={m}
                           elegida={modeloVideo === m}
@@ -701,7 +722,19 @@ export function CajaCrear({
                           {m}
                         </Opcion>
                       ))}
-                      <p className="cc-nota">El agente pide hasta 3 clips para los momentos clave. Gastan puntos de Flow (se lee el costo exacto antes de generar y no pasa del tope).</p>
+                      <span className="cc-grupo-nombre">Muse</span>
+                      {conMuse ? (
+                        <Opcion elegida={modeloVideo === MODELO_MUSE_VIDEO} onClick={() => (setModeloVideo(MODELO_MUSE_VIDEO), volver())} nota="con tu plan de Muse">
+                          {MODELO_MUSE_VIDEO}
+                        </Opcion>
+                      ) : (
+                        <p className="cc-nota">Conecta «Muse Code» en Ajustes → Agentes para hacer clips con tu suscripción.</p>
+                      )}
+                      <p className="cc-nota">
+                        {esMuse(modeloVideo ?? undefined) || !conFlow
+                          ? 'El agente pide hasta 3 clips para los momentos clave, con sonido y a 720p. Gastan el cupo de tu plan de Muse, que se renueva cada 5 horas y cada semana.'
+                          : 'El agente pide hasta 3 clips para los momentos clave. Gastan puntos de Flow (se lee el costo exacto antes de generar y no pasa del tope).'}
+                      </p>
                     </>
                   ),
                   derechos: ({ volver }) => (
@@ -717,7 +750,7 @@ export function CajaCrear({
                       >
                         Tengo los derechos de mis fotos
                       </Opcion>
-                      <p className="cc-nota">Para que Flow use tus fotos como referencia, confirma que tienes sus derechos.</p>
+                      <p className="cc-nota">Para que Flow o Muse usen tus fotos como referencia, confirma que tienes sus derechos.</p>
                     </>
                   ),
                   voz: ({ volver }) => (

@@ -30,7 +30,10 @@ try {
 
   // 2. La incluida en la app es la misma que la publicada hasta hoy (agentes y uso).
   const v = R.validarReceta(copia())
-  assert.deepEqual(v.receta.agentes, RECETA_BASE.agentes)
+  // Muse Code (0.9.18) aún no está en la publicada: la app usa la suya.
+  const { muse, ...publicados } = RECETA_BASE.agentes
+  assert.equal(R.recetaDe('muse').binario, 'muse')
+  assert.deepEqual(v.receta.agentes, publicados)
   assert.deepEqual(v.receta.uso, RECETA_BASE.uso)
   console.log('la receta incluida y la publicada coinciden ✓')
 
