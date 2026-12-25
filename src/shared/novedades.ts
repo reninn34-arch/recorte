@@ -42,6 +42,64 @@ export interface VersionNovedades {
 
 export const NOVEDADES: VersionNovedades[] = [
   {
+    version: '0.9.19',
+    fecha: '2026-12-24',
+    resumen: 'Música y cientos de sonidos nuevos en el editor, y un Obsicut que se recupera solo cuando algo falla.',
+    portada: {
+      etiqueta: 'Nuevo en Obsicut',
+      titulo: 'Prueba el Modo equipo, y edita tus imágenes con Nano Banana 3',
+      texto: 'El Modo equipo, en Beta, pone a un director, especialistas y un revisor a armar tu video de principio a fin. Y con Nano Banana 3 editas, recortas, separas en capas y sacas planos de cámara de tus imágenes.',
+      estilos: [],
+      piezas: [
+        { icono: 'users', texto: 'Director' },
+        { icono: 'film', texto: 'Escenas' },
+        { icono: 'type', texto: 'Textos' },
+        { icono: 'music', texto: 'Sonido' },
+        { icono: 'sparkles', texto: 'Nano Banana 3' },
+        { icono: 'check', texto: 'Revisor' }
+      ],
+      boton: 'Ir a Ajustes y activarlo',
+      destino: 'agentes'
+    },
+    novedades: [
+      {
+        icono: 'music',
+        titulo: '70 músicas para tus videos, en el editor',
+        texto: 'En la pestaña Audio eliges la música libre de Obsicut por su ánimo, la oyes y la pones con un clic. Hay 40 nuevas de estilo lofi: funk, jazz, bossa nova, ambiente y más.'
+      },
+      {
+        icono: 'volumen',
+        titulo: '614 efectos de sonido nuevos',
+        texto: 'Transiciones, golpes, animales, puertas, pasos, cocina, vehículos, dinero y mucho más, con nombre en español. La lista dice cuáles están hechos con IA o con código.'
+      },
+      {
+        icono: 'repetir',
+        titulo: 'Si algo falla, Obsicut se recupera',
+        texto: 'Si la ventana se cierra sola, vuelve a abrirse con tu edición guardada. Si se traba, te pregunta si quieres esperar o reiniciarla. Y un proyecto dañado se recupera de su copia anterior.'
+      },
+      {
+        icono: 'enviar',
+        titulo: 'Reporta un fallo',
+        texto: 'En Ajustes → Acerca de ves el informe completo, sin tus rutas ni tus llaves, y lo mandas por correo o lo guardas. Nada se envía solo.'
+      },
+      {
+        icono: 'trash',
+        titulo: 'Libera espacio en tu disco',
+        texto: 'En Ajustes ves cuánto ocupan las copias repetidas y las versiones viejas de tus videos, y las quitas cuando quieras. Las versiones viejas van a la papelera.'
+      },
+      {
+        icono: 'velocidad',
+        titulo: 'Cuánto suele gastar un video',
+        texto: 'Antes de crear, Obsicut te dice cuánto suele tardar un video y cuánto gasta de tu plan con ese agente, según los que ya hiciste.'
+      },
+      {
+        icono: 'check',
+        titulo: 'Antigravity abre una sola vez',
+        texto: 'Al conectar tu cuenta, a veces se abrían dos procesos a la vez. Ya no.'
+      }
+    ]
+  },
+  {
     version: '0.9.18',
     fecha: '2026-12-24',
     resumen: 'Llega Muse, de Meta: úsalo como agente y para crear imágenes y clips. Y puedes desenfocar una zona con el borde suave.',

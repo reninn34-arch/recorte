@@ -147,8 +147,8 @@ PyAV 19.
   almacenamiento y egreso.
 - **JSON antes que SQLite.** Un proyecto por carpeta es fácil de inspeccionar, copiar y recuperar.
   SQLite entra cuando haya consultas, historial o escrituras concurrentes que lo justifiquen.
-- **Clean-room.** Este proyecto no reutiliza código, skills, prompts, plantillas ni assets de Sloth.
-  La licencia de Sloth prohíbe vender derivados sin permiso.
+- **Sloth.** Desde el 2026-11-09 su código es MIT: se puede usar y vender conservando su aviso, que va en
+  `python/motor3d/explicativo/LICENSE-sloth.txt`. Su nombre y su logo no entran.
 - **FFmpeg LGPL.** Distribuir una build LGPL y cumplir sus avisos. Revisar patentes de códecs antes
   de vender en cada país.
 

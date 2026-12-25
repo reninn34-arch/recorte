@@ -30,6 +30,146 @@
   "estilo": "clásica (orquesta, cuarteto o piano)"
  },
  {
+  "archivo": "alegre-lofi-basement-groove-86.mp3",
+  "animo": "alegre",
+  "titulo": "Basement Groove 86",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 114.3,
+  "estilo": "lofi (funk y soul)"
+ },
+ {
+  "archivo": "alegre-lofi-block-party-slow-jam.mp3",
+  "animo": "alegre",
+  "titulo": "Block Party Slow Jam",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 148.4,
+  "estilo": "lofi (funk y soul)"
+ },
+ {
+  "archivo": "alegre-lofi-breezy-afternoon-terrace.mp3",
+  "animo": "alegre",
+  "titulo": "Breezy Afternoon Terrace",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 89.8,
+  "estilo": "lofi (jazz)"
+ },
+ {
+  "archivo": "alegre-lofi-cafe-da-tarde.mp3",
+  "animo": "alegre",
+  "titulo": "Cafe Da Tarde",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 109.5,
+  "estilo": "lofi (bossa nova)"
+ },
+ {
+  "archivo": "alegre-lofi-cassette-basement-bounce.mp3",
+  "animo": "alegre",
+  "titulo": "Cassette Basement Bounce",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 150,
+  "estilo": "lofi (funk y soul)"
+ },
+ {
+  "archivo": "alegre-lofi-grandmas-kitchen-on-sunday.mp3",
+  "animo": "alegre",
+  "titulo": "Grandmas Kitchen On Sunday",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 150,
+  "estilo": "lofi (funk y soul)"
+ },
+ {
+  "archivo": "alegre-lofi-lemonade-film-grain.mp3",
+  "animo": "alegre",
+  "titulo": "Lemonade Film Grain",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 110.0,
+  "estilo": "lofi (verano)"
+ },
+ {
+  "archivo": "alegre-lofi-linen-and-limoncello.mp3",
+  "animo": "alegre",
+  "titulo": "Linen And Limoncello",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 114.9,
+  "estilo": "lofi (jazz)"
+ },
+ {
+  "archivo": "alegre-lofi-midnight-steam-and-mango-skin.mp3",
+  "animo": "alegre",
+  "titulo": "Midnight Steam And Mango Skin",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 136.2,
+  "estilo": "lofi (tropical)"
+ },
+ {
+  "archivo": "alegre-lofi-pancakes-in-the-sun.mp3",
+  "animo": "alegre",
+  "titulo": "Pancakes In The Sun",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 107.7,
+  "estilo": "lofi (mañana en casa)"
+ },
+ {
+  "archivo": "alegre-lofi-roller-rink-reverie.mp3",
+  "animo": "alegre",
+  "titulo": "Roller Rink Reverie",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 125.0,
+  "estilo": "lofi (funk y soul)"
+ },
+ {
+  "archivo": "alegre-lofi-savanna-slow-glow.mp3",
+  "animo": "alegre",
+  "titulo": "Savanna Slow Glow",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 150,
+  "estilo": "lofi (afrobeat)"
+ },
+ {
+  "archivo": "alegre-lofi-summer-curbside-glow.mp3",
+  "animo": "alegre",
+  "titulo": "Summer Curbside Glow",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 144.7,
+  "estilo": "lofi (funk y soul)"
+ },
+ {
+  "archivo": "alegre-lofi-sunset-offbeat.mp3",
+  "animo": "alegre",
+  "titulo": "Sunset Offbeat",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 150,
+  "estilo": "lofi (chillhop)"
+ },
+ {
   "archivo": "alegre-mendelssohn-italiana.mp3",
   "animo": "alegre",
   "titulo": "Symphon No. 4 in A Major, Op. 90 'Italian' - I. Allegro vivace",
@@ -60,6 +200,76 @@
   "estilo": "clásica (orquesta, cuarteto o piano)"
  },
  {
+  "archivo": "calma-lofi-2-am-debug-loop.mp3",
+  "animo": "calma",
+  "titulo": "2 Am Debug Loop",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 117.8,
+  "estilo": "lofi (estudio y trabajo)"
+ },
+ {
+  "archivo": "calma-lofi-bamboo-shadow-waltz.mp3",
+  "animo": "calma",
+  "titulo": "Bamboo Shadow Waltz",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 150,
+  "estilo": "lofi (asiático)"
+ },
+ {
+  "archivo": "calma-lofi-first-coffee-thoughts.mp3",
+  "animo": "calma",
+  "titulo": "First Coffee Thoughts",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 94.6,
+  "estilo": "lofi (mañana en casa)"
+ },
+ {
+  "archivo": "calma-lofi-morning-pages.mp3",
+  "animo": "calma",
+  "titulo": "Morning Pages",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 133.3,
+  "estilo": "lofi (mañana en casa)"
+ },
+ {
+  "archivo": "calma-lofi-pixel-quest-save-point.mp3",
+  "animo": "calma",
+  "titulo": "Pixel Quest Save Point",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 84.9,
+  "estilo": "lofi (videojuego)"
+ },
+ {
+  "archivo": "calma-lofi-porchlight-golden-hour.mp3",
+  "animo": "calma",
+  "titulo": "Porchlight Golden Hour",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 129.9,
+  "estilo": "lofi (chillhop)"
+ },
+ {
+  "archivo": "calma-lofi-rain-on-the-boulevard.mp3",
+  "animo": "calma",
+  "titulo": "Rain On The Boulevard",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 89.9,
+  "estilo": "lofi (jazz)"
+ },
+ {
   "archivo": "calma-lofi-relajado.mp3",
   "animo": "calma",
   "titulo": "Chill Lofi Inspired",
@@ -68,6 +278,56 @@
   "fuente": "https://opengameart.org/content/chill-lofi-inspired",
   "duracion": 123.2,
   "estilo": "moderna (electrónica, ambiental o de videojuego)"
+ },
+ {
+  "archivo": "calma-lofi-snow-on-the-needle.mp3",
+  "animo": "calma",
+  "titulo": "Snow On The Needle",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 136.4,
+  "estilo": "lofi (invierno)"
+ },
+ {
+  "archivo": "calma-lofi-stacks-of-quiet-books.mp3",
+  "animo": "calma",
+  "titulo": "Stacks Of Quiet Books",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 150,
+  "estilo": "lofi (jazz)"
+ },
+ {
+  "archivo": "calma-lofi-sunrise-stretch-flow.mp3",
+  "animo": "calma",
+  "titulo": "Sunrise Stretch Flow",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 150,
+  "estilo": "lofi (yoga y estiramiento)"
+ },
+ {
+  "archivo": "calma-lofi-teacup-morning-fog.mp3",
+  "animo": "calma",
+  "titulo": "Teacup Morning Fog",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 138.6,
+  "estilo": "lofi (asiático)"
+ },
+ {
+  "archivo": "calma-lofi-window-seat-daydream.mp3",
+  "animo": "calma",
+  "titulo": "Window Seat Daydream",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 140.0,
+  "estilo": "lofi (chillhop)"
  },
  {
   "archivo": "calma-nevada.mp3",
@@ -128,6 +388,66 @@
   "fuente": "https://opengameart.org/content/next-to-you",
   "duracion": 83.5,
   "estilo": "moderna (electrónica, ambiental o de videojuego)"
+ },
+ {
+  "archivo": "emotiva-lofi-end-scene-glow.mp3",
+  "animo": "emotiva",
+  "titulo": "End Scene Glow",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 150,
+  "estilo": "lofi (créditos finales)"
+ },
+ {
+  "archivo": "emotiva-lofi-lazy-love-letter-afternoon.mp3",
+  "animo": "emotiva",
+  "titulo": "Lazy Love Letter Afternoon",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 150,
+  "estilo": "lofi (soul romántico)"
+ },
+ {
+  "archivo": "emotiva-lofi-polaroids-in-a-shoebox.mp3",
+  "animo": "emotiva",
+  "titulo": "Polaroids In A Shoebox",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 150,
+  "estilo": "lofi (soul romántico)"
+ },
+ {
+  "archivo": "emotiva-lofi-quiet-credits.mp3",
+  "animo": "emotiva",
+  "titulo": "Quiet Credits",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 150,
+  "estilo": "lofi (créditos finales)"
+ },
+ {
+  "archivo": "emotiva-lofi-rooftop-slow-jam.mp3",
+  "animo": "emotiva",
+  "titulo": "Rooftop Slow Jam",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 115.9,
+  "estilo": "lofi (soul romántico)"
+ },
+ {
+  "archivo": "emotiva-lofi-saxophone-in-the-rain.mp3",
+  "animo": "emotiva",
+  "titulo": "Saxophone In The Rain",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 98.8,
+  "estilo": "lofi (jazz)"
  },
  {
   "archivo": "emotiva-suk-meditacion.mp3",
@@ -228,6 +548,86 @@
   "fuente": "https://opengameart.org/content/i-swear-i-saw-it-background-track",
   "duracion": 150,
   "estilo": "moderna (electrónica, ambiental o de videojuego)"
+ },
+ {
+  "archivo": "misterio-lofi-cathedral-hiss.mp3",
+  "animo": "misterio",
+  "titulo": "Cathedral Hiss",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 150,
+  "estilo": "lofi (ambiente)"
+ },
+ {
+  "archivo": "misterio-lofi-deep-space-loop.mp3",
+  "animo": "misterio",
+  "titulo": "Deep Space Loop",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 150,
+  "estilo": "lofi (ambiente espacial)"
+ },
+ {
+  "archivo": "misterio-lofi-drifting-through-fog.mp3",
+  "animo": "misterio",
+  "titulo": "Drifting Through Fog",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 150,
+  "estilo": "lofi (ambiente)"
+ },
+ {
+  "archivo": "misterio-lofi-ghosts-on-the-hillside.mp3",
+  "animo": "misterio",
+  "titulo": "Ghosts On The Hillside",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 150,
+  "estilo": "lofi (ambiente)"
+ },
+ {
+  "archivo": "misterio-lofi-high-rise-haze.mp3",
+  "animo": "misterio",
+  "titulo": "High Rise Haze",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 128.2,
+  "estilo": "lofi (noche en la ciudad)"
+ },
+ {
+  "archivo": "misterio-lofi-rain-off-the-neon-signs.mp3",
+  "animo": "misterio",
+  "titulo": "Rain Off The Neon Signs",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 118.0,
+  "estilo": "lofi (noche en la ciudad)"
+ },
+ {
+  "archivo": "misterio-lofi-underwater-dreamscape.mp3",
+  "animo": "misterio",
+  "titulo": "Underwater Dreamscape",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 150,
+  "estilo": "lofi (ambiente submarino)"
+ },
+ {
+  "archivo": "misterio-lofi-vhs-heartbeat.mp3",
+  "animo": "misterio",
+  "titulo": "Vhs Heartbeat",
+  "autor": "btahir (Open Lo-Fi; generada con Suno)",
+  "licencia": "CC0 1.0",
+  "fuente": "https://github.com/btahir/open-lofi",
+  "duracion": 150,
+  "estilo": "lofi (synthwave)"
  },
  {
   "archivo": "misterio-mendelssohn-hebridas.mp3",

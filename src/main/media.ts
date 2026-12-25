@@ -3,6 +3,7 @@ import { carpetaModelos } from './modelos3d'
 import { carpetaVistas } from './efectospropios'
 import { carpetaEstiloCatalogo } from './estiloscatalogo'
 import { rutaScriptPython } from './transcribir'
+import { rutaMusicaIncluida } from './musicaincluida'
 import { rutaSonidoPorId } from './sonidosia'
 import { vistaDeEstilo } from './estilosgraficos'
 import { protocol } from 'electron'
@@ -102,6 +103,13 @@ export function registrarMedia(proyectos: Proyectos, creaciones: Creaciones, car
       if (!/^[a-z0-9][a-z0-9-]{0,40}\.wav$/.test(relativo)) return new Response('Prohibido', { status: 403 })
       // Uno de los que trae Obsicut o uno de los que se crearon con IA.
       const archivo = rutaSonidoPorId(relativo.replace(/\.wav$/, ''))?.ruta
+      if (!archivo) return new Response('No encontrado', { status: 404 })
+      return servirArchivo(archivo, request)
+    }
+
+    // `musica/<id>.mp3`: una pista de la música libre que trae Obsicut, para oírla antes de ponerla.
+    if (id === 'musica') {
+      const archivo = /^[a-z0-9][a-z0-9-]{0,80}\.mp3$/.test(relativo) ? rutaMusicaIncluida(relativo.slice(0, -4))?.ruta : null
       if (!archivo) return new Response('No encontrado', { status: 404 })
       return servirArchivo(archivo, request)
     }

@@ -33,6 +33,33 @@ const mp3 = readdirSync(carpeta).filter((a) => a.endsWith('.mp3'))
 assert.equal(mp3.length, catalogo.length, 'ni un audio sin catálogo')
 console.log(`${catalogo.length} sonidos, ${(mp3.reduce((n, a) => n + statSync(join(carpeta, a)).size, 0) / 1e6).toFixed(1)} MB ✓`)
 
+// Los de Wyzowl («w-», CC0) llevan su licencia y cada archivo figura en ella.
+const deWyzowl = catalogo.filter((s) => s.id.startsWith('w-'))
+const licencia = readFileSync(join(carpeta, 'LICENCIAS-WYZOWL.txt'), 'utf8')
+assert.equal(deWyzowl.length, 320)
+assert.ok(deWyzowl.every((s) => s.sub === 'hecho con código'))
+assert.ok(licencia.includes('CC0 1.0') && deWyzowl.every((s) => licencia.includes(`${s.id}.mp3`)), 'todos con su licencia')
+assert.match(readFileSync(join(carpeta, 'LICENSE-wyzowl.txt'), 'utf8'), /CC0 1\.0 Universal/)
+
+// Los de SFXMint («m-», CC0), igual.
+const deMint = catalogo.filter((s) => s.id.startsWith('m-'))
+const licenciaMint = readFileSync(join(carpeta, 'LICENCIAS-SFXMINT.txt'), 'utf8')
+assert.equal(deMint.length, 294)
+assert.ok(deMint.every((s) => s.sub === 'hecho con IA'), 'se sabe cuáles no son grabaciones')
+assert.match(P.textoPaquete(), /hecho con IA/)
+assert.ok(licenciaMint.includes('CC0 1.0') && deMint.every((s) => licenciaMint.includes(`${s.id}.mp3 `)), 'todos con su licencia')
+
+// La música: cada pista del catálogo existe, tiene licencia CC0 y figura en LICENCIAS.txt; ni un archivo suelto.
+const musica = JSON.parse(readFileSync(resolve('python/musica/catalogo.json'), 'utf8'))
+const licMusica = readFileSync(resolve('python/musica/LICENCIAS.txt'), 'utf8')
+assert.equal(new Set(musica.map((m) => m.archivo)).size, musica.length)
+assert.equal(readdirSync(resolve('python/musica')).filter((a) => a.endsWith('.mp3')).length, musica.length)
+for (const m of musica) {
+  assert.ok(m.licencia === 'CC0 1.0' && m.titulo && m.duracion > 30 && m.duracion <= 150, m.archivo)
+  assert.ok(existsSync(resolve('python/musica', m.archivo)) && licMusica.includes(`${m.archivo}: `), `sin audio o licencia: ${m.archivo}`)
+}
+console.log(`${musica.length} músicas con su licencia ✓`)
+
 // 2. Un audio de muestra es de verdad un MP3 de la duración del catálogo.
 const muestra = catalogo[Math.floor(catalogo.length / 2)]
 const dur = Number(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', join(carpeta, `${muestra.id}.mp3`)], { encoding: 'utf8' }).stdout)

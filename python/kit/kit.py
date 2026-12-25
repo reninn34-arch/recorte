@@ -6055,7 +6055,8 @@ def musica(animo=None, duracion=None, usar=None):
         lista.sort(key=lambda c: c['duracion'] < float(duracion))
     return {'animos': list(ANIMOS_MUSICA), 'pistas': [{k: c[k] for k in ('archivo', 'animo', 'titulo', 'estilo', 'duracion')
                                                           if k in c} for c in lista],
-            'uso': 'Elige por el ánimo de la historia y su estilo (clásica para documentales y relatos; moderna para '
+            'uso': 'Elige por el ánimo de la historia y su estilo (clásica para documentales y relatos; lofi de '
+                   'fondo tranquilo para hablar encima; moderna para '
                    'promociones, tecnología o redes); `kit.py musica --usar <archivo>` la deja en medios/.'}
 
 

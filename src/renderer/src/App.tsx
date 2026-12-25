@@ -24,6 +24,7 @@ import type { PuenteEditor } from './components/ChatAgente'
 import type { MensajeChat } from '../../shared/chat'
 import { useAgentes } from './hooks/agentes'
 import { Opciones } from './components/Opciones'
+import { Protector } from './components/Protector'
 import { Toast } from './components/Toast'
 import { TopBar } from './components/TopBar'
 import { Icon } from './Icons'
@@ -349,6 +350,12 @@ export default function App() {
       }),
     []
   )
+
+  // Si la ventana volvió de una caída, o algo falló por dentro, se dice.
+  useEffect(() => {
+    void window.recorte.falloAlVolver().then((t) => t && setAviso(t)).catch(() => {})
+    return window.recorte.onFalloAviso(setAviso)
+  }, [])
 
   useEffect(() => {
     if (!aviso) return
@@ -908,12 +915,14 @@ export default function App() {
     <>
       {verAjustes && (
         <VentanaAjustes onCerrar={() => setVista(vistaPrevia)}>
-          <Opciones
-            agentes={agentes}
-            onAviso={setAviso}
-            onNovedades={() => setVerNovedades(true)}
-            onGuia={() => setVerGuia(true)}
-          />
+          <Protector>
+            <Opciones
+              agentes={agentes}
+              onAviso={setAviso}
+              onNovedades={() => setVerNovedades(true)}
+              onGuia={() => setVerGuia(true)}
+            />
+          </Protector>
         </VentanaAjustes>
       )}
       {proyecto && (conflicto || (enEditor && proyecto.timelinePendiente)) && (
@@ -1036,6 +1045,7 @@ export default function App() {
   return (
     <>
       <Escritorio barra={barra}>
+        <Protector clave={proyecto.id} onInicio={() => setVista('inicio')}>
         <main className="main">
           <TopBar name={proyecto.name} onInicio={() => setVista('inicio')} pro={modoPro} onPro={setModoPro} />
 
@@ -1096,6 +1106,7 @@ export default function App() {
             )}
           </div>
         </main>
+        </Protector>
       </Escritorio>
       {avisos}
     </>

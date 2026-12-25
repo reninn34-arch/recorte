@@ -7,6 +7,7 @@ import { musicaNueva } from '../../shared/timeline'
 import type { Project } from '../../shared/types'
 import { crearMiniatura, duracionMedio, probeVideo } from '../ffmpeg'
 import { prepararProxysDeMedios } from '../proxysmedios'
+import { musicaIncluida, rutaMusicaIncluida } from '../musicaincluida'
 import { categoriasPaquete, buscarPaquete } from '../paquetesonidos'
 import { listarSonidosPropios, rutaSonidoPorId } from '../sonidosia'
 import { ajustes, enviarProgreso, proyectos } from './estado'
@@ -173,16 +174,22 @@ export function registrarBibliotecaProyecto(): void {
     if (eleccion.canceled || !origen) return null
     return copiarLut(id, origen)
   })
-  ipcMain.handle('proyecto:importar-musica', async (_evento, id: unknown) => {
+  ipcMain.handle('musica:incluida', () => musicaIncluida())
+  ipcMain.handle('proyecto:importar-musica', async (_evento, id: unknown, pista: unknown) => {
     if (typeof id !== 'string') return { ok: false, error: 'Proyecto inválido.' }
     if (!proyectos.get(id)) return { ok: false, error: 'El proyecto ya no existe.' }
-    const eleccion = await dialog.showOpenDialog({
-      title: 'Elige la música',
-      properties: ['openFile'],
-      filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'flac'] }]
-    })
-    const origen = eleccion.filePaths[0]
-    if (eleccion.canceled || !origen) return null
+    const incluida = typeof pista === 'string' ? rutaMusicaIncluida(pista) : null
+    if (typeof pista === 'string' && !incluida) return { ok: false, error: 'No encuentro esa música en la biblioteca de Obsicut.' }
+    let origen = incluida?.ruta
+    if (!origen) {
+      const eleccion = await dialog.showOpenDialog({
+        title: 'Elige la música',
+        properties: ['openFile'],
+        filters: [{ name: 'Audio', extensions: ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'flac'] }]
+      })
+      origen = eleccion.filePaths[0]
+      if (eleccion.canceled || !origen) return null
+    }
     try {
       const ext = extname(origen).toLowerCase()
       const base = basename(origen, extname(origen))
@@ -197,7 +204,7 @@ export function registrarBibliotecaProyecto(): void {
       copyFileSync(origen, join(carpetaMedia, nombreArchivo))
       return {
         ok: true,
-        musica: musicaNueva(`media/${nombreArchivo}`, basename(origen))
+        musica: musicaNueva(`media/${nombreArchivo}`, incluida?.titulo ?? basename(origen))
       }
     } catch (error) {
       return { ok: false, error: `No pude copiar la música: ${error instanceof Error ? error.message : String(error)}` }

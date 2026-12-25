@@ -93,7 +93,7 @@ export function textoPaquete(): string {
   const total = cats.reduce((n, c) => n + c.cantidad, 0)
   return (
     `Paquete de sonidos (${total} más, buscables): ${cats.map((c) => `${c.categoria} (${c.cantidad})`).join(', ')}. ` +
-    'Búscalos con buscar_sonidos (por palabras en español o inglés y/o por categoría); el id que devuelve vale en anadir_sonido.'
+    'Búscalos con buscar_sonidos (por palabras en español o inglés y/o por categoría); el id que devuelve vale en anadir_sonido. Los que dicen «hecho con IA» o «hecho con código» no son grabaciones: úsalos solo si no hay otro que sirva.'
   )
 }
 

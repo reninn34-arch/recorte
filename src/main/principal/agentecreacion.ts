@@ -16,7 +16,7 @@ import { estadoChatGPT, generarImagenChatGPT } from '../imagenchatgpt'
 import { atenderMedios, MAX_IMAGENES_RONDA } from '../mediosagente'
 import { guardarModelos } from '../modelos3d'
 import { anotar, archivoEntregado, definirConectadas, LimiteUso, pasoHacer, pasoPlan, portadaClara, revisarYPublicar } from '../modoagente'
-import { apuntarVoz, avisoAntesDeHacer } from '../uso'
+import { apuntarVoz, avisoAntesDeHacer, cupoGastado } from '../uso'
 import { generarVozGemini } from '../voz'
 import { atenderVoz, avisoVozFaltante, vozQueFalto } from '../vozagente'
 import { estadoVozGoogle, generarVozGoogle } from '../vozgoogle'
@@ -305,6 +305,10 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
       desdeHacer = desde
       // Lo último que dijo el agente: si no escribe su resumen en resultado.json, vale como resumen.
       let dicho = ''
+      // Para decir después cuánto del cupo gastó. Si no se puede leer, el video se hace igual.
+      const quien = await agenteDeLaTarea(c).catch(() => null)
+      const usoDe = async () => (quien ? (await usoAhora().catch(() => null))?.servicios.find((s) => s.id === quien) : undefined)
+      const usoAntes = await usoDe()
       try {
         const turno = await pasoHacer(c, carpeta, config, cambio, (l) => avisarAgente(c, l, pctPorTiempo(desde, 480)), senal, false, seguir)
         dicho = turno.respuesta
@@ -376,7 +380,8 @@ export async function hacerConAgente(c: Creacion, senal: AbortSignal, texto?: st
       // Lo comprobado va como lista aparte (no pegado al resumen con «;»); la carpeta, en el botón de la tarjeta.
       const comprobado = revisado.resultado.comprobaciones.map((x) => x.trim().replace(/[\s;.]+$/, '')).filter(Boolean)
       // Lo que tardó y costó esta versión (y todo el video), para saber cuánto gasta cada creación.
-      const gasto = medirEntrega(leerMedicion(join(carpeta, 'trabajo')), desdeHacer, Date.now())
+      const cupo = cupoGastado(usoAntes, await usoDe(), desdeHacer)
+      const gasto = { ...medirEntrega(leerMedicion(join(carpeta, 'trabajo')), desdeHacer, Date.now()), ...(quien ? { agente: quien } : {}), ...(cupo ? { cupo } : {}) }
       c.mensajes.push({
         ...mensaje('agente', revisado.resultado.resumen || (copia ? 'Listo: tu video está en tu carpeta de videos.' : 'Listo.')),
         ...(comprobado.length ? { comprobado } : {}),

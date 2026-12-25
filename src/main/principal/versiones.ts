@@ -1,7 +1,9 @@
-import { app, ipcMain } from 'electron'
+import { app, ipcMain, shell } from 'electron'
 import { copyFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Creacion, PeticionCreacion } from '../../shared/creacion'
+import { gastoHabitual } from '../../shared/gastohabitual'
+import { liberarEspacio, medirLiberable, type EntornoLimpieza } from '../limpieza'
 import { archivosVersion, armarBase, baseDe, EstilosPropios, versionBase } from '../estilospropios'
 import { creandoAhora, mensaje, textoError } from './agentecreacion'
 import { creaciones } from './estado'
@@ -44,7 +46,7 @@ const numVersion = (c: Creacion, n: unknown): number => {
 const volverA = (c: Creacion, n: number): void => {
   const carpeta = creaciones.carpeta(c.id)
   const { video, receta } = archivosVersion(carpeta, n)
-  if (!video) throw new Error(`No encuentro el video de la versión ${n}.`)
+  if (!video) throw new Error(`El video de la versión ${n} ya no está. Si liberaste espacio, búscalo en la papelera.`)
   const trabajo = join(carpeta, 'trabajo')
   const actual = join(trabajo, 'receta.json')
   if (receta) {
@@ -76,6 +78,19 @@ const volverA = (c: Creacion, n: number): void => {
 export function registrarVersiones(): void {
   // ===== Versiones: «Así está bien», volver a una anterior, «Otro video así» y «Mis estilos» =====
   propios = new EstilosPropios(join(app.getPath('userData'), 'estilos-propios'))
+  const entorno: EntornoLimpieza = {
+    creaciones: () => creaciones.listar(),
+    carpeta: (id) => creaciones.carpeta(id),
+    proyectos: join(app.getPath('userData'), 'proyectos'),
+    trabajando: (id) => creandoAhora.has(id),
+    aPapelera: (ruta) => shell.trashItem(ruta)
+  }
+  ipcMain.handle('espacio:medir', () => medirLiberable(entorno))
+  ipcMain.handle('espacio:liberar', (_evento, que: unknown) => {
+    if (que !== 'copias' && que !== 'versiones') throw new Error('No sé qué liberar.')
+    return liberarEspacio(entorno, que)
+  })
+  ipcMain.handle('creaciones:gasto-habitual', (_evento, agente: unknown) => gastoHabitual(creaciones.listar(), typeof agente === 'string' ? agente : undefined))
   ipcMain.handle('creacion:aprobar', (_evento, id: unknown, n: unknown) => {
     const c = sinTrabajar(id)
     const v = numVersion(c, n)

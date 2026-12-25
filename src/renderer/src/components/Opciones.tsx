@@ -12,6 +12,8 @@ import { SeccionUso } from './SeccionUso'
 import { SeccionCriterio } from './SeccionCriterio'
 import { SeccionHabilidades } from './SeccionHabilidades'
 import { FilaVersion } from './AvisoActualizacion'
+import { FilasEspacio } from './FilasEspacio'
+import { ReportarFallo } from './ReportarFallo'
 import { CarpetaVideos } from './CarpetaVideos'
 
 /**
@@ -282,6 +284,7 @@ export function Opciones({
   const [midiendo, setMidiendo] = useState(false)
   const [medida, setMedida] = useState<MedidaRender | null>(null)
   const [midiendoRender, setMidiendoRender] = useState(false)
+  const [reportando, setReportando] = useState(false)
 
   async function medirRender() {
     setMidiendoRender(true)
@@ -759,7 +762,7 @@ export function Opciones({
           </>
         )}
 
-        {ver('acerca', 'version actualizar novedades') && (
+        {ver('acerca', 'version actualizar novedades reportar fallo error problema ayuda') && (
           <>
         <Seccion titulo="Versión">
           <FilaVersion onNovedades={onNovedades} />
@@ -775,6 +778,17 @@ export function Opciones({
               </div>
             </div>
           )}
+          <div className="op-fila">
+            <span className="op-icono"><Icon name="alerta" size={16} /></span>
+            <div className="op-fila-texto">
+              <strong>Reportar un fallo</strong>
+              <span>Arma un informe con los últimos fallos, sin tus rutas ni tus llaves, para que lo copies o lo guardes.</span>
+            </div>
+            <div className="op-fila-lado">
+              <button className="btn small" onClick={() => setReportando(true)}>Reportar</button>
+            </div>
+          </div>
+          {reportando && <ReportarFallo onCerrar={() => setReportando(false)} />}
         </Seccion>
           </>
         )}
@@ -798,6 +812,7 @@ export function Opciones({
               </button>
             </div>
           </div>
+          <FilasEspacio onAviso={onAviso} />
         </Seccion>
           </>
         )}

@@ -152,7 +152,7 @@ import {
   CANALES_CURVA,
   type LutClip
 } from '../../../shared/timeline'
-import type { OpcionesEditable, OpcionesExport } from '../../../shared/api'
+import type { OpcionesEditable, OpcionesExport, PistaIncluida } from '../../../shared/api'
 import type { TranscriptSegment } from '../../../shared/types'
 import type { Historial } from '../hooks/timeline'
 import { Icon, type IconName } from '../Icons'
@@ -297,6 +297,8 @@ function esCampoDeTexto(objetivo: EventTarget | null): boolean {
   if (!el) return false
   return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)
 }
+
+const NOMBRES_ANIMO: Record<string, string> = { alegre: 'Alegre', calma: 'Calma', emotiva: 'Emotiva', epica: 'Épica', misterio: 'Misterio', tensa: 'Tensa' }
 
 export function TimelineEditor({
   timeline,
@@ -458,7 +460,7 @@ export function TimelineEditor({
   onVarios?: React.Dispatch<React.SetStateAction<NonNullable<Elegido>[]>>
   exportar: ControlExportar
   /** Abre el selector de audio; devuelve la pista copiada al proyecto o null. */
-  importarMusica: () => Promise<MusicaTL | null>
+  importarMusica: (pista?: string) => Promise<MusicaTL | null>
   /** Genera una frase de narración con una voz (sin agente); sin esto, la voz no se edita a mano. */
   generarVoz?: GenerarVoz
   /** Grabar una frase con tu voz (el micrófono). */
@@ -525,11 +527,19 @@ export function TimelineEditor({
   const [paqueteResultado, setPaqueteResultado] = useState<{ total: number; sonidos: { id: string; nombre: string; categoria: string; sub?: string; duracion: number }[] }>({ total: 0, sonidos: [] })
   const audioSonido = useRef<HTMLAudioElement | null>(null)
   useEffect(() => () => audioSonido.current?.pause(), [])
-  function oirSonido(id: string): void {
+  // La música que trae Obsicut, por ánimo.
+  const [pistas, setPistas] = useState<PistaIncluida[]>([])
+  const [animoPistas, setAnimoPistas] = useState('')
+  function pararSonido(): void {
+    audioSonido.current?.pause()
+    audioSonido.current = null
+    setOyendoSonido(null)
+  }
+  function oirSonido(id: string, musica = false): void {
     audioSonido.current?.pause()
     audioSonido.current = null
     if (oyendoSonido === id) return setOyendoSonido(null)
-    const a = new Audio(`recorte-media://sonidos/${id}.wav`)
+    const a = new Audio(musica ? `recorte-media://musica/${id}.mp3` : `recorte-media://sonidos/${id}.wav`)
     audioSonido.current = a
     const parar = (): void => {
       // Un audio viejo que termina tarde no debe borrar el estado del nuevo.
@@ -624,6 +634,7 @@ export function TimelineEditor({
     if (pestana !== 'audio') return
     void window.recorte.sonidosPropios().then((l) => setSonidosPropios(l as typeof sonidosPropios)).catch(() => {})
     void window.recorte.sonidosPaqueteCategorias().then(setPaqueteCategorias).catch(() => {})
+    void window.recorte.musicaIncluida().then(setPistas).catch(() => {})
   }, [pestana])
   useEffect(() => {
     if (pestana !== 'audio' || (!paqueteCategoria && !paqueteTexto.trim())) {
@@ -1564,9 +1575,10 @@ export function TimelineEditor({
     requestAnimationFrame(() => textoRef.current?.select())
   }
 
-  async function accionMusica() {
-    const musica = await importarMusica()
+  async function accionMusica(pista?: string) {
+    const musica = await importarMusica(pista)
     if (!musica) return
+    if (pista) pararSonido()
     historial.aplicar(ponerMusica(timeline, musicaNueva(musica.archivo, musica.nombre, timeline.musica)))
     onElegir({ tipo: 'musica', id: 'musica' })
   }
@@ -2568,6 +2580,38 @@ export function TimelineEditor({
                     <Icon name="music" size={14} />
                     <span>{tl.musica ? `Cambiar «${tl.musica.nombre}»` : 'Elegir música de tu equipo…'}</span>
                   </button>
+                  {pistas.length > 0 && (
+                    <>
+                      <select className="ed-buscar" value={animoPistas} onChange={(e) => setAnimoPistas(e.target.value)} aria-label="Música libre de Obsicut, por ánimo">
+                        <option value="">Música libre de Obsicut ({pistas.length})…</option>
+                        {[...new Set(pistas.map((x) => x.animo))].map((a) => (
+                          <option key={a} value={a}>
+                            {NOMBRES_ANIMO[a] ?? a} ({pistas.filter((x) => x.animo === a).length})
+                          </option>
+                        ))}
+                      </select>
+                      {pistas
+                        .filter((x) => animoPistas && x.animo === animoPistas)
+                        .map((x) => (
+                          <div key={x.id} className="ed-fila-sonido">
+                            <button
+                              className={`ed-oir ${oyendoSonido === x.id ? 'activo' : ''}`}
+                              onClick={() => oirSonido(x.id, true)}
+                              title={oyendoSonido === x.id ? 'Parar' : `Oír «${x.titulo}»`}
+                              aria-label={oyendoSonido === x.id ? `Parar ${x.titulo}` : `Oír ${x.titulo}`}
+                            >
+                              <Icon name={oyendoSonido === x.id ? 'pause' : 'play'} size={11} />
+                            </button>
+                            <button className="ed-fila" disabled={total <= 0} onClick={() => void accionMusica(x.id)} title={tl.musica ? 'Cambia la música del video por esta' : 'La pone de música del video'}>
+                              <Icon name="plus" size={13} />
+                              <span>
+                                {x.titulo} <small>{x.estilo} · {Math.floor(x.duracion / 60)}:{String(Math.floor(x.duracion % 60)).padStart(2, '0')}</small>
+                              </span>
+                            </button>
+                          </div>
+                        ))}
+                    </>
+                  )}
                   {generarVoz && (
                     <>
                       <span className="ed-seccion">Narración</span>

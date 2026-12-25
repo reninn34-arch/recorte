@@ -96,8 +96,12 @@ const api: RecorteApi = {
   vozFrase: (id, pedido) => ipcRenderer.invoke('proyecto:voz-frase', id, pedido),
   vozGrabada: (id, datos, texto) => ipcRenderer.invoke('proyecto:voz-grabada', id, datos, texto),
   vozMuestra: (voz) => ipcRenderer.invoke('voz:muestra', voz),
-  importarMusica: (id) => ipcRenderer.invoke('proyecto:importar-musica', id),
+  musicaIncluida: () => ipcRenderer.invoke('musica:incluida'),
+  importarMusica: (id, pista) => ipcRenderer.invoke('proyecto:importar-musica', id, pista),
   importarLut: (id) => ipcRenderer.invoke('proyecto:importar-lut', id),
+  gastoHabitual: (agente) => ipcRenderer.invoke('creaciones:gasto-habitual', agente),
+  espacioMedir: () => ipcRenderer.invoke('espacio:medir'),
+  espacioLiberar: (que) => ipcRenderer.invoke('espacio:liberar', que),
   usoEstado: () => ipcRenderer.invoke('uso:estado'),
   usoActualizar: (id: string) => ipcRenderer.invoke('uso:actualizar', id),
   mcpEstado: () => ipcRenderer.invoke('mcp:estado'),
@@ -180,6 +184,18 @@ const api: RecorteApi = {
   creacionParar: (id) => ipcRenderer.invoke('creacion:parar', id),
   museEstado: () => ipcRenderer.invoke('muse:estado'),
   chatgptEstado: () => ipcRenderer.invoke('chatgpt:estado'),
+  falloAnotar: (f) => ipcRenderer.send('fallos:anotar', f),
+  falloAlVolver: () => ipcRenderer.invoke('fallos:alVolver'),
+  onFalloAviso: (cb) => {
+    const oir = (_e: unknown, texto: string): void => cb(texto)
+    ipcRenderer.on('fallos:aviso', oir)
+    return () => ipcRenderer.removeListener('fallos:aviso', oir)
+  },
+  fallosInforme: (nota) => ipcRenderer.invoke('fallos:informe', nota),
+  fallosCopiar: (nota) => ipcRenderer.invoke('fallos:copiar', nota),
+  fallosCorreo: (nota) => ipcRenderer.invoke('fallos:correo', nota),
+  fallosGuardar: (nota) => ipcRenderer.invoke('fallos:guardar', nota),
+  fallosBorrar: () => ipcRenderer.invoke('fallos:borrar'),
   actualizacionEstado: () => ipcRenderer.invoke('actualizacion:estado'),
   actualizacionBuscar: () => ipcRenderer.invoke('actualizacion:buscar'),
   actualizacionInstalar: () => ipcRenderer.invoke('actualizacion:instalar'),

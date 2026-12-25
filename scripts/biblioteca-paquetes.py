@@ -9,6 +9,9 @@ the most», con los sonidos de los gráficos animados). Para cada archivo de aud
 El catálogo (catalogo.json) guarda, por sonido: id, nombre, categoria, sub (si la hay), duracion y en (el nombre original
 limpio, para buscar en inglés). Es lo que usan el menú «Sonido» y las herramientas del agente.
 
+Rehace la carpeta entera: después hay que volver a correr scripts/biblioteca-wyzowl.py («w-») y
+scripts/biblioteca-sfxmint.py («m-»), los dos CC0.
+
 Uso: python scripts/biblioteca-paquetes.py <carpeta con «SFX Pack»> <carpeta con «SFX Rensei uses the most»>
 """
 import hashlib

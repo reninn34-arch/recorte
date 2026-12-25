@@ -1,6 +1,7 @@
 import { BrowserWindow, Menu, shell } from 'electron'
 import { join } from 'node:path'
 import { prepararEscala } from '../escala'
+import { vigilarVentana } from './fallosapp'
 import { cerrarPaginasLibres, reservarPaginas } from '../motor/rotulosRapidos'
 
 /** La ventana de Obsicut. */
@@ -23,6 +24,8 @@ export function crearVentana(): void {
     }
   })
 
+  // Si la ventana muere o se traba, se levanta sola o pregunta.
+  vigilarVentana(ventana)
   ventana.on('ready-to-show', () => ventana.show())
   // Las páginas de fotos que esperan abiertas no deben mantener viva la app al cerrar su ventana.
   reservarPaginas()

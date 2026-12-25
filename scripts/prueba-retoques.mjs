@@ -5,12 +5,14 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { proyectoDesdeReceta } from '../src/main/recetaeditor.ts'
 import { bloqueRetoques, describirRetoques } from '../src/shared/retoques.ts'
 import { FUENTE_PRINCIPAL } from '../src/shared/timeline.ts'
 
 const raiz = resolve(import.meta.dirname, '..')
 const dir = mkdtempSync(join(tmpdir(), 'recorte-retoques-'))
+// Sus propios datos: en la carpeta temporal puede haber un Python a medio instalar de otra prueba.
+process.env.RECORTE_USERDATA = join(dir, 'datos')
+const { proyectoDesdeReceta } = await import('../src/main/recetaeditor.ts')
 const ff = (...args) => assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-y', ...args]).status, 0, args.join(' '))
 
 try {

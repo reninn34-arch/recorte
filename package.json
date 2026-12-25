@@ -1,6 +1,6 @@
 {
   "name": "recorte",
-  "version": "0.9.18",
+  "version": "0.9.19",
   "private": true,
   "description": "El editor de video que maneja tu agente de IA.",
   "author": "reninn34-arch",
@@ -112,6 +112,8 @@
     "prueba:archivos": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-archivos.mjs",
     "prueba:configcodex": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs scripts/prueba-configcodex.mjs",
     "prueba:muse": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-muse.mjs",
+    "prueba:fallos": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-fallos.mjs",
+    "prueba:limpieza": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-limpieza.mjs",
     "prueba:medios": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs scripts/prueba-medios.mjs",
     "prueba:flow-recuperar": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-flow-recuperar.mjs",
     "prueba:flow-video-cortado": "node --experimental-strip-types --no-warnings --import ./scripts/ts-sin-extension.mjs --import ./scripts/electron-falso.mjs scripts/prueba-flow-video-cortado.mjs",

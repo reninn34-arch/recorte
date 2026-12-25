@@ -418,9 +418,9 @@ grano 0.3, polvo 0.25, viñeta 0.5; un aire de revista: trama 0.4. NUNCA los que
 **Sin pedido, el video va sin música.** Si la pidió y no trajo la suya, Obsicut trae una biblioteca de música libre (CC0:
 sirve para cualquier video, sin dar crédito ni pagar). Nunca sintetices música propia:
 - `python kit/kit.py musica [--animo tensa|epica|emotiva|alegre|calma|misterio] [--duracion 50]` → las pistas con su
-  estilo (clásica o moderna) y su duración.
+  estilo (clásica, moderna o lofi) y su duración.
 - `python kit/kit.py musica --usar <archivo>` → la copia a `medios/` y te da su ruta para `"musica": {"archivo": …}`.
-- Clásica para documentales, historia y relatos; moderna para promociones, tecnología y redes. Pon cada cambio de escena
+- Clásica para documentales, historia y relatos; lofi de fondo tranquilo para hablar encima; moderna para promociones, tecnología y redes. Pon cada cambio de escena
   en un golpe de la música (`kit.py golpes <la pista>`).
 
 ## La voz (narración)

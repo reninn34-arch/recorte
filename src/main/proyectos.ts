@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
 import { app } from 'electron'
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Project, TranscriptSegment } from '../shared/types'
 import { compararEntrega, recuperarMedios, type DecisionEntrega } from '../shared/revision'
 import { cambioProtegido, duracionesDeMedios, normalizarTimeline, timelineInicial } from '../shared/timeline'
 import { guardar } from './disco'
+import { anotarFallo } from './fallos'
 
 const huellaTimeline = (t: Project['timeline']) => createHash('sha256').update(JSON.stringify(t)).digest('hex')
 
@@ -33,6 +34,23 @@ export class Proyectos {
     return join(this.carpeta(id), 'proyecto.json')
   }
 
+  /** Una copia de hace un rato, por si `proyecto.json` queda dañado (un apagón, un disco con fallos). */
+  private copia(id: string): string {
+    return join(this.carpeta(id), 'proyecto.anterior.json')
+  }
+
+  /** Los dañados ya anotados: los listados se leen a cada rato. */
+  private readonly danados = new Set<string>()
+
+  private leer(ruta: string): (Project & Record<string, unknown>) | null {
+    try {
+      const p = JSON.parse(readFileSync(ruta, 'utf8')) as (Project & Record<string, unknown>) | null
+      return p && typeof p === 'object' && typeof p.id === 'string' ? p : null
+    } catch {
+      return null
+    }
+  }
+
   private transcripcion(id: string): string {
     return join(this.carpeta(id), 'transcripcion.json')
   }
@@ -49,14 +67,19 @@ export class Proyectos {
 
   /** La metadata, sin la transcripción: los listados no cargan megabytes de palabras. */
   get(id: string): Project | null {
-    try {
-      const proyecto = JSON.parse(readFileSync(this.archivo(id), 'utf8')) as Project & Record<string, unknown>
-      // Lo que guardaba el recortador de reels de las primeras versiones: ya no se usa y no se vuelve a escribir.
-      for (const campo of CAMPOS_VIEJOS) delete proyecto[campo]
-      return proyecto
-    } catch {
-      return null
+    const archivo = this.archivo(id)
+    let proyecto = this.leer(archivo)
+    if (!proyecto && existsSync(archivo)) {
+      proyecto = this.leer(this.copia(id))
+      if (!this.danados.has(id)) {
+        this.danados.add(id)
+        anotarFallo('proyecto', proyecto ? 'Un proyecto estaba dañado: se abrió su copia anterior.' : 'Un proyecto está dañado y no tenía copia.')
+      }
     }
+    if (!proyecto) return null
+    // Lo que guardaba el recortador de reels de las primeras versiones: ya no se usa y no se vuelve a escribir.
+    for (const campo of CAMPOS_VIEJOS) delete proyecto[campo]
+    return proyecto
   }
 
   /** El proyecto completo, con su transcripción si ya existe. */
@@ -89,7 +112,22 @@ export class Proyectos {
     const { transcript: _, ...meta } = proyecto
     proyecto.updatedAt = Date.now()
     meta.updatedAt = proyecto.updatedAt
+    this.copiarAnterior(proyecto.id)
     guardar(this.archivo(proyecto.id), JSON.stringify(meta, null, 2))
+  }
+
+  /** Antes de guardar, y como mucho una vez por minuto, deja la versión sana de ahora como copia. */
+  private copiarAnterior(id: string): void {
+    const archivo = this.archivo(id)
+    const copia = this.copia(id)
+    try {
+      if (!existsSync(archivo) || (existsSync(copia) && Date.now() - statSync(copia).mtimeMs < 60_000)) return
+      // si lo que hay está dañado, la copia buena no se toca
+      if (!this.leer(archivo)) return
+      guardar(copia, readFileSync(archivo, 'utf8'))
+    } catch {
+      /* sin copia se guarda igual */
+    }
   }
 
   /** Un agente debe editar la versión que leyó, incluso si dibujar una pieza tardó minutos. */

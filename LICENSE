@@ -27,7 +27,9 @@ está protegido por las leyes de derechos de autor y los tratados internacionale
 
 4. COMPONENTES DE TERCEROS
    El Software usa componentes de terceros (por ejemplo Electron, React, FFmpeg, y los
-   logotipos listados en src/renderer/src/assets/logos/LICENCIAS.md). Cada uno conserva
+   logotipos listados en src/renderer/src/assets/logos/LICENCIAS.md). Partes del
+   Explicativo 3D se basan en Sloth, Copyright (c) 2026 Vancci, con licencia MIT (su texto
+   está en python/motor3d/explicativo/LICENSE-sloth.txt). Cada uno conserva
    su propia licencia, que sigue aplicándose a ese componente. Las marcas de terceros
    pertenecen a sus dueños.
 

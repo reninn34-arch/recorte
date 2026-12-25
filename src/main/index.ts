@@ -28,6 +28,8 @@ import { carpetaMuestras, creaciones, iniciarEstado, proyectos } from './princip
 import { registrarExportacion } from './principal/exportacion'
 import { registrarModelos3d } from './principal/modelos3dapp'
 import { registrarMotor } from './principal/motor'
+import { anotarFallo } from './fallos'
+import { noAbrio, programaListo, registrarFallos, vigilarPrograma } from './principal/fallosapp'
 import { registrarHerramientasClip } from './principal/herramientasclip'
 import { registrarIngesta } from './principal/ingesta'
 import { registrarPausasAgente } from './principal/pausasagente'
@@ -52,6 +54,8 @@ protocol.registerSchemesAsPrivileged([
 app.setName('Obsicut')
 // Una copia abierta con su propia carpeta de datos (--user-data-dir: pruebas) no toca las carpetas reales.
 if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', carpetaDeDatos(app.getPath('appData')))
+// Desde aquí, un error interno se anota y no cierra Obsicut (ver principal/fallosapp.ts).
+vigilarPrograma()
 
 app.whenReady().then(() => {
   // Lo que Obsicut bajó (FFmpeg, Python, Node.js) va primero en el PATH de todo lo que lanza.
@@ -70,6 +74,7 @@ app.whenReady().then(() => {
   registrarMedia(proyectos, creaciones, carpetaMuestras)
 
   // Lo demás, por partes (ver principal/): cada una registra sus canales de la interfaz y arranca lo suyo.
+  registrarFallos()
   registrarIngesta()
   registrarAgentesConectados()
   registrarUsoAgentes()
@@ -92,10 +97,14 @@ app.whenReady().then(() => {
   registrarServidores()
 
   crearVentana()
+  programaListo()
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) crearVentana()
   })
+}).catch((error: unknown) => {
+  anotarFallo('programa', error)
+  void noAbrio(error)
 })
 
 // Al salir, cierra el Edge sin ventana que Flow y la voz dejan abierto un rato entre pedidos.

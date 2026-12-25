@@ -232,6 +232,10 @@ export interface GastoEntrega {
   usd?: number
   /** Costo de todo lo de esta creación hasta ahora (plan, versiones anteriores y esta), si el agente lo informa. */
   usdTotal?: number
+  /** Qué agente lo hizo. */
+  agente?: string
+  /** Cuánto subió su cupo mientras lo hacía, en puntos de 100 (incluye lo que se usara fuera de Obsicut en ese rato). */
+  cupo?: { nombre: string; puntos: number }
 }
 
 /** El gasto de una entrega a partir del registro: solo cuenta en dólares lo que el agente informó. */
@@ -280,7 +284,7 @@ export function detalleTiempos(g: GastoEntrega): string {
 export function textoGasto(g: GastoEntrega): string {
   const min = g.minutos < 1 ? 'menos de 1 min' : `${g.minutos.toLocaleString('es', { maximumFractionDigits: 1 })} min`
   const usd = (x: number): string => `US$${x.toFixed(2)}`
-  return [`Esta versión: ${min}`, g.usd !== undefined ? usd(g.usd) : null, g.usdTotal !== undefined ? `todo el video: ${usd(g.usdTotal)}` : null]
+  return [`Esta versión: ${min}`, g.usd !== undefined ? usd(g.usd) : null, g.usdTotal !== undefined ? `todo el video: ${usd(g.usdTotal)}` : null, g.cupo ? `cerca del ${g.cupo.puntos} % de tu cupo (${g.cupo.nombre})` : null]
     .filter(Boolean)
     .join(' · ')
 }

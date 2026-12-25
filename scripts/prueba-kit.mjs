@@ -513,7 +513,7 @@ try {
     for (const f of readdirSync(join(raiz, 'python', 'modelos-3d', n))) copyFileSync(join(raiz, 'python', 'modelos-3d', n, f), join(trabajo, 'modelos-3d', n, f))
   }
   const mods = json(correr(python, ['kit/kit.py', 'modelos', '--buscar', 'odontologia'], trabajo))
-  if (!(mods.modelos.length === 1 && mods.modelos[0].id === 'sonrisa' && mods.modelos[0].vista))
+  if (!(mods.modelos.some((m) => m.id === 'sonrisa') && mods.modelos.every((m) => m.vista && m.etiquetas.includes('odontología'))))
     throw new Error(`La biblioteca de modelos no encontró la sonrisa: ${JSON.stringify(mods)}`)
   console.log('modelos 3D: «odontologia» encuentra la sonrisa, con su vista ✓')
   console.log('prueba kit: ok')

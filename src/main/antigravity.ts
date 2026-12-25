@@ -1043,6 +1043,14 @@ export async function catalogoAntigravity(forzar = false): Promise<ModeloAgente[
       // Se vuelve a preguntar.
     }
   }
+  // Dos peticiones a la vez (el fin del inicio de sesión y la pantalla) comparten la consulta: si no, cada una abriría su proceso.
+  catalogoEnCurso ??= consultarCatalogo().finally(() => (catalogoEnCurso = null))
+  return catalogoEnCurso
+}
+
+let catalogoEnCurso: Promise<ModeloAgente[]> | null = null
+
+async function consultarCatalogo(): Promise<ModeloAgente[]> {
   if (!exeAntigravity() || !(await sesionProbadaAntigravity())) return catalogo ?? []
   const sesion = await abrirSesion({ alTexto: () => {}, alAvisar: () => {} })
   try {

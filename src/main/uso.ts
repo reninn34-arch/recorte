@@ -606,6 +606,26 @@ export function estadoUso(op: { agentes: string[]; firmaAntigravity?: string; fi
   return { servicios, ...(falloGuardado ? { aviso: 'No pude guardar el uso en el disco: se ve bien ahora, pero puede perderse si cierras Obsicut.' } : {}) }
 }
 
+/** Una lectura de antes de empezar solo sirve para comparar si es de hace poco. */
+const LECTURA_FRESCA = 30 * 60_000
+
+/**
+ * Cuánto subió el cupo de un agente entre dos lecturas: la ventana más larga que siga siendo la misma (si se renovó en
+ * medio, no se puede saber). null si no hay dos lecturas que comparar.
+ */
+export function cupoGastado(antes: ServicioUso | undefined, despues: ServicioUso | undefined, inicio: number): { nombre: string; puntos: number } | null {
+  if (!antes?.leido || !despues?.leido || antes.cuenta !== despues.cuenta) return null
+  if (inicio - antes.leido > LECTURA_FRESCA || despues.leido <= inicio) return null
+  const pares = despues.ventanas.flatMap((d) => {
+    const a = antes.ventanas.find((x) => x.nombre === d.nombre)
+    const misma = a && a.renueva !== undefined && d.renueva !== undefined && Math.abs(a.renueva - d.renueva) < 10 * 60_000
+    const puntos = a ? Math.round((d.usado - a.usado) * 100) : 0
+    return misma && puntos >= 1 ? [{ nombre: d.nombre, puntos, renueva: d.renueva! }] : []
+  })
+  const larga = pares.sort((x, y) => y.renueva - x.renueva)[0]
+  return larga ? { nombre: larga.nombre, puntos: larga.puntos } : null
+}
+
 const fecha = (ms: number) =>
   new Date(ms).toLocaleString('es', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 

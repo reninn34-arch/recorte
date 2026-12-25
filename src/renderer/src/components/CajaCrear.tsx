@@ -16,6 +16,7 @@ import { Icon, type IconName } from '../Icons'
 import { ElegirModelo, nombreModelo } from './ElegirModelo'
 import { LogoAgente, LogoProveedor } from './Logos'
 import { Fila, useUso } from './SeccionUso'
+import { textoGastoHabitual, type GastoHabitual } from '../../../shared/gastohabitual'
 
 /**
  * La caja de «Crear con IA»: la petición y, en una fila, todo lo que decide el video. Cada
@@ -176,6 +177,19 @@ function BotonUso({ agenteId }: { agenteId?: string }) {
       )}
     </Menu>
   )
+}
+
+/** Antes de crear: cuánto suele tardar y gastar un video, según los tuyos. */
+function GastoDeUnVideo({ agente }: { agente?: string }) {
+  const [g, setG] = useState<GastoHabitual | null | undefined>(undefined)
+  useEffect(() => {
+    let vivo = true
+    window.recorte.gastoHabitual(agente).then((x) => vivo && setG(x)).catch(() => vivo && setG(undefined))
+    return () => {
+      vivo = false
+    }
+  }, [agente])
+  return g === undefined ? null : <p className="cc-nota-modo"><Icon name="clock" size={12} /> {textoGastoHabitual(g)}</p>
 }
 
 /**
@@ -835,6 +849,7 @@ export function CajaCrear({
           comprueba el resultado antes de entregarlo.
         </p>
       )}
+      {enAgente && !chat && <GastoDeUnVideo agente={tVideo?.agente ?? activo?.id} />}
       {!agentes.listo && agentes.cargado && !chat && (
         <p className="crear-error">
           Conecta un agente para crear con IA: él escribe el guion y diseña el video.{' '}

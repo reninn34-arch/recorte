@@ -32,3 +32,43 @@ tensa-grieg-montana.mp3: «Peer Gynt Suite No. 1, Op. 46 - IV. In the Hall Of Th
 tensa-insistente.mp3: «Insistent (background loop)» — yd — CC0 1.0 — https://opengameart.org/content/insistent-background-loop
 tensa-mozart-sinfonia-40.mp3: «1st Mov Molto allegro» — Musopen (grabación); obra de dominio público — CC0 1.0 — https://archive.org/details/MusopenKickstarterRecordings
 tensa-ojo-tormenta.mp3: «Eye of the Storm» — joth — CC0 1.0 — https://opengameart.org/content/eye-of-the-storm
+alegre-lofi-grandmas-kitchen-on-sunday.mp3: «Grandmas Kitchen On Sunday» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+alegre-lofi-block-party-slow-jam.mp3: «Block Party Slow Jam» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+alegre-lofi-summer-curbside-glow.mp3: «Summer Curbside Glow» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+alegre-lofi-cassette-basement-bounce.mp3: «Cassette Basement Bounce» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+alegre-lofi-roller-rink-reverie.mp3: «Roller Rink Reverie» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+alegre-lofi-basement-groove-86.mp3: «Basement Groove 86» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+alegre-lofi-breezy-afternoon-terrace.mp3: «Breezy Afternoon Terrace» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+alegre-lofi-linen-and-limoncello.mp3: «Linen And Limoncello» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+alegre-lofi-lemonade-film-grain.mp3: «Lemonade Film Grain» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+alegre-lofi-pancakes-in-the-sun.mp3: «Pancakes In The Sun» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+alegre-lofi-cafe-da-tarde.mp3: «Cafe Da Tarde» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+alegre-lofi-savanna-slow-glow.mp3: «Savanna Slow Glow» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+alegre-lofi-midnight-steam-and-mango-skin.mp3: «Midnight Steam And Mango Skin» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+alegre-lofi-sunset-offbeat.mp3: «Sunset Offbeat» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+calma-lofi-first-coffee-thoughts.mp3: «First Coffee Thoughts» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+calma-lofi-morning-pages.mp3: «Morning Pages» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+calma-lofi-rain-on-the-boulevard.mp3: «Rain On The Boulevard» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+calma-lofi-stacks-of-quiet-books.mp3: «Stacks Of Quiet Books» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+calma-lofi-porchlight-golden-hour.mp3: «Porchlight Golden Hour» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+calma-lofi-window-seat-daydream.mp3: «Window Seat Daydream» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+calma-lofi-bamboo-shadow-waltz.mp3: «Bamboo Shadow Waltz» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+calma-lofi-teacup-morning-fog.mp3: «Teacup Morning Fog» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+calma-lofi-snow-on-the-needle.mp3: «Snow On The Needle» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+calma-lofi-sunrise-stretch-flow.mp3: «Sunrise Stretch Flow» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+calma-lofi-2-am-debug-loop.mp3: «2 Am Debug Loop» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+calma-lofi-pixel-quest-save-point.mp3: «Pixel Quest Save Point» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+emotiva-lofi-lazy-love-letter-afternoon.mp3: «Lazy Love Letter Afternoon» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+emotiva-lofi-polaroids-in-a-shoebox.mp3: «Polaroids In A Shoebox» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+emotiva-lofi-saxophone-in-the-rain.mp3: «Saxophone In The Rain» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+emotiva-lofi-rooftop-slow-jam.mp3: «Rooftop Slow Jam» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+emotiva-lofi-quiet-credits.mp3: «Quiet Credits» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+emotiva-lofi-end-scene-glow.mp3: «End Scene Glow» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+misterio-lofi-deep-space-loop.mp3: «Deep Space Loop» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+misterio-lofi-cathedral-hiss.mp3: «Cathedral Hiss» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+misterio-lofi-drifting-through-fog.mp3: «Drifting Through Fog» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+misterio-lofi-underwater-dreamscape.mp3: «Underwater Dreamscape» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+misterio-lofi-ghosts-on-the-hillside.mp3: «Ghosts On The Hillside» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+misterio-lofi-vhs-heartbeat.mp3: «Vhs Heartbeat» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+misterio-lofi-high-rise-haze.mp3: «High Rise Haze» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi
+misterio-lofi-rain-off-the-neon-signs.mp3: «Rain Off The Neon Signs» — btahir (Open Lo-Fi; generada con Suno) — CC0 1.0 — https://github.com/btahir/open-lofi

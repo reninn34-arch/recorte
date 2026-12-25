@@ -129,7 +129,7 @@ try {
   assert.match(nombres('llamada'), /telefono/)
   assert.equal(buscarSonidos('palabra-xyzq').total, 0)
   assert.ok(!buscarSonidos('puerta qwertz').exactos && buscarSonidos('puerta qwertz').total > 0, 'sin todas las palabras, las que se acercan')
-  assert.match(await textoBuscarSonidos('ronquido'), /Sonidos con IA/)
+  assert.match(await textoBuscarSonidos('ornitorrinco'), /Sonidos con IA/)
   assert.ok(buscarSonidos('', 'Whooshes').total > 5 && buscarSonidos('viento', 'Whooshes').sonidos.every((x) => /Whooshes/.test(x.detalle)))
   console.log('buscar sonidos con sinónimos ✓')
 

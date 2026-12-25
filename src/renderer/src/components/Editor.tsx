@@ -1139,8 +1139,8 @@ export function Editor({
           if (r && !r.ok) onAviso(r.error ?? 'No pude cargar el LUT.')
           return r?.ok && r.lut ? r.lut : null
         }}
-        importarMusica={async () => {
-          const r = await window.recorte.importarMusica(proyecto.id)
+        importarMusica={async (pista) => {
+          const r = await window.recorte.importarMusica(proyecto.id, pista)
           if (r && !r.ok) onAviso(r.error ?? 'No pude añadir la música.')
           return r?.ok && r.musica ? r.musica : null
         }}

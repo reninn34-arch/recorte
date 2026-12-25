@@ -34,6 +34,18 @@ import type { EstadoFlow, PedidoFlow, ResultadoFlow } from './flow'
 import type { Efecto, EfectoPropio } from './efectos'
 import type { AjustesIA, Project, TranscriptSegment } from './types'
 import type { CajaEspacio } from './espacio'
+import type { InformeFallos } from './fallos'
+import type { EspacioLiberable, QueLiberar } from './espaciodisco'
+import type { GastoHabitual } from './gastohabitual'
+
+/** Una pista de la música libre que trae Obsicut. */
+export interface PistaIncluida {
+  id: string
+  titulo: string
+  animo: string
+  estilo: string
+  duracion: number
+}
 
 export interface OpcionesExport {
   formato: 'original' | 'vertical'
@@ -501,12 +513,21 @@ export interface RecorteApi {
   vozGrabada: (id: string, datos: Uint8Array, texto: string) => Promise<{ archivo: string; duracion: number; texto: string }>
   /** La URL de la muestra de una voz de Gemini (la genera la primera vez). */
   vozMuestra: (voz: string) => Promise<string>
-  importarMusica: (id: string) => Promise<{ ok: boolean; musica?: MusicaTL; error?: string } | null>
+  /** La música libre que trae Obsicut. */
+  musicaIncluida: () => Promise<PistaIncluida[]>
+  /** Sin `pista`, la elige la persona en su equipo; con ella, una de las que trae Obsicut. */
+  importarMusica: (id: string, pista?: string) => Promise<{ ok: boolean; musica?: MusicaTL; error?: string } | null>
   /** Un LUT 3D (.cube) elegido por el usuario, copiado al proyecto. */
   importarLut: (id: string) => Promise<{ ok: boolean; lut?: LutClip; error?: string } | null>
   /** Copia un efecto de sonido al proyecto: uno incluido (su id) o, sin id, uno que elija el usuario. */
   /** Cuánto le queda a cada agente y servicio con cuota (lo que ya se sabe, sin gastar). */
   usoEstado: () => Promise<EstadoUso>
+  /** Lo que suele tardar y gastar un video nuevo con ese agente; null si aún no hay con qué saberlo. */
+  gastoHabitual: (agente?: string) => Promise<GastoHabitual | null>
+  /** Cuánto espacio se puede liberar en las creaciones (no toca nada). */
+  espacioMedir: () => Promise<EspacioLiberable>
+  /** Quita las copias repetidas, o manda a la papelera las versiones viejas. */
+  espacioLiberar: (que: QueLiberar) => Promise<{ archivos: number; bytes: number; fallos: number }>
   /** Vuelve a leer el uso de uno (Claude: una consulta mínima con el modelo más barato; Flow: sus créditos). */
   usoActualizar: (id: string) => Promise<EstadoUso>
   mcpEstado: () => Promise<EstadoMcp>
@@ -619,6 +640,18 @@ export interface RecorteApi {
   /** Muse Code (Meta): si puede generar videos e imágenes con el plan del usuario. */
   museEstado: () => Promise<{ instalado: boolean; conectado: boolean }>
   chatgptEstado: () => Promise<{ instalado: boolean; conectado: boolean; conCuenta: boolean }>
+  /** Anota un fallo de la interfaz en el registro (sin datos privados; no sale del equipo). */
+  falloAnotar: (f: { origen: 'interfaz' | 'pantalla'; mensaje: string; detalle?: string }) => void
+  /** Si la ventana acaba de volver de una caída, lo que hay que decir (una sola vez). */
+  falloAlVolver: () => Promise<string | null>
+  onFalloAviso: (cb: (texto: string) => void) => () => void
+  /** El informe tal como se compartiría, con lo que la persona escribió. */
+  fallosInforme: (nota?: string) => Promise<InformeFallos>
+  fallosCopiar: (nota?: string) => Promise<void>
+  /** Copia el informe y abre el programa de correo con el mensaje empezado. */
+  fallosCorreo: (nota?: string) => Promise<void>
+  fallosGuardar: (nota?: string) => Promise<boolean>
+  fallosBorrar: () => Promise<void>
   /** Actualizaciones desde GitHub Releases (solo en la app instalada). */
   actualizacionEstado: () => Promise<EstadoActualizacion>
   actualizacionBuscar: () => Promise<EstadoActualizacion>
